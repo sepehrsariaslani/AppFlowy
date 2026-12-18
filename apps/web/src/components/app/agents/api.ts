@@ -42,8 +42,8 @@ async function request(workspace: string, path: string, init: RequestInit = {}) 
   return response;
 }
 
-export async function agentApi<T>(workspace: string, path: string, method = 'GET', data?: unknown): Promise<T> {
-  const response = await request(workspace, path, { method, ...(data === undefined ? {} : { body: JSON.stringify(data) }) });
+export async function agentApi<T>(workspace: string, path: string, method = 'GET', data?: unknown, signal?: AbortSignal): Promise<T> {
+  const response = await request(workspace, path, { method, signal, ...(data === undefined ? {} : { body: JSON.stringify(data) }) });
 
   return response.json() as Promise<T>;
 }

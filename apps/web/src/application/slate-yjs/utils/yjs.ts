@@ -603,7 +603,9 @@ function ensureTextForBlock(sharedRoot: YSharedRoot, block: YBlock) {
 }
 
 function canTurnToBlockInPlace(type: BlockType, sourceChildren?: Y.Array<string>) {
-  if (isEmbedBlockTypes(type)) {
+  // Tab containers have no direct text row. Recreate them so the Slate
+  // projection does not retain the old paragraph's text wrapper.
+  if (isEmbedBlockTypes(type) || type === BlockType.TabsBlock || type === BlockType.TabBlock) {
     return false;
   }
 

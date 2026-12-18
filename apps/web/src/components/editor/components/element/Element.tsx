@@ -18,6 +18,7 @@ import { AudioBlock } from '@/components/editor/components/blocks/audio';
 import { BulletedList } from '@/components/editor/components/blocks/bulleted-list';
 import { Callout } from '@/components/editor/components/blocks/callout';
 import { CodeBlock } from '@/components/editor/components/blocks/code';
+import { HtmlEmbed, TabsBlock, TabBlock, TemplateButton, useActiveTab } from '@/components/editor/components/blocks/interactive';
 import { Column, Columns } from '@/components/editor/components/blocks/columns';
 import { DatabaseBlock } from '@/components/editor/components/blocks/database';
 import { DividerNode } from '@/components/editor/components/blocks/divider';
@@ -66,6 +67,8 @@ export const Element = ({
   const { selectedBlockIds } = useEditorLocalState();
 
   const { blockId, type } = node;
+  const activeTab = useActiveTab();
+  const hiddenTab = type === BlockType.TabBlock && Boolean(activeTab) && activeTab !== blockId;
 
   usePopoverMountSignal(blockId);
   const isSelected = useSelected();
@@ -195,6 +198,14 @@ export const Element = ({
         return NumberedList;
       case BlockType.CodeBlock:
         return CodeBlock;
+      case BlockType.HtmlEmbedBlock:
+        return HtmlEmbed;
+      case BlockType.TabsBlock:
+        return TabsBlock;
+      case BlockType.TabBlock:
+        return TabBlock;
+      case BlockType.TemplateButtonBlock:
+        return TemplateButton;
       case BlockType.CalloutBlock:
         return Callout;
       case BlockType.EquationBlock:
@@ -334,7 +345,7 @@ export const Element = ({
         data-block-id={blockId}
         data-document-id={previewId ? undefined : viewId}
         className={`${className} ${allowBlockDrop && isDraggingOver ? 'block-drop-target' : ''}`}
-        style={blockStyle}
+        style={hiddenTab ? { ...blockStyle, display: 'none' } : blockStyle}
       >
         {allowBlockDrop && isDraggingOver && dropEdge === 'top' && <DropIndicator edge='top' gap='8px' />}
         <Component style={style} className={`flex w-full flex-col`} node={node}>

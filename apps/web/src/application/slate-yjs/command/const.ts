@@ -18,6 +18,8 @@ export const CONTAINER_BLOCK_TYPES = [
   BlockType.SimpleTableBlock,
   BlockType.SimpleTableRowBlock,
   BlockType.SimpleTableCellBlock,
+  BlockType.TabsBlock,
+  BlockType.TabBlock,
   BlockType.AIMeetingSummaryBlock,
   BlockType.AIMeetingNotesBlock,
   BlockType.AIMeetingTranscriptionBlock,
@@ -40,6 +42,8 @@ export const TEXT_BLOCK_TYPES = [
 
 // These blocks contain child blocks rather than an editable text row of their own.
 const BLOCK_TYPES_WITHOUT_DIRECT_TEXT = new Set<BlockType>([
+  BlockType.TabsBlock,
+  BlockType.TabBlock,
   BlockType.SimpleTableBlock,
   BlockType.SimpleTableRowBlock,
   BlockType.SimpleTableCellBlock,

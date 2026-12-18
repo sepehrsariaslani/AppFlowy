@@ -15,6 +15,7 @@ import { toolCatalog } from './tools.js';
 import { chatgptVmAccess, enrollChatgptVm, importChatgpt, selfHostedChatgpt } from './chatgpt.js';
 import { makeCodex } from './codex.js';
 import { validateAttachments } from './attachments.js';
+import { executeBlockAction } from './block-actions.js';
 
 const kinds=['agent','skill','chat','connection','trigger','settings'];
 const terminal=['completed','failed','cancelled','uncertain','approval'];
@@ -101,6 +102,9 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
       if (parts[0]!=='agent-api' || parts[1]!=='w' || !parts[2]) throw new Problem(404,'not_found');
       const p=await auth.authenticate(req.headers.authorization,parts[2]);
       const [, , ,resource, id, action] = parts;
+      if (resource==='block-actions' && !id && req.method==='POST') {
+        return json(res,200,await executeBlockAction(await body(req),p,{auth,store,messaging,integrations}));
+      }
       if (resource==='messaging') {
         const route=parts.slice(4);
         if (route[0]==='conversations' && route.length===1 && req.method==='GET')
@@ -176,6 +180,16 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
       if (resource==='chatgpt' && id==='codex-login' && action && req.method==='GET')
         return json(res,200,await codex.status(p,requireId(action)));
       if (resource==='models' && req.method==='GET') return json(res,200,await runtime.models(p));
+      if (resource==='html-generation' && !id && req.method==='POST') {
+        const input=await body(req);
+        const prompt=textValue(input.prompt,4000), model=textValue(input.model,100);
+        if (!prompt || !model) throw new Problem(400,'invalid_text');
+        const controller=new AbortController();
+        const abort=()=>{ if (!res.writableEnded) controller.abort(); };
+        res.once('close',abort);
+        try { return json(res,200,await runtime.generateHtml(p,{model,prompt,signal:controller.signal})); }
+        finally { res.off('close',abort); }
+      }
       if (resource==='usage' && req.method==='GET') {
         const rows=(await pool.query("SELECT day,requests,tokens FROM hambaft_agents.usage_days WHERE workspace_id=$1 AND owner_id=$2 ORDER BY day DESC LIMIT 90",[p.workspace,p.user])).rows;
         return json(res,200,rows);

@@ -478,5 +478,5 @@ export function makeMessaging({ pool, auth }) {
     }));
   }
 
-  return { createDirect, createGroup, listConversations, pageMessages, sendMessage, editMessage, deleteMessage, markRead, setTyping, react, uploadAttachment, getAttachment, searchMessages };
+  return { listMembers: principal => workspaceMembers(principal, true), createDirect, createGroup, listConversations, pageMessages, sendMessage, editMessage, deleteMessage, markRead, setTyping, react, uploadAttachment, getAttachment, searchMessages };
 }

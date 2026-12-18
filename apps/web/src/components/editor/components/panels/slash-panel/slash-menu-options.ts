@@ -35,6 +35,9 @@ export const SLASH_MENU_GROUP_ORDER = [
 ] as const;
 
 export const SIMPLE_TABLE_EXCLUDED_OPTION_KEYS = new Set([
+  'htmlEmbed',
+  'tabsBlock',
+  'templateButton',
   'aiTranscript',
   'document',
   'askAIAnything',
@@ -62,6 +65,9 @@ export const SIMPLE_TABLE_EXCLUDED_OPTION_KEYS = new Set([
 ]);
 
 export const AI_MEETING_EXCLUDED_OPTION_KEYS = new Set([
+  'htmlEmbed',
+  'tabsBlock',
+  'templateButton',
   'aiTranscript',
   'askAIAnything',
   'continueWriting',

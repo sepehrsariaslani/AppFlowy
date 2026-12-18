@@ -15,7 +15,7 @@ const textTypes = new Set<BlockType>([
   BlockType.QuoteBlock, BlockType.CalloutBlock, BlockType.CodeBlock,
 ]);
 const structuralTypes = new Set<BlockType>([
-  BlockType.Page, BlockType.ColumnBlock, BlockType.ColumnsBlock,
+  BlockType.Page, BlockType.ColumnBlock, BlockType.ColumnsBlock, BlockType.TabBlock,
   BlockType.TableCell, BlockType.SimpleTableCellBlock, BlockType.SimpleTableRowBlock,
 ]);
 
@@ -160,7 +160,7 @@ export function deleteSiblingSelection(editor: YjsEditor, ids: string[]): boolea
   const root = editor.sharedRoot;
   const parent = getBlock(selection.parentId, root);
   const parentType = parent?.get(YjsEditorKey.block_type);
-  if (!parent || (parentType !== BlockType.Page && parentType !== BlockType.ColumnBlock &&
+  if (!parent || (parentType !== BlockType.Page && parentType !== BlockType.ColumnBlock && parentType !== BlockType.TabBlock &&
       !textTypes.has(parentType as BlockType))) return false;
   const children = getChildrenArray(parent.get(YjsEditorKey.block_children), root);
   if (!children) return false;

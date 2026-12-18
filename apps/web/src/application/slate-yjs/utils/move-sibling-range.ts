@@ -6,7 +6,7 @@ import { BlockType, CollabOrigin, YjsEditorKey, YSharedRoot } from '@/applicatio
 const allowedParents = new Set<BlockType>([
   BlockType.Page, BlockType.Paragraph, BlockType.ToggleListBlock,
   BlockType.TodoListBlock, BlockType.BulletedListBlock, BlockType.NumberedListBlock,
-  BlockType.QuoteBlock, BlockType.CalloutBlock, BlockType.ColumnBlock,
+  BlockType.QuoteBlock, BlockType.CalloutBlock, BlockType.ColumnBlock, BlockType.TabBlock,
 ]);
 
 export type SiblingMove = {
@@ -42,7 +42,8 @@ export function moveSiblingRange(root: YSharedRoot, request: SiblingMove): boole
   if (new Set(before).size !== before.length || new Set(destination).size !== destination.length ||
       sourceIds.some((id, i) => before[sourceIndex + i] !== id)) return false;
   const blocks = sourceIds.map((id) => getBlock(id, root));
-  if (blocks.some((block) => !block || block.get(YjsEditorKey.block_parent) !== sourceParentId)) return false;
+  if (blocks.some((block) => !block || block.get(YjsEditorKey.block_parent) !== sourceParentId ||
+      block.get(YjsEditorKey.block_type) === BlockType.TabBlock)) return false;
   const targetIndex = destination.indexOf(targetId);
   if (targetIndex < 0) return false;
   const sameParent = sourceParentId === targetParentId;
@@ -64,7 +65,7 @@ export function moveSiblingRange(root: YSharedRoot, request: SiblingMove): boole
 
   // Do not empty a layout column or the page, or duplicate an ID in a
   // different destination relation. Ordinary text containers keep their text.
-  if (!sameParent && ((sourceParent.get(YjsEditorKey.block_type) === BlockType.ColumnBlock ||
+  if (!sameParent && (([BlockType.ColumnBlock, BlockType.TabBlock].includes(sourceParent.get(YjsEditorKey.block_type)) ||
       sourceParent.get(YjsEditorKey.block_type) === BlockType.Page) && before.length === sourceIds.length ||
       destination.some((id) => selected.has(id)))) return false;
 

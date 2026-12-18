@@ -111,6 +111,7 @@ import { DEFAULT_CALLOUT_DATA } from '@/components/editor/components/blocks/call
 import { DEFAULT_MERMAID_CODE } from '@/components/editor/components/blocks/code/constants';
 import { createDatabaseNodeData } from '@/components/editor/components/blocks/database/utils/databaseBlockUtils';
 import { initializeMeetingSections } from '@/components/editor/components/blocks/ai-meeting/ai-meeting.import';
+import { initializeTabs } from '@/components/editor/components/blocks/interactive/tabs-data';
 import FormulaPopover from '@/components/editor/components/leaf/formula/FormulaPopover';
 import { usePanelContext } from '@/components/editor/components/panels/Panels.hooks';
 import { PanelType } from '@/components/editor/components/panels/PanelsContext';
@@ -440,6 +441,15 @@ export function SlashPanel({
         newBlockId = CustomEditor.addBelowBlock(editor, blockId, type, data);
       }
 
+      if (newBlockId && type === BlockType.TabsBlock) {
+        initializeTabs(editor, newBlockId, [
+          t('interactiveBlocks.tabName', { number: 1 }),
+          t('interactiveBlocks.tabName', { number: 2 }),
+        ]);
+        Transforms.deselect(editor);
+        return newBlockId;
+      }
+
       if (newBlockId && type === BlockType.AIMeetingBlock) {
         initializeMeetingSections(editor, newBlockId);
         Transforms.deselect(editor);
@@ -481,7 +491,7 @@ export function SlashPanel({
 
       return newBlockId;
     },
-    [editor, openPopover]
+    [editor, openPopover, t]
   );
 
   const createInlineDatabase = useCallback(
@@ -1796,6 +1806,30 @@ export function SlashPanel({
         onClick: () => {
           turnInto(BlockType.EquationBlock, {});
         },
+      },
+      {
+        label: t('interactiveBlocks.html'),
+        key: 'htmlEmbed',
+        icon: <CodeIcon />,
+        group: SlashMenuGroupKey.AdvancedBlocks,
+        keywords: ['html', 'embed', 'iframe', 'تعبیه', 'اچ تی ام ال'],
+        onClick: () => { turnInto(BlockType.HtmlEmbedBlock, { html: '' } as BlockData); },
+      },
+      {
+        label: t('interactiveBlocks.tabs'),
+        key: 'tabsBlock',
+        icon: <SimpleTableIcon />,
+        group: SlashMenuGroupKey.AdvancedBlocks,
+        keywords: ['tabs', 'tab', 'تب', 'زبانه'],
+        onClick: () => { turnInto(BlockType.TabsBlock, {}); },
+      },
+      {
+        label: t('interactiveBlocks.button'),
+        key: 'templateButton',
+        icon: <TodoListIcon />,
+        group: SlashMenuGroupKey.AdvancedBlocks,
+        keywords: ['button', 'action', 'دکمه', 'عملیات'],
+        onClick: () => { turnInto(BlockType.TemplateButtonBlock, { label: t('interactiveBlocks.newButton') } as BlockData); },
       },
       {
         label: t('document.slashMenu.name.code'),
