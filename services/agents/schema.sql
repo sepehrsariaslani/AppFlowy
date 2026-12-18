@@ -54,6 +54,31 @@ CREATE TABLE IF NOT EXISTS hambaft_agents.schedules (
   principal jsonb NOT NULL, next_at timestamptz NOT NULL DEFAULT now(),
   fingerprint text, enabled boolean NOT NULL DEFAULT false, error text
 );
+CREATE INDEX IF NOT EXISTS agent_schedule_due ON hambaft_agents.schedules(next_at) WHERE enabled;
+CREATE INDEX IF NOT EXISTS agent_running_lease ON hambaft_agents.runs(lease_until)
+  WHERE status='running' AND lease_until IS NOT NULL;
+
+-- PostgreSQL delivers notifications only after the transaction commits.
+-- Empty payloads never contain workspace or user data.
+CREATE OR REPLACE FUNCTION hambaft_agents.notify_work()
+RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $$
+BEGIN
+  PERFORM pg_notify('hambaft_agents_work', TG_ARGV[0]);
+  RETURN NEW;
+END
+$$;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid='hambaft_agents.runs'::regclass AND tgname='agent_runs_wake') THEN
+    CREATE TRIGGER agent_runs_wake AFTER INSERT OR UPDATE OF status ON hambaft_agents.runs
+      FOR EACH ROW WHEN (NEW.status='queued') EXECUTE FUNCTION hambaft_agents.notify_work('queue');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid='hambaft_agents.schedules'::regclass AND tgname='agent_schedules_wake') THEN
+    CREATE TRIGGER agent_schedules_wake AFTER INSERT OR UPDATE OF enabled,next_at ON hambaft_agents.schedules
+      FOR EACH ROW WHEN (NEW.enabled) EXECUTE FUNCTION hambaft_agents.notify_work('schedule');
+  END IF;
+END
+$$;
 CREATE UNIQUE INDEX IF NOT EXISTS agent_one_settings ON hambaft_agents.objects(workspace_id,owner_id) WHERE kind='settings';
 
 -- GoTrue enables RLS on its tables. The migration owner must be able to

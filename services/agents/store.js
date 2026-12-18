@@ -222,6 +222,16 @@ export class Store {
   async transition(id,from,to,data) {
     return (await this.pool.query("UPDATE hambaft_agents.runs SET status=$1,data=$2,updated_at=now(),lease_until=CASE WHEN $1='running' THEN now()+interval '10 minutes' ELSE NULL END WHERE id=$3 AND status=ANY($4::text[]) RETURNING id",[to,data,id,from])).rowCount > 0;
   }
+  async nextWakeDelay(includeLeases) {
+    const result=await this.pool.query(`SELECT EXTRACT(EPOCH FROM (min(due)-clock_timestamp()))::float8*1000 AS delay
+      FROM (
+        SELECT min(next_at) AS due FROM hambaft_agents.schedules WHERE enabled
+        UNION ALL
+        SELECT min(lease_until) AS due FROM hambaft_agents.runs
+        WHERE $1::boolean AND status='running' AND lease_until IS NOT NULL
+      ) deadlines`,[includeLeases]);
+    return result.rows[0]?.delay;
+  }
   async claim() {
     // A lost worker may have made an external change. Never replay it automatically.
     return (await this.pool.query(`WITH expired AS (

@@ -21,7 +21,7 @@ services:
       AGENTS_GITHUB_CLIENT_SECRET: ${AGENTS_GITHUB_CLIENT_SECRET:-}
       AGENTS_MCP_SERVERS: ${AGENTS_MCP_SERVERS:-}
     healthcheck:
-      test: ["CMD", "node", "-e", "const fs=require('node:fs'),p=process.env.AGENTS_CHATGPT_CODEX_BIN;if(p)fs.accessSync(p,fs.constants.X_OK);fetch('http://127.0.0.1:8030/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test: ["CMD-SHELL", 'if [ -n "$${AGENTS_CHATGPT_CODEX_BIN:-}" ]; then [ -x "$$AGENTS_CHATGPT_CODEX_BIN" ] || exit 1; fi; exec wget -q -Y off -O /dev/null http://127.0.0.1:8030/health']
       interval: 30s
       timeout: 5s
       retries: 3
