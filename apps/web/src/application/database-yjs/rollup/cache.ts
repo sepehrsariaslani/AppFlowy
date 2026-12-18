@@ -18,6 +18,7 @@ import { parseRollupTypeOption } from '@/application/database-yjs/fields/rollup/
 import { parseCheckboxValue } from '@/application/database-yjs/fields/text/utils';
 import { isDatabaseHistoryDocumentImmutable } from '@/application/database-yjs/immutable';
 import { getRelationRowIdsFromCell } from '@/application/database-yjs/relation/cell';
+import { getLiveDatabaseRowIds } from '@/application/database-yjs/relation/row-orders';
 import { getRowKey } from '@/application/database-yjs/row_meta';
 import { waitForDatabaseRowHydration } from '@/application/database-yjs/row.hydration';
 import {
@@ -409,7 +410,7 @@ const STRICT_NUMERIC_AGGREGATIONS = new Set<CalculationType>([
 ]);
 
 function readTypedNumber(value: unknown): number | null | undefined {
-  if (value == null || (typeof value === 'string' && !value.trim())) return null;
+  if (value === null || value === undefined || (typeof value === 'string' && !value.trim())) return null;
   if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
   if (typeof value !== 'string') return undefined;
 
@@ -564,6 +565,7 @@ async function computeRollupCellValue(
   session: ComputedSession
 ): Promise<RollupCellValue> {
   const { rollupField, database, row } = context;
+  const invoiceTotal = (rollupField as import('yjs').Map<unknown>).get('hambaftInvoiceTotalV1') === 'v1';
   const rollupOption = parseRollupTypeOption(rollupField);
 
   if (!rollupOption || !rollupOption.relation_field_id) {
@@ -622,6 +624,15 @@ async function computeRollupCellValue(
   const targetField = relatedFields?.get(rollupOption.target_field_id);
 
   if (!relatedDatabase || !targetField) return { value: '' };
+  if (invoiceTotal && (Number(targetField.get(YjsDatabaseKey.type)) !== FieldType.Formula ||
+      !relationOption.reciprocal_field_id || !context.createRow)) return invalidNumericRollup();
+  if (invoiceTotal) {
+    const live = relatedDatabase.get(YjsDatabaseKey.id) === relationOption.database_id
+      ? getLiveDatabaseRowIds(relatedDatabase)
+      : null;
+
+    if (!live || relatedRowIds.some((id) => !live.includes(id))) return invalidNumericRollup();
+  }
 
   rememberRollupTarget(rollupField, targetField);
   const storedTargetType = Number(targetField.get(YjsDatabaseKey.type)) as FieldType;
@@ -634,6 +645,7 @@ async function computeRollupCellValue(
   });
 
   if (totalRelated === 0) {
+    if (invoiceTotal && calculationType === CalculationType.Sum) return withTargetFieldType({ value: '0', rawNumeric: 0 });
     if (showAs === RollupDisplayMode.OriginalList || showAs === RollupDisplayMode.UniqueList) {
       return withTargetFieldType({ value: '', list: [], listItems: [], filterCells: [] });
     }
@@ -678,7 +690,18 @@ async function computeRollupCellValue(
     const relatedRowRoot = relatedRowDoc.getMap(YjsEditorKey.data_section);
     const relatedRow = relatedRowRoot?.get(YjsEditorKey.database_row) as YDatabaseRow | undefined;
 
-    if (!relatedRow) continue;
+    if (!relatedRow || (invoiceTotal && (relatedRow.get(YjsDatabaseKey.id) !== relatedRowId ||
+        relatedRow.get(YjsDatabaseKey.database_id) !== relationOption.database_id))) {
+      if (invoiceTotal) return withTargetFieldType(invalidNumericRollup());
+      continue;
+    }
+
+    if (invoiceTotal) {
+      const owners = getRelationRowIdsFromCell(relatedRow.get(YjsDatabaseKey.cells)?.get(relationOption.reciprocal_field_id!));
+
+      if (owners.length !== 1 || owners[0] !== context.rowId) return withTargetFieldType(invalidNumericRollup());
+    }
+
     const cell = relatedRow.get(YjsDatabaseKey.cells)?.get(rollupOption.target_field_id);
     const parsedCell = cell ? parseYDatabaseCellToCell(cell, targetField) : undefined;
     let parsedData = parsedCell?.data;
@@ -705,6 +728,10 @@ async function computeRollupCellValue(
         session,
         computeRollupInSession
       );
+
+      if (invoiceTotal && (result.error || result.rawNumeric === undefined || !Number.isFinite(result.rawNumeric))) {
+        return withTargetFieldType(invalidNumericRollup());
+      }
 
       text = result.error ? '' : result.text;
       parsedData = result.rawNumeric ?? result.rawBoolean ?? result.rawDate?.start ?? text;
@@ -849,9 +876,12 @@ async function computeRollupCellValue(
         return { value: String(nonEmptyCount), rawNumeric: nonEmptyCount };
       case CalculationType.Sum: {
         if (numericValues.length === 0) return { value: '' };
-        const sum = arithmeticSum(numericValues);
+        const total = arithmeticSum(numericValues);
 
-        if (!Number.isFinite(sum)) return invalidNumericRollup();
+        if (!Number.isFinite(total)) return invalidNumericRollup();
+
+        const sum = invoiceTotal ? Number(total.toFixed(2)) : total;
+
         return { value: formatNumericResult(targetField, sum), rawNumeric: sum };
       }
 
@@ -898,6 +928,7 @@ async function computeRollupCellValue(
           min = Math.min(min, value);
           max = Math.max(max, value);
         }
+
         const range = max - min;
 
         if (!Number.isFinite(range)) return invalidNumericRollup();
@@ -966,6 +997,7 @@ async function computeRollupCellValue(
           min = Math.min(min, timestamp);
           max = Math.max(max, timestamp);
         }
+
         const startIncludesTime = datesByTimestamp.get(min)?.includeTime;
         const endIncludesTime = datesByTimestamp.get(max)?.includeTime;
 

@@ -1,6 +1,7 @@
 import dayjs from 'dayjs';
 import { nanoid } from 'nanoid';
 import { useCallback, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { v4 as uuidv4 } from 'uuid';
 import * as Y from 'yjs';
 
@@ -10,6 +11,7 @@ import { useDatabase, useDatabaseContext, useRowMap, useSharedRoot } from '@/app
 import { CommittedRowActivationError, createCloudRow } from '@/application/database-yjs/creation/create-row';
 import { waitForDatabaseHydration } from '@/application/database-yjs/database.hydration';
 import { FieldType, FieldVisibility } from '@/application/database-yjs/database.type';
+import { writeCellToRow } from '@/application/database-yjs/dispatch/cell';
 import { normalizeRelationTypeOption, parseRelationTypeOption } from '@/application/database-yjs/fields/relation/parse';
 import { RelationLimit, RelationTypeOption } from '@/application/database-yjs/fields/relation/relation.type';
 import { createRelationField, setRelationTypeOptionValues } from '@/application/database-yjs/fields/relation/utils';
@@ -26,6 +28,7 @@ import {
   runDatabaseRowAction,
   runDatabaseRowActionForDatabase,
 } from '@/application/database-yjs/history';
+import { hasInvoiceCatalogMapping, loadInvoiceCatalogValues, planInvoiceCatalogCopy, readInvoiceCatalogMapping, writeInvoiceCatalogSnapshot } from '@/application/database-yjs/invoice-catalog-mapping';
 import { getRelationRowIdsFromCell } from '@/application/database-yjs/relation/cell';
 import { initialDatabaseRow } from '@/application/database-yjs/row';
 import { waitForDatabaseRowHydration } from '@/application/database-yjs/row.hydration';
@@ -47,6 +50,7 @@ import {
   YMapFieldTypeOption,
 } from '@/application/types';
 import { isDatabaseContainer } from '@/application/view-utils';
+import { notify } from '@/components/_shared/notify';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
 import { Log } from '@/utils/log';
 
@@ -761,6 +765,7 @@ function hasSameRelationTarget(current: RelationTypeOption, original: RelationTy
 }
 
 export function useUpdateRelationCellDispatch() {
+  const { t } = useTranslation();
   const context = useDatabaseContext();
   const currentContext = useRef(context);
 
@@ -773,7 +778,7 @@ export function useUpdateRelationCellDispatch() {
 
   const update = useCallback(
     async (rowId: RowId, fieldId: FieldId, changes: RelationCellChanges,
-      typeOption: RelationTypeOption, stillCurrent: () => boolean) => {
+      typeOption: RelationTypeOption, stillCurrent: () => boolean, resetInvoicePrice = false) => {
       if (!stillCurrent()) return;
       const sourceRowDoc = await loadRowDoc({
         databaseDoc: context.databaseDoc,
@@ -783,6 +788,80 @@ export function useUpdateRelationCellDispatch() {
       });
 
       if (!sourceRowDoc || !stillCurrent()) return;
+
+      const sourceField = database.get(YjsDatabaseKey.fields)?.get(fieldId);
+      const invoiceMapping = readInvoiceCatalogMapping(sourceField);
+      const next = applyRelationCellChangeset(
+        getRelationRowIdsFromCell(getRowFromDoc(sourceRowDoc)?.get(YjsDatabaseKey.cells)?.get(fieldId)),
+        changes,
+        typeOption.source_limit
+      );
+
+      if (hasInvoiceCatalogMapping(sourceField) && !invoiceMapping && (resetInvoicePrice || next.effectiveChanges.insertedRowIds.length)) {
+        notify.error(t('invoiceItems.catalogLoadFailed'));
+        return;
+      }
+
+      if (invoiceMapping && (resetInvoicePrice || next.effectiveChanges.insertedRowIds.length)) {
+        try {
+          if (context.canWrite !== true || !context.loadViewMeta || !loadView || !createRow ||
+              !getViewIdFromDatabaseId || typeOption.is_two_way || typeOption.source_limit !== RelationLimit.OneOnly ||
+              invoiceMapping.databaseId !== typeOption.database_id) throw new Error('Invoice catalog is unavailable');
+          const currentProducts = getRelationRowIdsFromCell(getRowFromDoc(sourceRowDoc)?.get(YjsDatabaseKey.cells)?.get(fieldId));
+          const productId = resetInvoicePrice ? currentProducts[0] : next.effectiveChanges.insertedRowIds[0];
+          const priceFieldId = invoiceMapping.fields.unitPrice?.target;
+
+          if (!productId || (resetInvoicePrice && (currentProducts.length !== 1 || !priceFieldId))) {
+            throw new Error('Invoice price is unavailable');
+          }
+
+          const original = JSON.stringify(currentProducts);
+          const values = await loadInvoiceCatalogValues({
+            mapping: invoiceMapping, productId, workspaceId: context.workspaceId, sourceViewId: context.databasePageId,
+            getViewId: getViewIdFromDatabaseId, loadView, loadViewMeta: context.loadViewMeta, createRow,
+            assertCurrent: () => { if (!stillCurrent()) throw new Error('Invoice source changed'); },
+          });
+          const row = getRowFromDoc(sourceRowDoc);
+          const currentField = database.get(YjsDatabaseKey.fields)?.get(fieldId);
+
+          if (!row || row.get(YjsDatabaseKey.id) !== rowId || row.get(YjsDatabaseKey.database_id) !== database.get(YjsDatabaseKey.id) ||
+              !stillCurrent() || JSON.stringify(readInvoiceCatalogMapping(currentField)) !== JSON.stringify(invoiceMapping) ||
+              JSON.stringify(getRelationRowIdsFromCell(row.get(YjsDatabaseKey.cells)?.get(fieldId))) !== original) {
+            throw new Error('Invoice source changed');
+          }
+
+          const cells = row.get(YjsDatabaseKey.cells);
+          const plan = resetInvoicePrice && priceFieldId
+            ? planInvoiceCatalogCopy(row, { [priceFieldId]: values[priceFieldId] }, database, productId, { resetPriceFieldId: priceFieldId })
+            : planInvoiceCatalogCopy(row, values, database, productId);
+
+          for (const write of plan.writes) {
+            if (checkExistingCellWrite(cells.get(write.fieldId), {
+              set: { [YjsDatabaseKey.data]: write.value }, delete: [YjsDatabaseKey.source_field_type],
+            }) === 'refuse') throw new Error('Invoice cell cannot be updated');
+          }
+
+          sourceRowDoc.transact(() => {
+            if (!resetInvoicePrice) {
+              const status = setRelationCellRowIds(sourceRowDoc, fieldId, next.nextRowIds, actorUid, typeOption.source_limit);
+
+              if (status === 'refused-rich-text-newer') throw new Error('Invoice product cannot be updated');
+            }
+
+            for (const write of plan.writes) {
+              writeCellToRow({ rowDoc: sourceRowDoc, row, cells, fieldId: write.fieldId,
+                fieldType: write.type, rowId, data: write.value, actorUid });
+            }
+
+            writeInvoiceCatalogSnapshot(row, plan.snapshot);
+          });
+        } catch (error) {
+          Log.warn('[invoice] catalog copy failed', error);
+          if (stillCurrent()) notify.error(t('invoiceItems.catalogLoadFailed'));
+        }
+
+        return;
+      }
 
       // The template editor edits a hidden source row that never joins
       // row_orders; reciprocal links would point real rows at that phantom
@@ -928,16 +1007,17 @@ export function useUpdateRelationCellDispatch() {
         return;
       }
     },
-    [actorUid, bindViewSync, context, createRow, database, getViewIdFromDatabaseId, loadView, rowMap]
+    [actorUid, bindViewSync, context, createRow, database, getViewIdFromDatabaseId, loadView, rowMap, t]
   );
 
   return useCallback(
-    (rowId: RowId, fieldId: FieldId, changes: RelationCellChanges, existingTarget?: RelationTypeOption) => {
+    (rowId: RowId, fieldId: FieldId, changes: RelationCellChanges, existingTarget?: RelationTypeOption, resetInvoicePrice = false) => {
       if (context.readOnly || context.canWrite === false || context.dataSource?.type === 'history') return Promise.resolve();
       const field = database.get(YjsDatabaseKey.fields)?.get(fieldId);
 
       if (!field || Number(field.get(YjsDatabaseKey.type)) !== FieldType.Relation) return Promise.resolve();
       const snapshot = parseRelationTypeOption(field);
+
       if (existingTarget && (context.canWrite !== true || !snapshot.database_id || snapshot.is_two_way ||
           !hasSameRelationTarget(snapshot, existingTarget))) return Promise.resolve();
       const stillCurrent = () => {
@@ -954,7 +1034,7 @@ export function useUpdateRelationCellDispatch() {
       };
 
       return queueRelationCellWrite(context.databaseDoc, rowId, fieldId,
-        () => update(rowId, fieldId, changes, snapshot, stillCurrent));
+        () => update(rowId, fieldId, changes, snapshot, stillCurrent, resetInvoicePrice));
     },
     [context, database, update]
   );
@@ -965,6 +1045,12 @@ export function useUpdateRelationCell(rowId: RowId, fieldId: FieldId, existingTa
 
   return useCallback((changes: RelationCellChanges) => update(rowId, fieldId, changes, existingTarget),
     [existingTarget, fieldId, rowId, update]);
+}
+
+export function useResetInvoiceCatalogPrice(rowId: RowId, fieldId: FieldId, existingTarget?: RelationTypeOption) {
+  const update = useUpdateRelationCellDispatch();
+
+  return useCallback(() => update(rowId, fieldId, {}, existingTarget, true), [existingTarget, fieldId, rowId, update]);
 }
 
 export function useUpdateRelationTypeOption(fieldId: FieldId) {

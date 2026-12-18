@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import * as Y from 'yjs';
 
 import { FieldType, FieldVisibility } from '@/application/database-yjs/database.type';
+import { readInvoiceCatalogMapping } from '@/application/database-yjs/invoice-catalog-mapping';
 import { parseRelationTypeOption } from '@/application/database-yjs/fields/relation/parse';
 import { RelationLimit } from '@/application/database-yjs/fields/relation/relation.type';
 import { createRelationField } from '@/application/database-yjs/fields/relation/utils';
@@ -412,7 +413,7 @@ it('creates an independent child table whose rows relate to products instead of 
   expect((childProductField?.get(K.type_option)?.get(String(FieldType.Relation)) as Y.Map<unknown>).get(K.database_id))
     .toBe('products');
   expect(child.order.toArray().map(({ id }) => Number(child.fields.get(id)?.get(K.type))).slice(0, 3))
-    .toEqual([FieldType.Relation, FieldType.Number, FieldType.Number]);
+    .toEqual([FieldType.Relation, FieldType.RichText, FieldType.Number]);
 });
 
 it('fails closed without adding a field if write access is gone at submission', async () => {
@@ -783,4 +784,41 @@ it('does not preview product data when read access is unconfirmed', async () => 
   expect((await screen.findByRole('alert')).textContent).toBe('subtableMigration.previewFailed');
   expect(f.addPage).not.toHaveBeenCalled();
   expect(loadView).not.toHaveBeenCalled();
+});
+
+it('loads catalog fields on request and saves the selected mapping to the child', async () => {
+  const products = database('products');
+  const child = database('created');
+  const name = new Y.Map();
+  const price = new Y.Map();
+  name.set(K.id, 'name');
+  name.set(K.name, 'نام کالا');
+  name.set(K.type, FieldType.RichText);
+  price.set(K.id, 'price');
+  price.set(K.name, 'قیمت');
+  price.set(K.type, FieldType.Number);
+  products.fields.set('name', name);
+  products.fields.set('price', price);
+  const loadView = jest.fn(async (_id: string, _a: unknown, _b: unknown, options?: { databaseId?: string }) =>
+    options?.databaseId === 'products' ? products.doc : child.doc);
+  const f = fixture({ getViewIdFromDatabaseId: jest.fn(async () => 'products-view'), loadView },
+    { initialProductDatabaseId: 'products', initialName: 'اقلام', replaceFieldId: 'product-link' }, (source) => {
+      source.fields.set('product-link', createRelationField('product-link', { database_id: 'products' }));
+    });
+
+  expect(loadView).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'invoiceItems.catalogMapping' }));
+  expect(await screen.findAllByRole('option', { name: 'نام کالا' }, { timeout: 15000 })).toHaveLength(2);
+  expect(screen.getAllByRole('option', { name: 'قیمت' })).toHaveLength(1);
+  expect(loadView).toHaveBeenCalledTimes(1);
+  fireEvent.change(screen.getByRole('combobox', { name: 'invoiceItems.description' }), { target: { value: 'name' } });
+  fireEvent.change(screen.getByRole('combobox', { name: 'relatedSubtables.lineItemUnitPrice' }), { target: { value: 'price' } });
+  await previewMigration();
+  await startMigration();
+  await confirmMigration();
+  await waitFor(() => expect(f.onClose).toHaveBeenCalledTimes(1));
+  const productField = Array.from(child.fields.values()).find((field) => readInvoiceCatalogMapping(field));
+  expect(readInvoiceCatalogMapping(productField)).toMatchObject({
+    databaseId: 'products', fields: { description: { source: 'name' }, unitPrice: { source: 'price' } },
+  });
 });

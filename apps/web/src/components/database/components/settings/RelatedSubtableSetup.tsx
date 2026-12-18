@@ -6,7 +6,6 @@ import * as Y from 'yjs';
 
 import { FieldType, useDatabase, useDatabaseContext } from '@/application/database-yjs';
 import { resolveUserAttributionUid } from '@/application/database-yjs/attribution';
-import { ensureChildTableSchema } from '@/application/database-yjs/child-table-schema';
 import { createCloudRow } from '@/application/database-yjs/creation/create-row';
 import { FieldVisibility, RowMetaKey } from '@/application/database-yjs/database.type';
 import { populateNewRowCells } from '@/application/database-yjs/dispatch/new-row-cells';
@@ -16,6 +15,8 @@ import { RelationLimit } from '@/application/database-yjs/fields/relation/relati
 import { createRelationField, setRelationTypeOptionValues } from '@/application/database-yjs/fields/relation/utils';
 import { getTypeOptions } from '@/application/database-yjs/fields/type_option';
 import { runDatabaseAction } from '@/application/database-yjs/history';
+import { type InvoiceCatalogSelection, writeInvoiceCatalogMapping } from '@/application/database-yjs/invoice-catalog-mapping';
+import { ensureInvoiceLineItemSchema, ensureInvoiceTotalField, invoiceLineItemSchemaIds } from '@/application/database-yjs/invoice-line-item-schema';
 import { readInvalidPendingSubtableCreationKeys, readPendingSubtableCreations, removeInvalidPendingSubtableCreation, removePendingSubtableCreation, writePendingSubtableCreation, type PendingSubtableCreation } from '@/application/database-yjs/pending-subtable-creation';
 import { assertLineItemOwner, assertLineItemProduct, markRelatedSubtable, markRelatedSubtableIndependent, markRelatedSubtableLineItems, RELATED_SUBTABLE_PENDING_MIGRATION_KEY, RELATED_SUBTABLE_SOURCE_FIELD_KEY, unmarkRelatedSubtable } from '@/application/database-yjs/related-subtables';
 import { getLiveDatabaseRowIds } from '@/application/database-yjs/relation/row-orders';
@@ -91,6 +92,10 @@ export default function RelatedSubtableSetup({
     : '');
   const [productFieldId, setProductFieldId] = useState('');
   const [productDatabaseId, setProductDatabaseId] = useState(initialProductDatabaseId || '');
+  const [catalogFields, setCatalogFields] = useState<Array<{ id: string; name: string; type: FieldType }>>([]);
+  const [catalogSelection, setCatalogSelection] = useState<InvoiceCatalogSelection>({});
+  const [showCatalogMapping, setShowCatalogMapping] = useState(false);
+  const [catalogState, setCatalogState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [error, setError] = useState('');
   const [issued, setIssued] = useState<Destination | 'unconfirmed'>();
   const [activePendingId, setActivePendingId] = useState<string>();
@@ -145,6 +150,8 @@ export default function RelatedSubtableSetup({
   }, [database, sourceId]);
   const selectedProductRelation = productRelations.find((field) => field.id === productFieldId);
   const productDatabase = items.find((item) => item.databaseId === productDatabaseId);
+  const productViewId = productDatabase?.viewId;
+  const { loadView, loadViewMeta, getViewIdFromDatabaseId } = context;
   const relevantPending = pendingCreations.filter((item) => item.replaceFieldId === replaceFieldId);
   const invalidPendingKeys = readInvalidPendingSubtableCreationKeys(database);
   const disabled = busy || invalidPendingKeys.length > 0 || issued === 'unconfirmed' ||
@@ -161,6 +168,42 @@ export default function RelatedSubtableSetup({
       setProductDatabaseId(productRelations[0].databaseId);
     }
   }, [initialProductDatabaseId, productFieldId, productDatabaseId, productRelations]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    setCatalogFields([]);
+    if (!showCatalogMapping || mode !== 'line-items' || !productDatabaseId || !loadView || !loadViewMeta || !getViewIdFromDatabaseId) {
+      setCatalogState('idle');
+      return;
+    }
+
+    setCatalogState('loading');
+    void (async () => {
+      const viewId = productViewId || await getViewIdFromDatabaseId(productDatabaseId);
+
+      if (!viewId) throw new Error('Catalog unavailable');
+      const view = await loadViewMeta(viewId, undefined, { authoritative: true });
+
+      if (!view || view.view_id !== viewId || (view.workspace_id && view.workspace_id !== workspaceId) ||
+          (view.access_level ?? 0) < AccessLevel.ReadOnly) throw new Error('Catalog unavailable');
+      const doc = await loadView(viewId, false, false, { databaseId: productDatabaseId, databaseMetadataOnly: true, forceFetch: true });
+      const db = doc.getMap(E.data_section).get(E.database) as YDatabase | undefined;
+
+      if (db?.get(K.id) !== productDatabaseId) throw new Error('Catalog unavailable');
+      const fields: Array<{ id: string; name: string; type: FieldType }> = [];
+
+      db.get(K.fields)?.forEach((field, id) => {
+        const type = Number(field.get(K.type)) as FieldType;
+
+        if (type === FieldType.RichText || type === FieldType.Number) fields.push({ id, name: field.get(K.name) || id, type });
+      });
+      if (!cancelled) { setCatalogFields(fields); setCatalogState('ready'); }
+    })().catch(() => { if (!cancelled) setCatalogState('error'); });
+    return () => { cancelled = true; };
+  }, [showCatalogMapping, mode, productDatabaseId, productViewId, loadView, loadViewMeta, getViewIdFromDatabaseId, workspaceId]);
+
+  useEffect(() => { setCatalogSelection({}); }, [productDatabaseId]);
 
   async function loadMigrationPreview(assertCurrent: () => void): Promise<MigrationPreview> {
     if (!database || !replaceFieldId || !productDatabaseId || !context.loadView || !context.loadViewMeta) {
@@ -601,7 +644,7 @@ export default function RelatedSubtableSetup({
         }
       }
 
-      let lineItemSchemaIds: { product: string; quantity: string; unitPrice: string } | undefined;
+      let lineItemSchemaIds: ReturnType<typeof invoiceLineItemSchemaIds> | undefined;
       let subtableReciprocalFieldId: string | undefined;
       let liveProductRowIds: Set<string> | undefined;
 
@@ -626,20 +669,27 @@ export default function RelatedSubtableSetup({
             throw new Error('Child table is no longer writable');
           }
 
-          const schemaIds = {
-            product: uuidv5(`${destination.id}:${productFieldId || productDatabaseId}:product`, uuidv5.URL),
-            quantity: uuidv5(`${destination.id}:${productFieldId || productDatabaseId}:quantity`, uuidv5.URL),
-            unitPrice: uuidv5(`${destination.id}:${productFieldId || productDatabaseId}:unit-price`, uuidv5.URL),
-          };
+          const schemaIds = invoiceLineItemSchemaIds(destination.id, productFieldId || productDatabaseId);
 
           runDatabaseAction(targetDatabase.doc, {
             type: 'doctype.child-table.initialize',
             policy: 'skip',
-          }, () => ensureChildTableSchema(targetDatabase.database, productDatabaseId, schemaIds, {
-            product: t('relatedSubtables.lineItemProduct'),
-            quantity: t('relatedSubtables.lineItemQuantity'),
-            unitPrice: t('relatedSubtables.lineItemUnitPrice'),
-          }));
+          }, () => {
+            ensureInvoiceLineItemSchema(targetDatabase.database, productDatabaseId, schemaIds, {
+              product: t('relatedSubtables.lineItemProduct'),
+              quantity: t('relatedSubtables.lineItemQuantity'),
+              unitPrice: t('relatedSubtables.lineItemUnitPrice'),
+              description: t('invoiceItems.description'),
+              unit: t('invoiceItems.unit'),
+              percentDiscount: t('invoiceItems.percentDiscount'),
+              discount: t('invoiceItems.discount'),
+              amount: t('invoiceItems.amount'),
+            });
+            const productField = targetDatabase.database.get(K.fields)?.get(schemaIds.product);
+
+            if (!productField) throw new Error('Invoice product field is unavailable');
+            writeInvoiceCatalogMapping(productField, product.database, schemaIds, catalogSelection);
+          });
           lineItemSchemaIds = schemaIds;
         } finally {
           if (targetDatabase.binding) context.scheduleDeferredCleanup?.(targetDatabase.binding.doc.guid);
@@ -799,6 +849,9 @@ export default function RelatedSubtableSetup({
         runDatabaseAction(context.databaseDoc, { type: 'relation.subtable-line-items.enable', fieldId, policy: 'skip' }, () => {
           markRelatedSubtableLineItems(lineItemField);
           hideLineItemRelationFromViews(database, fieldId);
+          if (!replaceFieldId && lineItemSchemaIds) {
+            ensureInvoiceTotalField(database, fieldId, lineItemSchemaIds.amount, t('invoiceItems.total'));
+          }
         });
       } else if (mode === 'new' && lineItemField) {
         runDatabaseAction(context.databaseDoc, { type: 'relation.subtable-independent.enable', fieldId, policy: 'skip' }, () => {
@@ -981,6 +1034,7 @@ export default function RelatedSubtableSetup({
         }
 
         runDatabaseAction(context.databaseDoc, { type: 'doctype.child-table.migration.finish', policy: 'skip' }, () => {
+          if (lineItemSchemaIds) ensureInvoiceTotalField(database, fieldId, lineItemSchemaIds.amount, t('invoiceItems.total'));
           database.get(K.views)?.forEach((view) => {
             let settings = view.get(K.field_settings);
 
@@ -1119,6 +1173,29 @@ export default function RelatedSubtableSetup({
                     .map((field) => <option key={field.databaseId} value={field.databaseId}>{field.name}</option>)}
                 </select>
               </label>
+            )}
+            {mode === 'line-items' && productDatabaseId && (
+              <section className='flex flex-col gap-2' aria-label={String(t('invoiceItems.catalogMapping'))}>
+                <p className='text-sm text-text-secondary'>{t('invoiceItems.catalogHelp')}</p>
+                <Button type='button' variant='outline' size='sm' aria-expanded={showCatalogMapping}
+                  onClick={() => setShowCatalogMapping((current) => !current)}>
+                  {t('invoiceItems.catalogMapping')}
+                </Button>
+                {catalogState === 'error' && <p role='alert'>{t('invoiceItems.catalogLoadFailed')}</p>}
+                {catalogState === 'loading' && <p>{t('loading')}</p>}
+                {catalogState === 'ready' && (['description', 'unit', 'unitPrice'] as const).map((key) => (
+                  <label key={key} className='flex flex-col gap-1'>
+                    <span>{t(key === 'unitPrice' ? 'relatedSubtables.lineItemUnitPrice' : `invoiceItems.${key}`)}</span>
+                    <select className='min-w-0 rounded border border-border-primary bg-background p-2'
+                      value={catalogSelection[key] || ''}
+                      onChange={(event) => setCatalogSelection((current) => ({ ...current, [key]: event.target.value }))}>
+                      <option value=''>{t('invoiceItems.noMapping')}</option>
+                      {catalogFields.filter((field) => field.type === (key === 'unitPrice' ? FieldType.Number : FieldType.RichText))
+                        .map((field) => <option key={field.id} value={field.id}>{field.name}</option>)}
+                    </select>
+                  </label>
+                ))}
+              </section>
             )}
             {(mode === 'new' || mode === 'line-items') && (
               <Input dir='auto' value={name} maxLength={100} onChange={(event) => setName(event.target.value)}

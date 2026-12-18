@@ -1,14 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
 
+import { useTranslation } from 'react-i18next';
+
 import { RelationCell as RelationCellType } from '@/application/database-yjs/cell.type';
-import { useDatabaseContext } from '@/application/database-yjs/context';
-import { useUpdateRelationCell } from '@/application/database-yjs/dispatch/relation';
+
+import { useDatabase, useDatabaseContext } from '@/application/database-yjs/context';
+import { useResetInvoiceCatalogPrice, useUpdateRelationCell } from '@/application/database-yjs/dispatch/relation';
 import type { RelationTypeOption } from '@/application/database-yjs/fields/relation/relation.type';
+import { readInvoiceCatalogMapping } from '@/application/database-yjs/invoice-catalog-mapping';
 import { normalizeRelationRowIds } from '@/application/database-yjs/relation/cell';
+import { YjsDatabaseKey } from '@/application/types';
 import LoadingDots from '@/components/_shared/LoadingDots';
+import { notify } from '@/components/_shared/notify';
 import NoDatabaseSelectedContent from '@/components/database/components/cell/relation/NoDatabaseSelectedContent';
 import RelationCellMenuContent from '@/components/database/components/cell/relation/RelationCellMenuContent';
 import { useRelationData } from '@/components/database/components/property/relation/useRelationData';
+import { Button } from '@/components/ui/button';
 import {
   Popover,
   PopoverContent,
@@ -32,7 +39,9 @@ function RelationCellMenu ({
   existingTarget?: RelationTypeOption;
   subtable?: boolean;
 }) {
-  const { templateEditingRowId } = useDatabaseContext();
+  const { t } = useTranslation();
+  const database = useDatabase();
+  const { templateEditingRowId, canWrite, readOnly } = useDatabaseContext();
   // Y.Array mutates in place: a memo keyed by its identity leaves stale links
   // in the menu after an unlink or a concurrent edit from another session.
   const relationRowIds = normalizeRelationRowIds(cell?.data?.toArray() ?? []);
@@ -64,6 +73,11 @@ function RelationCellMenu ({
   } = useRelationData(fieldId, { enabled: hookEnabled });
 
   const updateRelationCell = useUpdateRelationCell(rowId, fieldId, existingTarget);
+  const resetInvoicePrice = useResetInvoiceCatalogPrice(rowId, fieldId, existingTarget);
+  const [resettingPrice, setResettingPrice] = useState(false);
+  const invoiceMapping = readInvoiceCatalogMapping(database?.get(YjsDatabaseKey.fields)?.get(fieldId));
+  const canResetPrice = Boolean(invoiceMapping?.fields.unitPrice && relationRowIds.length === 1 &&
+    canWrite === true && !readOnly && !templateEditingRowId);
 
   const onAddRelationRowId = useCallback((rowId: string) => {
     void updateRelationCell({ insertedRowIds: [rowId] });
@@ -91,6 +105,18 @@ function RelationCellMenu ({
         onOpenAutoFocus={subtable ? undefined : (e) => e.preventDefault()}
         onMouseDown={subtable ? undefined : (e) => e.preventDefault()}
       >
+        {hookEnabled && canResetPrice && (
+          <div className='border-b border-border-primary p-2'>
+            <Button type='button' variant='ghost' size='sm' className='w-full justify-start' loading={resettingPrice}
+              onClick={() => {
+                setResettingPrice(true);
+                void resetInvoicePrice().catch(() => notify.error(t('invoiceItems.catalogLoadFailed')))
+                  .finally(() => setResettingPrice(false));
+              }}>
+              {t('invoiceItems.resetPrice')}
+            </Button>
+          </div>
+        )}
         {/* Catalog refreshes keep the target's query and row bindings mounted.
             The content shows loading and blocks creation until they settle. */}
         {!hookEnabled || (loading && !relatedDatabaseId) ? (

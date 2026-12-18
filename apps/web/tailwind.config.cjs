@@ -6,7 +6,9 @@ module.exports = {
   content: [
     './index.html',
     './src/**/*.{js,ts,jsx,tsx}',
+    '!./src/**/node_modules/**',
     './.storybook/**/*.{js,ts,jsx,tsx}',
+    '!./.storybook/**/node_modules/**',
   ],
   important: '#body',
   darkMode: 'class',

@@ -13,7 +13,10 @@ import { FieldType } from '@/application/database-yjs/database.type';
 import { evaluateFormulaCell } from '@/application/database-yjs/fields/formula/evaluate';
 import { collectFormulaExternalReferences } from '@/application/database-yjs/fields/formula/references';
 import { readFormulaSchema } from '@/application/database-yjs/fields/formula/schema';
+import { arithmeticSum } from '@/application/database-yjs/fields/number/finite-aggregates';
 import { parseNumberTypeOptions, stringifyDesktopNumberValue } from '@/application/database-yjs/fields/number/parse';
+import { parseRelationTypeOption } from '@/application/database-yjs/fields/relation/parse';
+import { parseRollupTypeOption } from '@/application/database-yjs/fields/rollup/parse';
 import {
   readRelatedSubtable,
   isRelatedSubtableLineItems,
@@ -49,6 +52,79 @@ export interface DatabasePrintRowDataContext {
 
 function readText(value: unknown): string {
   return typeof value === 'string' ? value : '';
+}
+
+/** A printed invoice total must include every linked, live and owned line item. */
+async function loadInvoicePrintTotal(
+  field: YDatabaseField, database: YDatabase, row: YDatabaseRow, context: DatabasePrintRowDataContext
+): Promise<string> {
+  const option = parseRollupTypeOption(field);
+  const relation = database.get(K.fields)?.get(option.relation_field_id);
+  const targetId = readRelatedSubtable(relation);
+
+  if (!relation || !targetId || !isRelatedSubtableLineItems(relation) ||
+      !context.getViewIdFromDatabaseId || !context.loadView || !context.loadViewMeta || !context.loadRowDocument) {
+    throw new Error('Invoice total is unavailable');
+  }
+
+  const relationOption = parseRelationTypeOption(relation);
+
+  if (!relationOption.reciprocal_field_id) throw new Error('Invoice ownership is unavailable');
+  const linked = getRelationRowIdsFromCell(row.get(K.cells)?.get(option.relation_field_id));
+  const viewId = await context.getViewIdFromDatabaseId(targetId);
+
+  if (!viewId) throw new Error('Invoice items are unavailable');
+  const authorize = async () => {
+    const meta = await context.loadViewMeta!(viewId, undefined, { authoritative: true });
+
+    if (!meta || meta.view_id !== viewId || (meta.workspace_id && meta.workspace_id !== context.workspaceId) ||
+        (meta.access_level ?? 0) < AccessLevel.ReadOnly) throw new Error('Invoice items are not accessible');
+  };
+
+  await authorize();
+  const doc = await context.loadView(viewId, false, false, { databaseId: targetId, databaseMetadataOnly: true, forceFetch: true });
+  const target = doc.getMap(E.data_section).get(E.database) as YDatabase | undefined;
+  const live = target && getLiveDatabaseRowIds(target);
+  const amount = target?.get(K.fields)?.get(option.target_field_id);
+
+  if (!target || target.get(K.id) !== targetId || !live || linked.some((id) => !live.includes(id)) ||
+      !amount || Number(amount.get(K.type)) !== FieldType.Formula) throw new Error('Invoice items are incomplete');
+  const schema = readFormulaSchema(target.get(K.fields));
+  const external = collectFormulaExternalReferences(amount, schema);
+
+  if (external.people || external.relations.length || external.rollups.length) throw new Error('Invoice amount requires related data');
+  const amounts: number[] = [];
+
+  for (let offset = 0; offset < linked.length; offset += 8) {
+    const batch = await Promise.all(linked.slice(offset, offset + 8).map(async (id) => {
+      const childDoc = await context.loadRowDocument!(id, {
+        requireServerFetch: true, rowDocumentSource: { database_id: targetId, database_view_id: viewId, row_id: id },
+      });
+      const child = childDoc?.getMap(E.data_section).get(E.database_row) as YDatabaseRow | undefined;
+
+      if (!child || child.get(K.id) !== id || child.get(K.database_id) !== targetId) throw new Error('Invoice item is unavailable');
+      const owners = getRelationRowIdsFromCell(child.get(K.cells)?.get(relationOption.reciprocal_field_id!));
+
+      if (owners.length !== 1 || owners[0] !== row.get(K.id)) throw new Error('Invoice item ownership changed');
+      const result = evaluateFormulaCell({ schema, field: amount, fieldId: option.target_field_id, row: child, rowId: id });
+
+      if (result.error || result.rawNumeric === undefined || !Number.isFinite(result.rawNumeric)) throw new Error('Invoice amount is invalid');
+      return result.rawNumeric;
+    }));
+
+    amounts.push(...batch);
+  }
+
+  await authorize();
+  if (JSON.stringify(linked) !== JSON.stringify(getRelationRowIdsFromCell(row.get(K.cells)?.get(option.relation_field_id)))) {
+    throw new Error('Invoice items changed during printing');
+  }
+
+  const total = arithmeticSum(amounts);
+
+  if (!Number.isFinite(total)) throw new Error('Invoice total is invalid');
+
+  return String(Number(total.toFixed(2)));
 }
 
 function getPrintableValue(
@@ -305,6 +381,12 @@ export async function buildDatabasePrintRowValues(
 
     if (description) values[databasePrintFieldDescriptionKey(fieldId)] = description;
   });
+
+  for (const [fieldId, field] of fields?.entries() ?? []) {
+    if (requestedFields.has(fieldId) && field.get('hambaftInvoiceTotalV1') === 'v1') {
+      values[fieldId] = await loadInvoicePrintTotal(field, database, row, context);
+    }
+  }
 
   await loadRelatedDescriptions(template, database, context, values);
   await loadBoundSubtableRows(template, database, row, context, currentUser, checkboxLabels, values);
