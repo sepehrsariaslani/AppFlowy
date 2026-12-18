@@ -134,8 +134,7 @@ function decimalParts(value) {
   return { digits: BigInt((match[1] === '-' ? '-' : '') + (match[2] || '0') + (match[3] ?? '')), scale };
 }
 
-function decimalCompare(a, b) {
-  const left = decimalParts(a), right = decimalParts(b);
+function decimalCompare(left, right) {
   if (!left || !right) return null;
   const scale = Math.max(left.scale, right.scale);
   const x = left.digits * 10n ** BigInt(scale - left.scale);
@@ -184,6 +183,7 @@ export function compileSimpleViewFilters(fields, rules) {
 
 function compileStoredViewFilters(nodes, fields, keys, timeZone, now) {
   let count = 0;
+  const dateDays = new Map();
   function compile(node, depth) {
     if (!node || typeof node !== 'object' || depth > 8 || ++count > 100) {
       throw new ToolError('UNSUPPORTED_CAPABILITY', 'ساختار فیلتر ذخیره‌شده نما پشتیبانی نمی‌شود.');
@@ -207,6 +207,8 @@ function compileStoredViewFilters(nodes, fields, keys, timeZone, now) {
       const formatter = noValue ? null : dayFormatter(timeZone);
       const expected = noValue || relative ? null : dateFilterContent(content, range);
       const relativeRange = relative ? relativeDays(condition, content, formatter, now) : null;
+      const start = expected ? dayKey(formatter, (range ? expected.start : expected.timestamp) * 1000) : null;
+      const end = expected && range ? dayKey(formatter, expected.end * 1000) : start;
       return (row) => {
         const raw = row.cells?.[key];
         if (raw != null && (typeof raw !== 'object' || Array.isArray(raw))) {
@@ -216,15 +218,17 @@ function compileStoredViewFilters(nodes, fields, keys, timeZone, now) {
         const value = endCondition ? (relative ? raw?.end || raw?.start : raw?.end) : raw?.start;
         if (noValue) return [6, 14].includes(condition) ? !value : Boolean(value);
         if (!value) return false;
-        const timestamp = typeof value === 'string' ? Date.parse(value) : NaN;
-        if (!Number.isFinite(timestamp)) throw new ToolError('UNSUPPORTED_CAPABILITY', 'تاریخ سلول معتبر نیست.');
-        const day = dayKey(formatter, timestamp);
+        let day = dateDays.get(value);
+        if (day === undefined) {
+          const timestamp = typeof value === 'string' ? Date.parse(value) : NaN;
+          if (!Number.isFinite(timestamp)) throw new ToolError('UNSUPPORTED_CAPABILITY', 'تاریخ سلول معتبر نیست.');
+          day = dayKey(formatter, timestamp);
+          if (dateDays.size < 2048) dateDays.set(value, day);
+        }
         if (relative) {
           const calendarDay = Date.parse(day + 'T00:00:00Z');
           return calendarDay >= relativeRange[0] && calendarDay <= relativeRange[1];
         }
-        const start = dayKey(formatter, (range ? expected.start : expected.timestamp) * 1000);
-        const end = range ? dayKey(formatter, expected.end * 1000) : start;
         return [day === start, day < start, day > start, day <= start, day >= start, day >= start && day <= end][condition % 8];
       };
     }
@@ -285,6 +289,8 @@ function compileStoredViewFilters(nodes, fields, keys, timeZone, now) {
         return values.every((id) => !selected.has(id));
       };
     }
+    const expectedNumber = type === 1 ? decimalParts(content) : null;
+    const expectedText = content.toLocaleLowerCase();
     return (row) => {
       const raw = row.cells?.[key];
       if (type === 5) {
@@ -299,11 +305,11 @@ function compileStoredViewFilters(nodes, fields, keys, timeZone, now) {
       if (type === 1) {
         if (!content.trim()) return true;
         if (!value) return false;
-        const n = decimalCompare(value, content);
+        const n = decimalCompare(decimalParts(value), expectedNumber);
         if (n === null) return false;
         return [n === 0, n !== 0, n > 0, n < 0, n >= 0, n <= 0][condition];
       }
-      const a = value.toLocaleLowerCase(), b = content.toLocaleLowerCase();
+      const a = value.toLocaleLowerCase(), b = expectedText;
       return [a === b, a !== b, a.includes(b), !a.includes(b), a.startsWith(b), a.endsWith(b)][condition];
     };
   }
@@ -412,7 +418,7 @@ function sortRows(rows, sorts, fields, keys, breakTiesById=false) {
   });
 }
 
-export async function readRelationCells({ cloud, base, token, databaseId, fields, rows, authorizeDatabase }) {
+export async function readRelationCells({ cloud, base, token, databaseId, fields, rows, authorizeDatabase, rowCache, cacheFields }) {
   const relations = fields.filter((f) => String(f.field_type).toLowerCase() === 'relation');
   if (!relations.length) return rows;
   for (const target of new Set(relations.map((f) => f.type_option?.database_id))) {
@@ -423,8 +429,20 @@ export async function readRelationCells({ cloud, base, token, databaseId, fields
   const output = [];
   for (let i = 0; i < rows.length; i += 8) {
     const batch = await Promise.all(rows.slice(i, i + 8).map(async (row) => {
-      const raw = await cloud('/api/workspace/v1/' + workspaceId + '/collab/' + row.id + '/json?collab_type=4', token);
-      const data = raw?.collab?.data;
+      let data = rowCache?.get(row.id);
+      if (!data) {
+        const raw = await cloud('/api/workspace/v1/' + workspaceId + '/collab/' + row.id + '/json?collab_type=4', token);
+        data = raw?.collab?.data;
+        if (rowCache && data?.database_id === databaseId && data.cells && typeof data.cells === 'object') {
+          const cells = {};
+          for (const field of cacheFields ?? fields) {
+            if (String(field.field_type).toLowerCase() === 'relation' && Object.hasOwn(data.cells, field.id)) {
+              cells[field.id] = data.cells[field.id];
+            }
+          }
+          rowCache.set(row.id, { database_id: data.database_id, cells });
+        }
+      }
       if (data?.database_id !== databaseId || !data.cells || typeof data.cells !== 'object') {
         throw new ToolError('VERSION_CONFLICT', 'ساختار ردیف ارتباطی تغییر کرده است.', true);
       }
@@ -452,25 +470,32 @@ export async function readRelationCells({ cloud, base, token, databaseId, fields
   return output;
 }
 
-function matches(raw, condition, field) {
-  const value = comparable(raw, field);
-  const expected = ['is_empty', 'is_not_empty'].includes(condition.operator) ? null : comparable(condition.value, field);
-  const includes = Array.isArray(value)
-    ? value.some((v) => (Array.isArray(expected) ? expected : [expected]).some((e) => compare(v, e) === 0))
-    : normalize(typeof value === 'object' ? JSON.stringify(value) : value).includes(normalize(expected));
-  switch (condition.operator) {
-    case 'is_empty': return empty(value);
-    case 'is_not_empty': return !empty(value);
-    case 'equals': return Array.isArray(value) ? includes : compare(value, expected) === 0;
-    case 'not_equals': return Array.isArray(value) ? !includes : compare(value, expected) !== 0;
-    case 'contains': return includes;
-    case 'not_contains': return !includes;
-    case 'gt': return compare(value, expected) > 0;
-    case 'gte': return compare(value, expected) >= 0;
-    case 'lt': return compare(value, expected) < 0;
-    case 'lte': return compare(value, expected) <= 0;
-    default: throw new ToolError('VALIDATION_ERROR', 'عملگر فیلتر معتبر نیست.');
-  }
+function compileCondition(condition, field) {
+  let initialized = false, expected, expectedList, expectedText;
+  return (raw) => {
+    const value = comparable(raw, field);
+    if (!initialized) {
+      expected = ['is_empty', 'is_not_empty'].includes(condition.operator) ? null : comparable(condition.value, field);
+      expectedList = Array.isArray(expected) ? expected : [expected];
+      initialized = true;
+    }
+    const includes = () => Array.isArray(value)
+      ? value.some((v) => expectedList.some((e) => compare(v, e) === 0))
+      : normalize(typeof value === 'object' ? JSON.stringify(value) : value).includes(expectedText ??= normalize(expected));
+    switch (condition.operator) {
+      case 'is_empty': return empty(value);
+      case 'is_not_empty': return !empty(value);
+      case 'equals': return Array.isArray(value) ? includes() : compare(value, expected) === 0;
+      case 'not_equals': return Array.isArray(value) ? !includes() : compare(value, expected) !== 0;
+      case 'contains': return includes();
+      case 'not_contains': return !includes();
+      case 'gt': return compare(value, expected) > 0;
+      case 'gte': return compare(value, expected) >= 0;
+      case 'lt': return compare(value, expected) < 0;
+      case 'lte': return compare(value, expected) <= 0;
+      default: throw new ToolError('VALIDATION_ERROR', 'عملگر فیلتر معتبر نیست.');
+    }
+  };
 }
 
 // Cloud returns cells by field name, disambiguating duplicate names by field id.
@@ -536,10 +561,16 @@ export async function queryRows({ cloud, base, token, args, authorizeDatabase })
     ordered = ordered.filter((r) => Object.values(r.cells ?? {}).some((v) =>
       normalize(typeof v === 'object' ? JSON.stringify(v) : v).includes(needle)));
   }
-  if (filters?.conditions?.length) ordered = ordered.filter((r) => {
-    const checks = filters.conditions.map((c) => matches(r.cells?.[keys.get(c.field_id)], c, fieldById.get(c.field_id)));
-    return filters.operator === 'and' ? checks.every(Boolean) : checks.some(Boolean);
-  });
+  if (filters?.conditions?.length) {
+    const conditions = filters.conditions.map((c) => ({
+      key: keys.get(c.field_id), matches: compileCondition(c, fieldById.get(c.field_id)),
+    }));
+    ordered = ordered.filter((row) => {
+      let matched = 0;
+      for (const condition of conditions) if (condition.matches(row.cells?.[condition.key])) matched++;
+      return filters.operator === 'and' ? matched === conditions.length : matched > 0;
+    });
+  }
   if (sorts.length) sortRows(ordered,sorts,fieldById,keys,true);
   let result = advanced ? ordered.slice(offset, offset + limit) : ordered;
   if (include_relations) result = await readRelationCells({
@@ -607,8 +638,9 @@ export async function queryGridView({ cloud, base, token, databaseId, view, args
   const byId = new Map(rows.map((r) => [r.id, r]));
   if (selected.some((id) => !byId.has(id))) throw new ToolError('VERSION_CONFLICT', 'ردیف‌های نما هنگام خواندن تغییر کردند.', true);
   let ordered = selected.map((id) => byId.get(id));
+  const rowCache = relationIds.size && args.include_relations ? new Map() : undefined;
   if (relationIds.size) ordered = await readRelationCells({ cloud, base, token, databaseId,
-    fields: fields.filter((field) => relationIds.has(field.id)), rows: ordered, authorizeDatabase });
+    fields: fields.filter((field) => relationIds.has(field.id)), rows: ordered, authorizeDatabase, rowCache, cacheFields: fields });
   const signature = digest({ view: view.id, ids, sorts, filters: view.filters, time_zone: args.time_zone,
     relative_day: relative ? dayKey(dayFormatter(args.time_zone), now) : undefined, fields: fields.map(({ id, name, field_type }) => ({ id, name, field_type })),
     cells: view.filters.length ? ordered.map((r) => [r.cells, r.relations]) :
@@ -619,7 +651,7 @@ export async function queryGridView({ cloud, base, token, databaseId, view, args
   const total = advanced ? ordered.length : ids.length;
   if (offset > total) throw new ToolError('VERSION_CONFLICT', 'جایگاه صفحه‌بندی نما معتبر نیست.');
   if (advanced) ordered = ordered.slice(offset, offset + limit);
-  if (args.include_relations) ordered = await readRelationCells({ cloud, base, token, databaseId, fields, rows: ordered, authorizeDatabase });
+  if (args.include_relations) ordered = await readRelationCells({ cloud, base, token, databaseId, fields, rows: ordered, authorizeDatabase, rowCache });
   else if (relationIds.size) ordered = ordered.map(({ relations, ...row }) => row);
   const next = offset + ordered.length;
   return { rows: ordered, total, has_more: next < total,
