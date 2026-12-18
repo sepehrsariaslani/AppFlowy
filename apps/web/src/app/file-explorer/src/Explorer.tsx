@@ -17,7 +17,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 
 import type { ExplorerInit, ExplorerItem, ExplorerOperation } from '../contracts';
 import {
-  destinationFolders, folderColumns, folderLabels, itemPath, matchesSearch, previewKind, sortItems, validPath,
+  destinationFolders, folderColumns, folderLabels, formatSize, itemPath, matchesSearch, previewKind, sortItems, validPath,
   type ExplorerTab, type SortMode, type ViewMode,
 } from './navigation';
 import { request } from './rpc';
@@ -31,13 +31,6 @@ function FileSymbol({ item }: { item: ExplorerItem }) {
   const Icon = !item.mime_type ? Folder : kind === 'image' ? Image : kind === 'audio' ? Music
     : kind === 'video' ? Video : kind === 'text' || kind === 'pdf' ? FileText : FileIcon;
   return <Icon size={18} strokeWidth={1.7} aria-hidden='true' />;
-}
-
-function formatSize(bytes: number, language: string) {
-  const units = ['B', 'KiB', 'MiB', 'GiB'];
-  const power = bytes > 0 ? Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1) : 0;
-  return new Intl.NumberFormat(language, { maximumFractionDigits: power ? 1 : 0 }).format(bytes / 1024 ** power)
-    + ' ' + units[power];
 }
 
 function formatDate(value: string, language: 'fa' | 'en') {
@@ -347,7 +340,8 @@ export function Explorer({ init }: { init: ExplorerInit }) {
         {!selected.trashed_at && selected.mime_type && <div className='preview'><Preview item={selected} labels={init.labels} /></div>}
         <MetadataList>
           <MetadataListItem label={l('kind')}>{selected.mime_type ?? l('folder')}</MetadataListItem>
-          {selected.mime_type && <MetadataListItem label={l('size')}>{formatSize(selected.size, init.language)}</MetadataListItem>}
+          {selected.mime_type && <MetadataListItem label={l('size')}>{formatSize(selected.size, init.language,
+            [l('unitByte'), l('unitKibibyte'), l('unitMebibyte'), l('unitGibibyte')])}</MetadataListItem>}
           <MetadataListItem label={l('created')}>{formatDate(selected.created_at, init.language)}</MetadataListItem>
           <MetadataListItem label={l('modified')}>{formatDate(selected.updated_at, init.language)}</MetadataListItem>
           {selected.tags.length > 0 && <MetadataListItem label={l('tags')}>{selected.tags.join(', ')}</MetadataListItem>}

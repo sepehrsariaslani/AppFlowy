@@ -6909,6 +6909,10 @@
     "changed": "Changes saved.",
     "copied": "Copied",
     "open": "Open",
-    "actions": "File actions"
+    "actions": "File actions",
+    "unitByte": "B",
+    "unitKibibyte": "KiB",
+    "unitMebibyte": "MiB",
+    "unitGibibyte": "GiB"
   }
 }

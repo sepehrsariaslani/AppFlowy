@@ -6924,6 +6924,10 @@
     "changed": "تغییرات ذخیره شدند.",
     "copied": "کپی شد",
     "open": "باز کردن",
-    "actions": "کارهای فایل"
+    "actions": "کارهای فایل",
+    "unitByte": "بایت",
+    "unitKibibyte": "کیبی‌بایت",
+    "unitMebibyte": "مبی‌بایت",
+    "unitGibibyte": "گیبی‌بایت"
   }
 }

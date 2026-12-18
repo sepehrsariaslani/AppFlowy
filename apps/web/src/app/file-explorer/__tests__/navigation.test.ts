@@ -1,6 +1,6 @@
 import type { ExplorerItem } from '../contracts';
 import {
-  destinationFolders, folderColumns, itemPath, matchesSearch, previewKind, sortItems, validPath,
+  destinationFolders, folderColumns, formatSize, itemPath, matchesSearch, previewKind, sortItems, validPath,
 } from '../src/navigation';
 
 const make = (id: string, parent_id: string | null, mime_type: string | null, name: string): ExplorerItem => ({
@@ -11,6 +11,13 @@ const root = make('root', null, null, 'پوشه');
 const child = make('child', 'root', null, 'فرزند');
 const file = { ...make('file', 'child', 'text/plain', 'گزارش'), tags: ['کتاب'] };
 const items = [root, child, file];
+
+it('formats sizes with localized numbers and binary units', () => {
+  const units = ['بایت', 'کیبی‌بایت', 'مبی‌بایت', 'گیبی‌بایت'];
+  expect(formatSize(0, 'fa', units)).toBe('۰ بایت');
+  expect(formatSize(1024, 'fa', units)).toBe('۱ کیبی‌بایت');
+  expect(formatSize(1536, 'en', ['B', 'KiB', 'MiB', 'GiB'])).toBe('1.5 KiB');
+});
 
 it('builds columns through folders and stops at files or invalid paths', () => {
   expect(itemPath(items, 'file')).toEqual(['root', 'child', 'file']);

@@ -4,6 +4,12 @@ export type ViewMode = 'columns' | 'grid' | 'list' | 'gallery';
 export type ExplorerTab = 'files' | 'favorites' | 'trash';
 export type SortMode = 'name' | 'modified' | 'size';
 
+export function formatSize(bytes: number, language: string, units: string[]): string {
+  const power = bytes > 0 ? Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1) : 0;
+  return new Intl.NumberFormat(language, { maximumFractionDigits: power ? 1 : 0 }).format(bytes / 1024 ** power)
+    + ' ' + units[power];
+}
+
 export function itemPath(items: ExplorerItem[], id: string): string[] {
   const byId = new Map(items.map((item) => [item.id, item]));
   const path: string[] = [];
