@@ -557,9 +557,18 @@ export async function queryRows({ cloud, base, token, args, authorizeDatabase })
     }
   }
   if (search) {
-    const needle=normalize(search);
-    ordered = ordered.filter((r) => Object.values(r.cells ?? {}).some((v) =>
-      normalize(typeof v === 'object' ? JSON.stringify(v) : v).includes(needle)));
+    const needle = normalize(search), normalized = new Map();
+    const includesNeedle = (value) => {
+      const raw = typeof value === 'object' ? JSON.stringify(value) : value;
+      if (typeof raw !== 'string') return normalize(raw).includes(needle);
+      let text = normalized.get(raw);
+      if (text === undefined) {
+        text = normalize(raw);
+        if (raw.length <= 2048 && normalized.size < 2048) normalized.set(raw, text);
+      }
+      return text.includes(needle);
+    };
+    ordered = ordered.filter((row) => Object.values(row.cells ?? {}).some(includesNeedle));
   }
   if (filters?.conditions?.length) {
     const conditions = filters.conditions.map((c) => ({
