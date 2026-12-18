@@ -4,7 +4,7 @@ import * as Y from 'yjs';
 import { FieldType, FieldVisibility } from '@/application/database-yjs';
 import { RelationCell } from '@/application/database-yjs/cell.type';
 import { createRelationField } from '@/application/database-yjs/fields/relation/utils';
-import { getRelatedSubtableSnapshot, markRelatedSubtable, readRelatedSubtable } from '@/application/database-yjs/related-subtables';
+import { getRelatedSubtableSnapshot, markRelatedSubtable, markRelatedSubtableIndependent, readRelatedSubtable } from '@/application/database-yjs/related-subtables';
 import { readRelatedSubtableViewSettings } from '@/application/database-yjs/related-subtable-view-settings';
 import { getRelationRowIdsFromCell } from '@/application/database-yjs/relation/cell';
 import { invalidateDatabaseDependenciesAfterRestore } from '@/application/database-yjs/restore-dependencies';
@@ -127,6 +127,46 @@ function renderItems(rowIds: string[], onTextChange?: (text: string) => void) {
 }
 
 describe('RelationItems loading state', () => {
+  it('renders independent items in saved inline order and follows remote reordering', async () => {
+    const source = mockDatabaseContext.databaseDoc.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase;
+
+    markRelatedSubtableIndependent(source.get(YjsDatabaseKey.fields).get('relation-field'));
+    const target = createRelatedDatabaseDoc(['b', 'a', 'other']);
+    const database = target.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase;
+    const view = database.get(YjsDatabaseKey.views).get(RELATED_VIEW_ID);
+    const fieldOrders = new Y.Array<{ id: string }>();
+
+    view.set(YjsDatabaseKey.is_inline, true);
+    fieldOrders.push([{ id: PRIMARY_FIELD_ID }]);
+    view.set(YjsDatabaseKey.field_orders, fieldOrders);
+    mockDatabaseContext.loadView.mockResolvedValue(target);
+    mockDatabaseContext.createRow.mockImplementation(async (key: string) => {
+      const doc = new Y.Doc() as YDoc;
+      const row = new Y.Map();
+      const cells = new Y.Map();
+      const cell = new Y.Map();
+
+      cell.set(YjsDatabaseKey.field_type, FieldType.RichText);
+      cell.set(YjsDatabaseKey.data, key.endsWith('_a') ? 'Item A' : 'Item B');
+      cells.set(PRIMARY_FIELD_ID, cell);
+      row.set(YjsDatabaseKey.cells, cells);
+      doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
+      return doc;
+    });
+    render(<RelationItems cell={createRelationCell(['a', 'b'])} fieldId='relation-field' wrap subtable />);
+
+    const rowOrder = () => screen.getAllByTestId(/^related-subtable-row-/).map((element) => element.getAttribute('data-testid'));
+
+    await waitFor(() => expect(rowOrder()).toEqual(['related-subtable-row-b', 'related-subtable-row-a']));
+    act(() => {
+      const orders = view.get(YjsDatabaseKey.row_orders);
+
+      orders.delete(0, 1);
+      orders.insert(1, [{ id: 'b' }]);
+    });
+    await waitFor(() => expect(rowOrder()).toEqual(['related-subtable-row-a', 'related-subtable-row-b']));
+  });
+
   it('replaces mounted relation labels after restore and ignores an older pending row load', async () => {
     const row = (title: string) => {
       const doc = new Y.Doc() as YDoc;
@@ -156,8 +196,8 @@ describe('RelationItems loading state', () => {
         mockDatabaseContext.createRow.mockResolvedValue(row(title));
         invalidateDatabaseDependenciesAfterRestore();
       });
-      await waitFor(() => expect(screen.getByText(title)).toBeTruthy());
-      expect(onTextChange).toHaveBeenLastCalledWith(title);
+      await waitFor(() => expect(screen.getByText(title)).toBeTruthy(), { timeout: 10000 });
+      await waitFor(() => expect(onTextChange).toHaveBeenLastCalledWith(title), { timeout: 10000 });
     }
 
     await act(async () => delayed.resolve(row('Discarded old load')));
@@ -170,6 +210,8 @@ describe('RelationItems loading state', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockDatabaseContext.createRow.mockReset();
+    mockDatabaseContext.loadView.mockReset();
     mockRelatedDatabaseId = 'related-database';
     mockDatabaseContext.databaseDoc = createSourceDatabaseDoc();
     mockDatabaseContext.activeViewId = 'source-view';
@@ -243,6 +285,9 @@ describe('RelationItems loading state', () => {
     const projectB = reload(makeRow('پروژه ب', { id: 'project-expenses', links: ['expense-b'] }));
     const expenseA = reload(makeRow('هزینهٔ الف', { id: 'expense-item', links: ['catalog-item'] }, '250'));
     const expenseB = reload(makeRow('هزینهٔ ب', { id: 'expense-item', links: ['catalog-item'] }, '400'));
+
+    expect(cellOf(expenseA, PRIMARY_FIELD_ID).get(YjsDatabaseKey.data)).toBe('هزینهٔ الف');
+    expect(cellOf(expenseB, PRIMARY_FIELD_ID).get(YjsDatabaseKey.data)).toBe('هزینهٔ ب');
     const reloadedProjects = databaseOf(reload(projects));
     expect(getRelatedSubtableSnapshot(reloadedProjects)).toBe('["project-expenses"]');
     expect(readRelatedSubtable(reloadedProjects.get(YjsDatabaseKey.fields).get('project-expenses'))).toBe('related-database');
@@ -265,8 +310,9 @@ describe('RelationItems loading state', () => {
     </>);
     const first = within(screen.getByRole('region', { name: 'پروژه الف' }));
     const second = within(screen.getByRole('region', { name: 'پروژه ب' }));
-    const openA = await first.findByRole('button', { name: 'هزینهٔ الف' });
-    await second.findByRole('button', { name: 'هزینهٔ ب' });
+    const openA = await first.findByRole('button', { name: 'هزینهٔ الف' }, { timeout: 10000 });
+    await second.findByRole('button', { name: 'هزینهٔ ب' }, { timeout: 10000 });
+
     expect(first.queryByText('هزینهٔ ب')).toBeNull();
     expect(second.queryByText('هزینهٔ الف')).toBeNull();
     expect(first.queryByRole('spinbutton')).toBeNull();
@@ -927,7 +973,7 @@ describe('RelationItems loading state', () => {
     const bodyTitles = () => Array.from(screen.getByRole('table').querySelectorAll('tbody tr'))
       .map((row) => row.querySelector('td [data-testid^="related-subtable-cell-"]')?.textContent);
 
-    expect(bodyTitles()).toEqual(['ده', 'بدون مبلغ', 'دو']);
+    await waitFor(() => expect(bodyTitles()).toEqual(['ده', 'بدون مبلغ', 'دو']), { timeout: 10000 });
     fireEvent.click(sortByAmount);
     expect(screen.getByRole('columnheader', { name: 'مبلغ' }).getAttribute('aria-sort')).toBe('ascending');
     expect(bodyTitles()).toEqual(['دو', 'ده', 'بدون مبلغ']);

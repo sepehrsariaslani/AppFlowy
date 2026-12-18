@@ -22,6 +22,8 @@ import {
   useRowOrdersSelector,
 } from '@/application/database-yjs';
 import { dashboardLoadStats } from '@/application/database-yjs/dashboard-load-stats';
+import { DatabaseTemplateFilterProvider, useDatabaseTemplateFilter } from '@/application/database-yjs/template/filter-context';
+import { writeTemplateSource } from '@/application/database-yjs/template/source';
 import {
   RowId,
   YDatabase,
@@ -683,6 +685,38 @@ describe('useProgressiveRowOrdersSelector with a row search (WP09)', () => {
     unmount();
     destroyFixture(fixture);
   });
+});
+
+it('filters by template identity together with existing view filters and follows source updates', async () => {
+  const fixture = createFixture((index) => index % 5 === 0);
+  const database = fixture.databaseDoc.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase;
+
+  writeTemplateSource(database, fixture.rowIds[0], { templateId: 'one', name: 'First' });
+  writeTemplateSource(database, fixture.rowIds[1], { templateId: 'one', name: 'First' });
+  writeTemplateSource(database, fixture.rowIds[5], { templateId: 'two', name: 'First' });
+  const context: DatabaseContextState = {
+    readOnly: false, databaseDoc: fixture.databaseDoc, databasePageId: viewId, activeViewId: viewId,
+    rowMap: fixture.rowDocs, workspaceId: 'workspace-id',
+  };
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <DatabaseContext.Provider value={context}>
+      <DatabaseTemplateFilterProvider activeViewId={viewId}>{children}</DatabaseTemplateFilterProvider>
+    </DatabaseContext.Provider>
+  );
+  const { result, unmount } = renderHook(() => ({
+    filter: useDatabaseTemplateFilter(), rows: useRowOrdersSelector(),
+  }), { wrapper });
+
+  act(() => result.current.filter.setTemplateId('one'));
+  await waitFor(() => expect(ids(result.current.rows)).toEqual([fixture.rowIds[0]]));
+  act(() => writeTemplateSource(database, fixture.rowIds[5], { templateId: 'one', name: 'Renamed' }));
+  await waitFor(() => expect(ids(result.current.rows)).toEqual([fixture.rowIds[0], fixture.rowIds[5]]));
+  act(() => result.current.filter.setTemplateId('two'));
+  await waitFor(() => expect(ids(result.current.rows)).toEqual([]));
+  act(() => result.current.filter.setTemplateId(''));
+  await waitFor(() => expect(result.current.rows).toHaveLength(100));
+  unmount();
+  destroyFixture(fixture);
 });
 
 describe('computeRowOrders', () => {

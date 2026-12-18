@@ -588,7 +588,6 @@ export default function RelatedSubtableSetup({
         const result = await context.addPage(parent.view_id, {
           layout: ViewLayout.Grid,
           name: name.trim(),
-          initial_row_count: 0,
           view_id: requestViewId,
         });
 
@@ -807,7 +806,7 @@ export default function RelatedSubtableSetup({
             is_two_way: true,
             reciprocal_field_id: fieldId,
             reciprocal_field_name: destination.name,
-            ...(mode === 'line-items' ? { source_limit: RelationLimit.OneOnly } : {}),
+            ...(mode !== 'existing' ? { source_limit: RelationLimit.OneOnly } : {}),
           });
           addFieldToAllViews(targetDatabase.database, reciprocalFieldId);
         });
@@ -832,7 +831,7 @@ export default function RelatedSubtableSetup({
             is_two_way: true,
             reciprocal_field_id: reciprocalFieldId,
             reciprocal_field_name: parentName,
-            ...(mode === 'line-items' ? { target_limit: RelationLimit.OneOnly } : {}),
+            ...(mode !== 'existing' ? { target_limit: RelationLimit.OneOnly } : {}),
           });
           markRelatedSubtable(currentField, destination.id);
           addFieldToAllViews(database, fieldId);

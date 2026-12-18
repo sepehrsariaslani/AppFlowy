@@ -17,6 +17,7 @@ import {
   useReadOnly,
 } from '@/application/database-yjs';
 import { useNewRowDispatch } from '@/application/database-yjs/dispatch';
+import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
 import { getRowKey } from '@/application/database-yjs/row_meta';
 import { getPrimaryFieldId } from '@/application/database-yjs/selector';
 import {
@@ -58,6 +59,7 @@ import DragItem from '@/components/database/components/drag-and-drop/DragItem';
 import { DragContext, useDragContextValue } from '@/components/database/components/drag-and-drop/useDragContext';
 import DatabaseRowHeader from '@/components/database/components/header/DatabaseRowHeader';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -297,6 +299,7 @@ export function DatabaseTemplateButton({
   const guid = useDocGuid();
   const createNewRow = useNewRowDispatch();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [templateSearch, setTemplateSearch] = useState('');
   const [editing, setEditing] = useState<EditingTemplate | null>(null);
   const [pendingDelete, setPendingDelete] = useState<DatabaseRowTemplate | null>(null);
   const { templates, defaultTemplateId, store } = useDatabaseRowTemplates(
@@ -330,7 +333,11 @@ export function DatabaseTemplateButton({
     data: templateDragData,
     container: templateListElement,
     reorderAction: reorderTemplates,
+    enabled: !templateSearch.trim(),
   });
+  const normalizedTemplateSearch = normalizeDatabaseSearchText(templateSearch.trim());
+  const visibleTemplates = templates.map((template, index) => ({ template, index }))
+    .filter(({ template }) => normalizeDatabaseSearchText(template.name).includes(normalizedTemplateSearch));
 
   const runBusyAction = useCallback(async (fallbackMessage: string, action: () => Promise<unknown>) => {
     if (busyRef.current) return;
@@ -929,7 +936,10 @@ export function DatabaseTemplateButton({
             {t('grid.createView', { defaultValue: 'New' })}
           </Button>
         )}
-        <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+        <DropdownMenu open={menuOpen} onOpenChange={(open) => {
+          setMenuOpen(open);
+          if (!open) setTemplateSearch('');
+        }}>
           <DropdownMenuTrigger asChild>
             <Button
               aria-label={t('grid.rowTemplate.openTemplates', { defaultValue: 'Open database templates' })}
@@ -975,9 +985,20 @@ export function DatabaseTemplateButton({
               {t('grid.rowTemplate.emptyRow', { defaultValue: 'Empty row' })}
             </DropdownMenuItem>
             <DropdownMenuSeparator className='mx-0 my-0 shrink-0' />
+            {templates.length > 0 && (
+              <Input type='search' value={templateSearch} onChange={(event) => setTemplateSearch(event.target.value)}
+                aria-label={t('grid.rowTemplate.searchTemplates')} placeholder={t('grid.rowTemplate.searchTemplates')}
+                className='my-1 shrink-0' onKeyDown={(event) => {
+                  if (event.key !== 'Escape') event.stopPropagation();
+                }} />
+            )}
             {templates.length === 0 ? (
               <div className='shrink-0 p-4 text-center text-[13px] leading-4 text-text-tertiary'>
                 {t('grid.rowTemplate.noTemplatesYet', { defaultValue: 'No templates yet' })}
+              </div>
+            ) : visibleTemplates.length === 0 ? (
+              <div className='shrink-0 p-4 text-center text-sm text-text-tertiary'>
+                {t('grid.rowTemplate.noMatchingTemplates')}
               </div>
             ) : (
               <DragContext.Provider value={templateDragContext}>
@@ -986,9 +1007,9 @@ export function DatabaseTemplateButton({
                   className='min-h-0 overflow-y-auto overscroll-contain'
                   data-testid='database-template-list'
                 >
-                  {templates.map((template, index) => (
+                  {visibleTemplates.map(({ template, index }) => (
                     <DragItem
-                      key={template.templateId}
+                      key={`${normalizedTemplateSearch ? 'search' : 'all'}:${template.templateId}`}
                       id={template.templateId}
                       className='group min-h-7 items-stretch rounded-[6px] px-[6px] focus-within:bg-fill-content-hover hover:bg-fill-content-hover'
                       dragHandleLabel={`Reorder ${template.name}`}

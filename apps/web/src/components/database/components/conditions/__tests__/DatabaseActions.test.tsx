@@ -12,6 +12,10 @@ import { WIDGET_TOOL_SLOT_CLASS, WIDGET_TOOLS_CONTAINER_CLASS } from '@/componen
 
 import { DatabaseActions } from '../DatabaseActions';
 
+jest.mock('@/components/database/components/template/DatabaseTemplateFilterAction', () => ({
+  DatabaseTemplateFilterAction: () => <div data-testid='database-template-filter' />,
+}));
+
 jest.mock('@/application/database-yjs', () => {
   const useReadOnly = jest.fn();
 
@@ -295,6 +299,7 @@ describe('DatabaseActions template support', () => {
       'sorts-button',
       'database-actions-open-as-page',
       'database-actions-search',
+      'database-template-filter',
       'database-actions-settings',
       'database-template-button',
     ]);
@@ -321,7 +326,7 @@ describe('DatabaseActions template support', () => {
     expect(screen.getByTestId('database-template-button').getAttribute('data-compact')).toBe('true');
   });
 
-  it('keeps only open-as-page and Search actions in a read-only Gallery', () => {
+  it('keeps search and the local template filter available in a read-only Gallery', () => {
     mockUseReadOnly.mockReturnValue(true);
     mockUseDatabaseViewLayout.mockReturnValue(DatabaseViewLayout.Gallery);
     mockUseDatabaseContext.mockReturnValue({
@@ -338,6 +343,7 @@ describe('DatabaseActions template support', () => {
 
     expect(screen.getByTestId('database-actions-open-as-page')).toBeTruthy();
     expect(screen.getByTestId('database-actions-search')).toBeTruthy();
+    expect(screen.getByTestId('database-template-filter')).toBeTruthy();
     expect(screen.queryByTestId('filters-button')).toBeNull();
     expect(screen.queryByTestId('sorts-button')).toBeNull();
     expect(screen.queryByTestId('database-actions-settings')).toBeNull();

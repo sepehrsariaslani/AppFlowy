@@ -17,7 +17,10 @@ import { parseSelectOptionTypeOptions } from '@/application/database-yjs/fields/
 import { parseCheckboxValue } from '@/application/database-yjs/fields/text/utils';
 import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
 import { useDatabaseDependencyRestoreRevision } from '@/application/database-yjs/restore-dependencies';
-import { readRelatedSubtable, scopedSubtableRows } from '@/application/database-yjs/related-subtables';
+import { isRelatedSubtableIndependent, readRelatedSubtable, scopedSubtableRows } from '@/application/database-yjs/related-subtables';
+import { moveIndependentSubtableRow, type SubtableMoveDirection } from '@/application/database-yjs/relation/move-subtable-row';
+import { orderSubtableRowIds } from '@/application/database-yjs/relation/row-orders';
+import { waitForDatabaseRowHydration } from '@/application/database-yjs/row.hydration';
 import {
   parseRelatedSubtableViewSettings,
   readRelatedSubtableViewSettings,
@@ -28,6 +31,7 @@ import {
 import { runDatabaseAction } from '@/application/database-yjs/history';
 import { getRowKey } from '@/application/database-yjs/row_meta';
 import { subscribeSharedYjsDeep } from '@/application/database-yjs/shared-yjs-observer';
+import { captureTokenSession, isTokenSessionCurrent } from '@/application/session/token';
 import {
   AccessLevel,
   type YDatabase,
@@ -189,6 +193,7 @@ function RelationItemValue({
 interface RelationItemsProps {
   cell: RelationCell;
   fieldId: string;
+  rowId?: string;
   onTextChange?: (text: string) => void;
   style?: CSSProperties;
   wrap: boolean;
@@ -199,6 +204,7 @@ function RelationItemsForDatabase({
   style,
   cell,
   fieldId,
+  rowId: sourceRowId,
   onTextChange,
   wrap,
   subtable,
@@ -206,6 +212,12 @@ function RelationItemsForDatabase({
 }: RelationItemsProps & { relatedDatabaseId: string | undefined }) {
   const { t } = useTranslation();
   const context = useDatabaseContextOptional();
+  const sourceDatabase = subtable
+    ? context?.databaseDoc?.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase | undefined
+    : undefined;
+  const sourceField = sourceDatabase?.get(YjsDatabaseKey.fields)?.get(fieldId);
+  const independent = Boolean(subtable && readRelatedSubtable(sourceField) === relatedDatabaseId &&
+    isRelatedSubtableIndependent(sourceField));
   const restoreRevision = useDatabaseDependencyRestoreRevision(context?.dataSource?.type !== 'history');
   // databasePageId: The main database page ID in the folder structure
   const viewId = context?.databasePageId;
@@ -223,6 +235,9 @@ function RelationItemsForDatabase({
   const [relatedViewCanWrite, setRelatedViewCanWrite] = useState(false);
 
   const [databaseDoc, setDatabaseDoc] = useState<YDoc | null>(null);
+  const targetDocRef = useRef<YDoc | null>(null);
+
+  targetDocRef.current = databaseDoc;
   const [columns, setColumns] = useState<ReturnType<typeof getRelatedSubtableColumns>>([]);
   const [limit, setLimit] = useState(20);
   const [retryRows, setRetryRows] = useState(0);
@@ -233,6 +248,8 @@ function RelationItemsForDatabase({
   const [viewSettingsReady, setViewSettingsReady] = useState(!subtable);
   const [viewSettingsEditable, setViewSettingsEditable] = useState(false);
   const [savingViewSettings, setSavingViewSettings] = useState(false);
+  const [movingRow, setMovingRow] = useState(false);
+  const movingRowRef = useRef(false);
   const [viewSettingsError, setViewSettingsError] = useState(false);
   const [rangeOpen, setRangeOpen] = useState(false);
   const rangeToggleRef = useRef<HTMLButtonElement>(null);
@@ -534,7 +551,7 @@ function RelationItemsForDatabase({
     let cancelled = false;
     const rowObserverCleanups = new Map<string, () => void>();
     const liveRelatedRowIdSet = liveRelatedRowIds === null ? null : new Set(liveRelatedRowIds);
-    const targetRowIds = subtable ? scopedSubtableRows(rowIds, liveRelatedRowIds).slice(0, limit) :
+    const targetRowIds = subtable ? (independent ? liveRelatedRowIds ?? [] : scopedSubtableRows(rowIds, liveRelatedRowIds)).slice(0, limit) :
       liveRelatedRowIdSet === null ? rowIds : rowIds.filter((rowId) => liveRelatedRowIdSet.has(rowId));
 
     if (targetRowIds.length === 0) {
@@ -597,7 +614,7 @@ function RelationItemsForDatabase({
       rowObserverCleanups.forEach((cleanup) => cleanup());
       rowObserverCleanups.clear();
     };
-  }, [createRow, docGuid, hasRelatedRows, liveRelatedRowIds, relatedFieldId, relatedViewId, rowIds, restoreRevision, subtable, limit, retryRows]);
+  }, [createRow, docGuid, hasRelatedRows, independent, liveRelatedRowIds, relatedFieldId, relatedViewId, rowIds, restoreRevision, subtable, limit, retryRows]);
 
   useEffect(() => {
     handleUpdateRowIds();
@@ -645,8 +662,9 @@ function RelationItemsForDatabase({
     const updateMembership = () => {
       const databaseRowIds = observedDatabase ? getLiveDatabaseRowIds(observedDatabase) : null;
       const databaseRowIdSet = databaseRowIds === null ? null : new Set(databaseRowIds);
-      const nextLiveRowIds =
-        databaseRowIdSet === null ? null : rowIds.filter((rowId) => databaseRowIdSet.has(rowId)).sort();
+      const nextLiveRowIds = databaseRowIdSet === null ? null : independent && observedDatabase
+        ? orderSubtableRowIds(observedDatabase, relatedViewId ?? '', rowIds)
+        : rowIds.filter((rowId) => databaseRowIdSet.has(rowId)).sort();
 
       setLiveRelatedRowIds((current) => {
         if (current === nextLiveRowIds) return current;
@@ -768,7 +786,7 @@ function RelationItemsForDatabase({
       cleanupFields?.();
       detachMembership();
     };
-  }, [databaseDoc, hasRelatedRows, relatedViewId, rowIds, subtable, savedViewSettings.columns]);
+  }, [databaseDoc, hasRelatedRows, independent, relatedViewId, rowIds, subtable, savedViewSettings.columns]);
 
   useEffect(() => {
     if (columns.length > 0 && subtableSort && !sortColumn) setSubtableSort(null);
@@ -893,7 +911,7 @@ function RelationItemsForDatabase({
   }, [draftViewSettingsJson, fieldId, relatedDatabaseId, savingViewSettings, viewSettingsEditable]);
 
   if (subtable) {
-    const scoped = scopedSubtableRows(rowIds, liveRelatedRowIds);
+    const scoped = independent ? liveRelatedRowIds ?? [] : scopedSubtableRows(rowIds, liveRelatedRowIds);
     const page = scoped.slice(0, limit);
     const displayed = page.filter((rowId) => rows?.[rowId]);
     const canRetryRows = displayed.length < page.length;
@@ -1046,6 +1064,47 @@ function RelationItemsForDatabase({
 
     const hasFilters = searchActive || Boolean(rangeColumn || (checkColumn && checkState) ||
       hasDateFilter || (selectColumn && selectOptionId));
+
+    const canMoveRows = Boolean(independent && canEditRelatedRows && sourceRowId && sourceViewId && relatedViewId &&
+      databaseDoc && context?.loadViewMeta && !context.isDashboardWidget && !context.isDocumentBlock &&
+      !context.templateEditingRowId && !sortColumn && !hasFilters);
+
+    const moveRow = async (rowId: string, direction: SubtableMoveDirection) => {
+      if (!canMoveRows || movingRowRef.current || !context || !sourceRowId || !sourceViewId || !relatedViewId ||
+          !databaseDoc || !rows || !context.loadViewMeta) return;
+
+      movingRowRef.current = true;
+      setMovingRow(true);
+      const session = captureTokenSession();
+
+      try {
+        const sourceRow = context.rowMap?.[sourceRowId] ?? await context.ensureRow?.(sourceRowId);
+        const hydrated = sourceRow ? await waitForDatabaseRowHydration(sourceRow) : null;
+        const [sourceMeta, targetMeta] = await Promise.all([
+          context.loadViewMeta(sourceViewId, undefined, { authoritative: true }),
+          context.loadViewMeta(relatedViewId, undefined, { authoritative: true }),
+        ]);
+        const current = contextRef.current;
+
+        if (!hydrated || !isTokenSessionCurrent(session) || !current || current.databaseDoc !== context.databaseDoc ||
+            (current.activeViewId || current.databasePageId) !== sourceViewId || current.workspaceId !== context.workspaceId ||
+            current.canWrite !== true || current.readOnly || current.dataSource?.type === 'history' || current.isDashboardWidget ||
+            current.isDocumentBlock || current.templateEditingRowId || targetDocRef.current !== databaseDoc ||
+            !sourceMeta || sourceMeta.view_id !== sourceViewId || sourceMeta.is_locked ||
+            (sourceMeta.workspace_id && sourceMeta.workspace_id !== context.workspaceId) ||
+            (sourceMeta.access_level ?? 0) < AccessLevel.ReadAndWrite || !targetMeta || targetMeta.view_id !== relatedViewId ||
+            targetMeta.is_locked || (targetMeta.workspace_id && targetMeta.workspace_id !== context.workspaceId) ||
+            (targetMeta.access_level ?? 0) < AccessLevel.ReadAndWrite) throw new Error('Subtable access changed');
+        moveIndependentSubtableRow({ sourceDoc: current.databaseDoc, sourceRowDoc: hydrated, sourceRowId,
+          fieldId, targetDoc: databaseDoc, targetRows: rows, rowId, direction });
+      } catch {
+        notify.error(t('relatedSubtables.moveRowFailed'));
+      } finally {
+        movingRowRef.current = false;
+        setMovingRow(false);
+      }
+    };
+
     const formatCount = new Intl.NumberFormat(locale);
     const clearFilters = () => {
       resultCountRef.current?.focus();
@@ -1343,6 +1402,8 @@ function RelationItemsForDatabase({
               rowIds={ordered}
               columns={columns}
               canWrite={canEditRelatedRows}
+              onMoveRow={canMoveRows ? moveRow : undefined}
+              movingRow={movingRow}
               renderReadOnlyCell={(_rowId, rowDoc, column) =>
                 Number(column.field.get(YjsDatabaseKey.type)) === FieldType.Checkbox
                   ? t(checkboxLabels[readSubtableCheckbox(relatedRowCells(rowDoc)?.get(column.id))])

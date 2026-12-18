@@ -46,6 +46,7 @@ import { DASHBOARD_LOADING } from '@/application/database-yjs/dashboard-loading'
 import { filterOwnedTabViewIds } from '@/application/database-yjs/dashboard-owned-views';
 import { getSearchableFields, normalizeSearchQuery, searchRows, type SearchTextOptions } from '@/application/database-yjs/database-search';
 import { decodeCellToText } from '@/application/database-yjs/decode';
+import { useTemplateSourceScope } from '@/application/database-yjs/template/filter-context';
 import {
   collectFormulaExternalReferences,
   compileFormula,
@@ -2337,6 +2338,7 @@ export function useDatabaseGroupingSelector(layout: DatabaseViewLayout): Databas
   const view = useDatabaseView();
   const viewId = useDatabaseViewId();
   const database = useDatabase();
+  const templateScope = useTemplateSourceScope(database);
   const fields = useDatabaseFields();
   const persistedGroups = view?.get(YjsDatabaseKey.groups);
   const persistedGroup = persistedGroups?.toArray()?.[0];
@@ -2457,11 +2459,11 @@ export function useDatabaseGroupingSelector(layout: DatabaseViewLayout): Databas
 
     const all = materializeVisibleRowOrders(sourceRowOrders, inlineRowOrders?.toJSON() as Row[] | undefined);
 
-    if (!all || !rowIdScope) return all;
-    const allowed = new Set(rowIdScope.rowIds);
+    if (!all || (!rowIdScope && !templateScope.rowIds)) return all;
+    const allowed = rowIdScope ? new Set(rowIdScope.rowIds) : undefined;
 
-    return all.filter(({ id }) => allowed.has(id));
-  }, [groupingViewRevision, inlineRowOrders, rawRowOrders, rowOrders, rowIdScope]);
+    return all.filter(({ id }) => (!allowed || allowed.has(id)) && (!templateScope.rowIds || templateScope.rowIds.has(id)));
+  }, [groupingViewRevision, inlineRowOrders, rawRowOrders, rowOrders, rowIdScope, templateScope]);
   const groupingRowsSnapshot = useSyncExternalStore(
     groupingRowsStore.subscribe,
     groupingRowsStore.getSnapshot,
@@ -3092,6 +3094,7 @@ export function useProgressiveRowOrdersSelector(options?: RowOrdersSelectorOptio
   const fields = useDatabaseFields();
   const viewFilters = view?.get(YjsDatabaseKey.filters);
   const database = useDatabase();
+  const templateScope = useTemplateSourceScope(database);
   const inlineRowOrders = getInlineViewRowOrders(database);
   const databaseContext = useDatabaseContext();
   const {
@@ -3107,11 +3110,14 @@ export function useProgressiveRowOrdersSelector(options?: RowOrdersSelectorOptio
     peekRowDocFromSeed,
   } = databaseContext;
   const scopedRowIds = useMemo(() => (rowIdScope ? new Set(rowIdScope.rowIds) : undefined), [rowIdScope]);
-  const rowScopeKey = rowIdScope?.scopeKey ?? '';
+  const rowScopeKey = [rowIdScope?.scopeKey, templateScope.templateId && `template:${templateScope.templateId}`]
+    .filter(Boolean).join('|');
   const applyRowIdScope = useCallback(
     (sourceRows: Row[] | undefined) =>
-      sourceRows && scopedRowIds ? sourceRows.filter(({ id }) => scopedRowIds.has(id)) : sourceRows,
-    [scopedRowIds]
+      sourceRows && (scopedRowIds || templateScope.rowIds)
+        ? sourceRows.filter(({ id }) => (!scopedRowIds || scopedRowIds.has(id)) && (!templateScope.rowIds || templateScope.rowIds.has(id)))
+        : sourceRows,
+    [scopedRowIds, templateScope.rowIds]
   );
   const { blobPrefetchComplete, seedsReady } = useRowPassState(databaseContext);
   const extraFilters = useDatabaseExtraFilters();
@@ -3195,7 +3201,7 @@ export function useProgressiveRowOrdersSelector(options?: RowOrdersSelectorOptio
   // computing it again. A search, a formula, a relation, a rollup or a
   // person's name reads more than the row, so those results are not kept.
   const derivedRowOrdersCacheable =
-    !rowIdScope &&
+    !rowIdScope && !templateScope.templateId &&
     !isHistory &&
     !searchQuery &&
     Boolean(peekRowDocFromSeed) &&
@@ -4129,7 +4135,7 @@ export function useProgressiveRowOrdersSelector(options?: RowOrdersSelectorOptio
     rowOrdersState.workspaceId === workspaceId &&
     rowOrdersState.dataSourceId === dataSource?.id &&
     (rowOrdersState.conditionSignature === liveConditionSignature ||
-      (!rowIdScope && rowOrdersState.viewId === viewId &&
+      (!rowIdScope && !templateScope.templateId && rowOrdersState.viewId === viewId &&
         (rowOrdersState.filters !== filters || (rowOrdersState.query ?? '') !== searchQuery)));
   const { rows: publishedRows, hydrating: publishedHydration } = rowOrdersState;
 

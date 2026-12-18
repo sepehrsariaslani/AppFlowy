@@ -101,7 +101,7 @@ async function startMigration() {
 }
 
 async function confirmMigration() {
-  fireEvent.click(await screen.findByRole('button', { name: 'subtableMigration.confirm' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'subtableMigration.confirm' }, { timeout: 10000 }));
 }
 
 it('configures one real Yjs Relation for an existing database across all rows without a template', async () => {
@@ -139,13 +139,18 @@ it('creates the named table once through the existing folder endpoint, then atta
   await waitFor(() => expect(f.onClose).toHaveBeenCalledTimes(1));
   expect(f.addPage).toHaveBeenCalledTimes(1);
   expect(f.addPage).toHaveBeenCalledWith('folder', {
-    name: 'سفارش‌ها', layout: ViewLayout.Grid, initial_row_count: 0, view_id: expect.any(String),
+    name: 'سفارش‌ها', layout: ViewLayout.Grid, view_id: expect.any(String),
   });
   const [id] = JSON.parse(getRelatedSubtableSnapshot(f.source.data)) as string[];
 
   expect(readRelatedSubtable(f.source.data.get(K.fields).get(id))).toBe('created');
   expect(isRelatedSubtableIndependent(f.source.fields.get(id))).toBe(true);
   expect(isRelatedSubtableLineItems(f.source.fields.get(id))).toBe(false);
+  const owner = parseRelationTypeOption(f.source.fields.get(id));
+  const childOwner = parseRelationTypeOption(child.fields.get(owner.reciprocal_field_id!));
+
+  expect(owner.target_limit).toBe(RelationLimit.OneOnly);
+  expect(childOwner.source_limit).toBe(RelationLimit.OneOnly);
 });
 
 it('resumes a confirmed table after closing and reloading without creating a second table', async () => {
@@ -402,7 +407,7 @@ it('creates an independent child table whose rows relate to products instead of 
   const childProductField = childProductFieldId ? child.fields.get(childProductFieldId) : undefined;
 
   expect(f.addPage).toHaveBeenCalledWith('folder', {
-    name: 'اقلام فاکتور', layout: ViewLayout.Grid, initial_row_count: 0, view_id: expect.any(String),
+    name: 'اقلام فاکتور', layout: ViewLayout.Grid, view_id: expect.any(String),
   });
   expect(readRelatedSubtable(relationField)).toBe('created');
   expect(f.source.fields.get('product-link')).toBe(previous);

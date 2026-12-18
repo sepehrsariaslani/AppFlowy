@@ -35,8 +35,8 @@ export function RelationCell({
         </div>
       ) : null;
 
-    return <RelationItems cell={cell} fieldId={fieldId} onTextChange={onTextChange} style={style} wrap={wrap} />;
-  }, [cell, wrap, fieldId, onTextChange, placeholder, style]);
+    return <RelationItems cell={cell} fieldId={fieldId} rowId={rowId} onTextChange={onTextChange} style={style} wrap={wrap} />;
+  }, [cell, wrap, fieldId, rowId, onTextChange, placeholder, style]);
 
   return (
     <div className='relative w-full'>

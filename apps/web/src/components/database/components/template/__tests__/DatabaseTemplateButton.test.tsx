@@ -11,6 +11,7 @@ import { createCloudRow, type CloudRowCreationIntent } from '@/application/datab
 import { FieldType, RowMetaKey } from '@/application/database-yjs/database.type';
 import { getMetaIdMap, getRowKey } from '@/application/database-yjs/row_meta';
 import { DatabaseRowTemplateStore } from '@/application/database-yjs/template';
+import { templateSourceRowIds } from '@/application/database-yjs/template/source';
 import templateInterop from '@/application/database-yjs/template/__tests__/fixtures/row_template_interop.json';
 import { getCachedProviderDoc } from '@/application/db';
 import { createFirstBodyDraft } from '@/application/row-document/first-body-actions';
@@ -672,6 +673,7 @@ describe('DatabaseTemplateButton', () => {
       expect.objectContaining({ template: expect.objectContaining({ templateId: template.templateId }) })
     );
     expect(navigateToRow).toHaveBeenCalledWith(rowId);
+    expect(templateSourceRowIds(database, template.templateId)).toEqual([rowId]);
   });
 
   it('offers an explicit empty row after a missing default template without changing that default', async () => {
@@ -816,6 +818,28 @@ describe('DatabaseTemplateButton', () => {
       expect.objectContaining({ template: expect.objectContaining({ templateId: template.templateId }) })
     );
     expect(navigateToRow).toHaveBeenCalledWith(rowId);
+    expect(templateSourceRowIds(database, template.templateId)).toEqual([rowId]);
+  });
+
+  it('searches template names using Persian and Arabic keyboard variants', async () => {
+    const { Wrapper, database } = setup();
+    const store = new DatabaseRowTemplateStore(database);
+    const base = {
+      docViewId: 'document', isDocumentEmpty: true, embeddedDatabases: [], defaultCells: {},
+      createdAtMs: 1, updatedAtMs: 1,
+    };
+
+    store.upsert({ ...base, templateId: 'one', name: 'گزارش کیفی' });
+    store.upsert({ ...base, templateId: 'two', name: 'سفارش' });
+    render(<DatabaseTemplateButton />, { wrapper: Wrapper });
+    await openMenu();
+    const search = screen.getByRole('searchbox');
+
+    fireEvent.change(search, { target: { value: 'كيفي' } });
+    expect(screen.getByTestId('database-template-one')).toBeTruthy();
+    expect(screen.queryByTestId('database-template-two')).toBeNull();
+    fireEvent.change(search, { target: { value: 'نام دیگر' } });
+    expect(screen.queryByTestId('database-template-one')).toBeNull();
   });
 
   it('sets defaults, duplicates next to the source, reorders, and deletes templates', async () => {

@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { DatabaseContext, type DatabaseContextState } from '@/application/database-yjs/context';
+import type { SubtableMoveDirection } from '@/application/database-yjs/relation/move-subtable-row';
 import type { YDatabaseField, YDoc } from '@/application/types';
 import RowPropertyCell from '@/components/database/components/database-row/RowPropertyCell';
 
@@ -15,6 +16,8 @@ interface RelatedSubtableGridProps {
   rowIds: string[];
   columns: RelatedSubtableColumn[];
   canWrite: boolean;
+  onMoveRow?: (rowId: string, direction: SubtableMoveDirection) => void | Promise<void>;
+  movingRow?: boolean;
   renderReadOnlyCell: (rowId: string, rowDoc: YDoc, column: RelatedSubtableColumn) => ReactNode;
   onOpenRow?: (rowId: string) => void;
 }
@@ -27,6 +30,8 @@ export default function RelatedSubtableGrid({
   rowIds,
   columns,
   canWrite,
+  onMoveRow,
+  movingRow,
   renderReadOnlyCell,
   onOpenRow,
 }: RelatedSubtableGridProps) {
@@ -53,13 +58,14 @@ export default function RelatedSubtableGrid({
   return (
     <DatabaseContext.Provider value={cellContext}>
       <tbody data-testid='related-subtable-editable-grid'>
-        {rowIds.map((rowId) => {
+        {rowIds.map((rowId, rowIndex) => {
           if (!rows[rowId]) return null;
 
           return (
             <tr key={rowId} data-testid={`related-subtable-row-${rowId}`}>
               {columns.map((column, index) => {
                 const readOnlyValue = canWrite ? null : renderReadOnlyCell(rowId, rows[rowId], column);
+
                 return (
                 <td key={column.id} dir='auto' className='min-w-24 break-words border-b border-border-primary p-2 align-top'>
                   <div className='flex min-w-0 items-center gap-1'>
@@ -82,6 +88,20 @@ export default function RelatedSubtableGrid({
                       >
                         <span aria-hidden='true'>↗</span>
                       </button>
+                    )}
+                    {canWrite && index === 0 && onMoveRow && (
+                      <div className='flex shrink-0 items-center'>
+                        {(['up', 'down'] as const).map((direction) => (
+                          <button key={direction} type='button'
+                            className='min-h-11 min-w-11 rounded text-text-action enabled:hover:bg-fill-content-hover disabled:opacity-40 focus-visible:outline focus-visible:outline-2 sm:min-h-8 sm:min-w-8'
+                            aria-label={t(direction === 'up' ? 'relatedSubtables.moveRowUp' : 'relatedSubtables.moveRowDown')}
+                            title={t(direction === 'up' ? 'relatedSubtables.moveRowUp' : 'relatedSubtables.moveRowDown')}
+                            disabled={movingRow || (direction === 'up' ? rowIndex === 0 : rowIndex === rowIds.length - 1)}
+                            onClick={() => void onMoveRow(rowId, direction)}>
+                            <span aria-hidden='true'>{direction === 'up' ? '↑' : '↓'}</span>
+                          </button>
+                        ))}
+                      </div>
                     )}
                   </div>
                 </td>

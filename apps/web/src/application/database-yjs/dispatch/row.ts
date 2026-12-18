@@ -47,6 +47,7 @@ import {
   executeDatabaseOperations as executeOperations,
   getOrCreateDatabaseHistoryManager,
   registerDatabaseHistoryRowDoc,
+  runDatabaseAction,
   runDatabaseRowAction,
 } from '@/application/database-yjs/history';
 import { isDatabaseHistoryDocumentImmutable } from '@/application/database-yjs/immutable';
@@ -66,6 +67,7 @@ import {
   readTemplateDocumentEmptiness,
 } from '@/application/database-yjs/template/document';
 import { duplicateTimelineRowDependencyLinks } from '@/application/database-yjs/timeline-layout';
+import { writeTemplateSource } from '@/application/database-yjs/template/source';
 import { deleteCollabDB, getCachedProviderDoc } from '@/application/db';
 import { ClientValidationError } from '@/application/errors/client-validation-error';
 import {
@@ -836,6 +838,15 @@ export function useNewRowDispatch() {
           }
 
           if (!workspaceId) throw new Error('A workspace is required to create a row');
+          // Reserve the source before submission so an acknowledged creation
+          // remains attributable even if activation or the browser is interrupted.
+          // A failed request can leave a harmless key for a row that does not exist.
+          if (selectedTemplate) {
+            runDatabaseAction(databaseDoc, { type: 'row.template.source', policy: 'skip' }, () => {
+              writeTemplateSource(database, rowId, selectedTemplate);
+            });
+          }
+
           await createCloudRow({
             workspaceId,
             databaseId: database.get(YjsDatabaseKey.id),

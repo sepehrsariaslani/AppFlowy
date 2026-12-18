@@ -15,7 +15,8 @@ import FiltersButton from '@/components/database/components/conditions/FiltersBu
 import SortsButton from '@/components/database/components/conditions/SortsButton';
 import Settings from '@/components/database/components/settings/Settings';
 import { DatabaseTemplateButton } from '@/components/database/components/template';
-import { getDashboardWidgetTools, WidgetTool } from '@/components/database/dashboard/widget-tools';
+import { DatabaseTemplateFilterAction } from '@/components/database/components/template/DatabaseTemplateFilterAction';
+import { getDashboardWidgetTools, TEMPLATE_LAYOUTS, WidgetTool } from '@/components/database/dashboard/widget-tools';
 import { useOpenDatabaseAsPage } from '@/components/database/hooks';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -84,6 +85,7 @@ export function DatabaseActions() {
           context: 'standalone',
         });
   const has = (tool: WidgetTool) => tools.includes(tool);
+  const hasTemplateFilter = layout !== null && TEMPLATE_LAYOUTS.has(layout);
   const compact = layout !== null && CARD_SEARCH_LAYOUTS.has(layout);
   const settingsButton = (
     <Button
@@ -97,7 +99,7 @@ export function DatabaseActions() {
     </Button>
   );
 
-  if (tools.length === 0 && !isDocumentBlock && layout !== DatabaseViewLayout.Form) return null;
+  if (tools.length === 0 && !isDocumentBlock && layout !== DatabaseViewLayout.Form && !hasTemplateFilter) return null;
 
   return (
     <div
@@ -127,6 +129,7 @@ export function DatabaseActions() {
         </Tooltip>
       )}
       {has('search') ? <DatabaseSearchAction compact={compact} key={activeViewId} /> : null}
+      {hasTemplateFilter ? <DatabaseTemplateFilterAction key={`template-filter:${activeViewId}`} /> : null}
       {has('settings') && layout !== null ? (
         layout === DatabaseViewLayout.Gallery ? (
           <Settings layout={layout}>{settingsButton}</Settings>

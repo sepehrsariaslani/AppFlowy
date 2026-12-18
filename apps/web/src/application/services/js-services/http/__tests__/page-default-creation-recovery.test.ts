@@ -3,6 +3,7 @@ import {
   AtomicCreationRecord, captureAtomicCreationOwner, findPendingAtomicCreation, recoverAtomicCreation,
   listPendingAtomicCreations, runAtomicCreation,
 } from '@/application/atomic-creation';
+import { db } from '@/application/db';
 import { DatabaseViewLayout, ViewLayout } from '@/application/types';
 
 import { verifyCreatedPage } from '../created-page-hydration';
@@ -12,7 +13,18 @@ jest.mock('@/application/atomic-creation', () => ({
   assertAtomicCreationAvailable: jest.fn(), atomicRead: jest.fn(), captureAtomicCreationOwner: jest.fn(),
   findPendingAtomicCreation: jest.fn(), listPendingAtomicCreations: jest.fn(), recoverAtomicCreation: jest.fn(), runAtomicCreation: jest.fn(),
   parseAtomicCreationRequest: (record: { requestJson: string }) => JSON.parse(record.requestJson),
-  AtomicCreationPendingError: class extends Error {},
+  AtomicCreationPendingError: class extends Error {
+    committed: boolean;
+    cause: unknown;
+    constructor(record: AtomicCreationRecord, cause: unknown) {
+      super('Pending');
+      this.committed = record.state === 'committed';
+      this.cause = cause;
+    }
+  },
+}));
+jest.mock('@/application/db', () => ({
+  db: { transaction: jest.fn(), atomic_creation: { get: jest.fn(), delete: jest.fn() } },
 }));
 jest.mock('../created-page-hydration', () => ({ verifyCreatedPage: jest.fn() }));
 
@@ -68,6 +80,60 @@ it('recovers a pending embedded database by its stable container ID', async () =
   });
   expect(assertAtomicCreationAvailable).not.toHaveBeenCalled();
   expect(atomicRead).not.toHaveBeenCalled();
+  expect(runAtomicCreation).not.toHaveBeenCalled();
+});
+
+it('replaces only a rejected legacy empty Grid after confirming the container is absent', async () => {
+  const legacy: AtomicCreationRecord<'database'> = {
+    id: 'database-journal', serverUrl: 'server', userId: 'user', workspaceId: 'workspace',
+    kind: 'database', logicalTarget: 'primary', requestId: 'legacy', state: 'pending', createdAt: 1,
+    requestJson: JSON.stringify({
+      schema_version: 'v1', request_id: 'legacy', parent_view_id: 'folder', name: 'Table',
+      position: { kind: 'start' }, container_id: 'container',
+      database: { database_id: 'database', view_id: 'primary', name: 'Grid', layout: DatabaseViewLayout.Grid,
+        embedded: true, responses_view_id: null, initial_row_ids: [], timezone_id: null },
+    }),
+  };
+
+  jest.mocked(listPendingAtomicCreations).mockResolvedValueOnce([legacy]).mockResolvedValueOnce([]);
+  jest.mocked(recoverAtomicCreation).mockRejectedValueOnce(
+    new AtomicCreationPendingError(legacy, { sourceDomain: 'appflowy.server', code: 1008 })
+  );
+  jest.mocked(atomicRead)
+    .mockRejectedValueOnce({ sourceDomain: 'appflowy.server', code: -2 })
+    .mockResolvedValueOnce({ view_id: 'folder', children: [], layout: ViewLayout.Document, is_space: true } as never);
+  jest.mocked(db.atomic_creation.get).mockResolvedValue(legacy as never);
+  jest.mocked(db.transaction).mockImplementation(async (_mode, _table, operation) => operation() as never);
+  jest.mocked(runAtomicCreation).mockResolvedValue({ view_id: 'primary', database_id: 'new-database' });
+
+  await expect(createDefaultPage('workspace', 'folder', {
+    layout: ViewLayout.Grid, name: 'Table', view_id: 'container',
+  })).resolves.toEqual({ view_id: 'primary', database_id: 'new-database' });
+  expect(db.atomic_creation.delete).toHaveBeenCalledWith(legacy.id);
+  expect(atomicRead).toHaveBeenCalledWith(owner, '/api/workspace/workspace/view/container');
+  const request = jest.mocked(runAtomicCreation).mock.calls[0][0].request;
+
+  expect(request).toMatchObject({ container_id: 'container', database: { initial_row_ids: expect.any(Array) } });
+  expect('database' in request && request.database.initial_row_ids).toHaveLength(3);
+});
+
+it.each(['transport', 'readable'] as const)('keeps the original request when legacy recovery is %s', async (scenario) => {
+  const legacy: AtomicCreationRecord<'database'> = {
+    ...record, id: 'database-journal', kind: 'database', logicalTarget: 'primary', requestId: 'legacy',
+    requestJson: JSON.stringify({ request_id: 'legacy', parent_view_id: 'folder', container_id: 'container',
+      database: { view_id: 'primary', layout: DatabaseViewLayout.Grid, initial_row_ids: [] } }),
+  };
+  const error = new AtomicCreationPendingError(legacy, scenario === 'transport'
+    ? { sourceDomain: 'transport', code: 1008 }
+    : { sourceDomain: 'appflowy.server', code: 1008 });
+
+  jest.mocked(listPendingAtomicCreations).mockResolvedValue([legacy]);
+  jest.mocked(recoverAtomicCreation).mockRejectedValue(error);
+  jest.mocked(atomicRead).mockResolvedValue({ view_id: 'container' } as never);
+  await expect(createDefaultPage('workspace', 'folder', {
+    layout: ViewLayout.Grid, view_id: 'container',
+  })).rejects.toBe(error);
+  expect(db.atomic_creation.delete).not.toHaveBeenCalled();
   expect(runAtomicCreation).not.toHaveBeenCalled();
 });
 

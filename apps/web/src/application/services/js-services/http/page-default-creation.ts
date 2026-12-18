@@ -15,7 +15,11 @@ import {
   recoverAtomicCreation,
   runAtomicCreation,
 } from '@/application/atomic-creation';
+import { db } from '@/application/db';
+import { readErrorIdentity } from '@/application/errors/error-message';
+import { serverErrorCodes } from '@/application/errors/shared-error-codes';
 import { CreatePagePayload, CreatePageResponse, DatabaseViewLayout, View, ViewLayout } from '@/application/types';
+import { isRecordNotFoundError } from '@/application/utils/error-utils';
 import { isDatabaseLayout, isSpaceView } from '@/application/view-utils';
 
 import { verifyCreatedPage } from './created-page-hydration';
@@ -82,15 +86,16 @@ export function prepareDefaultPage(
   const layout = DATABASE_LAYOUTS[payload.layout];
 
   if (!layout) throw new Error('Unsupported default database layout');
-  const initialRowCount = payload.initial_row_count ?? 3;
-
-  if (!Number.isInteger(initialRowCount) || initialRowCount < 0 || initialRowCount > 100) {
-    throw new Error('Initial database row count must be an integer between 0 and 100');
-  }
-
   const embedded = parent.view_id !== workspaceId && parent.layout === ViewLayout.Document && !isSpaceView(parent);
   const primaryViewId = newId();
   const withoutInitialRows = [ViewLayout.Calendar, ViewLayout.Timeline, ViewLayout.Form].includes(payload.layout);
+  // The server owns the default graph. Its row identities are part of the
+  // layout contract, including for an embedded child database.
+  const initialRowCount = withoutInitialRows ? 0 : 3;
+
+  if (payload.initial_row_count !== undefined && payload.initial_row_count !== initialRowCount) {
+    throw new Error('Initial database row count does not match the layout contract');
+  }
 
   return {
     kind: 'database',
@@ -146,18 +151,25 @@ export async function createDefaultPage(
     const pending = (await listPendingAtomicCreations(owner)).find((candidate) => {
       if (candidate.kind !== 'database') return false;
 
-      return parseAtomicCreationRequest(candidate).container_id === payload.view_id;
+      return parseAtomicCreationRequest(candidate as AtomicCreationRecord<'database'>).container_id === payload.view_id;
     });
 
     if (pending?.kind === 'database') {
-      const saved = parseAtomicCreationRequest(pending);
+      const saved = parseAtomicCreationRequest(pending as AtomicCreationRecord<'database'>);
 
       if (saved.parent_view_id !== parentViewId || saved.container_id !== payload.view_id ||
           saved.database.layout !== DATABASE_LAYOUTS[payload.layout]?.layout) {
         throw new AtomicCreationPendingError(pending, new Error('Saved database belongs to another parent or layout'));
       }
 
-      return recoverDefaultPage(owner, pending, activation);
+      try {
+        return await recoverDefaultPage(owner, pending, activation);
+      } catch (error) {
+        if (!(await discardRejectedLegacyGridRequest(owner, pending as AtomicCreationRecord<'database'>, error))) throw error;
+        // The rejected legacy graph cannot satisfy the server's Grid contract.
+        // Keep the container ID while preparing a valid, newly identified request.
+        return createDefaultPage(workspaceId, parentViewId, payload, activation);
+      }
     }
   }
 
@@ -179,6 +191,36 @@ export async function createDefaultPage(
   return prepared.kind === 'document'
     ? runAtomicCreation({ owner, kind: 'document', request: prepared.request, logicalTarget: prepared.selectedViewId, hydrate })
     : runAtomicCreation({ owner, kind: 'database', request: prepared.request, logicalTarget: prepared.selectedViewId, hydrate });
+}
+
+async function discardRejectedLegacyGridRequest(
+  owner: AtomicCreationOwner,
+  record: AtomicCreationRecord<'database'>,
+  error: unknown
+): Promise<boolean> {
+  if (!(error instanceof AtomicCreationPendingError) || error.committed || record.state !== 'pending') return false;
+  const identity = readErrorIdentity(error.cause);
+  const request = parseAtomicCreationRequest(record);
+
+  if (identity.sourceDomain !== 'appflowy.server' || identity.code !== serverErrorCodes.InvalidRequest ||
+      request.database.layout !== DatabaseViewLayout.Grid || request.database.initial_row_ids.length !== 0) return false;
+  try {
+    // A readable container may already have been created by an older server.
+    await atomicRead<View>(owner, `/api/workspace/${owner.workspaceId}/view/${request.container_id}`);
+    return false;
+  } catch (readError) {
+    if (!isRecordNotFoundError(readError)) throw readError;
+  }
+
+  owner.assertCurrent();
+  return db.transaction('rw', db.atomic_creation, async () => {
+    const current = await db.atomic_creation.get(record.id);
+
+    owner.assertCurrent();
+    if (current?.state !== 'pending' || current.requestJson !== record.requestJson) return false;
+    await db.atomic_creation.delete(record.id);
+    return true;
+  });
 }
 
 /** Explicit recovery uses the saved command, including its chosen IDs, placement and timezone. */
