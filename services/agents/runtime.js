@@ -74,6 +74,33 @@ function upstreamProblem(status) {
   if (status===429) return new Problem(429,'budget_exhausted');
   return new Problem(502,'model_unavailable');
 }
+function makeDeltaWriter(store,id,abort) {
+  if (!store.eventBatch) return {add:event=>store.event(id,event),flush:async()=>{}};
+  let batch=[], timer, pending=Promise.resolve(), failure;
+  function dispatch() {
+    clearTimeout(timer);
+    timer=undefined;
+    if (!batch.length) return;
+    const values=batch;
+    batch=[];
+    pending=pending.then(()=>failure ? undefined : store.eventBatch(id,values)).catch(error=>{
+      failure=error;
+      abort();
+    });
+  }
+  async function flush() {
+    dispatch();
+    await pending;
+    if (failure) throw failure;
+  }
+  async function add(event) {
+    if (failure) throw failure;
+    batch.push(event);
+    if (batch.length>=128) await flush();
+    else if (timer===undefined) timer=setTimeout(dispatch,50);
+  }
+  return {add,flush};
+}
 const DEFAULT_ASSISTANT_INSTRUCTIONS=[
   'شما دستیار هوش مصنوعی داخل هم‌بافت هستید؛ یک فضای کاری فارسی مبتنی بر AppFlowy برای مدیریت کارها، پروژه‌ها، صفحه‌ها و پایگاه‌های دادهٔ کاربر.',
   'درخواست صریح کاربر برای خواندن، جست‌وجو، ساخت یا ویرایش داده را با ابزارهای workspace انجام دهید؛ پاسخ کلی دربارهٔ کارهایی که می‌توانید انجام دهید کافی نیست. برای ساخت یا ویرایش پایگاه ابتدا صفحه‌ها، پایگاه‌ها و schema موجود را با ابزارهای خواندنی بررسی کنید. اگر صفحهٔ مقصد مشخص نیست، search_pages را با query خالی برای فهرست شناسه‌های صفحه به کار ببرید و فقط از شناسهٔ مجاز برگشتی استفاده کنید. ساختار، وضعیت، اولویت و مهلت تازه را حدس نزنید و ساختار موجود را بی‌دلیل تکرار نکنید.',
@@ -176,7 +203,12 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl=
     const controller=new AbortController();
     let agent;
     const timer=setInterval(()=>store.active(id).then(active=>{if (!active) controller.abort();}).catch(()=>controller.abort()),1000);
-    const event=async value=>store.event(id,value);
+    const deltas=makeDeltaWriter(store,id,()=>controller.abort());
+    const event=async value=>{
+      if (value.type==='delta') return await deltas.add(value);
+      await deltas.flush();
+      await store.event(id,value);
+    };
     const completeAnswer=async text=>{
       d.result=text;
       if (d.autoTitle === true && store.autoTitle) {
@@ -274,6 +306,7 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl=
           await event({type:'request'});
           const result=await codex.turn(p,{model,effort:d.effort,mode:d.mode ?? 'default',objective:d.prompt,instructions:ctx.instructions,history:d.history,tools:ctx.tools,
             signal:controller.signal,onDelta:text=>event({type:'delta',text})});
+          await deltas.flush();
           d.steps++;
           if (result.goal?.tokensUsed) {
             await event({type:'usage',tokens:result.goal.tokensUsed});
@@ -313,6 +346,7 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl=
               code.includes('usage_limit') ? 'budget_exhausted' : /auth|token|credential|api_key/i.test(code) ? 'provider_reconnect' : 'model_unavailable');
           }
         }
+        await deltas.flush();
         if (!completed || completed.status!=='completed' || !Array.isArray(completed.output)) throw new Problem(502,'invalid_stream');
         d.steps++;
         if (completed.usage?.total_tokens) await event({type:'usage',tokens:completed.usage.total_tokens});
@@ -326,9 +360,10 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl=
         if (!(await processCalls())) return;
       }
     } catch (e) {
+      await deltas.flush().catch(()=>{});
       const code=e instanceof Problem ? e.code : 'run_failed';
       const status=code==='action_uncertain' ? 'uncertain' : 'failed';
-      if (await store.transition(id,['running'],status,{...d,error:code})) await event({type:'error',code,status});
+      if (await store.transition(id,['running'],status,{...d,error:code})) await store.event(id,{type:'error',code,status});
     } finally { clearInterval(timer); }
   }
   async function ensureCodexMode(p,mode) {

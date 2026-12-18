@@ -256,7 +256,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
       }
       if (resource==='runs') {
         if (!id && req.method==='GET') return json(res,200,await store.runs(p,url.searchParams.get('chatId')));
-        const run=await store.run(p,id);
+        const run=action==='events' && req.method==='GET' ? null : await store.run(p,id);
         if (!action && req.method==='GET') return json(res,200,{id:run.id,status:run.status,chatId:run.chat_id});
         if (action==='retry' && req.method==='POST') {
           if (!['failed','cancelled'].includes(run.status)) throw new Problem(409,'retry_unavailable');
@@ -288,15 +288,22 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
         if (action==='events' && req.method==='GET') {
           let cursor=url.searchParams.get('after') ?? '0';
           // Fetch-based SSE supports bearer authentication and reconnect cursors.
-          await store.events(p,id,cursor);
+          let page=await store.eventPage(p,id,cursor), terminalDeadline;
           res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-accel-buffering':'no'});
           while (!res.destroyed) {
             await auth.session(p);
-            const events=await store.events(p,id,cursor);
+            const current=page ?? await store.eventPage(p,id,cursor);
+            page=null;
+            const events=current.events;
             for (const e of events) { cursor=e.seq; res.write('id: '+cursor+'\ndata: '+JSON.stringify(e.data)+'\n\n'); }
-            const current=await store.run(p,id);
-            if (terminal.includes(current.status) && events.length<500) break;
-            await new Promise(resolve=>setTimeout(resolve,700));
+            if (terminal.includes(current.status) && events.length<500) {
+              const finalType=['failed','uncertain'].includes(current.status) ? 'error' : current.status;
+              if (events.some(e=>e.data.type===finalType)) break;
+              // The terminal state can be committed just before its event.
+              terminalDeadline ??= Date.now()+2000;
+              if (Date.now()>=terminalDeadline) break;
+            } else terminalDeadline=undefined;
+            await new Promise(resolve=>setTimeout(resolve,terminalDeadline ? 100 : 700));
           }
           res.end(); return;
         }

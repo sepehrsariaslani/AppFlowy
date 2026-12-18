@@ -194,12 +194,31 @@ export class Store {
       model,effort,mode:mode ?? original.data.mode ?? 'default',skillIds:skillIds ?? original.data.skillIds ?? [],attachments:original.data.attachments ?? [],
       workspaceAccess,approvalMode,autoTitle:original.data.autoTitle===true});
   }
-  async events(p,id,after) {
-    await this.run(p,id);
-    if (!/^\d{1,18}$/.test(String(after))) throw new Problem(400,'invalid_cursor');
-    return (await this.pool.query('SELECT seq,data FROM hambaft_agents.events WHERE run_id=$1 AND seq>$2 ORDER BY seq LIMIT 500',[id,after])).rows;
+  async eventPage(p,id,after) {
+    requireId(id);
+    const valid=/^\d{1,18}$/.test(String(after));
+    const rows=(await this.pool.query(`SELECT r.status,e.seq,e.data FROM hambaft_agents.runs r
+      LEFT JOIN LATERAL (
+        SELECT seq,data FROM hambaft_agents.events WHERE run_id=r.id AND seq>$4 ORDER BY seq LIMIT 500
+      ) e ON true
+      WHERE r.id=$1 AND r.workspace_id=$2 AND r.owner_id=$3 ORDER BY e.seq`,
+      [id,p.workspace,p.user,valid ? after : '0'])).rows;
+    if (!rows.length) throw new Problem(404,'not_found');
+    if (!valid) throw new Problem(400,'invalid_cursor');
+    return {status:rows[0].status,events:rows[0].seq===null ? [] : rows.map(({seq,data})=>({seq,data}))};
   }
+  async events(p,id,after) { return (await this.eventPage(p,id,after)).events; }
   async event(id,data) { await this.pool.query('INSERT INTO hambaft_agents.events(run_id,data) VALUES($1,$2)',[id,data]); }
+  async eventBatch(id,events) {
+    if (!events.length) return;
+    const values=events.map((_,i)=>`($${i+2}::jsonb,${i})`).join(',');
+    // Serialize the insert with cancellation so no delta follows a terminal event.
+    await this.pool.query(`WITH target AS MATERIALIZED (
+      SELECT id FROM hambaft_agents.runs WHERE id=$1 AND status='running' FOR SHARE
+    ) INSERT INTO hambaft_agents.events(run_id,data)
+      SELECT target.id,batch.data FROM target CROSS JOIN (VALUES ${values}) AS batch(data,position)
+      ORDER BY batch.position`,[id,...events]);
+  }
   async transition(id,from,to,data) {
     return (await this.pool.query("UPDATE hambaft_agents.runs SET status=$1,data=$2,updated_at=now(),lease_until=CASE WHEN $1='running' THEN now()+interval '10 minutes' ELSE NULL END WHERE id=$3 AND status=ANY($4::text[]) RETURNING id",[to,data,id,from])).rowCount > 0;
   }
