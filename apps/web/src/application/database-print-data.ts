@@ -10,15 +10,19 @@ import {
 } from '@/application/database-print-templates';
 import { getCellDataText } from '@/application/database-yjs/cell.parse';
 import { FieldType } from '@/application/database-yjs/database.type';
+import { evaluateFormulaCell } from '@/application/database-yjs/fields/formula/evaluate';
+import { collectFormulaExternalReferences } from '@/application/database-yjs/fields/formula/references';
+import { readFormulaSchema } from '@/application/database-yjs/fields/formula/schema';
 import { parseNumberTypeOptions, stringifyDesktopNumberValue } from '@/application/database-yjs/fields/number/parse';
 import {
   readRelatedSubtable,
+  isRelatedSubtableLineItems,
   readRelatedSubtableFields,
   readRelatedSubtableValue,
   scopedSubtableRows,
 } from '@/application/database-yjs/related-subtables';
 import { getRelationRowIdsFromCell } from '@/application/database-yjs/relation/cell';
-import { getLiveDatabaseRowIds } from '@/application/database-yjs/relation/row-orders';
+import { getLiveDatabaseRowIds, orderSubtableRowIds } from '@/application/database-yjs/relation/row-orders';
 import {
   AccessLevel,
   type LoadRowDocument,
@@ -51,11 +55,37 @@ function getPrintableValue(
   cell: YDatabaseCell | undefined,
   field: YDatabaseField,
   currentUser: User | undefined,
-  checkboxLabels: { checked: string; unchecked: string }
+  checkboxLabels: { checked: string; unchecked: string },
+  source: { database: YDatabase; row: YDatabaseRow; fieldId: string; required?: boolean }
 ): string {
+  const fieldType = Number(field.get(K.type)) as FieldType;
+
+  // Formula cells are computed from the row and need not have stored cell data.
+  if (fieldType === FieldType.Formula) {
+    const schema = readFormulaSchema(source.database.get(K.fields));
+    const external = collectFormulaExternalReferences(field, schema);
+
+    // Printing cannot safely substitute empty values for unloaded remote data.
+    if (external.people || external.relations.length || external.rollups.length) {
+      if (source.required !== false) throw new Error('A printable formula requires unavailable related data');
+      return '';
+    }
+
+    const result = evaluateFormulaCell({
+      schema, field, fieldId: source.fieldId,
+      row: source.row, rowId: String(source.row.get(K.id) ?? ''),
+    });
+
+    if (result.error) {
+      if (source.required !== false) throw new Error('A printable formula could not be calculated');
+      return '';
+    }
+
+    return result.text;
+  }
+
   if (!cell) return '';
 
-  const fieldType = Number(field.get(K.type)) as FieldType;
   let value = getCellDataText(cell, field, currentUser);
 
   if (fieldType === FieldType.Number) {
@@ -181,7 +211,9 @@ async function loadBoundSubtableRows(
 
     // Unknown membership is intentionally treated as no membership. A relation
     // cell alone must never authorize loading a row that was deleted/unlinked.
-    const allowedRowIds = scopedSubtableRows(linkedRowIds, liveRowIds);
+    const allowedRowIds = isRelatedSubtableLineItems(relationField)
+      ? orderSubtableRowIds(targetDatabase, baseViewId, linkedRowIds)
+      : scopedSubtableRows(linkedRowIds, liveRowIds);
     const targetFields = targetDatabase.get(K.fields);
     const localFields = new Set(readRelatedSubtableFields(relationField).map((field) => field.id));
     const rows: string[][] = [];
@@ -216,7 +248,8 @@ async function loadBoundSubtableRows(
           const targetField = targetFields?.get(column.fieldId);
 
           return targetField && DATABASE_PRINTABLE_FIELD_TYPES.has(Number(targetField.get(K.type)) as FieldType)
-            ? getPrintableValue(childCells?.get(column.fieldId) as YDatabaseCell | undefined, targetField, currentUser, checkboxLabels)
+            ? getPrintableValue(childCells?.get(column.fieldId) as YDatabaseCell | undefined, targetField, currentUser, checkboxLabels,
+              { database: targetDatabase, row: childRow, fieldId: column.fieldId })
             : '';
         }));
       });
@@ -252,6 +285,11 @@ export async function buildDatabasePrintRowValues(
   const values: Record<string, string> = {};
   const fields = database.get(K.fields);
   const cells = row.get(K.cells);
+  const requestedFields = new Set(template.schemas.flat().flatMap((schema) => {
+    const fieldId = (schema as typeof schema & { appflowyFieldId?: unknown }).appflowyFieldId;
+
+    return typeof fieldId === 'string' ? [fieldId] : schema.name.startsWith('af_field_') ? [schema.name.slice(9)] : [];
+  }));
 
   values[databasePrintDatabaseDescriptionKey()] = readText((database as unknown as Y.Map<unknown>).get(K.description));
 
@@ -259,7 +297,8 @@ export async function buildDatabasePrintRowValues(
     const fieldType = Number(field.get(K.type)) as FieldType;
 
     if (DATABASE_PRINTABLE_FIELD_TYPES.has(fieldType)) {
-      values[fieldId] = getPrintableValue(cells?.get(fieldId), field, currentUser, checkboxLabels);
+      values[fieldId] = getPrintableValue(cells?.get(fieldId), field, currentUser, checkboxLabels,
+        { database, row, fieldId, required: requestedFields.has(fieldId) });
     }
 
     const description = readText((field as unknown as Y.Map<unknown>).get(K.description));

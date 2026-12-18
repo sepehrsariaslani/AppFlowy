@@ -59,3 +59,19 @@ export function getRelationRowOrders(database: YDatabase, viewId: string): YData
 
   return null;
 }
+
+/** Use the stored database order for line items while retaining linked-only rows. */
+export function orderSubtableRowIds(database: YDatabase, viewId: string, linkedIds: readonly string[]): string[] {
+  const live = getLiveDatabaseRowIds(database);
+
+  if (!live) return [];
+  const allowed = new Set(live);
+  const linked = [...new Set(linkedIds)].filter((id) => allowed.has(id));
+  const canonical = getInlineViewRowOrders(database)?.toArray();
+  const orders = canonical ?? getRelationRowOrders(database, viewId)?.toArray() ?? [];
+  const wanted = new Set(linked);
+  const ordered = materializeVisibleRowOrders(orders, canonical)?.map(({ id }) => id).filter((id) => wanted.has(id)) ?? [];
+  const seen = new Set(ordered);
+
+  return [...ordered, ...linked.filter((id) => !seen.has(id))];
+}

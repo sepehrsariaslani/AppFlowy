@@ -12,6 +12,7 @@ import { AccessLevel, YjsDatabaseKey as K, YjsEditorKey as E } from '@/applicati
 import type { Template } from '@pdfme/common';
 
 jest.mock('@/application/database-yjs/cell.parse', () => ({
+  ...jest.requireActual('@/application/database-yjs/cell.parse'),
   getCellDataText: (cell: Y.Map<unknown>) => String(cell.get('data') ?? ''),
 }));
 
@@ -61,6 +62,47 @@ function createChildRow(id: string, value: string) {
 }
 
 describe('database print row data', () => {
+  it('calculates requested formula fields from the row even without stored formula cells', async () => {
+    const doc = new Y.Doc();
+    const database = new Y.Map();
+    const fields = new Y.Map();
+    const row = new Y.Map();
+    const cells = new Y.Map();
+
+    doc.getMap(E.data_section).set(E.database, database);
+    doc.getMap(E.data_section).set(E.database_row, row);
+    database.set(K.id, 'invoice');
+    database.set(K.fields, fields);
+    row.set(K.id, 'line');
+    row.set(K.cells, cells);
+    for (const [id, value] of [['quantity', '3'], ['price', '120']] as const) {
+      addField(fields, id, FieldType.Number);
+      const cell = new Y.Map();
+
+      cell.set(K.field_type, FieldType.Number);
+      cell.set(K.data, value);
+      cells.set(id, cell);
+    }
+    const formula = addField(fields, 'total', FieldType.Formula);
+    const options = new Y.Map();
+    const formulaOptions = new Y.Map();
+
+    formula.set(K.type_option, options);
+    options.set(String(FieldType.Formula), formulaOptions);
+    formulaOptions.set(K.expression, 'prop("quantity") * prop("price")');
+    const template = { schemas: [[{ name: 'af_field_total' }]] } as unknown as Template;
+    const print = () => buildDatabasePrintRowValues(template, database as never, row as never,
+      { workspaceId: 'workspace' }, undefined, { checked: 'Yes', unchecked: 'No' });
+
+    expect((await print()).total).toBe('360');
+    formulaOptions.set(K.expression, 'prop("missing")');
+    await expect(print()).rejects.toThrow('A printable formula could not be calculated');
+    addField(fields, 'related', FieldType.Relation);
+    formulaOptions.set(K.expression, 'length(prop("related"))');
+    await expect(print()).rejects.toThrow('A printable formula requires unavailable related data');
+    doc.destroy();
+  });
+
   it('prints field and database descriptions with only live rows linked to the parent', async () => {
     const sourceDoc = new Y.Doc();
     const source = new Y.Map<unknown>();

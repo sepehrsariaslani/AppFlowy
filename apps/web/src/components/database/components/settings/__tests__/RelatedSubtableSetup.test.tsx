@@ -90,6 +90,19 @@ function chooseTarget() {
   fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));
 }
 
+async function previewMigration() {
+  fireEvent.click(screen.getByRole('button', { name: 'subtableMigration.preview' }));
+  await screen.findByRole('button', { name: 'subtableMigration.start' });
+}
+
+async function startMigration() {
+  fireEvent.click(screen.getByRole('button', { name: 'subtableMigration.start' }));
+}
+
+async function confirmMigration() {
+  fireEvent.click(await screen.findByRole('button', { name: 'subtableMigration.confirm' }));
+}
+
 it('configures one real Yjs Relation for an existing database across all rows without a template', async () => {
   const f = fixture();
 
@@ -190,6 +203,7 @@ it('resumes an unconfirmed creation by replaying the same request ID without wai
       loseFirstResponse = false;
       throw new Error('connection lost after request');
     }
+
     return { database_id: 'created', view_id: 'created-view' };
   });
   const loadViewMeta = jest.fn(async (id: string) => ({
@@ -230,12 +244,11 @@ it('resumes an unconfirmed creation by replaying the same request ID without wai
 it('resumes a product-relation conversion after reload using the original child database', async () => {
   const child = database('created');
   const products = database('products');
-  let failProductsOnce = true;
+  let productLoads = 0;
   const f = fixture({
     getViewIdFromDatabaseId: jest.fn(async (id: string) => `${id}-view`),
     loadView: jest.fn(async (_id: string, _a: unknown, _b: unknown, options?: { databaseId?: string }) => {
-      if (options?.databaseId === 'products' && failProductsOnce) {
-        failProductsOnce = false;
+      if (options?.databaseId === 'products' && ++productLoads === 3) {
         throw new Error('temporary product load failure');
       }
 
@@ -246,7 +259,8 @@ it('resumes a product-relation conversion after reload using the original child 
   });
 
   fireEvent.change(screen.getByRole('textbox', { name: 'relatedSubtables.name' }), { target: { value: 'اقلام فاکتور' } });
-  fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));
+  await previewMigration();
+  await startMigration();
   expect((await screen.findByRole('alert')).textContent).toBe('relatedSubtables.attachFailed');
   expect(readPendingSubtableCreations(f.source.data)).toHaveLength(1);
   f.unmount();
@@ -260,7 +274,9 @@ it('resumes a product-relation conversion after reload using the original child 
 
   render(<RelatedSubtableSetup onClose={onClose} initialProductDatabaseId='products' initialName='کالا' replaceFieldId='product-link' />);
   fireEvent.click(await screen.findByRole('button', { name: 'relatedSubtables.pendingResume' }));
-  fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));
+  await previewMigration();
+  await startMigration();
+  await confirmMigration();
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   expect(f.addPage).toHaveBeenCalledTimes(1);
   expect(readPendingSubtableCreations(mockDatabase)).toEqual([]);
@@ -374,7 +390,9 @@ it('creates an independent child table whose rows relate to products instead of 
   const previous = f.source.fields.get('product-link');
 
   fireEvent.change(screen.getByRole('textbox', { name: 'relatedSubtables.name' }), { target: { value: 'اقلام فاکتور' } });
-  fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));
+  await previewMigration();
+  await startMigration();
+  await confirmMigration();
 
   await waitFor(() => expect(f.onClose).toHaveBeenCalledTimes(1));
   const childSubtableId = Array.from(f.source.fields.keys()).find((id) => id !== 'product-link');
@@ -535,14 +553,18 @@ it('migrates existing product links into independent rows and hides the old fiel
 
   mockCreateCloudRow.mockReset().mockRejectedValueOnce(new Error('temporary network failure')).mockImplementationOnce(addTargetRow);
   fireEvent.change(screen.getByRole('textbox', { name: 'relatedSubtables.name' }), { target: { value: 'اقلام فاکتور' } });
-  fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));
+  await previewMigration();
+  await startMigration();
   expect((await screen.findByRole('alert')).textContent).toBe('relatedSubtables.attachFailed');
   expect(f.onClose).not.toHaveBeenCalled();
   expect(f.source.fields.get('product-link')?.get('hambaftRelatedSubtablePendingMigrationV1')).toBe('created');
   expect(f.source.data.get(K.views)?.get('grid')?.get(K.field_settings)?.get('product-link')?.get(K.visibility))
     .not.toBe(FieldVisibility.AlwaysHidden);
 
-  fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));
+  await startMigration();
+  expect(f.source.data.get(K.views)?.get('grid')?.get(K.field_settings)?.get('product-link')?.get(K.visibility))
+    .not.toBe(FieldVisibility.AlwaysHidden);
+  await confirmMigration();
   await waitFor(() => expect(f.onClose).toHaveBeenCalledTimes(1));
 
   expect(mockCreateCloudRow).toHaveBeenCalledTimes(2);
@@ -624,8 +646,10 @@ it.each([true, false])('checks the product of an ambiguously created line item (
   });
 
   fireEvent.change(screen.getByRole('textbox', { name: 'relatedSubtables.name' }), { target: { value: 'اقلام فاکتور' } });
-  fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));
+  await previewMigration();
+  await startMigration();
   if (matchingProduct) {
+    await confirmMigration();
     await waitFor(() => expect(f.onClose).toHaveBeenCalledTimes(1));
   } else {
     expect((await screen.findByRole('alert')).textContent).toBe('relatedSubtables.attachFailed');
@@ -637,4 +661,126 @@ it.each([true, false])('checks the product of an ambiguously created line item (
   }
 
   expect(mockCreateCloudRow).toHaveBeenCalledTimes(1);
+});
+
+it('keeps the original column visible while only selected parents are migrated, then resumes without duplicates', async () => {
+  const child = database('created');
+  const childView = new Y.Map();
+  const products = database('products');
+  const rows: Record<string, Y.Doc> = {};
+  const created = new Map<string, Y.Doc>();
+
+  childView.set(K.row_orders, new Y.Array());
+  child.data.get(K.views)?.set('created-view', childView);
+  products.data.get(K.views)?.get('grid')?.get(K.row_orders)?.push([{ id: 'product-1', height: 0 }]);
+  for (const id of ['invoice-1', 'invoice-2']) {
+    const doc = new Y.Doc({ guid: id });
+    const row = new Y.Map();
+    const cells = new Y.Map();
+    const cell = new Y.Map();
+    const data = new Y.Array<string>();
+
+    doc.getMap(E.data_section).set(E.database_row, row);
+    row.set(K.id, id);
+    row.set(K.database_id, 'source');
+    row.set(K.cells, cells);
+    cells.set('product-link', cell);
+    cell.set(K.field_type, FieldType.Relation);
+    cell.set(K.data, data);
+    data.push(['product-1']);
+    rows[id] = doc;
+  }
+
+  const f = fixture({
+    rowMap: rows, createRow: jest.fn(async (key: string) => created.get(key)),
+    getViewIdFromDatabaseId: jest.fn(async (id: string) => `${id}-view`),
+    loadView: jest.fn(async (_id: string, _a: unknown, _b: unknown, options?: { databaseId?: string }) =>
+      options?.databaseId === 'products' ? products.doc : child.doc),
+  }, { initialProductDatabaseId: 'products', initialName: 'کالا', replaceFieldId: 'product-link' }, (source) => {
+    source.fields.set('product-link', createRelationField('product-link', { database_id: 'products' }));
+    source.data.get(K.views)?.get('grid')?.get(K.row_orders)?.push([
+      { id: 'invoice-1', height: 0 }, { id: 'invoice-2', height: 0 },
+    ]);
+  });
+
+  mockCreateCloudRow.mockReset().mockImplementation(async (intent) => {
+    childView.get(K.row_orders).push([{ id: intent.rowId, height: 0 }]);
+    created.set(intent.rowKey, intent.rowDoc);
+    await intent.registerRow();
+  });
+
+  await previewMigration();
+  expect(f.addPage).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('checkbox', { name: /invoice-2/ }));
+  await startMigration();
+  await waitFor(() => expect(f.onClose).toHaveBeenCalledTimes(1));
+  expect(mockCreateCloudRow).toHaveBeenCalledTimes(1);
+  expect(f.source.data.get(K.views)?.get('grid')?.get(K.field_settings)?.get('product-link')?.get(K.visibility))
+    .not.toBe(FieldVisibility.AlwaysHidden);
+
+  f.unmount();
+  const onClose = jest.fn();
+
+  render(<RelatedSubtableSetup onClose={onClose} initialProductDatabaseId='products' initialName='کالا' replaceFieldId='product-link' />);
+  fireEvent.click(await screen.findByRole('button', { name: 'relatedSubtables.pendingResume' }));
+  await previewMigration();
+  expect((screen.getByRole('checkbox', { name: /invoice-1/ }) as HTMLInputElement).disabled).toBe(true);
+  await startMigration();
+  await confirmMigration();
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(mockCreateCloudRow).toHaveBeenCalledTimes(2);
+  expect(f.addPage).toHaveBeenCalledTimes(1);
+});
+
+it('does not create a child database when the preview becomes stale', async () => {
+  const products = database('products');
+  const sourceRow = new Y.Doc();
+  const row = new Y.Map();
+  const cells = new Y.Map();
+  const cell = new Y.Map();
+  const data = new Y.Array<string>();
+
+  products.data.get(K.views)?.get('grid')?.get(K.row_orders)?.push([{ id: 'p1', height: 0 }, { id: 'p2', height: 0 }]);
+  sourceRow.getMap(E.data_section).set(E.database_row, row);
+  row.set(K.id, 'invoice');
+  row.set(K.database_id, 'source');
+  row.set(K.cells, cells);
+  cells.set('product-link', cell);
+  cell.set(K.field_type, FieldType.Relation);
+  cell.set(K.data, data);
+  data.push(['p1']);
+  const f = fixture({
+    rowMap: { invoice: sourceRow }, getViewIdFromDatabaseId: jest.fn(async () => 'products-view'),
+    loadView: jest.fn(async () => products.doc),
+  }, { initialProductDatabaseId: 'products', initialName: 'کالا', replaceFieldId: 'product-link' }, (source) => {
+    source.fields.set('product-link', createRelationField('product-link', { database_id: 'products' }));
+    source.data.get(K.views)?.get('grid')?.get(K.row_orders)?.push([{ id: 'invoice', height: 0 }]);
+  });
+
+  await previewMigration();
+  data.delete(0, 1);
+  data.push(['p2']);
+  await startMigration();
+  expect(await screen.findByRole('alert')).toBeTruthy();
+  expect(f.addPage).not.toHaveBeenCalled();
+  expect(f.source.fields.size).toBe(1);
+});
+
+it('does not preview product data when read access is unconfirmed', async () => {
+  const products = database('products');
+  const loadView = jest.fn(async () => products.doc);
+  const f = fixture({
+    getViewIdFromDatabaseId: jest.fn(async () => 'products-view'),
+    loadView,
+    loadViewMeta: jest.fn(async (id: string) => ({
+      view_id: id, access_level: id === 'source-view' ? AccessLevel.ReadAndWrite : undefined,
+    })),
+  }, { initialProductDatabaseId: 'products', initialName: 'کالا', replaceFieldId: 'product-link' }, (source) => {
+    source.fields.set('product-link', createRelationField('product-link', { database_id: 'products' }));
+  });
+
+  fireEvent.click(screen.getByRole('button', { name: 'subtableMigration.preview' }));
+  expect((await screen.findByRole('alert')).textContent).toBe('subtableMigration.previewFailed');
+  expect(f.addPage).not.toHaveBeenCalled();
+  expect(loadView).not.toHaveBeenCalled();
 });

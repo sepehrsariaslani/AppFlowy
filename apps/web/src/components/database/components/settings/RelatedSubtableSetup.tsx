@@ -22,6 +22,7 @@ import { getLiveDatabaseRowIds } from '@/application/database-yjs/relation/row-o
 import { initialDatabaseRow } from '@/application/database-yjs/row';
 import { waitForDatabaseRowHydration } from '@/application/database-yjs/row.hydration';
 import { generateRowMeta, getRowKey } from '@/application/database-yjs/row_meta';
+import { migrationChildId, migrationPreviewIdentity, previewSubtableMigration, sameMigrationProducts, writeMigrationCheckpoint, type MigrationPreview } from '@/application/database-yjs/subtable-migration';
 import { invalidateWorkspaceDatabaseCatalog } from '@/application/services/domains/view';
 import { AccessLevel, ViewLayout, type YDatabase, type YDatabaseField, type YDatabaseFieldSettings, type YDatabaseRow, type YDoc, YjsDatabaseKey as K, YjsEditorKey as E } from '@/application/types';
 import { getDatabaseIdFromExtra, isDatabaseContainer } from '@/application/view-utils';
@@ -98,6 +99,9 @@ export default function RelatedSubtableSetup({
   const [pendingCreations, setPendingCreations] = useState(() => readPendingSubtableCreations(database));
   const [catalogRevision, setCatalogRevision] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [migrationPreview, setMigrationPreview] = useState<MigrationPreview>();
+  const [migrationSelection, setMigrationSelection] = useState<Set<string>>(new Set());
+  const [readyToFinalize, setReadyToFinalize] = useState(false);
   const busyRef = useRef(false);
   const pendingFieldIds = useRef(new Map<string, string>());
 
@@ -157,6 +161,94 @@ export default function RelatedSubtableSetup({
       setProductDatabaseId(productRelations[0].databaseId);
     }
   }, [initialProductDatabaseId, productFieldId, productDatabaseId, productRelations]);
+
+  async function loadMigrationPreview(assertCurrent: () => void): Promise<MigrationPreview> {
+    if (!database || !replaceFieldId || !productDatabaseId || !context.loadView || !context.loadViewMeta) {
+      throw new Error('Migration source is unavailable');
+    }
+
+    const sourceField = database.get(K.fields)?.get(replaceFieldId) as YDatabaseField | undefined;
+
+    if (!sourceField || Number(sourceField.get(K.type)) !== FieldType.Relation ||
+        parseRelationTypeOption(sourceField).database_id !== productDatabaseId) throw new Error('Migration source changed');
+    const sourceView = await context.loadViewMeta(context.databasePageId, undefined, { authoritative: true });
+    const productViewId = productDatabase?.viewId ?? await context.getViewIdFromDatabaseId?.(productDatabaseId);
+
+    assertCurrent();
+    if (!sourceView || sourceView.view_id !== context.databasePageId || sourceView.is_locked ||
+        (sourceView.workspace_id && sourceView.workspace_id !== workspaceId) ||
+        (sourceView.access_level ?? AccessLevel.ReadOnly) < AccessLevel.ReadAndWrite || !productViewId) {
+      throw new Error('Migration access is unavailable');
+    }
+
+    const productView = await context.loadViewMeta(productViewId, undefined, { authoritative: true });
+
+    assertCurrent();
+    if (!productView || productView.view_id !== productViewId ||
+        (productView.workspace_id && productView.workspace_id !== workspaceId) ||
+        (productView.access_level ?? 0) < AccessLevel.ReadOnly) throw new Error('Products are unavailable');
+    const productDoc = await context.loadView(productViewId, false, false, {
+      databaseId: productDatabaseId, databaseMetadataOnly: true, forceFetch: true,
+    });
+
+    assertCurrent();
+    const productData = productDoc?.getMap(E.data_section).get(E.database) as YDatabase | undefined;
+    const ids = productData && getLiveDatabaseRowIds(productData);
+
+    if (!ids || productData?.get(K.id) !== productDatabaseId) throw new Error('Products are unavailable');
+
+    const preview = await previewSubtableMigration({
+      database, fieldId: replaceFieldId, productIds: new Set(ids), assertCurrent,
+      loadRow: async (id) => {
+        const doc = context.rowMap?.[id] ?? await context.ensureRow?.(id);
+
+        return doc ? (await waitForDatabaseRowHydration(doc)) ?? undefined : undefined;
+      },
+    });
+    const [currentSource, currentProduct] = await Promise.all([
+      context.loadViewMeta(context.databasePageId, undefined, { authoritative: true }),
+      context.loadViewMeta(productViewId, undefined, { authoritative: true }),
+    ]);
+
+    assertCurrent();
+    if (!currentSource || currentSource.view_id !== context.databasePageId || currentSource.is_locked ||
+        (currentSource.workspace_id && currentSource.workspace_id !== workspaceId) ||
+        (currentSource.access_level ?? AccessLevel.ReadOnly) < AccessLevel.ReadAndWrite ||
+        !currentProduct || currentProduct.view_id !== productViewId ||
+        (currentProduct.workspace_id && currentProduct.workspace_id !== workspaceId) ||
+        (currentProduct.access_level ?? 0) < AccessLevel.ReadOnly) throw new Error('Migration access changed');
+    return preview;
+  }
+
+  async function showMigrationPreview() {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    setError('');
+    const assertCurrent = () => {
+      const current = latest.current;
+
+      if (!mounted.current || current.database !== database || current.context.databaseDoc !== context.databaseDoc ||
+          current.context.workspaceId !== workspaceId || current.context.databasePageId !== context.databasePageId ||
+          current.context.activeViewId !== context.activeViewId || current.context.canWrite !== true ||
+          current.context.readOnly || current.context.dataSource?.type === 'history') throw new Error('Source changed');
+    };
+
+    try {
+      assertCurrent();
+      const preview = await loadMigrationPreview(assertCurrent);
+
+      assertCurrent();
+      setMigrationPreview(preview);
+      setMigrationSelection(new Set(preview.rows.filter((row) => !row.issue && !row.completed && row.productIds.length).map((row) => row.ownerId)));
+      setReadyToFinalize(false);
+    } catch {
+      if (mounted.current) setError(String(t('subtableMigration.previewFailed')));
+    } finally {
+      busyRef.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  }
 
   function resumePending(pending: PendingSubtableCreation) {
     if (busyRef.current) return;
@@ -333,6 +425,23 @@ export default function RelatedSubtableSetup({
         throw new Error('Original product relation changed before conversion');
       }
 
+      if (mode === 'line-items' && replaceFieldId) {
+        if (!migrationPreview) throw new Error('Migration preview is required');
+        const fresh = await loadMigrationPreview(assertCurrent);
+
+        if (migrationPreviewIdentity(fresh) !== migrationPreviewIdentity(migrationPreview) ||
+            fresh.rows.some((row, index) => row.completed !== migrationPreview.rows[index]?.completed)) {
+          setMigrationPreview(undefined);
+          setReadyToFinalize(false);
+          throw new Error('migration-source-changed');
+        }
+
+        if (readyToFinalize && fresh.rows.some((row) => row.issue || (row.productIds.length > 0 && !row.completed))) {
+          setReadyToFinalize(false);
+          throw new Error('Migration is incomplete');
+        }
+      }
+
       const pendingMigrationTarget = (legacyBeforeMigration as Y.Map<unknown> | undefined)
         ?.get(RELATED_SUBTABLE_PENDING_MIGRATION_KEY);
 
@@ -405,11 +514,13 @@ export default function RelatedSubtableSetup({
         const savedPending = pendingRequestViewId
           ? readPendingSubtableCreations(database).find((item) => item.requestViewId === pendingRequestViewId)
           : undefined;
+
         if (savedPending && (savedPending.parentViewId !== parent.view_id || savedPending.mode !== mode ||
             savedPending.name !== name.trim() || savedPending.replaceFieldId !== replaceFieldId ||
             (mode === 'line-items' && (savedPending.productDatabaseId !== productDatabaseId || savedPending.productFieldId !== productFieldId)))) {
           throw new Error('Pending subtable setup no longer matches the saved request');
         }
+
         const requestViewId = savedPending?.requestViewId ?? uuidv4();
         const pending: PendingSubtableCreation = savedPending ?? {
           version: 1,
@@ -427,6 +538,7 @@ export default function RelatedSubtableSetup({
             writePendingSubtableCreation(database, pending);
           });
         }
+
         pendingRequestViewId = requestViewId;
         if (mounted.current) setActivePendingId(requestViewId);
         newRequest = true;
@@ -702,12 +814,17 @@ export default function RelatedSubtableSetup({
 
         try {
           const childIds = getLiveDatabaseRowIds(child.database);
-          const childRowIds = new Set(childIds ?? []);
+
+          if (!childIds) throw new Error('Child table membership is unavailable');
+          const childRowIds = new Set(childIds);
           const ownerRowIds = getLiveDatabaseRowIds(database);
 
           if (!ownerRowIds) throw new Error('Invoice row membership is unavailable');
           for (const ownerRowId of ownerRowIds) {
             assertCurrent();
+            const migrationRow = migrationPreview?.rows.find((item) => item.ownerId === ownerRowId);
+
+            if (!migrationRow || migrationRow.issue || (!migrationRow.completed && !migrationSelection.has(ownerRowId))) continue;
             const ownerDoc = context.rowMap?.[ownerRowId] ?? await context.ensureRow?.(ownerRowId);
             const ownerRow = ownerDoc?.getMap(E.data_section).get(E.database_row) as YDatabaseRow | undefined;
             const ownerCells = ownerRow?.get(K.cells);
@@ -718,12 +835,24 @@ export default function RelatedSubtableSetup({
 
             const productIds = getRelationRowIdsFromCell(ownerCells.get(replaceFieldId));
 
+            if (!sameMigrationProducts(productIds, migrationRow.productIds)) throw new Error('migration-source-changed');
+
+            if (productIds.length && !migrationRow.completed) {
+              // Record every intended child before creating any of them, so an
+              // interrupted batch can verify the same mapping on retry.
+              runDatabaseAction(context.databaseDoc, { type: 'doctype.child-table.migration.reserve-row', policy: 'skip' }, () => {
+                writeMigrationCheckpoint(legacyField, sourceId, replaceFieldId, destination.id, ownerRowId, productIds, 'pending');
+              });
+            }
+
             if (productIds.length > 0 && !context.createRow) throw new Error('Cloud row creation is unavailable');
 
             for (const productRowId of productIds) {
               if (!liveProductRowIds?.has(productRowId)) throw new Error('A linked product row is unavailable');
-              const childRowId = uuidv5(`${sourceId}:${replaceFieldId}:${destination.id}:${ownerRowId}:${productRowId}`, uuidv5.URL);
+              const childRowId = migrationChildId(sourceId, replaceFieldId, destination.id, ownerRowId, productRowId);
               let mustVerifyExisting = childRowIds.has(childRowId);
+
+              if (migrationRow.completed && !mustVerifyExisting) throw new Error('A checkpointed child row is missing');
 
               if (!mustVerifyExisting) {
                 const rowDoc = new Y.Doc({ guid: childRowId }) as YDoc;
@@ -812,6 +941,16 @@ export default function RelatedSubtableSetup({
                 if (result !== 'written' && result !== 'noop') throw new Error('Invoice row could not be linked to its child row');
               }
             }
+
+            if (!sameMigrationProducts(getRelationRowIdsFromCell(ownerCells.get(replaceFieldId)), productIds)) {
+              throw new Error('migration-source-changed');
+            }
+
+            if (productIds.length && !migrationRow.completed) {
+              runDatabaseAction(context.databaseDoc, { type: 'doctype.child-table.migration.checkpoint', policy: 'skip' }, () => {
+                writeMigrationCheckpoint(legacyField, sourceId, replaceFieldId, destination.id, ownerRowId, productIds, 'complete');
+              });
+            }
           }
         } finally {
           if (child.binding) context.scheduleDeferredCleanup?.(child.doc.guid);
@@ -819,6 +958,28 @@ export default function RelatedSubtableSetup({
       }
 
       if (legacyField && replaceFieldId) {
+        const verified = await loadMigrationPreview(assertCurrent);
+        const complete = verified.rows.every((row) => !row.issue && (!row.productIds.length || row.completed));
+
+        if (!migrationPreview || migrationPreviewIdentity(verified) !== migrationPreviewIdentity(migrationPreview)) {
+          setMigrationPreview(undefined);
+          setReadyToFinalize(false);
+          throw new Error('migration-source-changed');
+        }
+
+        if (!complete) {
+          // Keep the original column and recovery metadata for the remaining rows.
+          onClose();
+          return;
+        }
+
+        if (!readyToFinalize) {
+          setMigrationPreview(verified);
+          setMigrationSelection(new Set());
+          setReadyToFinalize(true);
+          return;
+        }
+
         runDatabaseAction(context.databaseDoc, { type: 'doctype.child-table.migration.finish', policy: 'skip' }, () => {
           database.get(K.views)?.forEach((view) => {
             let settings = view.get(K.field_settings);
@@ -851,12 +1012,14 @@ export default function RelatedSubtableSetup({
       console.error('RelatedSubtableSetup submit failed', (error as Error)?.message, error);
       if (mounted.current) {
         if (newRequest && !createdId) setIssued('unconfirmed');
-        const errorKey = (error as Error)?.message === 'subtable-target-not-writable'
-          ? 'relatedSubtables.targetNotWritable'
-          : (error as Error)?.message === 'Pending subtable identity is not confirmed'
-            ? 'relatedSubtables.pendingIdentityMismatch'
-          : createdId ? 'relatedSubtables.attachFailed'
-            : newRequest ? 'relatedSubtables.createUnconfirmed' : 'relatedSubtables.setupFailed';
+        const errorKey = (error as Error)?.message === 'migration-source-changed'
+          ? 'subtableMigration.sourceChanged'
+          : (error as Error)?.message === 'subtable-target-not-writable'
+            ? 'relatedSubtables.targetNotWritable'
+            : (error as Error)?.message === 'Pending subtable identity is not confirmed'
+              ? 'relatedSubtables.pendingIdentityMismatch'
+              : createdId ? 'relatedSubtables.attachFailed'
+                : newRequest ? 'relatedSubtables.createUnconfirmed' : 'relatedSubtables.setupFailed';
 
         setError(String(t(errorKey)));
       }
@@ -911,10 +1074,10 @@ export default function RelatedSubtableSetup({
         {!issued && (
           <fieldset disabled={busy || Boolean(activePendingId)} className='flex min-w-0 flex-col gap-3'>
             <legend className='sr-only'>{t('relatedSubtables.destination')}</legend>
-            <label className='flex items-center gap-2'>
+            {!replaceFieldId && <label className='flex items-center gap-2'>
               <input type='radio' name='related-subtable-mode' checked={mode === 'existing'} onChange={() => setMode('existing')} />
               {t('relatedSubtables.existing')}
-            </label>
+            </label>}
             {mode === 'existing' && (
               <select aria-label={String(t('relatedSubtables.destination'))} value={selected} onChange={(event) => setSelected(event.target.value)}
                 className='min-w-0 rounded border border-border-primary bg-background p-2'>
@@ -925,7 +1088,7 @@ export default function RelatedSubtableSetup({
                 </option>)}
               </select>
             )}
-            {context.addPage && (
+            {context.addPage && !replaceFieldId && (
               <>
                 <label className='flex items-center gap-2'>
                   <input type='radio' name='related-subtable-mode' checked={mode === 'new'} onChange={() => setMode('new')} />
@@ -963,10 +1126,60 @@ export default function RelatedSubtableSetup({
             )}
           </fieldset>
         )}
+        {replaceFieldId && mode === 'line-items' && migrationPreview && (
+          <section aria-label={String(t('subtableMigration.title'))} className='flex flex-col gap-2 rounded border border-border-primary p-3'>
+            <p className='text-sm font-medium'>{t('subtableMigration.title')}</p>
+            <p className='text-sm text-text-secondary'>
+              {t('subtableMigration.summary', {
+                owners: migrationPreview.rows.length,
+                products: migrationPreview.rows.reduce((count, row) => count + row.productIds.length, 0),
+                issues: migrationPreview.rows.filter((row) => row.issue).length,
+              })}
+            </p>
+            <p className='text-sm text-text-secondary'>{t('subtableMigration.historyWarning')}</p>
+            <ul className='flex max-h-48 flex-col gap-2 overflow-y-auto'>
+              {migrationPreview.rows.map((row) => (
+                <li key={row.ownerId}>
+                  <label className='flex items-center gap-2 text-sm'>
+                    <input type='checkbox' checked={row.completed || migrationSelection.has(row.ownerId)}
+                      disabled={busy || readyToFinalize || Boolean(row.issue) || row.completed || !row.productIds.length}
+                      onChange={(event) => {
+                        const checked = event.target.checked;
+
+                        setMigrationSelection((previous) => {
+                          const next = new Set(previous);
+
+                          if (checked) next.add(row.ownerId);
+                          else next.delete(row.ownerId);
+                          return next;
+                        });
+                      }} />
+                    <span className='min-w-0 break-words'>
+                      <bdi>{row.label || row.ownerId}</bdi>
+                      {row.label && <small className='block text-text-secondary'><bdi>{row.ownerId}</bdi></small>}
+                    </span>
+                    <span className='text-text-secondary'>{row.issue ? t(`subtableMigration.${row.issue}`)
+                      : row.completed ? t('subtableMigration.completed')
+                      : t('subtableMigration.items', { count: row.productIds.length })}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+            {readyToFinalize && <p role='status' className='text-sm'>{t('subtableMigration.confirmAbout')}</p>}
+            <Button type='button' variant='outline' size='sm' disabled={busy} onClick={() => void showMigrationPreview()}>
+              {t('subtableMigration.refresh')}
+            </Button>
+          </section>
+        )}
         {error && <p role='alert' className='text-sm text-text-secondary'>{error}</p>}
         <DialogFooter>
           <Button type='button' variant='outline' disabled={busy} onClick={onClose}>{t('button.cancel')}</Button>
-          <Button type='button' disabled={disabled} onClick={() => void submit()}>{t(busy ? 'loading' : 'relatedSubtables.add')}</Button>
+          <Button type='button' disabled={disabled || Boolean(replaceFieldId && migrationPreview && !readyToFinalize &&
+            !migrationSelection.size && migrationPreview.rows.some((row) => row.issue || (row.productIds.length && !row.completed)))}
+            onClick={() => void (replaceFieldId && !migrationPreview ? showMigrationPreview() : submit())}>
+            {t(busy ? 'loading' : replaceFieldId ? !migrationPreview ? 'subtableMigration.preview'
+              : readyToFinalize ? 'subtableMigration.confirm' : 'subtableMigration.start' : 'relatedSubtables.add')}
+          </Button>
         </DialogFooter>
         <AlertDialog open={Boolean(pendingToForget || invalidPendingToForget)} onOpenChange={(open) => {
           if (!open) { setPendingToForget(undefined); setInvalidPendingToForget(undefined); }
