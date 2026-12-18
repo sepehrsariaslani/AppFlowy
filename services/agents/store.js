@@ -224,8 +224,12 @@ export class Store {
   }
   async claim() {
     // A lost worker may have made an external change. Never replay it automatically.
-    await this.pool.query("UPDATE hambaft_agents.runs SET status='uncertain',updated_at=now() WHERE status='running' AND lease_until<now()");
-    return (await this.pool.query("UPDATE hambaft_agents.runs SET status='running',lease_until=now()+interval '10 minutes',updated_at=now() WHERE id=(SELECT id FROM hambaft_agents.runs WHERE status='queued' ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *")).rows[0];
+    return (await this.pool.query(`WITH expired AS (
+      UPDATE hambaft_agents.runs SET status='uncertain',updated_at=now()
+      WHERE status='running' AND lease_until<now() RETURNING id
+    ) UPDATE hambaft_agents.runs SET status='running',lease_until=now()+interval '10 minutes',updated_at=now()
+      WHERE id=(SELECT id FROM hambaft_agents.runs WHERE status='queued' ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1)
+      RETURNING *`)).rows[0];
   }
   async active(id) {
     return (await this.pool.query("SELECT 1 FROM hambaft_agents.runs WHERE id=$1 AND status='running'",[id])).rowCount > 0;

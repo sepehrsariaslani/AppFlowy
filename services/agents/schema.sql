@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS hambaft_agents.runs (
 CREATE UNIQUE INDEX IF NOT EXISTS agent_one_active_chat ON hambaft_agents.runs(chat_id)
   WHERE status IN ('queued','running','approval');
 CREATE INDEX IF NOT EXISTS agent_run_queue ON hambaft_agents.runs(status,created_at);
+CREATE INDEX IF NOT EXISTS agent_run_chat ON hambaft_agents.runs(workspace_id,owner_id,chat_id,created_at DESC,id DESC);
+CREATE INDEX IF NOT EXISTS agent_run_owner_recent ON hambaft_agents.runs(workspace_id,owner_id,created_at DESC,id DESC);
 CREATE TABLE IF NOT EXISTS hambaft_agents.events (
   seq bigserial PRIMARY KEY,
   run_id uuid NOT NULL REFERENCES hambaft_agents.runs(id) ON DELETE CASCADE,

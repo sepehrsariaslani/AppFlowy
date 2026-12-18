@@ -24,6 +24,9 @@ export function makeScheduler({pool,store,auth,runtime}) {
       ON CONFLICT(trigger_id) DO UPDATE SET principal=EXCLUDED.principal,enabled=true,next_at=now(),fingerprint=NULL,error=NULL`,[id,p]);
   }
   async function tick() {
+    // Avoid opening a transaction while no schedule is due. The locked query below
+    // still decides which worker owns a schedule when multiple workers wake up.
+    if (!(await pool.query('SELECT 1 FROM hambaft_agents.schedules WHERE enabled AND next_at<=now() LIMIT 1')).rowCount) return;
     // Only one worker owns a due schedule at a time. A crashed transaction rolls back.
     const client=await pool.connect();
     try {
