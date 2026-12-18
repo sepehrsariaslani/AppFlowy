@@ -461,7 +461,7 @@ it('creates line items by selecting the products table without a parent product 
   });
 
   await screen.findByRole('option', { name: 'هزینه‌ها' });
-  fireEvent.click(screen.getByLabelText('relatedSubtables.createLineItems'));
+  fireEvent.click(screen.getByLabelText('relatedSubtables.createInvoiceItems'));
   fireEvent.change(screen.getByRole('combobox', { name: 'relatedSubtables.productDatabase' }), { target: { value: 'expense' } });
   fireEvent.change(screen.getByRole('textbox', { name: 'relatedSubtables.name' }), { target: { value: 'اقلام فاکتور' } });
   fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));

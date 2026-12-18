@@ -396,7 +396,9 @@ export default function RelatedSubtableSetup({
           throw new Error('parent not writable');
         }
 
-        if (readPendingSubtableCreations(database).some((item) => item.replaceFieldId === replaceFieldId)) {
+        if (readPendingSubtableCreations(database).some((item) =>
+          item.requestViewId !== pendingRequestViewId && item.replaceFieldId === replaceFieldId
+        )) {
           throw new Error('Pending subtable setup must be resolved first');
         }
 
