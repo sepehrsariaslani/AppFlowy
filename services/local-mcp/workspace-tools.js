@@ -1,7 +1,7 @@
 import { inspectDatabaseIntegrity, restoreDatabaseView } from './database-integrity.js';
 import { rowDetailsTool } from './row-details.js';
 import { requireRevision } from './native-revision.js';
-import { readStoreCollections, readStoreEntries, readStoreEntry, updateStoreOperation } from './store.js';
+import { readStoreCollections, readStoreEntries, readStoreEntry, reserveStoreOperation, updateStoreOperation } from './store.js';
 import { normalizeFormulaInput } from './formula-input.js';
 import { readNativeFormulaValues } from './native-formula-values.js';
 import { parseRecurringStart, publicRecurring, recurringRevision } from './recurring-templates.js';
@@ -6171,23 +6171,19 @@ export async function runAudited(name, args, context, execute) {
   const { store, userId, workspaceId } = context;
   const operationId = digest([userId, workspaceId, args.idempotency_key]);
   const fingerprint = digest([name, args]);
-  const previous = await store.update((state) => {
-    state.operations ??= {};
-    for (const operation of Object.values(state.operations)) {
-      if (operation.bulkSnapshotExpiresAt <= Date.now()) delete operation.bulkSnapshots;
-      if (operation.bulkLinkExpiresAt <= Date.now()) delete operation.bulkLinkSnapshots;
-    }
-    const existing = state.operations[operationId];
+  const previous = await reserveStoreOperation(store, operationId, (existing) => {
     if (existing) {
       if (existing.fingerprint !== fingerprint) throw new ToolError('VERSION_CONFLICT', 'کلید تکراری با درخواست دیگری استفاده شده است.');
-      if (existing.status === 'complete') return { result: existing.result };
+      if (existing.status === 'complete') return { result: { result: existing.result } };
       throw new ToolError('VERSION_CONFLICT', 'نتیجه عملیات قبلی نامشخص است؛ تاریخچه را بررسی کنید.', false,
         { operation_id: operationId, status: existing.status });
     }
     const resourceRefs = Object.fromEntries(['database_id', 'target_database_id', 'page_id', 'view_id', 'row_id', 'parent_id']
       .filter((key) => isUuid(args[key])).map((key) => [key, args[key]]));
-    state.operations[operationId] = { userId, workspaceId, name, fingerprint, resourceRefs, status: 'pending', started: Date.now() };
-    return null;
+    return {
+      operation: { userId, workspaceId, name, fingerprint, resourceRefs, status: 'pending', started: Date.now() },
+      result: null,
+    };
   });
   if (previous) {
     // A prior success does not grant continued access after permissions change.

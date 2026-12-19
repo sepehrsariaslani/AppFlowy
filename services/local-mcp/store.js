@@ -10,6 +10,11 @@ const EMPTY_STATE = () => ({
   requests: [],
 });
 
+const SNAPSHOT_EXPIRY_FIELDS = [
+  ['bulkSnapshots', 'bulkSnapshotExpiresAt'],
+  ['bulkLinkSnapshots', 'bulkLinkExpiresAt'],
+];
+
 function sameSessionHashes(previous, next) {
   const ids = Object.keys(next);
   return ids.length === Object.keys(previous).length && ids.every((id) =>
@@ -19,6 +24,46 @@ function sameSessionHashes(previous, next) {
 function ownEntry(state, collection, id) {
   const entries = Object.hasOwn(state, collection) ? state[collection] : undefined;
   return entries && Object.hasOwn(entries, id) ? entries[id] : undefined;
+}
+
+// Expire only saved snapshots, keeping the operation and its audit metadata.
+// Copy records only when a snapshot actually expires.
+function expireOperationSnapshots(operations, now) {
+  let next = operations;
+  for (const [id, operation] of Object.entries(operations ?? {})) {
+    if (!operation || typeof operation !== 'object') continue;
+    const bulk = Object.hasOwn(operation, 'bulkSnapshots') && operation.bulkSnapshotExpiresAt <= now;
+    const links = Object.hasOwn(operation, 'bulkLinkSnapshots') && operation.bulkLinkExpiresAt <= now;
+    if (!bulk && !links) continue;
+    if (next === operations) next = { ...operations };
+    const copy = { ...operation };
+    if (bulk) delete copy.bulkSnapshots;
+    if (links) delete copy.bulkLinkSnapshots;
+    next[id] = copy;
+  }
+  return next;
+}
+
+function nextOperationSnapshotExpiry(operations) {
+  let next = Infinity;
+  for (const operation of Object.values(operations ?? {})) {
+    if (!operation || typeof operation !== 'object') continue;
+    for (const [snapshot, expiry] of SNAPSHOT_EXPIRY_FIELDS) {
+      if (!Object.hasOwn(operation, snapshot)) continue;
+      const time = Number(operation[expiry]);
+      if (!Number.isNaN(time)) next = Math.min(next, time);
+    }
+  }
+  return next;
+}
+
+function sameSnapshotExpiry(previous, next) {
+  for (const [snapshot, expiry] of SNAPSHOT_EXPIRY_FIELDS) {
+    const hadSnapshot = Boolean(previous && Object.hasOwn(previous, snapshot));
+    const hasSnapshot = Boolean(next && Object.hasOwn(next, snapshot));
+    if (hadSnapshot !== hasSnapshot || (hadSnapshot && !Object.is(previous[expiry], next[expiry]))) return false;
+  }
+  return true;
 }
 
 function selectEntries(state, collection, match, fields, { oneOf = {}, orderBy, limit } = {}, candidates, ordered = false) {
@@ -90,6 +135,20 @@ export async function updateStoreOperation(store, id, mutate) {
   return store.update((state) => mutate(ownEntry(state, 'operations', id)));
 }
 
+// The decision receives a detached existing record and returns a result with
+// an optional new operation. The fallback retains the generic store contract.
+export async function reserveStoreOperation(store, id, decide) {
+  if (typeof store.reserveOperation === 'function') return store.reserveOperation(id, decide);
+  return store.update(async (state) => {
+    state.operations = expireOperationSnapshots(state.operations ?? {}, Date.now());
+    const decision = await decide(structuredClone(ownEntry(state, 'operations', id)));
+    if (decision.operation !== undefined) Object.defineProperty(state.operations, id, {
+      value: structuredClone(decision.operation), enumerable: true, writable: true, configurable: true,
+    });
+    return decision.result;
+  });
+}
+
 /** Durable, single-instance storage. Credentials are represented only by hashes. */
 export class JsonStore {
   #path;
@@ -99,6 +158,7 @@ export class JsonStore {
   #touchBatch;
   #operationBatch;
   #operationIndex;
+  #nextOperationExpiry;
 
   constructor(path) {
     this.#path = path;
@@ -118,6 +178,7 @@ export class JsonStore {
     }
     this.#sessionIndex = undefined;
     this.#operationIndex = undefined;
+    this.#nextOperationExpiry = undefined;
     return this;
   }
 
@@ -251,6 +312,7 @@ export class JsonStore {
       this.#state = next;
       if (invalidateSessions) this.#sessionIndex = undefined;
       this.#operationIndex = undefined;
+      this.#nextOperationExpiry = undefined;
       return result;
     });
     this.#queue = operation.catch(() => {});
@@ -260,6 +322,40 @@ export class JsonStore {
   #closeBatches() {
     this.#touchBatch = undefined;
     this.#operationBatch = undefined;
+  }
+
+  // Reserve an idempotency key before the external operation starts. Other
+  // records remain immutable and a replay without expired snapshots needs no
+  // disk write. Generic updates still invalidate the expiry cache.
+  async reserveOperation(id, decide) {
+    this.#closeBatches();
+    const operation = this.#queue.then(async () => {
+      const current = this.#state.operations ?? {};
+      let expiry = this.#nextOperationExpiry ?? nextOperationSnapshotExpiry(current);
+      let operations = Date.now() >= expiry ? expireOperationSnapshots(current, Date.now()) : current;
+      if (operations !== current) expiry = nextOperationSnapshotExpiry(operations);
+      const decision = await decide(structuredClone(ownEntry({ operations }, 'operations', id)));
+      if (decision.operation !== undefined) {
+        if (Object.hasOwn(operations, id)) throw new Error('Operation already exists');
+        if (operations === current) operations = { ...operations };
+        Object.defineProperty(operations, id, {
+          value: structuredClone(decision.operation), enumerable: true, writable: true, configurable: true,
+        });
+      }
+      if (operations !== current) {
+        const next = { ...this.#state, operations };
+        await this.#persist(next);
+        this.#state = next;
+        this.#operationIndex = undefined;
+        if (decision.operation !== undefined && !sameSnapshotExpiry(undefined, decision.operation)) {
+          expiry = nextOperationSnapshotExpiry(operations);
+        }
+      }
+      this.#nextOperationExpiry = expiry;
+      return decision.result;
+    });
+    this.#queue = operation.catch(() => {});
+    return operation;
   }
 
   // Adjacent audit updates share a durable write. Reads, session touches and
@@ -291,10 +387,15 @@ export class JsonStore {
           }
         }
         if (!changed) return;
+        const previousOperations = this.#state.operations;
         const next = { ...this.#state, operations };
         await this.#persist(next);
         this.#state = next;
         this.#operationIndex = undefined;
+        if (this.#nextOperationExpiry !== undefined && batch.entries.some((entry) => entry.changed &&
+            !sameSnapshotExpiry(previousOperations?.[entry.id], operations[entry.id]))) {
+          this.#nextOperationExpiry = undefined;
+        }
       });
       batch.operation = operation;
       this.#operationBatch = batch;
