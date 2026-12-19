@@ -329,11 +329,20 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
               page=null;
               if (res.destroyed) break;
               const batch=current.events;
+              // Send ready frames together without delaying the next page or live event.
+              let output='';
               for (const e of batch) {
                 if (res.destroyed) break;
+                const frame='id: '+e.seq+'\ndata: '+JSON.stringify(e.data)+'\n\n';
+                if (output && output.length+frame.length>32768) {
+                  if (!res.write(output)) await waitForDrain(res);
+                  output='';
+                  if (res.destroyed) break;
+                }
                 cursor=e.seq;
-                if (!res.write('id: '+cursor+'\ndata: '+JSON.stringify(e.data)+'\n\n')) await waitForDrain(res);
+                output+=frame;
               }
+              if (output && !res.destroyed && !res.write(output)) await waitForDrain(res);
               if (res.destroyed) break;
               if (batch.length===500) continue;
               if (terminal.includes(current.status)) {
