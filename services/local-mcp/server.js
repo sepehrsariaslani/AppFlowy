@@ -378,6 +378,34 @@ const TOOL_OUTPUT_SCHEMA = {
   required: ['success', 'meta', 'warnings'],
 };
 
+// Tool definitions are static for the lifetime of the process. Cache the
+// serialized result separately for each public profile, keeping request IDs
+// outside the cache.
+const toolListCache = new Map();
+function sendToolList(res, profile, definitions, id) {
+  let cached = toolListCache.get(profile);
+  if (!cached) {
+    const tools = definitions.map(({ requiredScope, requiredScopes, destructive, ...tool }) => {
+      const scopes = requiredScopes ? [...requiredScopes] : requiredScope === 'read' ? ['read'] : ['read', requiredScope];
+      if (!requiredScopes && ['remove_workspace_member', 'delete_template', 'update_member_role'].includes(tool.name)) scopes.push('delete');
+      const securitySchemes = [{ type: 'oauth2', scopes }];
+      return { ...tool, outputSchema: TOOL_OUTPUT_SCHEMA, securitySchemes,
+        annotations: { readOnlyHint: requiredScope === 'read', destructiveHint: Boolean(destructive), openWorldHint: false },
+        _meta: { securitySchemes } };
+    });
+    cached = { count: tools.length, suffix: Buffer.from(',"result":' + JSON.stringify({ tools }) + '}') };
+    toolListCache.set(profile, cached);
+  }
+  const prefix = Buffer.from('{"jsonrpc":"2.0"' + (id === undefined ? '' : ',"id":' + JSON.stringify(id)));
+  res.writeHead(200, {
+    'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store',
+    'content-length': prefix.length + cached.suffix.length,
+  });
+  res.write(prefix);
+  res.end(cached.suffix);
+  console.info(JSON.stringify({ event: 'mcp_tools_list', profile, count: cached.count, version: '1.69.0' }));
+}
+
 function toolFailure(error) {
   if (error instanceof ToolError) return {
     code: error.code, message: error.message, details: error.details, retryable: error.retryable,
@@ -966,16 +994,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
         }
         if (body.method === 'tools/list') {
           rateLimit(req, 'discovery', 600);
-          const tools = definitions.map(({ requiredScope, requiredScopes, destructive, ...tool }) => {
-            const scopes = requiredScopes ? [...requiredScopes] : requiredScope === 'read' ? ['read'] : ['read', requiredScope];
-            if (!requiredScopes && ['remove_workspace_member', 'delete_template', 'update_member_role'].includes(tool.name)) scopes.push('delete');
-            const securitySchemes = [{ type: 'oauth2', scopes }];
-            return { ...tool, outputSchema: TOOL_OUTPUT_SCHEMA, securitySchemes,
-              annotations: { readOnlyHint: requiredScope === 'read', destructiveHint: Boolean(destructive), openWorldHint: false },
-              _meta: { securitySchemes } };
-          });
-          console.info(JSON.stringify({ event: 'mcp_tools_list', profile: compact ? 'agent' : management ? 'management' : 'full', count: tools.length, version: '1.69.0' }));
-          sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: { tools } });
+          sendToolList(res, compact ? 'agent' : management ? 'management' : 'full', definitions, body.id);
           return;
         }
         if (body.method === 'tools/call') {
