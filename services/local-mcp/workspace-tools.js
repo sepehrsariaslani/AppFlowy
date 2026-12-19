@@ -990,6 +990,17 @@ function flatten(tree) {
   return [tree, ...(Array.isArray(tree.children) ? tree.children.flatMap(flatten) : [])];
 }
 
+async function readPagesInBatches(pages, read) {
+  const results = [];
+  for (let i = 0; i < pages.length; i += 4) {
+    const batch = await Promise.allSettled(pages.slice(i, i + 4).map(read));
+    const failure = batch.find((item) => item.status === 'rejected');
+    if (failure) throw failure.reason;
+    results.push(...batch.map((item) => item.value));
+  }
+  return results;
+}
+
 const normalizeTitle = (value) => String(value ?? '').normalize('NFKC').replace(/ي/g, 'ی').replace(/ك/g, 'ک').toLocaleLowerCase('fa').trim();
 
 function paginateTitles(items, args) {
@@ -3710,25 +3721,25 @@ export async function executeExtended(name, args, context) {
     const pages = [...new Map(flatten(tree).slice(1).filter((page) =>
       isUuid(page.view_id) && (page.layout === 0 || page.layout === 'Document'))
       .map((page) => [page.view_id, page])).values()].sort((a, b) => a.view_id.localeCompare(b.view_id));
-    if (args.page_ids && args.page_ids.some((id) => !pages.some((page) => page.view_id === id))) {
+    const visibleIds = new Set(pages.map((page) => page.view_id));
+    if (args.page_ids && args.page_ids.some((id) => !visibleIds.has(id))) {
       throw new ToolError('RESOURCE_NOT_FOUND', 'برخی سندها در درخت قابل مشاهده فضای کاری نیستند.');
     }
-    const selected = args.page_ids ? pages.filter((page) => args.page_ids.includes(page.view_id)) : pages.slice(0, 50);
-    const documents = [];
-    let skipped = 0;
-    for (const page of selected) {
+    const requestedIds = args.page_ids && new Set(args.page_ids);
+    const selected = requestedIds ? pages.filter((page) => requestedIds.has(page.view_id)) : pages.slice(0, 50);
+    const documents = (await readPagesInBatches(selected, async (page) => {
       try {
-        const state = await readNativeDocument({ cloud, token, workspaceId, pageId: page.view_id });
-        try { documents.push({ page_id: page.view_id, title: typeof page.name === 'string' ? page.name.slice(0, 200) : '',
-          ...documentSearchText(state) }); }
+        const state = await readNativeDocument({ cloud, token, workspaceId, pageId: page.view_id, includeRevision: false });
+        try { return { page_id: page.view_id, title: typeof page.name === 'string' ? page.name.slice(0, 200) : '',
+          ...documentSearchText(state) }; }
         finally { state.doc.destroy(); }
       } catch (error) {
-        if (error.code === 'PERMISSION_DENIED' || error.status === 403 || error.status === 404) { skipped++; continue; }
+        if (error.code === 'PERMISSION_DENIED' || error.status === 403 || error.status === 404) return null;
         throw error;
       }
-    }
+    })).filter(Boolean);
     return { method: 'local_lsa', results: rankLocalSemantic(args.query, documents).slice(0, args.limit ?? 10),
-      scanned: documents.length, skipped, corpus_truncated: !args.page_ids && pages.length > selected.length,
+      scanned: documents.length, skipped: selected.length - documents.length, corpus_truncated: !args.page_ids && pages.length > selected.length,
       tree_depth: 10, max_characters_per_document: 25000 };
   }
   if (name === 'get_backlinks') {
@@ -3751,22 +3762,21 @@ export async function executeExtended(name, args, context) {
       offset = cursor.offset;
     }
     const end = Math.min(offset + (args.scan_limit ?? 10), pages.length);
-    const results = [];
-    let skipped = 0, truncated = false;
-    for (const page of pages.slice(offset, end)) {
+    const matches = await readPagesInBatches(pages.slice(offset, end), async (page) => {
       try {
-        const state = await readNativeDocument({ cloud, token, workspaceId, pageId: page.view_id });
-        try {
-          const match = findNativePageReferences(state, args.page_id);
-          truncated ||= match.truncated;
-          if (match.references.length) results.push({ page_id: page.view_id, title: page.name, references: match.references,
-            truncated: match.truncated });
-        } finally { state.doc.destroy(); }
+        const state = await readNativeDocument({ cloud, token, workspaceId, pageId: page.view_id, includeRevision: false });
+        try { return { page, match: findNativePageReferences(state, args.page_id) }; }
+        finally { state.doc.destroy(); }
       } catch (error) {
-        if (error.code === 'PERMISSION_DENIED' || error.status === 403 || error.status === 404) { skipped++; continue; }
+        if (error.code === 'PERMISSION_DENIED' || error.status === 403 || error.status === 404) return null;
         throw error;
       }
-    }
+    });
+    const results = matches.filter((item) => item?.match.references.length).map(({ page, match }) => ({
+      page_id: page.view_id, title: page.name, references: match.references, truncated: match.truncated,
+    }));
+    const skipped = matches.filter((item) => !item).length;
+    const truncated = matches.some((item) => item?.match.truncated);
     return { results, scanned: end - offset, skipped, truncated, tree_depth: 10, reference_types: ['page_mention', 'sub_page'],
       has_more: end < pages.length, next_cursor: end < pages.length ? Buffer.from(JSON.stringify({ offset: end, signature })).toString('base64url') : null };
   }
@@ -3780,22 +3790,21 @@ export async function executeExtended(name, args, context) {
         result.has_more && (!Number.isSafeInteger(result.next_offset) || result.next_offset <= offset)) {
       throw new ToolError('UPSTREAM_ERROR', 'صفحه جست‌وجو معتبر نیست.', true);
     }
-    const items = [];
-    for (const item of result.items) {
-      if (item.workspace_id !== workspaceId || !isUuid(item.object_id) || item.database_row_id || item.database_id) continue;
+    const candidates = result.items.filter((item) => item.workspace_id === workspaceId && isUuid(item.object_id) && !item.database_row_id && !item.database_id);
+    const items = (await readPagesInBatches(candidates, async (item) => {
       try {
         const page = await pageInfo(cloud, token, base, item.object_id);
-        if (page?.view_id !== item.object_id || page.layout !== 0 && page.layout !== 'Document') continue;
+        if (page?.view_id !== item.object_id || page.layout !== 0 && page.layout !== 'Document') return null;
         const permission = await cloud(`${base}/collab/${item.object_id}/permission?collab_type=0`, token);
-        if (permission?.object_id !== item.object_id || permission.collab_type !== 0 || permission.can_read !== true) continue;
-        items.push({ page_id: item.object_id, title: typeof item.title === 'string' ? item.title.slice(0, 200) : null,
+        if (permission?.object_id !== item.object_id || permission.collab_type !== 0 || permission.can_read !== true) return null;
+        return { page_id: item.object_id, title: typeof item.title === 'string' ? item.title.slice(0, 200) : null,
           preview: typeof item.preview === 'string' ? item.preview.slice(0, 1000) : null,
-          score: Number.isFinite(item.score) ? item.score : null });
+          score: Number.isFinite(item.score) ? item.score : null };
       } catch (error) {
-        if (error.status === 403 || error.status === 404 || ['PERMISSION_DENIED', 'RESOURCE_NOT_FOUND'].includes(error.code)) continue;
+        if (error.status === 403 || error.status === 404 || ['PERMISSION_DENIED', 'RESOURCE_NOT_FOUND'].includes(error.code)) return null;
         throw error;
       }
-    }
+    })).filter(Boolean);
     return { items, has_more: result.has_more, next_offset: result.has_more ? result.next_offset : null };
   }
   if (name === 'search_pages' || name === 'search_databases') {

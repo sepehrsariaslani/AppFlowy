@@ -247,7 +247,7 @@ export function readSimpleDocumentVersion(bytes) {
   } finally { doc.destroy(); }
 }
 
-export async function readNativeDocument({ cloud, token, workspaceId, pageId, write = false }) {
+export async function readNativeDocument({ cloud, token, workspaceId, pageId, write = false, includeRevision = true }) {
   const permission = await cloud('/api/workspace/' + workspaceId + '/collab/' + pageId + '/permission?collab_type=0', token);
   if (permission?.object_id !== pageId || permission.collab_type !== 0 || !permission.can_read || write && !permission.can_write) {
     throw new ToolError('PERMISSION_DENIED', 'مجوز لازم برای سند تأیید نشد.');
@@ -272,7 +272,8 @@ export async function readNativeDocument({ cloud, token, workspaceId, pageId, wr
     if (!(root instanceof Y.Map) || root.get('ty') !== 'page' || !(rootChildren instanceof Y.Array) || !(texts instanceof Y.Map)) {
       throw new Error('invalid structure');
     }
-    return { doc, blocks, children, texts, rootId: pageId, rootChildren, revision: nativeRevision(doc) };
+    return { doc, blocks, children, texts, rootId: pageId, rootChildren,
+      revision: write || includeRevision ? nativeRevision(doc) : undefined };
   } catch {
     doc.destroy();
     throw new ToolError('VERSION_CONFLICT', 'ساختار همگام‌سازی سند کامل یا سازگار نیست.', true);

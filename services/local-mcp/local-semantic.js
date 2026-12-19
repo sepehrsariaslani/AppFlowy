@@ -56,6 +56,27 @@ function sparseDot(a, b) {
   return sum;
 }
 
+function gramMatrix(vectors) {
+  if (vectors.length < 8) return vectors.map((a) => vectors.map((b) => sparseDot(a, b)));
+  const postings = new Map();
+  for (let i = 0; i < vectors.length; i++) {
+    for (const [term, weight] of vectors[i]) {
+      let entries = postings.get(term);
+      if (!entries) postings.set(term, entries = []);
+      entries.push(i, weight);
+    }
+  }
+  return vectors.map((vector) => {
+    const row = Array(vectors.length).fill(0);
+    // Visit terms in the vector's original order to preserve summation order.
+    for (const [term, weight] of vector) {
+      const entries = postings.get(term);
+      for (let j = 0; j < entries.length; j += 2) row[entries[j]] += weight * entries[j + 1];
+    }
+    return row;
+  });
+}
+
 // Local latent semantic analysis on a small, permission-filtered corpus.
 // TF-IDF vectors and a low-rank projection capture terms that co-occur in documents.
 export function rankLocalSemantic(query, documents) {
@@ -84,7 +105,7 @@ export function rankLocalSemantic(query, documents) {
   for (const term of tokens(query)) queryCounts.set(term, (queryCounts.get(term) ?? 0) + 1);
   const q = vector(queryCounts);
   if (!q.size) return [];
-  const gram = vectors.map((a) => vectors.map((b) => sparseDot(a, b)));
+  const gram = gramMatrix(vectors);
   const qd = vectors.map((v) => sparseDot(v, q));
   const basis = [], eigenvalues = [];
   const dimensions = Math.min(8, Math.max(0, n - 1));
