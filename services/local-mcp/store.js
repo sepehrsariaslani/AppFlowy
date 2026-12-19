@@ -85,6 +85,11 @@ export async function readStoreEntries(store, collection, match, fields, options
   return store.read((state) => selectEntries(state, collection, match, fields, options));
 }
 
+export async function updateStoreOperation(store, id, mutate) {
+  if (typeof store.updateOperation === 'function') return store.updateOperation(id, mutate);
+  return store.update((state) => mutate(ownEntry(state, 'operations', id)));
+}
+
 /** Durable, single-instance storage. Credentials are represented only by hashes. */
 export class JsonStore {
   #path;
@@ -243,6 +248,25 @@ export class JsonStore {
       await this.#persist(next);
       this.#state = next;
       if (invalidateSessions) this.#sessionIndex = undefined;
+      this.#operationIndex = undefined;
+      return result;
+    });
+    this.#queue = operation.catch(() => {});
+    return operation;
+  }
+
+  // The audit record is isolated before mutation. Unrelated collections keep
+  // their existing references and remain protected by the same write queue.
+  async updateOperation(id, mutator) {
+    this.#touchBatch = undefined;
+    const operation = this.#queue.then(async () => {
+      const current = ownEntry(this.#state, 'operations', id);
+      const draft = structuredClone(current);
+      const result = await mutator(draft);
+      if (current === undefined) return result;
+      const next = { ...this.#state, operations: { ...this.#state.operations, [id]: draft } };
+      await this.#persist(next);
+      this.#state = next;
       this.#operationIndex = undefined;
       return result;
     });

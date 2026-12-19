@@ -1,7 +1,7 @@
 import { inspectDatabaseIntegrity, restoreDatabaseView } from './database-integrity.js';
 import { rowDetailsTool } from './row-details.js';
 import { requireRevision } from './native-revision.js';
-import { readStoreCollections, readStoreEntries, readStoreEntry } from './store.js';
+import { readStoreCollections, readStoreEntries, readStoreEntry, updateStoreOperation } from './store.js';
 import { normalizeFormulaInput } from './formula-input.js';
 import { readNativeFormulaValues } from './native-formula-values.js';
 import { parseRecurringStart, publicRecurring, recurringRevision } from './recurring-templates.js';
@@ -6287,14 +6287,13 @@ export async function runAudited(name, args, context, execute) {
   }
   try {
     const result = await execute();
-    await store.update((state) => {
-      const operation = state.operations[operationId];
+    await updateStoreOperation(store, operationId, (operation) => {
       Object.assign(operation, { status: 'complete', result, finished: Date.now() });
       delete operation.pairedFieldRecovery;
     });
     return { data: result, operationId };
   } catch (error) {
-    await store.update((state) => Object.assign(state.operations[operationId], {
+    await updateStoreOperation(store, operationId, (operation) => Object.assign(operation, {
       status: error instanceof ToolError && ['VALIDATION_ERROR', 'PERMISSION_DENIED', 'RESOURCE_NOT_FOUND', 'UNSUPPORTED_CAPABILITY'].includes(error.code) ? 'failed' : 'unknown',
       ...(error instanceof ToolError ? { error_code: error.code, error_details: error.details } : {}),
       finished: Date.now(),
