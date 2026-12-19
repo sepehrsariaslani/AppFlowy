@@ -110,6 +110,24 @@ export function makeMessaging({ pool, auth }) {
     }
   }
 
+  async function insertParticipants(client, conversationId, principal, members) {
+    await client.query(
+      `INSERT INTO hambaft_agents.message_participants
+       (conversation_id,workspace_id,user_id,role,display_name,avatar_url)
+       SELECT $1,$2,member.user_id,member.role,member.display_name,member.avatar_url
+       FROM unnest($3::uuid[],$4::text[],$5::text[],$6::text[])
+         AS member(user_id,role,display_name,avatar_url)`,
+      [
+        conversationId,
+        principal.workspace,
+        members.map((member) => member.user_id),
+        members.map((member) => member.user_id === principal.user.toLowerCase() ? 'owner' : 'member'),
+        members.map((member) => member.name),
+        members.map((member) => member.avatar_url),
+      ]
+    );
+  }
+
   async function requireParticipant(principal, conversationId, queryable = pool) {
     requireId(conversationId);
     const result = await queryable.query(
@@ -149,14 +167,7 @@ export function makeMessaging({ pool, auth }) {
 
       if (!conversationId) throw new Problem(503, 'unavailable');
       if (inserted.rowCount) {
-        for (const member of members) {
-          await client.query(
-            `INSERT INTO hambaft_agents.message_participants
-             (conversation_id,workspace_id,user_id,role,display_name,avatar_url)
-             VALUES($1,$2,$3,$4,$5,$6)`,
-            [conversationId, principal.workspace, member.user_id, member.user_id === principal.user.toLowerCase() ? 'owner' : 'member', member.name, member.avatar_url]
-          );
-        }
+        await insertParticipants(client, conversationId, principal, members);
       }
       return { conversation_id: conversationId };
     });
@@ -181,14 +192,7 @@ export function makeMessaging({ pool, auth }) {
         { user_id: principal.user.toLowerCase(), name: '', avatar_url: null },
         ...members,
       ];
-      for (const member of allMembers) {
-        await client.query(
-          `INSERT INTO hambaft_agents.message_participants
-           (conversation_id,workspace_id,user_id,role,display_name,avatar_url)
-           VALUES($1,$2,$3,$4,$5,$6)`,
-          [conversationId, principal.workspace, member.user_id, member.user_id === principal.user.toLowerCase() ? 'owner' : 'member', member.name, member.avatar_url]
-        );
-      }
+      await insertParticipants(client, conversationId, principal, allMembers);
       return { conversation_id: conversationId };
     });
   }
