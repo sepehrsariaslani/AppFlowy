@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { SignupOnboardingGate, readSignupDetails } from '../SignupOnboardingGate';
 import { Role, UserWorkspaceInfo } from '@/application/types';
@@ -97,9 +97,21 @@ it('does not rename the workspace if the account changes during profile update',
   expect(mockUpdateProfile).not.toHaveBeenCalled();
 });
 
-it('does not prompt after completion stored on the profile', async () => {
-  mockGetUser.mockResolvedValue({ uuid: 'user-1', uid: '7', metadata: { hambaft_onboarding_complete: true } });
+it('never shows the setup form while checking a completed account', async () => {
+  let finishCheck!: (profile: unknown) => void;
+  mockGetUser.mockReturnValueOnce(new Promise((resolve) => { finishCheck = resolve; }));
   render(<SignupOnboardingGate isAuthenticated workspaceInfo={workspaceInfo} />);
-  await waitFor(() => expect(mockGetUser).toHaveBeenCalled());
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(mockGetUser).toHaveBeenCalled();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await act(async () => finishCheck({ uuid: 'user-1', uid: '7', metadata: { hambaft_onboarding_complete: true } }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('shows setup only after the profile confirms it is needed', async () => {
+  let finishCheck!: (profile: unknown) => void;
+  mockGetUser.mockReturnValueOnce(new Promise((resolve) => { finishCheck = resolve; }));
+  render(<SignupOnboardingGate isAuthenticated workspaceInfo={workspaceInfo} />);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await act(async () => finishCheck({ uuid: 'user-1', uid: '7', metadata: {} }));
+  expect(screen.getByRole('dialog')).toBeTruthy();
 });

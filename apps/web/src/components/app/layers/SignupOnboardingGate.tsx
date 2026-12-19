@@ -60,7 +60,9 @@ export function SignupOnboardingGate({ isAuthenticated, workspaceInfo }: {
     return () => { active = false; };
   }, [signupName, signupWorkspaceName, token?.user.id, retry]);
 
-  if (!details || status === 'done') return null;
+  // Signup details can remain in the token after setup is complete.
+  if (!details || status === 'checking' || status === 'done' ||
+      (status === 'ready' && user?.uuid !== token?.user.id)) return null;
 
   const submit = async () => {
     if (saving || !user || !workspaceInfo || !name.trim() || !workspaceName.trim()) return;
@@ -94,7 +96,7 @@ export function SignupOnboardingGate({ isAuthenticated, workspaceInfo }: {
         <div className='flex flex-col gap-1'><Label htmlFor='onboarding-workspace'>{t('signUp.workspaceName')}</Label><Input id='onboarding-workspace' value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} maxLength={100} disabled={saving} /></div>
         {status === 'error' && <p role='alert' className='text-text-error'>{t('signUp.onboardingError')}</p>}
         {status === 'error' ? <Button onClick={() => setRetry((value) => value + 1)}>{t('button.retry')}</Button> :
-          <Button onClick={() => void submit()} loading={saving || status === 'checking'} disabled={saving || status !== 'ready' || !workspaceInfo || !name.trim() || !workspaceName.trim()}>{t('signUp.onboardingContinue')}</Button>}
+          <Button onClick={() => void submit()} loading={saving} disabled={saving || status !== 'ready' || !workspaceInfo || !name.trim() || !workspaceName.trim()}>{t('signUp.onboardingContinue')}</Button>}
       </div>
     </div>
   );
