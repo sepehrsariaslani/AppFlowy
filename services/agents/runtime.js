@@ -210,7 +210,7 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl=
     const scope=agent ?? {data:{workspaceAccess,sources:[],tools:workspaceAccess ? toolCatalog.map(tool=>tool.name) : []}};
     const workspaceDescription=(await store.list(p,'settings'))[0]?.data.workspaceContext ?? '';
     const ids=[...new Set([...(a?.skills ?? []),...selectedSkillIds])];
-    const skills=await Promise.all(ids.map(id=>store.get(p,'skill',id)));
+    const skills=store.getMany ? await store.getMany(p,'skill',ids) : await Promise.all(ids.map(id=>store.get(p,'skill',id)));
     if (a?.autoSkills) {
       const available=await store.list(p,'skill');
       skills.push(...matchSkills(available.filter(s=>!ids.includes(s.id)),prompt));
@@ -268,9 +268,12 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl=
       d.agentVersion=ctx.version; d.skillVersions=ctx.skillVersions;
       const checkVersion=async()=>{
         if (!agent) return;
-        if ((await store.get(p,'agent',agent.id)).version!==ctx.version) throw new Problem(409,'agent_changed');
-        for (const [skillId,version] of ctx.skillVersions) {
-          if ((await store.get(p,'skill',skillId)).version!==version) throw new Problem(409,'agent_changed');
+        const refs=[['agent',agent.id,ctx.version],...ctx.skillVersions.map(([id,version])=>['skill',id,version])];
+        const versions=store.versions ? await store.versions(p,refs) : null;
+        for (const [index,[kind,objectId,expected]] of refs.entries()) {
+          const version=versions ? versions[index] : (await store.get(p,kind,objectId)).version;
+          if (version===null) throw new Problem(404,'not_found');
+          if (version!==expected) throw new Problem(409,'agent_changed');
         }
       };
       if (!d.initialized) {

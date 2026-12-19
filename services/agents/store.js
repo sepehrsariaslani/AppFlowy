@@ -61,6 +61,28 @@ export class Store {
     if (!row) throw new Problem(404,'not_found');
     return row;
   }
+  async getMany(p, kind, ids) {
+    if (!ids.length) return [];
+    ids.forEach(requireId);
+    const rows=(await this.pool.query(`SELECT id,version,data,created_at,updated_at FROM hambaft_agents.objects
+      WHERE workspace_id=$1 AND owner_id=$2 AND kind=$3 AND id=ANY($4::uuid[])`,[p.workspace,p.user,kind,ids])).rows;
+    const byId=new Map(rows.map(row=>[row.id,row]));
+    return ids.map(id=>{
+      const row=byId.get(id.toLowerCase());
+      if (!row) throw new Problem(404,'not_found');
+      return row;
+    });
+  }
+  async versions(p, refs) {
+    if (!refs.length) return [];
+    const ids=refs.map(([,id])=>requireId(id));
+    const kinds=[...new Set(refs.map(([kind])=>kind))];
+    const rows=(await this.pool.query(`SELECT id,kind,version FROM hambaft_agents.objects
+      WHERE workspace_id=$1 AND owner_id=$2 AND id=ANY($3::uuid[]) AND kind=ANY($4::text[])`,
+      [p.workspace,p.user,ids,kinds])).rows;
+    const versions=new Map(rows.map(row=>[row.kind+':'+row.id,row.version]));
+    return refs.map(([kind,id])=>versions.get(kind+':'+id.toLowerCase()) ?? null);
+  }
   async save(p, kind, input, id, version) {
     const data = validateObject(kind,input);
     if (!id) {
