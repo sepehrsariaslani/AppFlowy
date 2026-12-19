@@ -3,19 +3,20 @@ import { ArrowDown, ArrowUp, Check as CheckIcon, Copy, Download, ExternalLink, L
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 
 import { useAppOutline } from '@/components/app/app.hooks';
+import { canUseWebSpeechDictation, createAssistantSpeechAdapters } from '@/components/chat/assistant-ui-adapters';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
-import { LocalModelDictation } from '@/components/shared/LocalModelDictation';
 import { transcriptInsertion } from '@/components/shared/local-dictation-utils';
+import { LocalModelDictation } from '@/components/shared/LocalModelDictation';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 
 import { AgentError, agentApi, type Agent, type AgentData, type AttachmentInfo, type ChatAttachment, type Connection, type Item, type Named, type Run, type RunEvent, type Status, type Trigger, notifyAgentsChanged, saveItem, streamRun } from './api';
-import { canUseWebSpeechDictation, createAssistantSpeechAdapters } from '@/components/chat/assistant-ui-adapters';
 import { readChatAttachment } from './attachments';
 import { useAgentTranslation as useTranslation } from './i18n';
 import { MessageMarkdown } from './MessageMarkdown';
 import { useAgentNav } from './navigation';
+import { appendRunEvents } from './utils/run-events';
 
 type Model = { id: string; name: string; hidden?: boolean; supportedEfforts?: string[]; defaultEffort?: string };
 type AgentSettings = { name: string; dailyRequests?: number; monthlyRequests?: number; defaultModel?: string; workspaceContext?: string };
@@ -108,30 +109,9 @@ function ScopedAgentStudio({ userId }: { userId: string }) {
   </section>;
 }
 
-function ItemList({ workspace, kind, area, revision }: { workspace: string; kind: 'agent' | 'chat'; area: 'agents' | 'chats'; revision: number }) {
-  const { t } = useTranslation();
-  const { go } = useAgentNav();
-  const { value, error } = useLoad<Named[]>(workspace, 'objects/' + kind, revision);
-  const [failed, setFailed] = useState(false);
-  const create = async () => {
-    if (kind === 'agent') { go('agents','new'); return; }
-
-    try { const chat = await saveItem(workspace,'chat',{name:t('agentStudio.newChat')});
-
- go('chats',chat.id); }
-    catch { setFailed(true); }
-  };
-
-  return <div className='flex flex-col items-start gap-3'>
-    <Button onClick={() => void create()}>{t(kind === 'agent' ? 'agentStudio.newAgent' : 'agentStudio.newChat')}</Button>
-    {(error || failed) && <ErrorMessage />}
-    {value?.map(x => <Button key={x.id} variant='ghost' onClick={() => go(area,x.id)}>{x.data.name}</Button>)}
-    {value?.length === 0 && <p className='text-text-secondary'>{t('agentStudio.empty')}</p>}
-  </div>;
-}
-
 type UsageRow = { day: string; requests: number; tokens: string | number };
 const RUN_STATUS_KEYS = ['queued', 'running', 'approval', 'completed', 'failed', 'cancelled', 'uncertain'] as const;
+
 type RunStatusKey = typeof RUN_STATUS_KEYS[number] | 'unknown';
 
 function getRunStatusKey(status: string): RunStatusKey {
@@ -364,11 +344,13 @@ function AgentEditor({ workspace, id }: { workspace: string; id: string }) {
   useEffect(() => {
     if (existing.value) {
       const data=existing.value.data;
+
       setDraft({...data,approvalMode:data.approvalMode ?? 'ask'});
       setSaved(existing.value);
     }
   }, [existing.value]);
   const change = <K extends keyof AgentData>(key: K, value: AgentData[K]) => setDraft(d => ({ ...d, [key]: value }));
+
   useEffect(() => {
     if (id !== 'new' || !status.value || defaultToolsInitialized.current) return;
     defaultToolsInitialized.current = true;
@@ -410,6 +392,7 @@ function AgentEditor({ workspace, id }: { workspace: string; id: string }) {
     </select></Field>
     <Check label={t('agentStudio.workspaceAccess')} checked={draft.workspaceAccess} onChange={() => {
       const enabled = !draft.workspaceAccess;
+
       if (enabled) change('tools',[...new Set([...draft.tools,...(status.value?.tools ?? []).map(tool => tool.name)])]);
       change('workspaceAccess',enabled);
     }} />
@@ -714,9 +697,11 @@ function AssistantActions({ run, text, onFeedback, onShare, onFork, onRetry }: {
 
     setStatus(saved ? 'agentStudio.feedbackSaved' : 'agentStudio.feedbackFailed');
   };
+
   const share = async () => {
     setStatus(await onShare() ? 'agentStudio.chatLinkCopied' : 'agentStudio.feedbackFailed');
   };
+
   const actionClass='min-h-11 min-w-11 rounded-xl p-2 text-icon-primary';
 
   return <div className='flex flex-wrap items-center gap-1'>
@@ -836,6 +821,8 @@ function ChatPanel({ workspace, userId, id }: { workspace: string; userId: strin
     } catch { return []; }
   });
   const [answers,setAnswers] = useState<Record<string,string>>({});
+  const pendingAnswers = useRef(new Map<string,string>());
+  const answerFrame = useRef<number | undefined>(undefined);
   const [attachments,setAttachments] = useState<ChatAttachment[]>([]);
   const [readingFiles,setReadingFiles] = useState(false);
   const [fileError,setFileError] = useState(false);
@@ -957,8 +944,32 @@ function ChatPanel({ workspace, userId, id }: { workspace: string; userId: strin
     finally { setBusy(false); }
   };
 
+  useEffect(() => () => {
+    if (answerFrame.current !== undefined) cancelAnimationFrame(answerFrame.current);
+    answerFrame.current = undefined;
+    pendingAnswers.current.clear();
+  }, []);
+
   const recordAnswer = useCallback((runId: string, text: string) => {
-    setAnswers(old => old[runId] === text ? old : { ...old, [runId]:text });
+    pendingAnswers.current.set(runId,text);
+    if (answerFrame.current !== undefined) return;
+    answerFrame.current = requestAnimationFrame(() => {
+      answerFrame.current = undefined;
+      const batch = new Map(pendingAnswers.current);
+
+      pendingAnswers.current.clear();
+      setAnswers(old => {
+        let next = old;
+
+        for (const [id,value] of batch) {
+          if (next[id] === value) continue;
+          if (next === old) next = { ...old };
+          next[id] = value;
+        }
+
+        return next;
+      });
+    });
   }, []);
   const orderedRuns = useMemo(() => runs.value?.slice().reverse() ?? [], [runs.value]);
   const runById = useMemo(() => new Map(orderedRuns.map(run => [run.id,run])), [orderedRuns]);
@@ -1044,6 +1055,7 @@ function ChatPanel({ workspace, userId, id }: { workspace: string; userId: strin
         workspaceAccess:workspaceAccessDraft,
         approvalMode:approvalModeDraft,
       },current);
+
       setAccessOpen(false);
       if (!id) { setCreatedId(result.id); go('chats',result.id); }
       else setRevision(value => value+1);
@@ -1201,18 +1213,50 @@ function RunView({ workspace, run, onChange, onAnswer, onFeedback, onShare, onFo
     setEvents([]); setError(false);
     let last = '';
     let answer = '';
+    let pending: RunEvent[] = [];
+    let pendingAnswer: string | undefined;
+    let frame: number | undefined;
+
+    const flush = () => {
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      frame = undefined;
+      if (controller.signal.aborted) return;
+      if (pending.length) {
+        const batch = pending;
+
+        pending = [];
+        setEvents(old => appendRunEvents(old,batch));
+      }
+
+      if (pendingAnswer !== undefined) {
+        onAnswer(run.id,pendingAnswer);
+        pendingAnswer = undefined;
+      }
+    };
 
     streamRun(workspace,run.id,controller.signal,e => {
       if (controller.signal.aborted) return;
       last = e.type;
-      if (e.type === 'delta') { answer += e.text ?? ''; onAnswer(run.id,answer); }
+      if (e.type === 'delta') { answer += e.text ?? ''; pendingAnswer = answer; }
 
-      if (e.type === 'completed' && !answer && e.text) onAnswer(run.id,e.text);
-      setEvents(old => [...old,e]);
+      if (e.type === 'completed' && !answer && e.text) pendingAnswer = e.text;
+      pending.push(e);
+      if (e.type === 'delta') {
+        if (frame === undefined) frame = requestAnimationFrame(flush);
+      } else {
+        flush();
+      }
     }).then(() => {
+      flush();
       if (!controller.signal.aborted && ((['queued','running'].includes(run.status) && last === 'approval') || (['queued','running','approval'].includes(run.status) && ['completed','error','cancelled'].includes(last)))) onChange();
-    }).catch(() => { if (!controller.signal.aborted) setError(true); });
-    return () => controller.abort();
+    }).catch(() => {
+      flush();
+      if (!controller.signal.aborted) setError(true);
+    });
+    return () => {
+      controller.abort();
+      if (frame !== undefined) cancelAnimationFrame(frame);
+    };
     // The parent callback only refreshes the run list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspace,run.id,revision,onAnswer]);
