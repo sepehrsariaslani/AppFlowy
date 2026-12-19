@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS hambaft_file_explorer_private.pending_objects (
 );
 CREATE INDEX IF NOT EXISTS explorer_pending_available_idx
   ON hambaft_file_explorer_private.pending_objects (available_at);
+CREATE INDEX IF NOT EXISTS hambaft_file_explorer_parent_idx
+  ON public.hambaft_file_explorer_item (parent_id) WHERE parent_id IS NOT NULL;
 
 ALTER TABLE public.hambaft_file_explorer_item ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS hambaft_explorer_owner ON public.hambaft_file_explorer_item;

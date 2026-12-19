@@ -1,6 +1,6 @@
 services:
   hambaft_file_explorer:
-    image: ${HAMBFT_FILE_EXPLORER_IMAGE:-hambaft/file-explorer:20261219-r1}
+    image: ${HAMBFT_FILE_EXPLORER_IMAGE:-hambaft/file-explorer:perf-delete-20261219}
     env_file:
       - path: ${HAMBFT_FILE_EXPLORER_ENV:?Set the path to the private service environment file}
         format: raw

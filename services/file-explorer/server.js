@@ -405,9 +405,14 @@ export function createExplorerServer({ pool, storage, authorize }) {
               [workspace, p.uid, id]
             )
           ).rows;
-          for (const entry of descendants)
-            if (entry.mime_type !== null)
-              await enqueue(db, p, entry.id, "0 seconds");
+          const files = descendants.filter((entry) => entry.mime_type !== null).map((entry) => entry.id);
+          if (files.length)
+            await db.query(
+              `INSERT INTO hambaft_file_explorer_private.pending_objects(workspace_id,owner_uid,item_id,available_at)
+              SELECT $1::uuid,$2::bigint,id,now() FROM unnest($3::uuid[]) AS items(id)
+              ON CONFLICT(workspace_id,owner_uid,item_id) DO NOTHING`,
+              [workspace, p.uid, files]
+            );
           await db.query(
             "DELETE FROM public.hambaft_file_explorer_item WHERE workspace_id=$1 AND owner_uid=$2 AND id=ANY($3::uuid[])",
             [workspace, p.uid, descendants.map((e) => e.id)]
