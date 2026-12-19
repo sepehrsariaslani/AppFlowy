@@ -3,6 +3,7 @@
 @font-face {
   font-family: Peyda;
   src: url('/fonts/peyda/Peyda-Regular.ttf') format('truetype');
+  font-style: normal;
   font-weight: 400;
   font-display: swap;
 }
@@ -39,6 +40,9 @@ body {
   font-family: Peyda, var(--font-family-body, sans-serif);
   color: var(--color-text-primary);
   background: var(--color-background-surface);
+}
+.explorer-theme {
+  font-family: var(--font-family-body, "Peyda", "Inter", system-ui, sans-serif);
 }
 .explorer {
   display: flex;

@@ -107,6 +107,9 @@ test('renders Persian RTL and switches view modes', async ({ page }) => {
   const heading = frame.getByRole('heading', { name: 'مدیریت فایل‌ها' });
   await expect(heading).toHaveCSS('color', 'rgb(233, 233, 231)');
   await expect(heading).toHaveCSS('font-family', /Peyda/);
+  for (const label of ['بارگذاری فایل', 'پوشهٔ جدید', 'فایل‌های من', 'علاقه‌مندی‌ها', 'سطل زباله']) {
+    await expect(frame.getByText(label, { exact: true }).first()).toHaveCSS('font-family', /Peyda/);
+  }
   const font = await heading.evaluate(async (element) => {
     await element.ownerDocument.fonts.load('600 16px Peyda');
     return [...element.ownerDocument.fonts].some((face) => face.family === 'Peyda' && face.weight === '600' && face.status === 'loaded');
