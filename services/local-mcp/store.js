@@ -82,6 +82,23 @@ export class JsonStore {
     return structuredClone(sessions);
   }
 
+  // The recorded timestamp has one-second precision. Avoid cloning and
+  // syncing the entire store again for every call within the same second.
+  async touchSession(id) {
+    const operation = this.#queue.then(async () => {
+      const current = ownEntry(this.#state, 'sessions', id);
+      const now = Math.floor(Date.now() / 1000);
+      if (!current || current.revoked_at || current.last_used_at === now) return;
+      const next = { ...this.#state, sessions: {
+        ...this.#state.sessions, [id]: { ...current, last_used_at: now },
+      } };
+      await this.#persist(next);
+      this.#state = next;
+    });
+    this.#queue = operation.catch(() => {});
+    return operation;
+  }
+
   async update(mutator) {
     const operation = this.#queue.then(async () => {
       const next = structuredClone(this.#state);

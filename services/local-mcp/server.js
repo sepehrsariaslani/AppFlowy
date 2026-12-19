@@ -1022,7 +1022,8 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
             const result = extendedSpec(operationName)
               ? await runAudited(operationName, args, context, () => executeExtended(operationName, args, context))
               : { data: await executeTool(operationName, validateToolArgs(operationName, args), session, config, cloudApi) };
-            await store.update((state) => {
+            if (typeof store.touchSession === 'function') await store.touchSession(session.family_id);
+            else await store.update((state) => {
               const current = state.sessions[session.family_id];
               if (current && !current.revoked_at) current.last_used_at = Math.floor(Date.now() / 1000);
             });
