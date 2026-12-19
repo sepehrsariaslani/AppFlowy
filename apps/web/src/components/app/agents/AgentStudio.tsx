@@ -1512,16 +1512,18 @@ function WorkspaceContextPreference({ workspace, revision, refresh }: { workspac
       <h2 className='font-semibold text-text-primary'>{t('agentStudio.workspaceContextTitle')}</h2>
       <p className='mt-1 text-sm text-text-secondary'>{t('agentStudio.workspaceContextDescription')}</p>
     </div>
-    <Field label={t('agentStudio.workspaceContextLabel')}>
-      <textarea className={fieldClass} rows={5} dir='auto' maxLength={8000} value={context}
-        placeholder={t('agentStudio.workspaceContextPlaceholder')} disabled={!settings.value || saving}
-        onChange={event => { setContext(event.target.value); setSaved(false); }} />
-    </Field>
-    <div className='flex flex-wrap items-center gap-3'>
-      <Button disabled={!settings.value || saving || context===(current?.data.workspaceContext ?? '')}
-        onClick={() => void save()}>{saving ? t('agentStudio.saving') : t('agentStudio.save')}</Button>
-      {saved && <p role='status' className='text-sm text-text-secondary'>{t('agentStudio.workspaceContextSaved')}</p>}
-    </div>
+    {settings.value ? <>
+      <Field label={t('agentStudio.workspaceContextLabel')}>
+        <textarea className={fieldClass} rows={5} dir='auto' maxLength={8000} value={context}
+          placeholder={t('agentStudio.workspaceContextPlaceholder')} disabled={saving}
+          onChange={event => { setContext(event.target.value); setSaved(false); }} />
+      </Field>
+      <div className='flex flex-wrap items-center gap-3'>
+        <Button disabled={saving || context===(current?.data.workspaceContext ?? '')}
+          onClick={() => void save()}>{saving ? t('agentStudio.saving') : t('agentStudio.save')}</Button>
+        {saved && <p role='status' className='text-sm text-text-secondary'>{t('agentStudio.workspaceContextSaved')}</p>}
+      </div>
+    </> : !settings.error && <p role='status' className='text-sm text-text-secondary'>{t('agentStudio.loading')}</p>}
     {(failed || settings.error) && <ErrorMessage />}
   </section>;
 }
