@@ -83,9 +83,17 @@ function refreshOperationIndex(index, previous, next, entries) {
     replacements.set(id, { slot, after });
   }
   for (const [id, { slot, after }] of replacements) {
-    slot.group.entries[slot.position] = [id, after];
-    slot.group.ordered = undefined;
-    slot.group.statusSelection = undefined;
+    const { group } = slot;
+    const before = group.entries[slot.position][1];
+    const pair = [id, after];
+    group.entries[slot.position] = pair;
+    if (group.ordered && Object.is(before.started, after.started)) {
+      group.ordered[slot.orderedPosition] = pair;
+    } else {
+      group.ordered = undefined;
+    }
+    group.statusSelection = undefined;
+    group.statusQueryKey = undefined;
   }
   index.source = next;
   return index;
@@ -258,6 +266,9 @@ export class JsonStore {
         if (group.ordered === undefined) {
           group.ordered = group.entries.every(([, entry]) => Number.isFinite(entry.started))
             ? [...group.entries].sort((a, b) => b[1].started - a[1].started) : null;
+          if (group.ordered) group.ordered.forEach(([id], position) => {
+            this.#operationIndex.byId.get(id).orderedPosition = position;
+          });
         }
         if (group.ordered) {
           let candidates = group.ordered;
@@ -265,11 +276,14 @@ export class JsonStore {
           if (options.oneOf && Object.hasOwn(options.oneOf, 'status') &&
               Array.isArray(statuses) && statuses.every((status) => typeof status === 'string')) {
             const key = JSON.stringify(statuses);
-            if (group.statusSelection?.key !== key) {
+            // A single limited query can scan the ordered entries until it
+            // finds enough matches. Cache the full selection only on reuse.
+            if (group.statusQueryKey === key && group.statusSelection?.key !== key) {
               group.statusSelection = { key, entries: candidates.filter(([, entry]) =>
                 Object.hasOwn(entry, 'status') && statuses.includes(entry.status)) };
             }
-            candidates = group.statusSelection.entries;
+            group.statusQueryKey = key;
+            if (group.statusSelection?.key === key) candidates = group.statusSelection.entries;
           }
           return detachEntries(selectEntries(this.#state, collection, match, fields, options, candidates, true));
         }
