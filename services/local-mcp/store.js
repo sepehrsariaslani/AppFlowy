@@ -27,6 +27,13 @@ export async function readStoreEntry(store, collection, id) {
   return store.read((state) => ownEntry(state, collection, id));
 }
 
+// Clone only the collections used by a selector when the store supports it.
+// Other store implementations continue to receive their usual full snapshot.
+export async function readStoreCollections(store, collections, select) {
+  if (typeof store.readCollections === 'function') return store.readCollections(collections, select);
+  return store.read(select);
+}
+
 /** Durable, single-instance storage. Credentials are represented only by hashes. */
 export class JsonStore {
   #path;
@@ -62,6 +69,14 @@ export class JsonStore {
   async readEntry(collection, id) {
     await this.#queue;
     return structuredClone(ownEntry(this.#state, collection, id));
+  }
+
+  async readCollections(collections, select) {
+    await this.#queue;
+    const snapshot = Object.fromEntries(collections
+      .filter((name) => Object.hasOwn(this.#state, name))
+      .map((name) => [name, this.#state[name]]));
+    return select(structuredClone(snapshot));
   }
 
   // Index IDs only. Resolve the current session on every lookup so expiry,

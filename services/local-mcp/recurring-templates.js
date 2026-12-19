@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { digest, ToolError } from './tool-query.js';
-import { readStoreEntry } from './store.js';
+import { readStoreCollections, readStoreEntry } from './store.js';
 
 export function recurringRevision(item) {
   const { revision, ...rest } = item;
@@ -43,7 +43,7 @@ export async function recoverRecurringRuns(store, now = Date.now()) {
 // Claim each occurrence durably before calling the local Cloud service.
 // An interrupted or uncertain execution is disabled for manual review.
 export async function runDueRecurringTemplates({ store, execute, now = Date.now() }) {
-  const due = await store.read((state) => Object.values(state.recurringTemplates ?? {})
+  const due = await readStoreCollections(store, ['recurringTemplates'], (state) => Object.values(state.recurringTemplates ?? {})
     .filter((r) => !r.deleted && r.enabled && r.next_run_at <= now).slice(0, 10).map((r) => r.id));
   const results = [];
   for (const id of due) {

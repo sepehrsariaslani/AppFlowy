@@ -1,7 +1,7 @@
 import { inspectDatabaseIntegrity, restoreDatabaseView } from './database-integrity.js';
 import { rowDetailsTool } from './row-details.js';
 import { requireRevision } from './native-revision.js';
-import { readStoreEntry } from './store.js';
+import { readStoreCollections, readStoreEntry } from './store.js';
 import { normalizeFormulaInput } from './formula-input.js';
 import { readNativeFormulaValues } from './native-formula-values.js';
 import { parseRecurringStart, publicRecurring, recurringRevision } from './recurring-templates.js';
@@ -2563,7 +2563,7 @@ export async function executeExtended(name, args, context) {
       started_at: op.started, ...(op.finished ? { finished_at: op.finished } : {}),
       ...(op.error_code ? { error_code: op.error_code } : {}),
       ...(typeof op.error_details?.stage === 'string' ? { stage: op.error_details.stage } : {}) });
-    if (name === 'list_failed_operations') return store.read((state) => ({
+    if (name === 'list_failed_operations') return readStoreCollections(store, ['operations'], (state) => ({
       operations: Object.entries(state.operations ?? {}).filter(([, op]) => op.userId === userId &&
         op.workspaceId === workspaceId && ['failed', 'unknown'].includes(op.status))
         .sort((a, b) => b[1].started - a[1].started).slice(0, args.limit ?? 50).map(([id, op]) => publicStatus(id, op)),
@@ -2803,7 +2803,7 @@ export async function executeExtended(name, args, context) {
     'disable_automation', 'delete_automation', 'test_automation', 'run_automation', 'get_automation_runs'].includes(name)) {
     if (!store) throw new ToolError('UNSUPPORTED_CAPABILITY', 'مخزن گردش‌کار در دسترس نیست.');
     if (name === 'list_automations') {
-      const rules = await store.read((state) => Object.values(state.automations ?? {}).filter((rule) =>
+      const rules = await readStoreCollections(store, ['automations'], (state) => Object.values(state.automations ?? {}).filter((rule) =>
         rule.user_id === userId && rule.workspace_id === workspaceId && !rule.deleted &&
         (rule.kind === 'button') === buttonMode &&
         (!args.database_id || rule.database_id === args.database_id)));
@@ -2839,7 +2839,7 @@ export async function executeExtended(name, args, context) {
     await databaseAccess(cloud, token, base, rule.database_id, mutating);
     if (name === 'get_automation') return buttonMode ? publicButton(rule) : publicAutomation(rule);
     if (name === 'get_automation_runs') {
-      const runs = await store.read((state) => [...(state.automationRuns ?? []), ...(buttonMode ? [] :
+      const runs = await readStoreCollections(store, buttonMode ? ['automationRuns'] : ['automationRuns', 'automationWatchRuns'], (state) => [...(state.automationRuns ?? []), ...(buttonMode ? [] :
         (state.automationWatchRuns ?? []).map(({ key, ...run }) => ({ ...run, kind: 'trigger' })))].filter((run) =>
         run.automation_id === rule.automation_id && run.user_id === userId && run.workspace_id === workspaceId)
         .sort((a, b) => b.started_at - a.started_at).slice(0, args.limit ?? 50));
@@ -3421,7 +3421,7 @@ export async function executeExtended(name, args, context) {
       if (parent.is_space !== true && extra?.is_space !== true) throw new ToolError('VALIDATION_ERROR', 'مقصد باید فضای کاری قابل ویرایش باشد.');
     };
     if (name === 'list_recurring_templates') {
-      return store.read((state) => Object.values(state.recurringTemplates ?? {})
+      return readStoreCollections(store, ['recurringTemplates'], (state) => Object.values(state.recurringTemplates ?? {})
         .filter((r) => r.user_id === userId && r.workspace_id === workspaceId && !r.deleted).map(publicRecurring));
     }
     if (name === 'create_recurring_template') {
@@ -3445,7 +3445,7 @@ export async function executeExtended(name, args, context) {
       throw new ToolError('RESOURCE_NOT_FOUND', 'زمان‌بندی این حساب پیدا نشد.');
     }
     if (name === 'get_recurring_template') return publicRecurring(rule);
-    if (name === 'get_recurring_template_runs') return store.read((state) => (state.recurringRuns ?? [])
+    if (name === 'get_recurring_template_runs') return readStoreCollections(store, ['recurringRuns'], (state) => (state.recurringRuns ?? [])
       .filter((run) => run.schedule_id === rule.id && run.user_id === userId && run.workspace_id === workspaceId)
       .sort((a, b) => b.started_at - a.started_at).slice(0, args.limit ?? 50).map(({ user_id, ...run }) => run));
     requireRevision(rule.revision, args.expected_revision, 'زمان‌بندی تغییر کرده است.');
@@ -6153,7 +6153,7 @@ export async function executeExtended(name, args, context) {
     await store.update((state) => { state.operations[args.operation_id].rolledBack = true; });
     return { restored: true, page_ids: restored };
   }
-  if (name === 'list_activity_logs') return store.read((state) => Object.entries(state.operations ?? {})
+  if (name === 'list_activity_logs') return readStoreCollections(store, ['operations'], (state) => Object.entries(state.operations ?? {})
     .filter(([, op]) => op.userId === userId && op.workspaceId === workspaceId)
     .sort((a, b) => b[1].started - a[1].started).slice(0, args.limit ?? 50)
     .map(([id, op]) => ({ operation_id: id, operation: op.name, status: op.status, started: op.started, finished: op.finished ?? null })));

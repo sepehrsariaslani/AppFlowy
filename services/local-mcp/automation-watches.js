@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { digest, ToolError } from './tool-query.js';
+import { readStoreCollections } from './store.js';
 
 export const MAX_WATCH_ROWS = 100;
 export const MAX_WATCH_RULES = 8;
@@ -56,7 +57,7 @@ export async function recoverAutomationWatches(store, now = Date.now()) {
 // New rows establish a baseline. Intermediate changes
 // between polls cannot be observed. All writes use the ordinary audited tool.
 export async function pollAutomationWatch({ store, authorize, snapshot, execute, now = Date.now(), excludeIds = new Set() }) {
-  const rule = await store.read((state) => Object.values(state.automations ?? {})
+  const rule = await readStoreCollections(store, ['automations', 'automationWatches'], (state) => Object.values(state.automations ?? {})
     .filter((r) => r.enabled && !r.deleted && r.trigger === 'field_changed' && !excludeIds.has(r.automation_id) && state.automationWatches?.[r.automation_id])
     .sort((a, b) => state.automationWatches[a.automation_id].checked_at - state.automationWatches[b.automation_id].checked_at)[0]);
   if (!rule) return null;

@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 
-import { JsonStore, readStoreEntry } from './store.js';
+import { JsonStore, readStoreCollections, readStoreEntry } from './store.js';
 import { cloudDiagnostics } from './cloud-diagnostics.js';
 import { compactToolDefinitions, resolveCompactOperation } from './compact-tools.js';
 import { recoverRecurringRuns, runDueRecurringTemplates } from './recurring-templates.js';
@@ -559,7 +559,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
         if (body.token_endpoint_auth_method && body.token_endpoint_auth_method !== 'none') {
           throw new HttpError(400, 'invalid_client_metadata', 'invalid_request', 'فقط کلاینت عمومی با روش بدون secret پشتیبانی می‌شود.');
         }
-        const existingCount = await store.read((state) => Object.keys(state.clients).length);
+        const existingCount = await readStoreCollections(store, ['clients'], (state) => Object.keys(state.clients).length);
         if (existingCount >= 1000) throw new HttpError(429, 'registration_not_allowed', 'request_limit');
         const clientId = randomToken('hbf_');
         const client = {
@@ -623,7 +623,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
         }
         if (!scope.includes('read')) scope.unshift('read');
         if (!scope.includes('offline_access')) scope.push('offline_access');
-        const approvalState = await store.read((state) => ({
+        const approvalState = await readStoreCollections(store, ['workspaces'], (state) => ({
           policy: getPolicy(state, body.workspace_id),
           approved: getApproved(state, body.workspace_id, client.client_id),
         }));
@@ -741,7 +741,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
               return added;
             });
           }
-          const settings = await store.read((state) => ({
+          const settings = await readStoreCollections(store, ['workspaces', 'clients'], (state) => ({
             workspace_id: workspaceId,
             approval_mode: getPolicy(state, workspaceId),
             updated_by: state.workspaces[workspaceId]?.updated_by ?? null,
@@ -777,7 +777,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
           return;
         }
         if (section === 'access-requests' && req.method === 'GET') {
-          const requests = await store.read((state) => state.requests.filter((item) => item.workspace_id === workspaceId)
+          const requests = await readStoreCollections(store, ['requests', 'clients'], (state) => state.requests.filter((item) => item.workspace_id === workspaceId)
             .flatMap((item) => state.clients[item.client_id] ? [{ ...clientSummary(state.clients[item.client_id]), ...item, approval_key: item.client_id }] : []));
           sendJson(res, 200, { requests });
           return;
@@ -793,7 +793,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
           return;
         }
         if (section === 'connections' && req.method === 'GET') {
-          const connections = await store.read((state) => Object.values(state.sessions)
+          const connections = await readStoreCollections(store, ['sessions', 'clients'], (state) => Object.values(state.sessions)
             .filter((session) => session.workspace_id === workspaceId && activeSession(session) && state.clients[session.client_id])
             .map((session) => ({ ...connectSummary(state.clients[session.client_id], session), workspace_id: workspaceId, user_uuid: session.user_id, user_email: session.email })));
           sendJson(res, 200, { connections });
@@ -828,7 +828,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
         const { role } = await requireWorkspace(cloudApi, token, workspaceId);
         if (!subpath && req.method === 'GET') {
           const clientId = url.searchParams.get('client_id');
-          const { client, policy, approved, pending, connected } = await store.read((state) => ({
+          const { client, policy, approved, pending, connected } = await readStoreCollections(store, ['clients', 'workspaces', 'requests', 'sessions'], (state) => ({
             client: clientId ? state.clients[clientId] : null,
             policy: getPolicy(state, workspaceId),
             approved: clientId ? getApproved(state, workspaceId, clientId) : false,
@@ -854,12 +854,12 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
               request_pending: Boolean(pending),
               connected: Boolean(connected),
             } : null,
-            approved_apps: await store.read((state) => approvedClients(state, workspaceId)),
+            approved_apps: await readStoreCollections(store, ['workspaces', 'clients'], (state) => approvedClients(state, workspaceId)),
           });
           return;
         }
         if (subpath === 'connections' && req.method === 'GET') {
-          const connections = await store.read((state) => Object.values(state.sessions)
+          const connections = await readStoreCollections(store, ['sessions', 'clients'], (state) => Object.values(state.sessions)
             .filter((session) => session.workspace_id === workspaceId && session.user_id === claims.sub && activeSession(session))
             .map((session) => ({ ...connectSummary(state.clients[session.client_id], session), client_id: session.client_id }))
             .filter((connection) => connection.client_id));
@@ -886,7 +886,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
         if (subpath === 'access-requests' && req.method === 'POST') {
           const body = await readJson(req);
           if (typeof body.client_id !== 'string' || !await readStoreEntry(store, 'clients', body.client_id)) throw new HttpError(404, 'unknown_client', 'unknown_client');
-          const snapshot = await store.read((state) => ({
+          const snapshot = await readStoreCollections(store, ['workspaces'], (state) => ({
             policy: getPolicy(state, workspaceId),
             approved: getApproved(state, workspaceId, body.client_id),
           }));
@@ -916,7 +916,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
         const { token, claims } = requireMcpUser(req, config);
         const workspaces = await cloudApi('/api/workspace?include_role=true', token);
         const workspaceIds = new Set((workspaces ?? []).filter((item) => userRole(item) !== 'guest').map((item) => item.workspace_id));
-        const connections = await store.read((state) => Object.values(state.sessions)
+        const connections = await readStoreCollections(store, ['sessions', 'clients'], (state) => Object.values(state.sessions)
           .filter((session) => session.user_id === claims.sub && workspaceIds.has(session.workspace_id) && activeSession(session))
           .map((session) => ({ ...connectSummary(state.clients[session.client_id], session), workspace_id: session.workspace_id }))
           .filter((connection) => connection.client_id));
