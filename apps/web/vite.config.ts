@@ -11,6 +11,8 @@ import { VITE_DEDUPED_DEPENDENCIES, VITE_OPTIMIZED_DEPENDENCIES } from './vite.d
 import { getViteCacheDir } from './vite.cache';
 import compatibilityPolicy from './src/application/compatibility/web-server-compatibility.json';
 import { fileExplorerDevPlugin } from './vite.file-explorer';
+import { lowMemoryMinification } from './vite.low-memory-minify';
+import { precompressAssets } from './vite.precompress-assets';
 
 const resourcesPath = path.resolve(__dirname, '../resources');
 const isDev = process.env.NODE_ENV ? process.env.NODE_ENV === 'development' : true;
@@ -222,6 +224,8 @@ export default defineConfig(async ({ command, mode }) => {
       __APPFLOWY_WEB_VERSION__: JSON.stringify(webClientVersion),
     },
     plugins: [
+      lowMemoryBuild ? lowMemoryMinification() : undefined,
+      isProd ? precompressAssets() : undefined,
       viteStaticCopy({ targets: ['cmaps', 'standard_fonts', 'wasm'].map((directory) => ({
         src: path.resolve(__dirname, `node_modules/pdfjs-dist/${directory}`), dest: 'pdfjs',
       })) }),
