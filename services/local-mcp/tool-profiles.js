@@ -1,12 +1,13 @@
 // The management endpoint has its own OAuth audience and a stable, focused
 // tool inventory. Keep the full endpoint available for existing clients.
 export const MANAGEMENT_TOOLS = [
+  'list_skills', 'search_skills', 'get_skill', 'get_skill_requirements', 'validate_skill', 'list_skill_templates', 'get_skill_template', 'check_skill_capabilities',
   'get_supported_cell_formats', 'validate_database_row', 'preview_create_database_row', 'validate_cell_value',
   'get_operation_status', 'get_operation_result', 'list_failed_operations', 'reconcile_operation', 'resume_operation',
   'check_database_integrity', 'get_database_primary_view', 'restore_database_view', 'repair_database_integrity',
-  'get_subtable_field', 'create_subtable_field', 'set_subtable_relation', 'update_subtable_field',
+  'list_subtables', 'set_subtable_visibility', 'delete_subtable', 'get_subtable_field', 'create_subtable_field', 'set_subtable_relation', 'update_subtable_field',
   'set_subtable_columns', 'set_subtable_filters', 'set_subtable_sorts',
-  'query_subtable_rows', 'create_subtable_row', 'update_subtable_row', 'link_subtable_row', 'unlink_subtable_row', 'delete_subtable_row',
+  'query_subtable_rows', 'list_subtable_rows', 'reorder_subtables', 'create_subtable_row', 'update_subtable_row', 'link_subtable_row', 'unlink_subtable_row', 'delete_subtable_row',
   'get_row_detail_layout', 'set_row_detail_layout', 'reset_row_detail_layout', 'set_row_detail_width',
   'set_row_property_pinned', 'set_row_property_order', 'set_row_detail_tabs',
   'get_capabilities', 'search_attachments', 'list_attachments', 'semantic_search', 'get_backlinks', 'list_row_attachments', 'attach_file_to_row', 'get_workspace', 'list_spaces', 'get_space', 'create_space', 'update_space', 'get_space_permissions', 'set_space_permissions', 'move_page_to_space', 'list_pages', 'get_page', 'get_page_children', 'create_page', 'update_page', 'move_page', 'reorder_pages',

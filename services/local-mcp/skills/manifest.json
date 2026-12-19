@@ -1,0 +1,197 @@
+[
+  {
+    "id": "workspace-architect",
+    "name": "معماری فضای کاری",
+    "description": "معماری طراحی سیستم workspace",
+    "required_tools": [
+      "list_pages",
+      "list_databases",
+      "get_database_schema"
+    ],
+    "version": 1
+  },
+  {
+    "id": "database-designer",
+    "name": "طراحی دیتابیس",
+    "description": "دیتابیس پایگاه اطلاعات فیلد database",
+    "required_tools": [
+      "get_database_schema",
+      "create_database_field",
+      "update_database_field"
+    ],
+    "version": 1
+  },
+  {
+    "id": "subtable-designer",
+    "name": "طراحی زیرجدول",
+    "description": "زیرجدول جدول فرزند subtable",
+    "required_tools": [
+      "list_subtables",
+      "create_subtable_field",
+      "query_subtable_rows"
+    ],
+    "version": 1
+  },
+  {
+    "id": "view-designer",
+    "name": "طراحی نما",
+    "description": "نما نمایه view tab",
+    "required_tools": [
+      "list_database_views",
+      "create_database_view",
+      "set_view_filters"
+    ],
+    "version": 1
+  },
+  {
+    "id": "dashboard-designer",
+    "name": "طراحی داشبورد",
+    "description": "داشبورد نمودار شاخص dashboard",
+    "required_tools": [
+      "create_dashboard",
+      "add_dashboard_widget",
+      "set_dashboard_filters"
+    ],
+    "version": 1
+  },
+  {
+    "id": "visual-designer",
+    "name": "طراحی بصری",
+    "description": "ظاهر طراحی آیکون visual",
+    "required_tools": [
+      "get_capabilities",
+      "get_page"
+    ],
+    "version": 1
+  },
+  {
+    "id": "record-page-designer",
+    "name": "طراحی صفحهٔ ردیف",
+    "description": "صفحه جزئیات ردیف record",
+    "required_tools": [
+      "get_row_detail_layout",
+      "set_row_detail_layout"
+    ],
+    "version": 1
+  },
+  {
+    "id": "wiki-builder",
+    "name": "ساخت راهنما",
+    "description": "ویکی راهنما مستند wiki",
+    "required_tools": [
+      "list_pages",
+      "create_page",
+      "append_blocks"
+    ],
+    "version": 1
+  },
+  {
+    "id": "workflow-designer",
+    "name": "طراحی گردش کار",
+    "description": "گردش فرایند وضعیت workflow",
+    "required_tools": [
+      "list_automations",
+      "create_automation",
+      "test_automation"
+    ],
+    "version": 1
+  },
+  {
+    "id": "formula-rollup",
+    "name": "فرمول و تجمیع",
+    "description": "فرمول تجمیع محاسبه formula rollup",
+    "required_tools": [
+      "preview_formula",
+      "create_formula_field",
+      "create_rollup_field"
+    ],
+    "version": 1
+  },
+  {
+    "id": "planning-scheduler",
+    "name": "برنامه‌ریزی",
+    "description": "برنامه زمانبندی تقویم scheduler",
+    "required_tools": [
+      "list_recurring_templates",
+      "create_recurring_template",
+      "list_overdue_tasks"
+    ],
+    "version": 1
+  },
+  {
+    "id": "project-management",
+    "name": "مدیریت پروژه",
+    "description": "پروژه تسک milestone project",
+    "required_tools": [
+      "list_databases",
+      "create_project",
+      "create_task"
+    ],
+    "version": 1
+  },
+  {
+    "id": "seo-management",
+    "name": "مدیریت سئو",
+    "description": "سئو کلمات کلیدی seo",
+    "required_tools": [
+      "list_databases",
+      "get_database_schema",
+      "query_database"
+    ],
+    "version": 1
+  },
+  {
+    "id": "business-management",
+    "name": "مدیریت کسب‌وکار",
+    "description": "فروش فاکتور مشتری انبار crm",
+    "required_tools": [
+      "list_databases",
+      "get_database_schema",
+      "create_relation_field"
+    ],
+    "version": 1
+  },
+  {
+    "id": "workspace-auditor",
+    "name": "بازبینی فضای کاری",
+    "description": "بازبینی حسابرسی تکراری audit",
+    "required_tools": [
+      "list_databases",
+      "check_database_integrity",
+      "get_database_schema"
+    ],
+    "version": 1
+  },
+  {
+    "id": "database-cleanup",
+    "name": "پاک‌سازی دیتابیس",
+    "description": "پاکسازی حذف تکراری cleanup",
+    "required_tools": [
+      "query_database",
+      "preview_changes",
+      "delete_database_row"
+    ],
+    "version": 1
+  },
+  {
+    "id": "persian-localization",
+    "name": "بومی‌سازی فارسی",
+    "description": "فارسی راستچین شمسی persian",
+    "required_tools": [
+      "get_workspace",
+      "get_capabilities"
+    ],
+    "version": 1
+  },
+  {
+    "id": "mcp-error-recovery",
+    "name": "بازیابی خطای MCP",
+    "description": "خطا تلاش مجدد بازیابی retry mcp",
+    "required_tools": [
+      "get_operation_status",
+      "get_operation_result",
+      "resume_operation"
+    ],
+    "version": 1
+  }
+]

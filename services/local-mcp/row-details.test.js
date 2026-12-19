@@ -195,3 +195,64 @@ test('advertises subtable tools in capabilities and management profiles', async 
     assert.ok(MANAGEMENT_TOOLS.includes(name), name);
   }
 });
+
+
+test('lists accessible related subtables with saved view settings', async (t) => {
+  const f = fixture(); t.after(() => f.doc.destroy());
+  const rev = await revision(f.native);
+  await executeExtended('create_subtable_field', { database_id: db, relation_field_id: 'rel',
+    expected_revision: rev, idempotency_key: 'list-subtable-setup' }, f.context);
+  const result = await executeExtended('list_subtables', { database_id: db, view_id: view }, f.context);
+  assert.deepEqual(result.subtables, [{ field_id: 'rel', name: 'rel', target_database_id: db, mode: 'related', settings: { version: 1 } }]);
+  await assert.rejects(executeExtended('list_subtables', { database_id: db, view_id: '12345678-1234-4234-8234-123456789ddd' }, f.context),
+    (error) => error.code === 'VALIDATION_ERROR');
+});
+
+
+test('identifies independent child tables and rejects writes without a server ownership contract', async (t) => {
+  const f = fixture(); t.after(() => f.doc.destroy());
+  const field = f.database.get('fields').get('rel');
+  field.set('hambaftRelatedSubtableV1', db);
+  field.set('hambaftRelatedSubtableIndependentV1', 'v1');
+  const result = await executeExtended('list_subtables', { database_id: db }, f.context);
+  assert.equal(result.subtables[0].mode, 'child');
+  await assert.rejects(executeExtended('link_subtable_row', { database_id: db, row_id: view, field_id: 'rel',
+    target_row_id: other, expected_revision: 'a'.repeat(64), idempotency_key: 'child-test-1' }, f.context),
+    (error) => error.code === 'UNSUPPORTED_CAPABILITY');
+  assert.equal(f.writes(), 0);
+});
+
+
+test('hides and restores a subtable without deleting its relation or data', async (t) => {
+  const f = fixture(); t.after(() => f.doc.destroy());
+  const field = f.database.get('fields').get('rel');
+  field.set('hambaftRelatedSubtableV1', db);
+  const before = await revision(f.native);
+  const hidden = await executeExtended('delete_subtable', { database_id: db, field_id: 'rel',
+    expected_revision: before, idempotency_key: 'hide-subtable-01' }, f.context);
+  assert.equal(hidden.visible, false);
+  assert.equal(field.get('hambaftRelatedSubtableV1'), undefined);
+  assert.equal(field.get('type_option').get('10').get('database_id'), db);
+  await assert.rejects(executeExtended('set_subtable_visibility', { database_id: db, field_id: 'rel', visible: true,
+    expected_revision: before, idempotency_key: 'stale-subtable-01' }, f.context), (error) => error.code === 'VERSION_CONFLICT');
+  const restored = await executeExtended('set_subtable_visibility', { database_id: db, field_id: 'rel', visible: true,
+    expected_revision: hidden.revision, idempotency_key: 'show-subtable-01' }, f.context);
+  assert.equal(restored.visible, true);
+  assert.equal(field.get('hambaftRelatedSubtableV1'), db);
+});
+
+
+test('reorders only the existing subtable list and detects stale layout revisions', async (t) => {
+  const f = fixture(); t.after(() => f.doc.destroy());
+  const rel = f.database.get('fields').get('rel'); rel.set('hambaftRelatedSubtableV1', db);
+  const layout = await executeExtended('get_row_detail_layout', { database_id: db }, f.context);
+  const saved = await executeExtended('set_row_detail_tabs', { database_id: db, expected_revision: layout.revision,
+    groups: [], linked_databases: ['rel'], idempotency_key: 'reorder-setup-1' }, f.context);
+  await assert.rejects(executeExtended('reorder_subtables', { database_id: db, field_ids: [],
+    expected_revision: saved.revision, idempotency_key: 'reorder-missing-1' }, f.context), (e) => e.code === 'VALIDATION_ERROR');
+  await assert.rejects(executeExtended('reorder_subtables', { database_id: db, field_ids: ['rel'],
+    expected_revision: layout.revision, idempotency_key: 'reorder-stale-1' }, f.context), (e) => e.code === 'VERSION_CONFLICT');
+  const result = await executeExtended('reorder_subtables', { database_id: db, field_ids: ['rel'],
+    expected_revision: saved.revision, idempotency_key: 'reorder-valid-1' }, f.context);
+  assert.deepEqual(result.layout.linked_databases, ['rel']);
+});

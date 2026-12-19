@@ -1,3 +1,4 @@
+import { listSkills, getSkill, checkSkillCapabilities, listSkillTemplates, getSkillTemplate } from './skill-catalog.js';
 import { inspectDatabaseIntegrity, restoreDatabaseView } from './database-integrity.js';
 import { rowDetailsTool } from './row-details.js';
 import { requireRevision } from './native-revision.js';
@@ -10,7 +11,7 @@ import { mutateRowComment, readRowComments } from './native-row-comments.js';
 import { documentSearchText, rankLocalSemantic } from './local-semantic.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { isUuid } from './oauth.js';
+import { isUuid, parseScopes } from './oauth.js';
 import { cellKeys, digest, filterSchema, queryGridView, queryRows, readRelationCells, personFilterIds, relationFilterIds, sortSchema, ToolError } from './tool-query.js';
 import { appendNativeRowMedia, readNativeMediaItems, applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, exportNativeCells, readNativeGroupIds, readNativeRelationIds, readNativeRow, readNativeRows, readNativeScalarValues, restoreNativeCells, snapshotNativeCells, updateNativeRow } from './native-row.js';
 import { appendDocumentBlocks, findNativePageReferences, containsDocumentBlock, deletableNativeBlock, describeNativeBlock, exportSimpleMarkdown, inspectDocumentReplacement, mutateDocumentBlocks, parseSimpleMarkdown, readDocumentVersion, readSimpleDocumentVersion, readNativeDocument, readNativeDocumentBlocks, readNativeRichText, setDocumentRichText, updateDocumentBlock } from './native-document.js';
@@ -42,6 +43,14 @@ function define(name, description, inputSchema, scope = 'read', destructive = fa
 }
 
 define('get_capabilities', 'امکانات واقعی این اتصال و محدودیت‌های آن را برمی‌گرداند.', object({}));
+
+define('list_skills', 'مهارت‌های پیش‌فرض قابل استفاده را فهرست می‌کند.', object({}));
+define('search_skills', 'مهارت‌های پیش‌فرض را با نام و کاربرد جست‌وجو می‌کند.', object({ query: string(200) }, ['query']));
+for (const name of ['get_skill', 'get_skill_requirements', 'validate_skill', 'check_skill_capabilities']) define(name,
+  'محتوا یا نیازمندی‌های مهارت پیش‌فرض را بررسی می‌کند.', object({ skill_id: string(64) }, ['skill_id']));
+define('list_skill_templates', 'قالب‌های نصب‌شدهٔ مهارت را فهرست می‌کند.', object({}));
+define('get_skill_template', 'قالب مهارت نصب‌شده را می‌خواند.', object({ template_id: string(64) }, ['template_id']));
+
 define('list_workspaces', 'فضای کاری مجاز این اتصال را فهرست می‌کند.', object({}));
 define('get_workspace', 'اطلاعات فضای کاری مجاز این اتصال را می‌خواند.', object({}));
 define('get_workspace_permissions', 'نقش کاربر و قابلیت‌های اتصال را در فضای کاری مجاز نشان می‌دهد.', object({}));
@@ -914,12 +923,28 @@ for (const name of ['create_subtable_field', 'set_subtable_relation', 'update_su
     reciprocal_name: string(200), hierarchical: { type: 'boolean' },
     expected_revision: revisionSchema,
   }, ['database_id', 'expected_revision']), 'write');
+define('list_subtables', 'زیرجدول‌های ارتباطی قابل دسترس پایگاه را فهرست می‌کند.', object({
+  database_id: uuid, view_id: uuid,
+}, ['database_id']));
+define('set_subtable_visibility', 'نمایش زیرجدول ارتباطی را فعال یا غیرفعال می‌کند و فیلد ارتباط و داده‌ها را نگه می‌دارد.', write({
+  database_id: uuid, field_id: fieldId, visible: { type: 'boolean' }, expected_revision: revisionSchema,
+}, ['database_id', 'field_id', 'visible', 'expected_revision']), 'write');
+define('delete_subtable', 'نمای زیرجدول را حذف می‌کند و ارتباط و ردیف‌های آن را نگه می‌دارد.', write({
+  database_id: uuid, field_id: fieldId, expected_revision: revisionSchema,
+}, ['database_id', 'field_id', 'expected_revision']), 'write');
 define('get_subtable_field', 'تنظیم زیرجدول ارتباطی را می‌خواند.', object({
   database_id: uuid, field_id: fieldId, view_id: uuid,
 }, ['database_id', 'field_id']));
 define('query_subtable_rows', 'فقط ردیف‌های مرتبط با ردیف جاری را می‌خواند.', object({
   database_id: uuid, row_id: uuid, field_id: fieldId, view_id: uuid, offset: integer(0, 100000), limit: integer(1, 100),
 }, ['database_id', 'row_id', 'field_id']));
+define('list_subtable_rows', 'ردیف‌های مرتبط با ردیف جاری را فهرست می‌کند.', object({
+  database_id: uuid, row_id: uuid, field_id: fieldId, view_id: uuid, offset: integer(0, 100000), limit: integer(1, 100),
+}, ['database_id', 'row_id', 'field_id']));
+define('reorder_subtables', 'ترتیب زیرجدول‌های موجود در چیدمان مشترک ردیف را تنظیم می‌کند.', write({
+  database_id: uuid, view_id: uuid, field_ids: { type: 'array', maxItems: 200, items: fieldId }, expected_revision: revisionSchema,
+}, ['database_id', 'field_ids', 'expected_revision']), 'write');
+
 for (const name of ['create_subtable_row', 'update_subtable_row', 'link_subtable_row', 'unlink_subtable_row', 'delete_subtable_row']) {
   const props = { database_id: uuid, row_id: uuid, field_id: fieldId, expected_revision: revisionSchema };
   const required = ['database_id', 'row_id', 'field_id', 'expected_revision'];
@@ -2576,6 +2601,28 @@ export async function executeExtended(name, args, context) {
   const base = '/api/workspace/' + workspaceId;
   const workspace = await workspaceInfo(cloud, token, workspaceId);
   const request = (path, method, body) => cloud(path, token, { method, ...(body === undefined ? {} : { body }) });
+  if (name === 'list_skills' || name === 'search_skills') return { skills: listSkills(args.query ?? '') };
+  if (name === 'list_skill_templates') return { templates: listSkillTemplates() };
+  if (name === 'get_skill_template') return getSkillTemplate(args.template_id);
+  if (name === 'get_skill') return getSkill(args.skill_id);
+  if (name === 'get_skill_requirements') {
+    const skill = getSkill(args.skill_id);
+    return { skill_id: skill.id, version: skill.version, required_tools: skill.required_tools };
+  }
+  if (name === 'validate_skill') {
+    const skill = getSkill(args.skill_id);
+    return { skill_id: skill.id, version: skill.version, revision: skill.revision, valid: true };
+  }
+  if (name === 'check_skill_capabilities') {
+    const names = context.toolNames ?? ['list_databases', 'list_database_fields', ...specs.map((item) => item.name)];
+    const scopes = context.scope ? new Set(parseScopes(context.scope)) : null;
+    const permitted = scopes ? names.filter((tool) => {
+      const spec = byName.get(tool);
+      return scopes.has(spec?.requiredScope ?? 'read') &&
+        (!['remove_workspace_member', 'delete_template', 'update_member_role'].includes(tool) || scopes.has('delete'));
+    }) : names;
+    return { ...checkSkillCapabilities(args.skill_id, permitted), object_permissions_checked: false };
+  }
   if (name === 'get_supported_cell_formats') return {
     keys: 'database_field_id',
     formats: {
@@ -2666,8 +2713,8 @@ export async function executeExtended(name, args, context) {
       governing_view_id: report.governing_view_id, view: report.views.find((v) => v.view_id === report.governing_view_id) ?? null,
       revision: report.revision } : report;
   }
-  if (['set_subtable_columns', 'set_subtable_filters', 'set_subtable_sorts', 'get_subtable_field', 'create_subtable_field', 'set_subtable_relation', 'update_subtable_field',
-    'query_subtable_rows', 'create_subtable_row', 'update_subtable_row', 'link_subtable_row',
+  if (['set_subtable_columns', 'set_subtable_filters', 'set_subtable_sorts', 'list_subtables', 'set_subtable_visibility', 'delete_subtable', 'get_subtable_field', 'create_subtable_field', 'set_subtable_relation', 'update_subtable_field',
+    'query_subtable_rows', 'list_subtable_rows', 'reorder_subtables', 'create_subtable_row', 'update_subtable_row', 'link_subtable_row',
     'unlink_subtable_row', 'delete_subtable_row', 'get_row_detail_layout', 'set_row_detail_layout',
     'reset_row_detail_layout', 'set_row_detail_width', 'set_row_property_pinned', 'set_row_property_order', 'set_row_detail_tabs'].includes(name)) {
     return rowDetailsTool(name, args, context, { databaseAccess, executeExtended, assertPageWritable, pageInfo });

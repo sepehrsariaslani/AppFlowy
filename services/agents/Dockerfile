@@ -12,6 +12,7 @@ COPY services/agents/auth.js services/agents/integrations.js services/agents/mig
      services/agents/security.js services/agents/attachments.js services/agents/messaging.js services/agents/block-actions.js services/agents/server.js services/agents/store.js \
      services/agents/tools.js services/agents/worker.js services/agents/schema.sql ./
 COPY services/local-mcp/*.js /app/services/local-mcp/
+COPY services/local-mcp/skills /app/services/local-mcp/skills
 USER node
 EXPOSE 8030
 CMD ["node", "server.js"]

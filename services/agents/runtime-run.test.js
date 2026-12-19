@@ -264,3 +264,27 @@ test('always-allow mode skips approval while preserving the workspace tool scope
   assert.ok(!transitions.includes('approval'));
   assert.equal(transitions.at(-1),'completed');
 });
+
+test('loads matching built-in guidance only when its required MCP tools are granted', async () => {
+  const pool=makePool(), requests=[];
+  const agent={id:'agent-id',version:1,data:{name:'Agent',instructions:'',skills:[],connections:['mcp'],tools:[],
+    sources:[],workspaceAccess:true,autoSkills:true,memoryEnabled:false}};
+  const store={async get(_p,kind){return kind==='agent' ? agent : null;},async list(){return [];},
+    async activeChatgpt(){return 'connection-id';},async active(){return true;},async event(){},async transition(){return true;}};
+  const names=['list_subtables','create_subtable_field','query_subtable_rows'];
+  const run=async(available)=>{
+    const runtime=makeRuntime({pool,store,auth:{async workspace(){}},oauth:{async credentials(){return {token:'access-token'};}},
+      integrations:{async catalog(){return available.map((name,index)=>({name:'ext_'+index,remoteName:name,connection:'mcp',
+        description:name,parameters:{type:'object',properties:{},required:[]},write:true}));}},
+      codex:{async isActive(){return false;}},fetchImpl:async(_url,init)=>{requests.push(JSON.parse(init.body));return streamedAnswer();}});
+    const data={principal,prompt:'طراحی زیرجدول برای محصولات',model:'test',history:[],steps:0};
+    await runtime.run({id:'run-id',chat_id:'chat-id',agent_id:'agent-id',created_at:'2026-12-17T10:00:00Z',data});
+    return data;
+  };
+  const withTools=await run(names);
+  assert.match(requests.at(-1).instructions,/Skill طراحی زیرجدول/);
+  assert.equal(withTools.builtinSkillVersions[0][0],'subtable-designer');
+  const withoutTools=await run(names.slice(0,2));
+  assert.doesNotMatch(requests.at(-1).instructions,/Skill طراحی زیرجدول/);
+  assert.deepEqual(withoutTools.builtinSkillVersions,[]);
+});

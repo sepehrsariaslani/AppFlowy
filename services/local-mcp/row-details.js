@@ -38,8 +38,12 @@ export function validateRowLayout(layout, fields) {
 }
 
 export function describeRowFields(state) {
-  return describeNativeFields(state).map((field) => ({ ...field,
-    subtable: state.database.get('fields').get(field.id)?.get(marker) === field.options?.database_id && field.type === 10 }));
+  return describeNativeFields(state).map((field) => {
+    const source = state.database.get('fields').get(field.id);
+    return { ...field, subtable: source?.get(marker) === field.options?.database_id && field.type === 10,
+      independent: source?.get('hambaftRelatedSubtableIndependentV1') === 'v1' ||
+        source?.get('hambaftRelatedSubtableLineItemsV1') === 'v1' };
+  });
 }
 
 export function markNativeSubtable(state, fieldId) {
@@ -198,11 +202,48 @@ export async function rowDetailsTool(name, args, context, helpers) {
   const { databaseAccess, executeExtended, assertPageWritable, pageInfo } = helpers;
   const base = '/api/workspace/' + workspaceId;
   const native = { cloud, token, workspaceId, databaseId: args.database_id };
-  const writes = !['get_subtable_field', 'query_subtable_rows', 'get_row_detail_layout'].includes(name);
+  const writes = !['list_subtables', 'get_subtable_field', 'query_subtable_rows', 'list_subtable_rows', 'get_row_detail_layout'].includes(name);
   await databaseAccess(cloud, token, base, args.database_id, writes);
   const state = await readNativeDatabase(native);
   let fields, revision;
-  try { fields = describeRowFields(state); revision = state.revision; } finally { state.doc.destroy(); }
+  let subtableSettings;
+  try {
+    fields = describeRowFields(state); revision = state.revision;
+    if (name === 'list_subtables' && args.view_id) {
+      subtableSettings = new Map(fields.filter((field) => field.subtable)
+        .map((field) => [field.id, readSubtableSettings(state, args.view_id, field.id)]));
+    }
+  } finally { state.doc.destroy(); }
+
+  if (name === 'list_subtables') {
+    const subtables = [];
+    for (const field of fields.filter((item) => item.subtable)) {
+      try { await databaseAccess(cloud, token, base, field.options.database_id, false); }
+      catch (error) {
+        if (error.code === 'PERMISSION_DENIED' || error.code === 'RESOURCE_NOT_FOUND' || error.upstreamStatus === 403 || error.upstreamStatus === 404) continue;
+        throw error;
+      }
+      subtables.push({ field_id: field.id, name: field.name, target_database_id: field.options.database_id,
+        mode: field.independent ? 'child' : 'related', ...(subtableSettings ? { settings: subtableSettings.get(field.id) } : {}) });
+    }
+    return { database_id: args.database_id, revision, subtables };
+  }
+
+  if (name === 'set_subtable_visibility' || name === 'delete_subtable') {
+    const field = fields.find((item) => item.id === args.field_id);
+    if (field?.type !== 10 || !field.options?.database_id) fail('فیلد ارتباط معتبر لازم است.');
+    await databaseAccess(cloud, token, base, field.options.database_id, false);
+    const visible = name === 'set_subtable_visibility' && args.visible;
+    const nextRevision = await mutateNativeDatabase(native, args.expected_revision, (current) => {
+      const currentField = describeRowFields(current).find((item) => item.id === args.field_id);
+      if (currentField?.type !== 10 || currentField.options?.database_id !== field.options.database_id) {
+        throw new ToolError('VERSION_CONFLICT', 'ارتباط زیرجدول تغییر کرده است.');
+      }
+      if (visible) markNativeSubtable(current, args.field_id);
+      else current.database.get('fields').get(args.field_id).delete(marker);
+    });
+    return { database_id: args.database_id, field_id: args.field_id, visible, revision: nextRevision };
+  }
 
   if (name === 'create_subtable_field' || name === 'set_subtable_relation' || name === 'update_subtable_field' || name === 'get_subtable_field') {
     let id = args.relation_field_id ?? args.field_id;
@@ -286,9 +327,11 @@ export async function rowDetailsTool(name, args, context, helpers) {
       settings: next, revision: updatedRevision };
   }
 
+  if (name === 'list_subtable_rows') name = 'query_subtable_rows';
   if (name.endsWith('_row') || name === 'query_subtable_rows') {
     const field = fields.find((f) => f.id === args.field_id);
     if (field?.type !== 10 || !field.subtable) fail('فیلد زیرجدول معتبر لازم است.');
+    if (field.independent && writes) throw new ToolError('UNSUPPORTED_CAPABILITY', 'نوشتن در جدول فرزند به قرارداد مالکیت سمت سرور نیاز دارد.');
     const target = field.options.database_id;
     await databaseAccess(cloud, token, base, target, ['create_subtable_row', 'update_subtable_row', 'delete_subtable_row'].includes(name));
     const parent = await readNativeRow({ ...native, rowId: args.row_id, write: writes });
@@ -379,7 +422,7 @@ export async function rowDetailsTool(name, args, context, helpers) {
   }
 
   if (name === 'get_row_detail_layout' || name === 'set_row_detail_layout' ||
-      ['set_row_detail_width', 'set_row_property_pinned', 'set_row_property_order', 'set_row_detail_tabs', 'reset_row_detail_layout'].includes(name)) {
+      ['set_row_detail_width', 'set_row_property_pinned', 'set_row_property_order', 'set_row_detail_tabs', 'reset_row_detail_layout', 'reorder_subtables'].includes(name)) {
     const permission = await cloud(base + '/collab/' + args.database_id + '/permission?collab_type=1', token);
     const owner = args.view_id ?? permission?.governing_view_id;
     if (!owner || !fields.length) fail('نمای مالک چیدمان مشخص نیست.');
@@ -414,6 +457,12 @@ export async function rowDetailsTool(name, args, context, helpers) {
       next.details = args.field_ids;
     }
     if (name === 'set_row_detail_tabs') { next.structure = 'tabbed'; next.groups = args.groups; next.linked_databases = args.linked_databases ?? []; }
+    if (name === 'reorder_subtables') {
+      const existing = new Set(next.linked_databases);
+      if (args.field_ids.length !== existing.size || new Set(args.field_ids).size !== existing.size ||
+          args.field_ids.some((id) => !existing.has(id))) fail('ترتیب باید همه زیرجدول‌های فعلی را دقیقاً یک بار داشته باشد.');
+      next.linked_databases = args.field_ids;
+    }
     validateRowLayout(next, fields);
     const updated = { ...extra, [layoutKey]: next };
     // Use the web editor's conditional metadata route. Legacy servers require
