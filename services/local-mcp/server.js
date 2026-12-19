@@ -1082,7 +1082,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
     }
   });
 
-  let timer, ticking = false;
+  let timer, ticking = false, stopping = false, background = Promise.resolve(), startup = Promise.resolve();
   const authorizeBackground = async (rule) => {
     const session = await readStoreEntry(store, 'sessions', rule.session_family_id);
     if (!session || !activeSession(session) || session.user_id !== rule.user_id || session.workspace_id !== rule.workspace_id ||
@@ -1095,7 +1095,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
       scope: session.scope, sessionId: session.family_id, store, origin: config.origin, session };
   };
   const tick = async () => {
-    if (ticking) return;
+    if (ticking || stopping) return;
     ticking = true;
     try {
       await runDueRecurringTemplates({ store, execute: async (rule, run) => {
@@ -1123,15 +1123,25 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
       console.warn(JSON.stringify({ event: 'automation_worker_failure', code: error instanceof ToolError ? error.code : 'UPSTREAM_ERROR' }));
     } finally { ticking = false; }
   };
+  const scheduleTick = () => {
+    if (!ticking && !stopping) background = tick().catch(() => {
+      console.warn(JSON.stringify({ event: 'background_worker_failure' }));
+    });
+  };
+  server.stopBackground = () => {
+    stopping = true;
+    if (timer) clearInterval(timer);
+    return Promise.all([startup, background]);
+  };
   server.on('listening', () => {
-    recoverRecurringRuns(store).then(() => recoverAutomationWatches(store)).then(() => {
-      if (!server.listening) return;
-      void tick();
-      timer = setInterval(() => void tick(), 60000);
+    startup = recoverRecurringRuns(store).then(() => recoverAutomationWatches(store)).then(() => {
+      if (!server.listening || stopping) return;
+      scheduleTick();
+      timer = setInterval(scheduleTick, 60000);
       timer.unref();
     }).catch(() => console.warn(JSON.stringify({ event: 'recurring_recovery_failed' })));
   });
-  server.on('close', () => { if (timer) clearInterval(timer); });
+  server.on('close', () => { void server.stopBackground(); });
   return server;
 }
 
@@ -1200,6 +1210,18 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const server = createLocalMcpServer({ config, store });
   server.listen(config.port, config.host, () => console.log(`[local-mcp] listening on ${config.host}:${config.port}`));
   for (const signal of ['SIGINT', 'SIGTERM']) {
-    process.on(signal, () => server.close(() => process.exit(0)));
+    process.once(signal, () => {
+      const background = server.stopBackground();
+      server.close(async () => {
+        try {
+          await background;
+          await store.close();
+          process.exit(0);
+        } catch {
+          console.error('[local-mcp] shutdown checkpoint failed');
+          process.exit(1);
+        }
+      });
+    });
   }
 }

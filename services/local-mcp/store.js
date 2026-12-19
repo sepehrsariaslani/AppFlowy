@@ -1,5 +1,7 @@
 import { mkdir, open, readFile, rename, rm } from 'node:fs/promises';
 import { dirname } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { StoreJournal, syncStoreDirectory } from './store-journal.js';
 
 const EMPTY_STATE = () => ({
   version: 1,
@@ -24,6 +26,18 @@ function sameSessionHashes(previous, next) {
 function ownEntry(state, collection, id) {
   const entries = Object.hasOwn(state, collection) ? state[collection] : undefined;
   return entries && Object.hasOwn(entries, id) ? entries[id] : undefined;
+}
+
+// Apply committed changes without copying an entire collection. Readers only
+// receive detached values and the store queue serializes all access.
+function withEntries(entries, changes) {
+  const writable = entries && Object.isExtensible(entries) &&
+    [...changes.keys()].every((id) => !Object.hasOwn(entries, id) || Object.getOwnPropertyDescriptor(entries, id)?.configurable);
+  const result = writable ? entries : { ...entries };
+  for (const [id, value] of changes) {
+    Object.defineProperty(result, id, { value, enumerable: true, writable: true, configurable: true });
+  }
+  return result;
 }
 
 // Expire only saved snapshots, keeping the operation and its audit metadata.
@@ -96,6 +110,51 @@ function refreshOperationIndex(index, previous, next, entries) {
     group.statusQueryKey = undefined;
   }
   index.source = next;
+  return index;
+}
+
+// Appending a reservation should preserve the indexes of unrelated owners.
+// Integer property names sort before other keys in Object.entries, so rebuild
+// for those uncommon IDs to retain the same ordering.
+function extendOperationIndex(index, previous, next, changes, added) {
+  if (!index || index.source !== previous) return undefined;
+  for (const id of added) {
+    const number = Number(id);
+    if (Number.isInteger(number) && number >= 0 && number < 0xffffffff && String(number) === id) return undefined;
+  }
+  const existing = [...changes.keys()].filter((id) => !added.has(id)).map((id) => ({ id, changed: true }));
+  index = refreshOperationIndex(index, previous, next, existing);
+  if (!index) return undefined;
+  for (const id of added) {
+    const entry = next[id];
+    if (!entry || !Object.hasOwn(entry, 'userId') || !Object.hasOwn(entry, 'workspaceId')) continue;
+    let byWorkspace = index.byUser.get(entry.userId);
+    if (!byWorkspace) index.byUser.set(entry.userId, byWorkspace = new Map());
+    let group = byWorkspace.get(entry.workspaceId);
+    if (!group) byWorkspace.set(entry.workspaceId, group = { entries: [] });
+    const pair = [id, entry];
+    const slot = { group, position: group.entries.length };
+    index.byId.set(id, slot);
+    group.entries.push(pair);
+    if (group.ordered) {
+      if (!Number.isFinite(entry.started)) group.ordered = null;
+      else {
+        // Keep equal timestamps in insertion order, as in the full sort.
+        let low = 0, high = group.ordered.length;
+        while (low < high) {
+          const middle = Math.floor((low + high) / 2);
+          if (group.ordered[middle][1].started >= entry.started) low = middle + 1;
+          else high = middle;
+        }
+        group.ordered.splice(low, 0, pair);
+        for (let position = low; position < group.ordered.length; position++) {
+          index.byId.get(group.ordered[position][0]).orderedPosition = position;
+        }
+      }
+    }
+    group.statusSelection = undefined;
+    group.statusQueryKey = undefined;
+  }
   return index;
 }
 
@@ -193,6 +252,10 @@ export class JsonStore {
   #reservationBatch;
   #operationIndex;
   #nextOperationExpiry;
+  #journal;
+  #storageFault;
+  #closePromise;
+  #closing = false;
 
   constructor(path) {
     this.#path = path;
@@ -200,37 +263,80 @@ export class JsonStore {
 
   async open() {
     await mkdir(dirname(this.#path), { recursive: true, mode: 0o700 });
+    this.#journal = new StoreJournal(this.#path);
+    let text, state;
     try {
-      const state = JSON.parse(await readFile(this.#path, 'utf8'));
+      text = await readFile(this.#path, 'utf8');
+      state = JSON.parse(text);
       if (state?.version !== 1 || typeof state.clients !== 'object' || typeof state.sessions !== 'object') {
         throw new Error('Unsupported or invalid MCP store format');
       }
-      this.#state = { ...EMPTY_STATE(), ...state };
     } catch (error) {
       if (error?.code !== 'ENOENT') throw error;
-      await this.#persist(this.#state);
     }
+    this.#state = { ...EMPTY_STATE(), ...await this.#journal.recover(text, state ?? EMPTY_STATE()) };
+    if (text === undefined) this.#journal.setBase(await this.#persist(this.#state, 0));
     this.#sessionIndex = undefined;
     this.#operationIndex = undefined;
     this.#nextOperationExpiry = undefined;
     return this;
   }
 
+  #ensureHealthy() {
+    if (this.#storageFault) throw new Error('MCP store requires recovery after a storage failure', { cause: this.#storageFault });
+  }
+
+  #ensureAccepting() {
+    this.#ensureHealthy();
+    if (this.#closing) throw new Error('MCP store is closing');
+  }
+
+  async #save(next, changes) {
+    this.#ensureHealthy();
+    try {
+      const persist = (state, sequence) => this.#persist(state, sequence);
+      if (changes) await this.#journal.append(this.#state, next, changes, persist);
+      else await this.#journal.checkpoint(next, persist);
+    } catch (error) {
+      // An interrupted append or rename has an uncertain outcome. Stop serving
+      // this instance until recovery has reconciled the snapshot and journal.
+      this.#storageFault = error;
+      throw error;
+    }
+  }
+
+  async close() {
+    if (this.#closePromise) return this.#closePromise;
+    this.#closing = true;
+    this.#closeBatches();
+    this.#closePromise = this.#queue.then(async () => {
+      this.#ensureHealthy();
+      if (this.#journal.pending) await this.#save(this.#state);
+    });
+    return this.#closePromise;
+  }
+
   async read(select) {
+    this.#ensureAccepting();
     this.#closeBatches();
     await this.#queue;
+    this.#ensureHealthy();
     return select(structuredClone(this.#state));
   }
 
   async readEntry(collection, id) {
+    this.#ensureAccepting();
     this.#closeBatches();
     await this.#queue;
+    this.#ensureHealthy();
     return structuredClone(ownEntry(this.#state, collection, id));
   }
 
   async readCollections(collections, select) {
+    this.#ensureAccepting();
     this.#closeBatches();
     await this.#queue;
+    this.#ensureHealthy();
     const snapshot = Object.fromEntries(collections
       .filter((name) => Object.hasOwn(this.#state, name))
       .map((name) => [name, this.#state[name]]));
@@ -238,8 +344,10 @@ export class JsonStore {
   }
 
   async readEntries(collection, match, fields, options) {
+    this.#ensureAccepting();
     this.#closeBatches();
     await this.#queue;
+    this.#ensureHealthy();
     const operations = this.#state.operations;
     if (collection === 'operations' && operations && typeof operations === 'object' &&
         Object.hasOwn(match, 'userId') && Object.hasOwn(match, 'workspaceId')) {
@@ -296,8 +404,10 @@ export class JsonStore {
   // Index IDs only. Resolve the current session on every lookup so expiry,
   // rotation and revocation are checked against the latest committed state.
   async sessionsByAccessHash(hash) {
+    this.#ensureAccepting();
     this.#closeBatches();
     await this.#queue;
+    this.#ensureHealthy();
     if (!this.#sessionIndex) {
       this.#sessionIndex = new Map();
       for (const [id, session] of Object.entries(this.#state.sessions)) {
@@ -315,6 +425,8 @@ export class JsonStore {
   // Batch adjacent touches into one durable write. Reads and updates close
   // the batch so their ordering with respect to touches is preserved.
   async touchSession(id) {
+    this.#ensureAccepting();
+    id = String(id);
     this.#operationBatch = undefined;
     this.#reservationBatch = undefined;
     if (this.#touchBatch) {
@@ -323,6 +435,7 @@ export class JsonStore {
     }
     const batch = { ids: new Set([id]), operation: undefined };
     const operation = this.#queue.then(async () => {
+      this.#ensureHealthy();
       if (this.#touchBatch === batch) this.#touchBatch = undefined;
       const now = Math.floor(Date.now() / 1000);
       const updates = [];
@@ -333,11 +446,11 @@ export class JsonStore {
         }
       }
       if (!updates.length) return;
-      const next = { ...this.#state, sessions: {
+      const next = () => ({ ...this.#state, sessions: {
         ...this.#state.sessions, ...Object.fromEntries(updates),
-      } };
-      await this.#persist(next);
-      this.#state = next;
+      } });
+      await this.#save(next, updates.map(([id, value]) => ['sessions', id, value]));
+      this.#state = { ...this.#state, sessions: withEntries(this.#state.sessions, new Map(updates)) };
     });
     batch.operation = operation;
     this.#touchBatch = batch;
@@ -346,12 +459,14 @@ export class JsonStore {
   }
 
   async update(mutator) {
+    this.#ensureAccepting();
     this.#closeBatches();
     const operation = this.#queue.then(async () => {
+      this.#ensureHealthy();
       const next = structuredClone(this.#state);
       const result = await mutator(next);
       const invalidateSessions = this.#sessionIndex && !sameSessionHashes(this.#state.sessions, next.sessions);
-      await this.#persist(next);
+      await this.#save(next);
       this.#state = next;
       if (invalidateSessions) this.#sessionIndex = undefined;
       this.#operationIndex = undefined;
@@ -371,37 +486,44 @@ export class JsonStore {
   // Reserve adjacent keys in order and make the whole group durable before
   // allowing any external operation to start. Reads and other writes close it.
   async reserveOperation(id, decide) {
+    this.#ensureAccepting();
+    id = String(id);
     this.#touchBatch = undefined;
     this.#operationBatch = undefined;
     let batch = this.#reservationBatch;
     if (!batch) {
       batch = { entries: [], operation: undefined };
       const operation = this.#queue.then(async () => {
+        this.#ensureHealthy();
         if (this.#reservationBatch === batch) this.#reservationBatch = undefined;
-        let operations = this.#state.operations ?? {};
+        const operations = this.#state.operations ?? {};
         let expiry = this.#nextOperationExpiry ?? nextOperationSnapshotExpiry(operations);
-        let changed = false;
+        let changes = new Map();
         for (const entry of batch.entries) {
           try {
             const now = Date.now();
-            let candidate = now >= expiry ? expireOperationSnapshots(operations, now) : operations;
-            let candidateExpiry = candidate === operations ? expiry : nextOperationSnapshotExpiry(candidate);
-            const decision = await entry.decide(structuredClone(ownEntry({ operations: candidate }, 'operations', entry.id)));
+            let candidate = changes;
+            let candidateExpiry = expiry;
+            if (now >= expiry) {
+              const combined = { ...operations, ...Object.fromEntries(changes) };
+              const expired = expireOperationSnapshots(combined, now);
+              candidate = new Map(changes);
+              for (const [id, value] of Object.entries(expired)) {
+                if (combined[id] !== value) candidate.set(id, value);
+              }
+              candidateExpiry = nextOperationSnapshotExpiry(expired);
+            }
+            const current = candidate.has(entry.id) ? candidate.get(entry.id) : ownEntry({ operations }, 'operations', entry.id);
+            const decision = await entry.decide(structuredClone(current));
             if (decision.operation !== undefined) {
-              if (Object.hasOwn(candidate, entry.id)) throw new Error('Operation already exists');
+              if (candidate.has(entry.id) || Object.hasOwn(operations, entry.id)) throw new Error('Operation already exists');
               const record = structuredClone(decision.operation);
-              if (candidate === operations && !changed) candidate = { ...candidate };
-              Object.defineProperty(candidate, entry.id, {
-                value: record, enumerable: true, writable: true, configurable: true,
-              });
+              candidate.set(entry.id, record);
               if (!sameSnapshotExpiry(undefined, record)) {
                 candidateExpiry = Math.min(candidateExpiry, nextOperationSnapshotExpiry({ [entry.id]: record }));
               }
             }
-            if (candidate !== operations) {
-              operations = candidate;
-              changed = true;
-            }
+            changes = candidate;
             expiry = candidateExpiry;
             entry.result = decision.result;
           } catch (error) {
@@ -409,11 +531,13 @@ export class JsonStore {
             entry.error = error;
           }
         }
-        if (changed) {
-          const next = { ...this.#state, operations };
-          await this.#persist(next);
-          this.#state = next;
-          this.#operationIndex = undefined;
+        if (changes.size) {
+          const next = () => ({ ...this.#state, operations: { ...operations, ...Object.fromEntries(changes) } });
+          const added = new Set([...changes.keys()].filter((id) => !Object.hasOwn(operations, id)));
+          await this.#save(next, [...changes].map(([id, value]) => ['operations', id, value]));
+          const updated = withEntries(operations, changes);
+          this.#state = { ...this.#state, operations: updated };
+          this.#operationIndex = extendOperationIndex(this.#operationIndex, operations, updated, changes, added);
         }
         this.#nextOperationExpiry = expiry;
       });
@@ -435,40 +559,42 @@ export class JsonStore {
   // Adjacent audit updates share a durable write. Reads, session touches and
   // general updates close the batch to preserve their order in the queue.
   async updateOperation(id, mutator) {
+    this.#ensureAccepting();
+    id = String(id);
     this.#touchBatch = undefined;
     this.#reservationBatch = undefined;
     let batch = this.#operationBatch;
     if (!batch) {
       batch = { entries: [], operation: undefined };
       const operation = this.#queue.then(async () => {
+        this.#ensureHealthy();
         if (this.#operationBatch === batch) this.#operationBatch = undefined;
-        let operations = this.#state.operations;
-        let changed = false;
+        const operations = this.#state.operations;
+        const changes = new Map();
+        const previous = new Map();
         for (const entry of batch.entries) {
           try {
-            const current = operations && Object.hasOwn(operations, entry.id) ? operations[entry.id] : undefined;
+            const current = changes.has(entry.id) ? changes.get(entry.id) :
+              operations && Object.hasOwn(operations, entry.id) ? operations[entry.id] : undefined;
             const draft = structuredClone(current);
             entry.result = await entry.mutate(draft);
             if (current === undefined) continue;
-            if (!changed) {
-              operations = { ...operations };
-              changed = true;
-            }
-            operations[entry.id] = draft;
+            if (!previous.has(entry.id)) previous.set(entry.id, current);
+            changes.set(entry.id, draft);
             entry.changed = true;
           } catch (error) {
             entry.failed = true;
             entry.error = error;
           }
         }
-        if (!changed) return;
-        const previousOperations = this.#state.operations;
-        const next = { ...this.#state, operations };
-        await this.#persist(next);
-        this.#state = next;
-        this.#operationIndex = refreshOperationIndex(this.#operationIndex, previousOperations, operations, batch.entries);
-        if (this.#nextOperationExpiry !== undefined && batch.entries.some((entry) => entry.changed &&
-            !sameSnapshotExpiry(previousOperations?.[entry.id], operations[entry.id]))) {
+        if (!changes.size) return;
+        const next = () => ({ ...this.#state, operations: { ...operations, ...Object.fromEntries(changes) } });
+        await this.#save(next, [...changes].map(([id, value]) => ['operations', id, value]));
+        const updated = withEntries(operations, changes);
+        this.#state = { ...this.#state, operations: updated };
+        this.#operationIndex = refreshOperationIndex(this.#operationIndex, operations, updated, batch.entries);
+        if (this.#nextOperationExpiry !== undefined && [...changes].some(([id, value]) =>
+            !sameSnapshotExpiry(previous.get(id), value))) {
           this.#nextOperationExpiry = undefined;
         }
       });
@@ -488,16 +614,19 @@ export class JsonStore {
     });
   }
 
-  async #persist(state) {
-    const temp = `${this.#path}.${process.pid}.${Date.now()}.tmp`;
+  async #persist(state, sequence) {
+    const temp = `${this.#path}.${process.pid}.${randomUUID()}.tmp`;
+    const text = JSON.stringify(sequence ? { ...state, [StoreJournal.sequenceKey]: sequence } : state) + '\n';
     let handle;
     try {
       handle = await open(temp, 'wx', 0o600);
-      await handle.writeFile(`${JSON.stringify(state)}\n`, 'utf8');
+      await handle.writeFile(text, 'utf8');
       await handle.sync();
       await handle.close();
       handle = undefined;
       await rename(temp, this.#path);
+      await syncStoreDirectory(this.#path);
+      return StoreJournal.hash(text);
     } finally {
       await handle?.close().catch(() => {});
       await rm(temp, { force: true }).catch(() => {});
