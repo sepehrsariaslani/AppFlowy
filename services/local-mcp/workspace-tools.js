@@ -1634,8 +1634,7 @@ async function deleteCrossRelation(context, preview, operationKey) {
   const source = { cloud, token, workspaceId, databaseId: preview.databaseId };
   const target = { cloud, token, workspaceId, databaseId: plan.targetId };
   const operationId = digest([userId, workspaceId, operationKey]);
-  await store.update((state) => {
-    const op = state.operations?.[operationId];
+  await updateStoreOperation(store, operationId, (op) => {
     if (!op || op.status !== 'pending') throw new ToolError('VERSION_CONFLICT', 'ثبت پشتیبان ارتباط تأیید نشد.');
     op.pairedFieldRecovery = { database_id: preview.databaseId, field_id: preview.fieldId, ...plan, stage: 'prepared' };
   });
@@ -1643,7 +1642,7 @@ async function deleteCrossRelation(context, preview, operationKey) {
   try {
     sourceRevision = await mutateNativeDatabase(source, plan.sourceRevision,
       (state) => deleteNativeSimpleField(state, preview.fieldId, plan.reciprocalId, plan.targetId));
-    await store.update((state) => Object.assign(state.operations[operationId].pairedFieldRecovery,
+    await updateStoreOperation(store, operationId, (storedOperation) => Object.assign(storedOperation.pairedFieldRecovery,
       { stage: 'source_deleted', source_after_revision: sourceRevision }));
     const targetRevision = await mutateNativeDatabase(target, plan.targetRevision,
       (state) => deleteNativeSimpleField(state, plan.reciprocalId, preview.fieldId, preview.databaseId));
@@ -1655,7 +1654,7 @@ async function deleteCrossRelation(context, preview, operationKey) {
         ] } };
   } catch (error) {
     if (!sourceRevision && error.code === 'VERSION_CONFLICT') {
-      await store.update((state) => { state.operations[operationId].pairedFieldRecovery.stage = 'not_written'; });
+      await updateStoreOperation(store, operationId, (storedOperation) => { storedOperation.pairedFieldRecovery.stage = 'not_written'; });
       throw error;
     }
     // A revision conflict occurs before the target update is sent. Restore the
@@ -1663,7 +1662,7 @@ async function deleteCrossRelation(context, preview, operationKey) {
     if (sourceRevision && error.code === 'VERSION_CONFLICT') {
       try {
         await mutateNativeDatabase(source, sourceRevision, (state) => restoreNativeSimpleField(state, preview.fieldId, plan.firstSnapshot));
-        await store.update((state) => { state.operations[operationId].pairedFieldRecovery.stage = 'source_restored'; });
+        await updateStoreOperation(store, operationId, (storedOperation) => { storedOperation.pairedFieldRecovery.stage = 'source_restored'; });
       } catch {
         throw new ToolError('PARTIAL_FAILURE', 'بازگردانی فیلد مبدأ تأیید نشد. تاریخچه عملیات را بررسی کنید.', false,
           { operation_id: operationId, source_database_id: preview.databaseId, target_database_id: plan.targetId });
@@ -4817,8 +4816,7 @@ export async function executeExtended(name, args, context) {
       result = { database_id: source.databaseId, target_database_id: target.databaseId,
         field_id: detail.field_id, reciprocal_field_id: detail.reciprocal_field_id, revision };
     } else throw new ToolError('UNSUPPORTED_CAPABILITY', 'ادامه این عملیات پشتیبانی نمی‌شود.');
-    await store.update((state) => {
-      const current = state.operations?.[args.operation_id];
+    await updateStoreOperation(store, args.operation_id, (current) => {
       if (!current || current.status !== 'unknown' || current.userId !== userId || current.workspaceId !== workspaceId) {
         throw new ToolError('VERSION_CONFLICT', 'وضعیت عملیات تغییر کرده است.');
       }
@@ -5449,8 +5447,7 @@ export async function executeExtended(name, args, context) {
     const operationId = digest([userId, workspaceId, args.idempotency_key]);
     const snapshotExpiresAt = Date.now() + 24 * 60 * 60 * 1000;
     if (canRollback) {
-      await store.update((state) => {
-        const op = state.operations?.[operationId];
+      await updateStoreOperation(store, operationId, (op) => {
         if (!op || op.status !== 'pending') throw new ToolError('VERSION_CONFLICT', 'ثبت عملیات گروهی تأیید نشد.');
         op.bulkSnapshots = prepared.map((item) => ({ row_id: item.native.rowId, field_ids: Object.keys(item.cells), snapshot: item.snapshot }));
         op.bulkSnapshotExpiresAt = snapshotExpiresAt;
@@ -5872,8 +5869,7 @@ export async function executeExtended(name, args, context) {
         snapshot = snapshotNativeLinkedView(current, preview.viewId);
       } finally { current.doc.destroy(); }
       const operationId = digest([userId, workspaceId, args.idempotency_key]);
-      await store.update((state) => {
-        const operation = state.operations?.[operationId];
+      await updateStoreOperation(store, operationId, (operation) => {
         if (!operation || operation.status !== 'pending') throw new ToolError('VERSION_CONFLICT', 'ثبت نسخه پشتیبان نما تأیید نشد.');
         operation.viewSnapshot = snapshot;
       });
@@ -5962,8 +5958,7 @@ export async function executeExtended(name, args, context) {
   }
   if (name === 'rollback_changes') {
     if (args.confirm !== true) throw new ToolError('VALIDATION_ERROR', 'تأیید بازیابی لازم است.');
-    const op = await store.update((state) => {
-      const item = state.operations?.[args.operation_id];
+    const op = await updateStoreOperation(store, args.operation_id, (item) => {
       if (!item || item.userId !== userId || item.workspaceId !== workspaceId || item.status !== 'complete' || !item.result?.inverse || item.rolledBack) {
         throw new ToolError('VERSION_CONFLICT', 'عملیات قابل بازگردانی نیست.');
       }
@@ -5981,7 +5976,7 @@ export async function executeExtended(name, args, context) {
         throw new ToolError('PARTIAL_FAILURE', 'نمای پایگاه بازیابی شد اما بازیابی صفحه تأیید نشد.', false,
           { view_id: inverse.view_id, revision });
       }
-      await store.update((state) => { const item = state.operations[args.operation_id]; item.rolledBack = true; delete item.viewSnapshot; });
+      await updateStoreOperation(store, args.operation_id, (item) => { item.rolledBack = true; delete item.viewSnapshot; });
       return { restored: true, view_id: inverse.view_id, revision };
     }
     if (op.result.inverse.operation === 'restore_bulk_rows') {
@@ -6024,15 +6019,14 @@ export async function executeExtended(name, args, context) {
           await restoreNativeCells(context, saved.field_ids, saved.snapshot, entry.revision, profile.uid_string);
           restored.push(entry.row_id);
         }
-        await store.update((state) => {
-          const item = state.operations[args.operation_id];
+        await updateStoreOperation(store, args.operation_id, (item) => {
           item.rolledBack = true;
           delete item.bulkSnapshots;
         });
         return { restored: true, row_ids: restored };
       } catch (error) {
         if (!attempted) {
-          await store.update((state) => { state.operations[args.operation_id].rolledBack = false; });
+          await updateStoreOperation(store, args.operation_id, (storedOperation) => { storedOperation.rolledBack = false; });
           throw error;
         }
         throw new ToolError('PARTIAL_FAILURE', 'نتیجه همه بازیابی‌ها تأیید نشد. ردیف‌ها را بررسی کنید.', false,
@@ -6064,15 +6058,14 @@ export async function executeExtended(name, args, context) {
             idempotency_key: 'restore-link-' + digest([args.operation_id, row.row_id]) }, context);
           restored.push(row.row_id);
         }
-        await store.update((state) => {
-          const item = state.operations[args.operation_id];
+        await updateStoreOperation(store, args.operation_id, (item) => {
           item.rolledBack = true;
           delete item.bulkLinkSnapshots;
         });
         return { restored: true, row_ids: restored };
       } catch (error) {
         if (!attempted) {
-          await store.update((state) => { state.operations[args.operation_id].rolledBack = false; });
+          await updateStoreOperation(store, args.operation_id, (storedOperation) => { storedOperation.rolledBack = false; });
           throw error;
         }
         throw new ToolError('PARTIAL_FAILURE', 'نتیجه همه بازیابی پیوندها تأیید نشد. ردیف‌ها را بررسی کنید.', false,
@@ -6083,7 +6076,7 @@ export async function executeExtended(name, args, context) {
       const inverse = op.result.inverse;
       await databaseAccess(cloud, token, base, inverse.database_id, true);
       await updateRowOrders({ cloud, token, workspaceId, databaseId: inverse.database_id }, inverse.row_ids, false, inverse.revision);
-      await store.update((state) => { state.operations[args.operation_id].rolledBack = true; });
+      await updateStoreOperation(store, args.operation_id, (storedOperation) => { storedOperation.rolledBack = true; });
       return { restored: true, row_ids: inverse.row_ids };
     }
     if (op.result.inverse.operation === 'restore_cross_fields') {
@@ -6111,11 +6104,11 @@ export async function executeExtended(name, args, context) {
             (state) => restoreNativeSimpleField(state, entry.field_id, entry.snapshot));
           restored.push(entry.database_id);
         }
-        await store.update((state) => { state.operations[args.operation_id].rolledBack = true; });
+        await updateStoreOperation(store, args.operation_id, (storedOperation) => { storedOperation.rolledBack = true; });
         return { restored: true, database_ids: restored };
       } catch (error) {
         if (!attempted) {
-          await store.update((state) => { state.operations[args.operation_id].rolledBack = false; });
+          await updateStoreOperation(store, args.operation_id, (storedOperation) => { storedOperation.rolledBack = false; });
           throw error;
         }
         throw new ToolError('PARTIAL_FAILURE', 'بازیابی هر دو پایگاه تأیید نشد. ساختار پایگاه‌ها را بررسی کنید.', false,
@@ -6128,7 +6121,7 @@ export async function executeExtended(name, args, context) {
         await databaseAccess(cloud, token, base, inverse.database_id, true);
         if (inverse.target_database_id) await databaseAccess(cloud, token, base, inverse.target_database_id);
       } catch (error) {
-        await store.update((state) => { state.operations[args.operation_id].rolledBack = false; });
+        await updateStoreOperation(store, args.operation_id, (storedOperation) => { storedOperation.rolledBack = false; });
         throw error;
       }
       const revision = await mutateNativeDatabase({ cloud, token, workspaceId, databaseId: inverse.database_id },
@@ -6137,7 +6130,7 @@ export async function executeExtended(name, args, context) {
             for (const entry of [...inverse.snapshot].reverse()) restoreNativeSimpleField(state, entry.field_id, entry.snapshot);
           } else restoreNativeSimpleField(state, inverse.field_id, inverse.snapshot);
         });
-      await store.update((state) => { state.operations[args.operation_id].rolledBack = true; });
+      await updateStoreOperation(store, args.operation_id, (storedOperation) => { storedOperation.rolledBack = true; });
       return { restored: true, database_id: inverse.database_id, field_id: inverse.field_id, revision };
     }
     const ids = op.result.inverse.page_ids ?? [op.result.inverse.page_id];
@@ -6151,7 +6144,7 @@ export async function executeExtended(name, args, context) {
     } catch {
       throw new ToolError('PARTIAL_FAILURE', 'نتیجه همه بازیابی‌ها تأیید نشد. وضعیت صفحات را بررسی کنید.', false, { confirmed_restored: restored });
     }
-    await store.update((state) => { state.operations[args.operation_id].rolledBack = true; });
+    await updateStoreOperation(store, args.operation_id, (storedOperation) => { storedOperation.rolledBack = true; });
     return { restored: true, page_ids: restored };
   }
   if (name === 'list_activity_logs') {

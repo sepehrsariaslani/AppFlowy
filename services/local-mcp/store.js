@@ -157,6 +157,7 @@ export class JsonStore {
   #sessionIndex;
   #touchBatch;
   #operationBatch;
+  #reservationBatch;
   #operationIndex;
   #nextOperationExpiry;
 
@@ -274,6 +275,7 @@ export class JsonStore {
   // the batch so their ordering with respect to touches is preserved.
   async touchSession(id) {
     this.#operationBatch = undefined;
+    this.#reservationBatch = undefined;
     if (this.#touchBatch) {
       this.#touchBatch.ids.add(id);
       return this.#touchBatch.operation;
@@ -322,46 +324,78 @@ export class JsonStore {
   #closeBatches() {
     this.#touchBatch = undefined;
     this.#operationBatch = undefined;
+    this.#reservationBatch = undefined;
   }
 
-  // Reserve an idempotency key before the external operation starts. Other
-  // records remain immutable and a replay without expired snapshots needs no
-  // disk write. Generic updates still invalidate the expiry cache.
+  // Reserve adjacent keys in order and make the whole group durable before
+  // allowing any external operation to start. Reads and other writes close it.
   async reserveOperation(id, decide) {
-    this.#closeBatches();
-    const operation = this.#queue.then(async () => {
-      const current = this.#state.operations ?? {};
-      let expiry = this.#nextOperationExpiry ?? nextOperationSnapshotExpiry(current);
-      let operations = Date.now() >= expiry ? expireOperationSnapshots(current, Date.now()) : current;
-      if (operations !== current) expiry = nextOperationSnapshotExpiry(operations);
-      const decision = await decide(structuredClone(ownEntry({ operations }, 'operations', id)));
-      if (decision.operation !== undefined) {
-        if (Object.hasOwn(operations, id)) throw new Error('Operation already exists');
-        if (operations === current) operations = { ...operations };
-        Object.defineProperty(operations, id, {
-          value: structuredClone(decision.operation), enumerable: true, writable: true, configurable: true,
-        });
-      }
-      if (operations !== current) {
-        const next = { ...this.#state, operations };
-        await this.#persist(next);
-        this.#state = next;
-        this.#operationIndex = undefined;
-        if (decision.operation !== undefined && !sameSnapshotExpiry(undefined, decision.operation)) {
-          expiry = nextOperationSnapshotExpiry(operations);
+    this.#touchBatch = undefined;
+    this.#operationBatch = undefined;
+    let batch = this.#reservationBatch;
+    if (!batch) {
+      batch = { entries: [], operation: undefined };
+      const operation = this.#queue.then(async () => {
+        if (this.#reservationBatch === batch) this.#reservationBatch = undefined;
+        let operations = this.#state.operations ?? {};
+        let expiry = this.#nextOperationExpiry ?? nextOperationSnapshotExpiry(operations);
+        let changed = false;
+        for (const entry of batch.entries) {
+          try {
+            const now = Date.now();
+            let candidate = now >= expiry ? expireOperationSnapshots(operations, now) : operations;
+            let candidateExpiry = candidate === operations ? expiry : nextOperationSnapshotExpiry(candidate);
+            const decision = await entry.decide(structuredClone(ownEntry({ operations: candidate }, 'operations', entry.id)));
+            if (decision.operation !== undefined) {
+              if (Object.hasOwn(candidate, entry.id)) throw new Error('Operation already exists');
+              const record = structuredClone(decision.operation);
+              if (candidate === operations && !changed) candidate = { ...candidate };
+              Object.defineProperty(candidate, entry.id, {
+                value: record, enumerable: true, writable: true, configurable: true,
+              });
+              if (!sameSnapshotExpiry(undefined, record)) {
+                candidateExpiry = Math.min(candidateExpiry, nextOperationSnapshotExpiry({ [entry.id]: record }));
+              }
+            }
+            if (candidate !== operations) {
+              operations = candidate;
+              changed = true;
+            }
+            expiry = candidateExpiry;
+            entry.result = decision.result;
+          } catch (error) {
+            entry.failed = true;
+            entry.error = error;
+          }
         }
-      }
-      this.#nextOperationExpiry = expiry;
-      return decision.result;
+        if (changed) {
+          const next = { ...this.#state, operations };
+          await this.#persist(next);
+          this.#state = next;
+          this.#operationIndex = undefined;
+        }
+        this.#nextOperationExpiry = expiry;
+      });
+      batch.operation = operation;
+      this.#reservationBatch = batch;
+      this.#queue = operation.catch(() => {});
+    }
+    const entry = { id, decide };
+    batch.entries.push(entry);
+    return batch.operation.then(() => {
+      if (entry.failed) throw entry.error;
+      return entry.result;
+    }, (error) => {
+      if (entry.failed) throw entry.error;
+      throw error;
     });
-    this.#queue = operation.catch(() => {});
-    return operation;
   }
 
   // Adjacent audit updates share a durable write. Reads, session touches and
   // general updates close the batch to preserve their order in the queue.
   async updateOperation(id, mutator) {
     this.#touchBatch = undefined;
+    this.#reservationBatch = undefined;
     let batch = this.#operationBatch;
     if (!batch) {
       batch = { entries: [], operation: undefined };
