@@ -21,16 +21,27 @@ function ownEntry(state, collection, id) {
   return entries && Object.hasOwn(entries, id) ? entries[id] : undefined;
 }
 
-function selectEntries(state, collection, match, fields, { oneOf = {}, orderBy, limit } = {}) {
+function selectEntries(state, collection, match, fields, { oneOf = {}, orderBy, limit } = {}, candidates, ordered = false) {
   // Filter and order before copying payloads. orderBy is descending.
   const entries = Object.hasOwn(state, collection) ? state[collection] : undefined;
   const conditions = Object.entries(match);
   const choices = Object.entries(oneOf);
-  let selected = Object.entries(entries ?? {}).filter(([, entry]) => entry &&
+  const matches = ([, entry]) => entry &&
     conditions.every(([key, value]) => Object.hasOwn(entry, key) && entry[key] === value) &&
-    choices.every(([key, values]) => Object.hasOwn(entry, key) && values.includes(entry[key])));
-  if (orderBy) selected.sort((a, b) => b[1][orderBy] - a[1][orderBy]);
-  if (limit !== undefined) selected = selected.slice(0, limit);
+    choices.every(([key, values]) => Object.hasOwn(entry, key) && values.includes(entry[key]));
+  const source = candidates ?? Object.entries(entries ?? {});
+  let selected;
+  if (ordered && Number.isSafeInteger(limit) && limit >= 0) {
+    selected = [];
+    for (const pair of source) {
+      if (selected.length >= limit) break;
+      if (matches(pair)) selected.push(pair);
+    }
+  } else {
+    selected = source.filter(matches);
+    if (orderBy) selected.sort((a, b) => b[1][orderBy] - a[1][orderBy]);
+    if (limit !== undefined) selected = selected.slice(0, limit);
+  }
   return selected.map(([id, entry]) => {
     const projection = {};
     for (const key of fields) if (Object.hasOwn(entry, key)) {
@@ -38,6 +49,22 @@ function selectEntries(state, collection, match, fields, { oneOf = {}, orderBy, 
     }
     return [id, projection];
   });
+}
+
+// Projections already have fresh objects. Clone only when they contain values
+// that could still reference the stored state.
+function detachEntries(entries) {
+  for (const [, projection] of entries) {
+    for (const key of Reflect.ownKeys(projection)) {
+      if (typeof key === 'symbol') return structuredClone(entries);
+      const value = projection[key];
+      const type = typeof value;
+      if (value !== null && (type === 'object' || type === 'function' || type === 'symbol')) {
+        return structuredClone(entries);
+      }
+    }
+  }
+  return entries;
 }
 
 // Keep compatibility with stores that only implement the selector API.
@@ -65,6 +92,7 @@ export class JsonStore {
   #queue = Promise.resolve();
   #sessionIndex;
   #touchBatch;
+  #operationIndex;
 
   constructor(path) {
     this.#path = path;
@@ -83,6 +111,7 @@ export class JsonStore {
       await this.#persist(this.#state);
     }
     this.#sessionIndex = undefined;
+    this.#operationIndex = undefined;
     return this;
   }
 
@@ -110,7 +139,49 @@ export class JsonStore {
   async readEntries(collection, match, fields, options) {
     this.#touchBatch = undefined;
     await this.#queue;
-    return structuredClone(selectEntries(this.#state, collection, match, fields, options));
+    const operations = this.#state.operations;
+    if (collection === 'operations' && operations && typeof operations === 'object' &&
+        Object.hasOwn(match, 'userId') && Object.hasOwn(match, 'workspaceId')) {
+      // Session touches preserve the operations object. General updates replace
+      // it, so the index can be rebuilt lazily after a committed change.
+      if (this.#operationIndex?.source !== operations) {
+        const byUser = new Map();
+        for (const [id, entry] of Object.entries(operations)) {
+          if (!entry || !Object.hasOwn(entry, 'userId') || !Object.hasOwn(entry, 'workspaceId')) continue;
+          let byWorkspace = byUser.get(entry.userId);
+          if (!byWorkspace) byUser.set(entry.userId, byWorkspace = new Map());
+          let group = byWorkspace.get(entry.workspaceId);
+          if (!group) byWorkspace.set(entry.workspaceId, group = { entries: [] });
+          group.entries.push([id, entry]);
+        }
+        this.#operationIndex = { source: operations, byUser };
+      }
+      const group = this.#operationIndex.byUser.get(match.userId)?.get(match.workspaceId);
+      if (group && options?.orderBy === 'started' && Number.isSafeInteger(options.limit) && options.limit >= 0) {
+        // Sort once per owner and stop after the requested number of matches.
+        // Non-numeric timestamps retain the original sorting behavior.
+        if (group.ordered === undefined) {
+          group.ordered = group.entries.every(([, entry]) => Number.isFinite(entry.started))
+            ? [...group.entries].sort((a, b) => b[1].started - a[1].started) : null;
+        }
+        if (group.ordered) {
+          let candidates = group.ordered;
+          const statuses = options.oneOf?.status;
+          if (options.oneOf && Object.hasOwn(options.oneOf, 'status') &&
+              Array.isArray(statuses) && statuses.every((status) => typeof status === 'string')) {
+            const key = JSON.stringify(statuses);
+            if (group.statusSelection?.key !== key) {
+              group.statusSelection = { key, entries: candidates.filter(([, entry]) =>
+                Object.hasOwn(entry, 'status') && statuses.includes(entry.status)) };
+            }
+            candidates = group.statusSelection.entries;
+          }
+          return detachEntries(selectEntries(this.#state, collection, match, fields, options, candidates, true));
+        }
+      }
+      return detachEntries(selectEntries(this.#state, collection, match, fields, options, group?.entries ?? []));
+    }
+    return detachEntries(selectEntries(this.#state, collection, match, fields, options));
   }
 
   // Index IDs only. Resolve the current session on every lookup so expiry,
@@ -172,6 +243,7 @@ export class JsonStore {
       await this.#persist(next);
       this.#state = next;
       if (invalidateSessions) this.#sessionIndex = undefined;
+      this.#operationIndex = undefined;
       return result;
     });
     this.#queue = operation.catch(() => {});
