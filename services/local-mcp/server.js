@@ -166,9 +166,10 @@ function userRole(workspace) {
   return 'guest';
 }
 
-function extractData(payload, allowEmpty = false) {
+export function extractData(payload, allowEmpty = false) {
   if (!payload || typeof payload !== 'object') throw new HttpError(502, 'temporarily_unavailable', 'temporarily_unavailable');
   if ('code' in payload && payload.code !== 'Ok' && payload.code !== 'OK' && payload.code !== 0) {
+    if (payload.code === 1012) throw new HttpError(403, 'forbidden', 'permission_denied', 'Cloud دسترسی لازم به منبع را تأیید نکرد.');
     const error = new HttpError(502, 'temporarily_unavailable', 'upstream_application', 'سرویس محلی داده را نپذیرفت.');
     throw error;
   }
@@ -179,7 +180,7 @@ function extractData(payload, allowEmpty = false) {
   return payload.data;
 }
 
-function createCloudApi(config, fetchImpl) {
+export function createCloudApi(config, fetchImpl) {
   return async function cloudApi(path, token, options = {}) {
     const readOnly = !options.method || options.method === 'GET';
     const attempts = readOnly ? 3 : 1;
@@ -209,6 +210,12 @@ function createCloudApi(config, fetchImpl) {
         if (readOnly && [429, 500, 502, 503, 504].includes(response.status) && attempt + 1 < attempts) {
           await response.body?.cancel().catch(() => {});
           continue;
+        }
+        if (response.status === 429) {
+          const error = new HttpError(429, 'rate_limited', 'rate_limited', 'محدودیت درخواست Cloud فعال است. کمی بعد دوباره تلاش کنید.');
+          error.upstreamStatus = 429;
+          error.diagnostics = cloudDiagnostics(path, options.method ?? 'GET', response, null, 'rate_limited');
+          throw error;
         }
         if (response.status === 401) {
           reportSessionFailure('cloud_rejected_session');
@@ -406,18 +413,18 @@ function sendToolList(res, profile, definitions, id) {
   console.info(JSON.stringify({ event: 'mcp_tools_list', profile, count: cached.count, version: '1.69.0' }));
 }
 
-function toolFailure(error) {
+export function toolFailure(error) {
   if (error instanceof ToolError) return {
     code: error.code, message: error.message, details: error.details, retryable: error.retryable,
   };
   if (error instanceof HttpError) return {
     code: error.status === 401 ? 'INVALID_SESSION' : error.status === 403 ? 'PERMISSION_DENIED'
-      : error.status === 400 ? 'VALIDATION_ERROR' : 'UPSTREAM_ERROR',
+      : error.status === 429 ? 'RATE_LIMITED' : error.status === 400 ? 'VALIDATION_ERROR' : 'UPSTREAM_ERROR',
     message: error.message, details: {
       ...(error.upstreamStatus ? { upstream_status: error.upstreamStatus } : {}),
       ...(error.upstreamCause ? { cause: error.upstreamCause } : {}),
       ...(error.diagnostics ?? {}),
-    }, retryable: error.status >= 500,
+    }, retryable: error.status === 429 || error.status >= 500,
   };
   return { code: 'INTERNAL_ERROR', message: 'اجرای ابزار ناموفق بود.', details: {}, retryable: false };
 }
@@ -1050,10 +1057,11 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
             if (result.replayed) meta.replayed = true;
             sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: toolResult(result.data, false, meta) });
           } catch (error) {
-            if (error instanceof HttpError && error.status >= 500 || error instanceof ToolError && error.code === 'UPSTREAM_ERROR') {
+            if (error instanceof HttpError && (error.status >= 500 || error.diagnostics) || error instanceof ToolError && error.code === 'UPSTREAM_ERROR') {
               console.warn(JSON.stringify({
                 event: 'mcp_upstream_failure', request_id: meta.request_id, tool: name,
                 reason: error.reason ?? error.code, upstream_status: error.upstreamStatus, cause: error.upstreamCause,
+                ...(error.diagnostics ? { diagnostics: error.diagnostics } : {}),
               }));
             }
             const result = toolResult(toolFailure(error), true, meta);

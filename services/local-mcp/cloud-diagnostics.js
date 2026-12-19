@@ -14,13 +14,17 @@ export function cloudDiagnostics(path, method, response, payload, cause) {
     : path.includes('/collab/') ? 'collab_read'
     : path.includes('/database-view') ? 'view_create'
     : path.includes('/page-view') ? (method === 'GET' ? 'page_read' : 'page_write')
+    : /\/database\/[^/?]+\/fields(?:[/?]|$)/.test(path) ? (method === 'GET' ? 'database_fields_read' : 'database_fields_write')
+    : /\/database\/[^/?]+\/row(?:[/?]|$)/.test(path) ? (method === 'GET' ? 'database_rows_read' : 'database_rows_write')
+    : path.startsWith('/api/user/profile') ? 'user_profile_read'
+    : path.startsWith('/api/workspace?') ? 'workspace_list'
     : 'cloud_request';
   const upstreamId = response?.headers?.get('x-request-id');
-  const requestId = typeof upstreamId === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(upstreamId)
-    ? upstreamId : randomUUID();
+  const hasUpstreamId = typeof upstreamId === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(upstreamId);
+  const requestId = hasUpstreamId ? upstreamId : randomUUID();
   const code = payload?.code;
   const message = typeof payload?.message === 'string' && safeMessages.has(payload.message) ? payload.message : undefined;
-  return { service: 'local_cloud', stage, request_id: requestId,
+  return { service: 'local_cloud', stage, request_id: requestId, request_id_source: hasUpstreamId ? 'cloud' : 'local',
     ...(response ? { upstream_status: response.status } : {}),
     ...(Number.isSafeInteger(code) ? { cloud_code: code } : {}),
     ...(message ? { cloud_message: message } : {}), ...(cause ? { cause } : {}) };

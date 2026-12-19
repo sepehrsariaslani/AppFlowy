@@ -260,8 +260,16 @@ export async function rowDetailsTool(name, args, context, helpers) {
       expected = created.revision;
     }
     const field = fields.find((f) => f.id === id);
-    if (args.hierarchical && (args.relation_field_id || args.field_id)) {
-      fail('برای بازسازی سلسله‌مراتب ارتباط موجود از repair_self_relation استفاده کنید.');
+    if (args.hierarchical && field) {
+      const options = field.options ?? {};
+      const reverse = fields.find((candidate) => candidate.id === options.reciprocal_field_id);
+      if (options.database_id !== args.database_id || options.is_two_way !== true ||
+          !['parent', 'children'].includes(options.hambaft_hierarchy_role) || reverse?.type !== 10 ||
+          reverse.options?.database_id !== args.database_id || reverse.options?.is_two_way !== true ||
+          reverse.options?.reciprocal_field_id !== field.id ||
+          reverse.options?.hambaft_hierarchy_role !== (options.hambaft_hierarchy_role === 'parent' ? 'children' : 'parent')) {
+        fail('ارتباط سلسله‌مراتبی موجود معتبر نیست؛ ابتدا آن را بررسی و در صورت نیاز بازسازی کنید.');
+      }
     }
     // A newly created relation was not in the original schema snapshot.
     const targetId = field?.options?.database_id ?? (name === 'create_subtable_field' && !args.relation_field_id && !args.field_id ? args.target_database_id : undefined);

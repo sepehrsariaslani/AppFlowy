@@ -256,3 +256,32 @@ test('reorders only the existing subtable list and detects stale layout revision
     expected_revision: saved.revision, idempotency_key: 'reorder-valid-1' }, f.context);
   assert.deepEqual(result.layout.linked_databases, ['rel']);
 });
+
+test('marks an existing valid hierarchical relation without creating a duplicate', async (t) => {
+  const f = fixture(); t.after(() => f.doc.destroy());
+  const fields = f.database.get('fields'), forward = fields.get('rel');
+  const options = forward.get('type_option').get('10');
+  options.set('is_two_way', true); options.set('reciprocal_field_id', 'reverse'); options.set('hambaft_hierarchy_role', 'parent');
+  const reverse = new Y.Map(), types = new Y.Map(), reverseOptions = new Y.Map();
+  fields.set('reverse', reverse); reverse.set('id', 'reverse'); reverse.set('name', 'فرزندان'); reverse.set('ty', 10);
+  reverse.set('type_option', types); types.set('10', reverseOptions);
+  reverseOptions.set('database_id', db); reverseOptions.set('is_two_way', true);
+  reverseOptions.set('reciprocal_field_id', 'rel'); reverseOptions.set('hambaft_hierarchy_role', 'children');
+  const before = await revision(f.native);
+  const marked = await executeExtended('set_subtable_relation', { database_id: db, relation_field_id: 'rel',
+    target_database_id: db, hierarchical: true, expected_revision: before, idempotency_key: 'hierarchy-existing-1' }, f.context);
+  assert.equal(marked.field_id, 'rel');
+  assert.equal(fields.size, 3);
+  assert.equal(forward.get('hambaftRelatedSubtableV1'), db);
+  assert.equal(options.get('reciprocal_field_id'), 'reverse');
+});
+
+test('rejects a malformed hierarchy instead of inventing or linking a reciprocal field', async (t) => {
+  const f = fixture(); t.after(() => f.doc.destroy());
+  const before = await revision(f.native);
+  await assert.rejects(executeExtended('set_subtable_relation', { database_id: db, relation_field_id: 'rel',
+    target_database_id: db, hierarchical: true, expected_revision: before, idempotency_key: 'hierarchy-invalid-01' }, f.context),
+    (error) => error.code === 'VALIDATION_ERROR');
+  assert.equal(f.writes(), 0);
+  assert.equal(f.database.get('fields').size, 2);
+});

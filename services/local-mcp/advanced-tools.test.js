@@ -1678,3 +1678,30 @@ test('repairs a populated self relation and backfills the reciprocal field', asy
     assert.equal(forward.options.source_limit, 1);
   } finally { state.doc.destroy(); }
 });
+
+test('creates a hierarchical subtable and reuses its reciprocal relation', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const native = { cloud: f.cloud, token: 'test', workspaceId: ws, databaseId: db };
+  const before = await readNativeDatabase(native);
+  const revision = before.revision; before.doc.destroy();
+  const subtable = await executeExtended('create_subtable_field', { database_id: db, target_database_id: db,
+    name: 'والد', reciprocal_name: 'زیرتسک‌ها', hierarchical: true, expected_revision: revision,
+    idempotency_key: 'hierarchy-subtable-new' }, f.context);
+  const saved = await readNativeDatabase(native);
+  let fields;
+  try { fields = describeNativeFields(saved); } finally { saved.doc.destroy(); }
+  const forward = fields.find((field) => field.id === subtable.field_id);
+  const reverse = fields.find((field) => field.id === forward.options.reciprocal_field_id);
+  assert.equal(reverse.options.reciprocal_field_id, forward.id);
+  assert.equal(forward.options.hambaft_hierarchy_role, 'parent');
+  assert.equal(reverse.options.hambaft_hierarchy_role, 'children');
+  const count = fields.length;
+  await executeExtended('set_subtable_relation', { database_id: db, relation_field_id: reverse.id,
+    target_database_id: db, hierarchical: true, expected_revision: subtable.revision,
+    idempotency_key: 'hierarchy-subtable-reuse' }, f.context);
+  const final = await readNativeDatabase(native);
+  try {
+    assert.equal(describeNativeFields(final).length, count);
+    assert.equal(final.database.get('fields').get(reverse.id).get('hambaftRelatedSubtableV1'), db);
+  } finally { final.doc.destroy(); }
+});
