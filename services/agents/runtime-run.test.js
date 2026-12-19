@@ -271,7 +271,8 @@ test('loads matching built-in guidance only when its required MCP tools are gran
     sources:[],workspaceAccess:true,autoSkills:true,memoryEnabled:false}};
   const store={async get(_p,kind){return kind==='agent' ? agent : null;},async list(){return [];},
     async activeChatgpt(){return 'connection-id';},async active(){return true;},async event(){},async transition(){return true;}};
-  const names=['list_subtables','create_subtable_field','query_subtable_rows'];
+  const names=['get_database_schema','get_relation_schema','list_subtables','get_subtable_field',
+    'create_subtable_field','set_subtable_relation','list_subtable_rows'];
   const run=async(available)=>{
     const runtime=makeRuntime({pool,store,auth:{async workspace(){}},oauth:{async credentials(){return {token:'access-token'};}},
       integrations:{async catalog(){return available.map((name,index)=>({name:'ext_'+index,remoteName:name,connection:'mcp',
@@ -282,9 +283,9 @@ test('loads matching built-in guidance only when its required MCP tools are gran
     return data;
   };
   const withTools=await run(names);
-  assert.match(requests.at(-1).instructions,/Skill طراحی زیرجدول/);
+  assert.match(requests.at(-1).instructions,/Skill ارتباط‌ها و زیرجدول‌ها/);
   assert.equal(withTools.builtinSkillVersions[0][0],'subtable-designer');
-  const withoutTools=await run(names.slice(0,2));
-  assert.doesNotMatch(requests.at(-1).instructions,/Skill طراحی زیرجدول/);
+  const withoutTools=await run(names.slice(0,-1));
+  assert.doesNotMatch(requests.at(-1).instructions,/Skill ارتباط‌ها و زیرجدول‌ها/);
   assert.deepEqual(withoutTools.builtinSkillVersions,[]);
 });

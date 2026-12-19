@@ -5,7 +5,7 @@ import { extendedDefinitions, executeExtended } from './workspace-tools.js';
 import { MANAGEMENT_TOOLS } from './tool-profiles.js';
 
 test('catalog is discoverable, versioned and rejects unknown skills', () => {
-  assert.equal(listSkills().length, 23);
+  assert.equal(listSkills().length, 24);
   assert.equal(listSkills('سئو')[0].id, 'seo-management');
   assert.match(getSkill('workspace-architect').revision, /^[a-f0-9]{64}$/);
   assert.throws(() => getSkill('../secret'), (error) => error.code === 'RESOURCE_NOT_FOUND');
@@ -22,6 +22,9 @@ test('selection honors available tools and never grants missing capabilities', (
   assert.deepEqual(selectSkills('طراحی زیرجدول', []), []);
   assert.equal(selectSkills('طراحی زیرجدول', required)[0].id, 'subtable-designer');
   assert.ok(selectSkills('طراحی زیرجدول دیتابیس پروژه سئو', extendedDefinitions.map((spec) => spec.name)).length <= 3);
+  const all = extendedDefinitions.map((spec) => spec.name);
+  assert.ok(selectSkills('انتخاب آیکون و تغییر رنگ صفحه', all).some((skill) => skill.id === 'workspace-icons'));
+  assert.ok(selectSkills('ساخت زیرجدول مرتبط پروژه تسک', all).some((skill) => skill.id === 'subtable-designer'));
 });
 
 
@@ -39,10 +42,10 @@ test('MCP skill discovery respects the active tool profile when checking capabil
       return [{ workspace_id: workspaceId, role: 'Owner' }];
     }, toolNames: ['list_skills', 'check_skill_capabilities', 'list_subtables'] };
   const skills = await executeExtended('list_skills', {}, context);
-  assert.equal(skills.skills.length, 23);
+  assert.equal(skills.skills.length, 24);
   const status = await executeExtended('check_skill_capabilities', { skill_id: 'subtable-designer' }, context);
   assert.equal(status.available, false);
-  assert.deepEqual(status.missing_tools, ['get_relation_schema', 'create_subtable_field', 'set_subtable_relation']);
+  assert.deepEqual(status.missing_tools, ['get_database_schema', 'get_relation_schema', 'get_subtable_field', 'create_subtable_field', 'set_subtable_relation', 'list_subtable_rows']);
 });
 
 

@@ -88,6 +88,19 @@ test('OAuth, workspace approval, MCP calls, refresh rotation and revocation', as
   assert.equal(metadata.issuer, origin);
   assert.deepEqual(metadata.code_challenge_methods_supported, ['S256']);
   const unauth = await json('/mcp', { jsonrpc: '2.0', id: 1, method: 'initialize' });
+  assert.equal((await unauth.clone().json()).result.capabilities.prompts.listChanged, false);
+  for (const path of ['/mcp', '/mcp/manage', '/mcp/agent']) {
+    const prompts = await (await json(path, { jsonrpc: '2.0', id: 1, method: 'prompts/list' })).json();
+    assert.ok(prompts.result.prompts.some((item) => item.name === 'subtable-designer'));
+    assert.ok(prompts.result.prompts.some((item) => item.name === 'workspace-icons'));
+    const prompt = await (await json(path, { jsonrpc: '2.0', id: 2, method: 'prompts/get',
+      params: { name: 'subtable-designer', arguments: { request: 'تسک‌های پروژه' } } })).json();
+    assert.match(prompt.result.messages[0].content.text, /set_subtable_relation/);
+    assert.match(prompt.result.messages[0].content.text, /تسک‌های پروژه/);
+    const invalid = await (await json(path, { jsonrpc: '2.0', id: 3, method: 'prompts/get',
+      params: { name: '../unknown' } })).json();
+    assert.equal(invalid.error.code, -32602);
+  }
   assert.equal(unauth.status, 200);
   const publicList = await (await json('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' })).json();
   assert.ok(publicList.result.tools.length >= 90);

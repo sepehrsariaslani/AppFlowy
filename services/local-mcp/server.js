@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 
 import { JsonStore, readStoreCollections, readStoreEntry, updateStoreCollections } from './store.js';
 import { cloudDiagnostics } from './cloud-diagnostics.js';
+import { getSkillPrompt, listSkillPrompts } from './skill-catalog.js';
 import { compactToolDefinitions, resolveCompactOperation } from './compact-tools.js';
 import { recoverRecurringRuns, runDueRecurringTemplates } from './recurring-templates.js';
 import { pollAutomationWatches, recoverAutomationWatches } from './automation-watches.js';
@@ -408,6 +409,20 @@ const stringArray = { type: 'array', items: { type: 'string' } };
 const nullableString = { type: ['string', 'null'] };
 const objectResult = (properties, required) => ({ type: 'object', properties, required });
 const stringResult = { type: 'string' }, booleanResult = { type: 'boolean' }, integerResult = { type: 'integer' };
+const iconResult = objectResult({ ty: integerResult, value: stringResult }, ['ty', 'value']);
+const iconPageResult = { page_id: stringResult, icon: iconResult, revision: stringResult };
+rowDocumentDataSchemas.list_page_icons = objectResult({
+  icons: { type: 'array', items: objectResult({ id: stringResult, group_name: stringResult, name: stringResult }, ['id', 'group_name', 'name']) },
+  total: integerResult, next_offset: { type: ['integer', 'null'] }, colors: stringArray,
+}, ['icons', 'total', 'next_offset', 'colors']);
+for (const name of ['set_page_icon', 'set_page_icon_color']) {
+  rowDocumentDataSchemas[name] = objectResult(iconPageResult, ['page_id', 'icon', 'revision']);
+}
+for (const name of ['get_database_icon', 'set_database_icon', 'set_database_icon_color']) {
+  rowDocumentDataSchemas[name] = objectResult({ database_id: stringResult, ...iconPageResult,
+    ...(name === 'get_database_icon' ? { icon: { anyOf: [iconResult, { type: 'null' }] } } : {}) },
+  ['database_id', 'page_id', 'icon', 'revision']);
+}
 const appendRowResult = objectResult({ page_id: stringResult, row_id: stringResult, document_id: stringResult,
   revision: stringResult, block_ids: stringArray }, ['page_id', 'row_id', 'document_id', 'revision', 'block_ids']);
 for (const name of ['append_row_blocks', 'append_row_document_blocks', 'append_row_markdown']) rowDocumentDataSchemas[name] = appendRowResult;
@@ -504,7 +519,7 @@ function sendToolList(res, profile, definitions, id) {
   });
   res.write(prefix);
   res.end(cached.suffix);
-  console.info(JSON.stringify({ event: 'mcp_tools_list', profile, count: cached.count, version: '1.70.0' }));
+  console.info(JSON.stringify({ event: 'mcp_tools_list', profile, count: cached.count, version: '1.71.0' }));
 }
 
 export function toolFailure(error) {
@@ -1092,10 +1107,10 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
             result: {
               protocolVersion: PROTOCOL_VERSIONS.includes(body.params?.protocolVersion)
                 ? body.params.protocolVersion : PROTOCOL_VERSIONS[0],
-              capabilities: { tools: { listChanged: false } },
+              capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } },
               serverInfo: { name: compact ? 'hambaft-agent-mcp' : management ? 'hambaft-management-mcp' : 'hambaft-local-mcp',
-                title: compact ? 'عامل هم‌بافت' : management ? 'مدیریت ساختار هم‌بافت' : 'هم‌بافت', version: '1.70.0' },
-              instructions: 'برای ساخت پایگاه از create_database، صفحه از create_page و داشبورد از create_dashboard استفاده کنید. ساختار و نسخه را با get_database_schema و include_revision بخوانید. نوشتن به idempotency_key نیاز دارد.',
+                title: compact ? 'عامل هم‌بافت' : management ? 'مدیریت ساختار هم‌بافت' : 'هم‌بافت', version: '1.71.0' },
+              instructions: 'برای ساخت پایگاه از create_database، صفحه از create_page و داشبورد از create_dashboard استفاده کنید. ساختار و نسخه را با get_database_schema و include_revision بخوانید. راهنمای زیرجدول و آیکون را با get_skill یا prompts/get دریافت کنید. برای آیکون صفحه و پایگاه، list_page_icons را به کار ببرید و به‌طور پیش‌فرض آیکون کتابخانه را انتخاب کنید. نوشتن به idempotency_key نیاز دارد.',
             },
           });
           return;
@@ -1107,6 +1122,19 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
         if (body.method === 'tools/list') {
           rateLimit(req, 'discovery', 600);
           sendToolList(res, compact ? 'agent' : management ? 'management' : 'full', definitions, body.id);
+          return;
+        }
+        if (body.method === 'prompts/list' || body.method === 'prompts/get') {
+          rateLimit(req, 'discovery', 600);
+          const names = (management ? MANAGEMENT_DEFINITIONS : ALL_TOOLS).map((tool) => tool.name);
+          try {
+            if (body.method === 'prompts/list' && body.params?.cursor !== undefined) throw new Error('Invalid cursor');
+            const result = body.method === 'prompts/list' ? { prompts: listSkillPrompts(names) }
+              : getSkillPrompt(body.params?.name, body.params?.arguments, names);
+            sendJson(res, 200, { jsonrpc: '2.0', id: body.id ?? null, result });
+          } catch {
+            sendJson(res, 200, protocolError(body.id, -32602, 'نام مهارت یا ورودی آن معتبر نیست.'));
+          }
           return;
         }
         if (body.method === 'tools/call') {

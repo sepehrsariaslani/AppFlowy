@@ -12,7 +12,9 @@ COPY services/agents/auth.js services/agents/integrations.js services/agents/mig
      services/agents/security.js services/agents/attachments.js services/agents/messaging.js services/agents/block-actions.js services/agents/server.js services/agents/store.js \
      services/agents/tools.js services/agents/worker.js services/agents/schema.sql ./
 COPY services/local-mcp/*.js /app/services/local-mcp/
+COPY services/local-mcp/page-icons.json /app/services/local-mcp/page-icons.json
 COPY services/local-mcp/skills /app/services/local-mcp/skills
+RUN node --input-type=module -e "await import('./tools.js')"
 USER node
 EXPOSE 8030
 CMD ["node", "server.js"]

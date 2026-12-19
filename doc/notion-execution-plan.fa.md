@@ -1,5 +1,18 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## مهارت زیرجدول و آیکون MCP — ۲۰۲۶-۱۲-۲۰
+
+- نسخهٔ MCP به ۱٫۷۱٫۰ رسید. راهنمای پروژه و تسک مسیر استفادهٔ دوباره از رابطه، ساخت زیرجدول و بررسی سمت معکوس را شرح می‌دهد. راهنمای آیکون فضای کاری انتخاب آیکون کتابخانهٔ وب و رنگ را برای صفحه و پایگاه توضیح می‌دهد.
+- ابزارهای `list_page_icons`، `get_database_icon`، `set_database_icon`، `set_database_icon_color` و `set_page_icon_color` افزوده شدند. `set_page_icon` شکل کتابخانه و رنگ را می‌پذیرد. مجوز و قفل منبع بررسی می‌شوند و مقدار ذخیره‌شده بازخوانی می‌شود. کنترل نسخه پیش از نوشتن انجام می‌شود و شرط اتمی Cloud در این مسیر وجود ندارد.
+- راهنماها با `prompts/list` و `prompts/get` نیز برای کلاینت‌های پشتیبان MCP عرضه می‌شوند. نمایش آن‌ها در فهرست مهارت‌های بومی ChatGPT تأیید نشده است. ابزارهای فهرست و خواندن مهارت همچنان در دسترس‌اند.
+- فایل‌های تغییرکرده `services/local-mcp/{page-icons.js,page-icons.json,build-page-icon-catalog.mjs,workspace-tools.js,skill-catalog.js,server.js,tool-profiles.js,Dockerfile,package.json,package-lock.json,README.fa.md}`، `services/local-mcp/skills/manifest.json` و `skills/{subtable-designer,project-management,visual-designer,workspace-icons}/SKILL.md` هستند. نمایهٔ آیکون از `apps/web/public/af_icons/icons.json` ساخته می‌شود.
+- تغییرهای ایجنت در `services/agents/{Dockerfile,runtime.js,runtime-run.test.js,package.json,package-lock.json}` و آزمون‌های MCP در `services/local-mcp/{page-icons.test.js,page-icons.integration.test.js,skill-catalog.test.js,server.test.js}` ثبت شدند. آزمون بارگذاری هنگام ساخت تصویر، وابستگی‌های اجرایی هر دو سرویس را بررسی می‌کند.
+- بستهٔ افزونهٔ `plugins/hambaft` با اتصال MCP و چهار مهارت دارای فرادادهٔ استاندارد ساخته شد. `services/local-mcp/build-plugin-skills.mjs` آن‌ها را از راهنماهای اصلی تولید می‌کند. اعتبارسنجی هر چهار مهارت و بررسی هم‌خوانی تولید موفق بود.
+- آزمون MCP با `node --test --test-concurrency=2` دارای ۲۱۱ قبولی و ۳ مورد غیرفعال بود. آزمون ایجنت ۷۸ قبولی و ۱ مورد غیرفعال داشت. آزمون مستقل Cloud با OAuth واقعی، ساخت پروژه و تسک، نمایش ردیف مرتبط، تغییر آیکون و رنگ، بازخوانی، تکرار و تعارض نسخه را تأیید کرد. فضای آزمایشی مستقل پس از آزمون متوقف شد. هم‌خوانی نمایهٔ آیکون و `git diff --check` موفق بودند.
+- تصویرهای `hambaft/local-mcp:workspace-icons-1.71.0` و `hambaft/agents:workspace-icons-20261220` ساخته و پس از بررسی بارگذاری و هم‌خوانی شناسهٔ راهنما منتشر شدند. هر دو سرویس سالم‌اند. مسیر عمومی `https://app.hambaft.ir/mcp/manage` نسخهٔ ۱٫۷۱، ۲۴۲ ابزار و ۲۴ پرامپت را برگرداند. تنظیمات بازگشت در `/root/.local/state/hambaft/workspace-icons-j1SYN5` نگهداری می‌شوند.
+- گام بعد بررسی نمایش فهرست پرامپت در کلاینت‌های پشتیبان و آزمون مرورگر با نشست مجاز است. نمایش در فهرست بومی مهارت‌های ChatGPT به سازوکار انتشار افزونهٔ آن وابسته است.
+
+
 ## سند داخلی ردیف در MCP — ۲۰۲۶-۱۲-۱۹
 
 - نسخهٔ MCP به ۱٫۷۰٫۰ رسید. ابزارهای چرخهٔ سند، ویرایش و جابه‌جایی بلاک، عملیات گروهی، قالب ردیف و انتقال متن با ثبت در فهرست مدیریت و طرح ورودی و خروجی افزوده شدند. خواندن ردیف وضعیت سند، شناسه‌ها و مجوز را جدا گزارش می‌کند. مسیر بومی ساخت سند از شناسهٔ ردیف و مجوز پایگاه و سند استفاده می‌کند.

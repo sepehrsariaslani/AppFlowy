@@ -1,4 +1,5 @@
 import { listSkills, getSkill, checkSkillCapabilities, listSkillTemplates, getSkillTemplate } from './skill-catalog.js';
+import { encodePageIcon, listPageIcons, recolorPageIcon } from './page-icons.js';
 import { inspectDatabaseIntegrity, restoreDatabaseView } from './database-integrity.js';
 import { rowDetailsTool } from './row-details.js';
 import { requireRevision } from './native-revision.js';
@@ -352,9 +353,23 @@ define('duplicate_database', 'از پایگاه و نمای اصلی آن در �
 define('move_database', 'نمای اصلی پایگاه را به والد مقصد منتقل می‌کند. نماهای پیوندی دیگر حفظ می‌شوند.', write({
   database_id: uuid, parent_id: uuid, previous_id: uuid,
 }, ['database_id', 'parent_id']), 'write');
-define('set_page_icon', 'آیکون صفحه را تغییر می‌دهد.', write({
-  page_id: uuid, icon: object({ type: { type: 'string', enum: ['emoji', 'url', 'icon'] }, value: string(1024) }, ['type', 'value']),
+const iconColorSchema = { type: 'string', pattern: '^(#[a-fA-F0-9]{6})?$' };
+const pageIconSchema = object({ type: { type: 'string', enum: ['emoji', 'url', 'icon'] }, value: string(1024), color: iconColorSchema }, ['type', 'value']);
+define('list_page_icons', 'آیکون‌های واقعی وب و رنگ‌های پیشنهادی را جست‌وجو می‌کند.', object({
+  query: string(200), group_name: string(80), offset: integer(0, 100000), limit: integer(1, 100),
+}));
+define('set_page_icon', 'آیکون صفحه را با شناسه کتابخانه وب و رنگ اختیاری تغییر می‌دهد.', write({
+  page_id: uuid, icon: pageIconSchema, expected_revision: revisionSchema,
 }, ['page_id', 'icon']), 'write');
+define('get_database_icon', 'آیکون صفحه اصلی پایگاه و نسخه آن را می‌خواند.', object({ database_id: uuid }, ['database_id']));
+define('set_database_icon', 'آیکون صفحه اصلی پایگاه را تغییر می‌دهد.', write({
+  database_id: uuid, icon: pageIconSchema, expected_revision: revisionSchema,
+}, ['database_id', 'icon']), 'write');
+for (const [name, id] of [['set_page_icon_color', 'page_id'], ['set_database_icon_color', 'database_id']]) {
+  define(name, 'رنگ آیکون کتابخانه را با حفظ شکل آیکون تغییر می‌دهد. رنگ خالی رنگ را بازنشانی می‌کند.', write({
+    [id]: uuid, color: iconColorSchema, expected_revision: revisionSchema,
+  }, [id, 'color']), 'write');
+}
 define('set_page_cover', 'کاور صفحه را با حفظ دیگر تنظیمات و کنترل نسخه تغییر می‌دهد.', write({
   page_id: uuid, cover: object({ type: { type: 'string', enum: ['color', 'built_in', 'custom', 'none'] }, value: { type: 'string', maxLength: 2048 } }, ['type', 'value']),
   expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
@@ -1864,6 +1879,45 @@ async function pageInfo(cloud, token, base, id) {
   return page?.view ?? page;
 }
 
+function viewExtra(page) {
+  if (typeof page?.extra !== 'string') return page?.extra ?? {};
+  try { return JSON.parse(page.extra) ?? {}; } catch { return {}; }
+}
+
+async function databaseIconPage(cloud, token, base, databaseId, write = false) {
+  await databaseAccess(cloud, token, base, databaseId, write);
+  const permission = await cloud(`${base}/collab/${databaseId}/permission?collab_type=1`, token);
+  if (permission?.object_id !== databaseId || !isUuid(permission.governing_view_id)) {
+    throw new ToolError('PERMISSION_DENIED', 'نمای اصلی پایگاه تأیید نشد.');
+  }
+  let page = await pageInfo(cloud, token, base, permission.governing_view_id);
+  if (page?.view_id !== permission.governing_view_id) throw new ToolError('UPSTREAM_ERROR', 'نمای اصلی پایگاه معتبر نیست.', true);
+  // Database tabs can be children of a separate, visible database container.
+  // Only select the parent when its metadata identifies this exact database.
+  if (!viewExtra(page).is_database_container && isUuid(page.parent_view_id)) {
+    const parent = await pageInfo(cloud, token, base, page.parent_view_id);
+    const extra = viewExtra(parent);
+    if (parent?.view_id === page.parent_view_id && extra.is_database_container === true && extra.database_id === databaseId) page = parent;
+  }
+  if (write) await assertPageWritable(cloud, token, base, page.view_id);
+  return page;
+}
+
+async function updatePageIcon(cloud, token, base, page, icon, expectedRevision) {
+  const revision = pageRevision(page);
+  if (expectedRevision && expectedRevision !== revision) throw new ToolError('VERSION_CONFLICT', 'مشخصات صفحه تغییر کرده است.');
+  const latest = await pageInfo(cloud, token, base, page.view_id);
+  if (pageRevision(latest) !== revision) throw new ToolError('VERSION_CONFLICT', 'مشخصات صفحه هنگام ویرایش تغییر کرد.');
+  await cloud(safePagePath(base, page.view_id) + '/update-icon', token, { method: 'POST', body: { icon } });
+  const saved = await pageInfo(cloud, token, base, page.view_id);
+  let matches = saved?.icon?.ty === icon.ty && saved.icon.value === icon.value;
+  if (!matches && saved?.icon?.ty === 2 && icon.ty === 2) {
+    try { matches = isDeepStrictEqual(JSON.parse(saved.icon.value), JSON.parse(icon.value)); } catch { /* unconfirmed */ }
+  }
+  if (!matches) throw new ToolError('PARTIAL_FAILURE', 'درخواست تغییر آیکون ارسال شد اما بازخوانی آن تأیید نشد.', false, { page_id: page.view_id });
+  return { page_id: page.view_id, icon: saved.icon, revision: pageRevision(saved) };
+}
+
 async function pageChildren(cloud, token, base, parentId) {
   const tree = await cloud(base + '/folder?' + new URLSearchParams({ root_view_id: parentId, depth: '1' }), token);
   if (tree?.view_id !== parentId || !Array.isArray(tree.children) || tree.children.some((v) =>
@@ -2701,6 +2755,14 @@ export async function executeExtended(name, args, context) {
     return executeRowTemplate(name, args, context, databaseAccess, listDatabases, attachmentPrefix);
   }
   if (name === 'list_skills' || name === 'search_skills') return { skills: listSkills(args.query ?? '') };
+  if (name === 'list_page_icons') return listPageIcons(args);
+  if (['get_database_icon', 'set_database_icon', 'set_database_icon_color'].includes(name)) {
+    const page = await databaseIconPage(cloud, token, base, args.database_id, name !== 'get_database_icon');
+    if (name === 'get_database_icon') return { database_id: args.database_id, page_id: page.view_id,
+      icon: page.icon ?? null, revision: pageRevision(page) };
+    const icon = name === 'set_database_icon' ? encodePageIcon(args.icon) : recolorPageIcon(page.icon, args.color);
+    return { database_id: args.database_id, ...await updatePageIcon(cloud, token, base, page, icon, args.expected_revision) };
+  }
   if (name === 'list_skill_templates') return { templates: listSkillTemplates() };
   if (name === 'get_skill_template') return getSkillTemplate(args.template_id);
   if (name === 'get_skill') return getSkill(args.skill_id);
@@ -5448,7 +5510,7 @@ export async function executeExtended(name, args, context) {
     }
     return created;
   }
-  if (['update_page', 'move_page', 'set_page_icon', 'set_page_cover', 'append_blocks', 'create_column_layout', 'create_simple_table', 'append_markdown', 'update_document_block', 'set_block_rich_text',
+  if (['update_page', 'move_page', 'set_page_icon', 'set_page_icon_color', 'set_page_cover', 'append_blocks', 'create_column_layout', 'create_simple_table', 'append_markdown', 'update_document_block', 'set_block_rich_text',
     'insert_blocks', 'move_block', 'duplicate_block', 'set_block_equation', 'update_block'].includes(name)) {
     await assertPageWritable(cloud, token, base, args.page_id);
   }
@@ -5512,10 +5574,11 @@ export async function executeExtended(name, args, context) {
     }
     return { page_id: copyId, parent_id: parentId };
   }
-  if (name === 'set_page_icon') {
-    if (args.icon.type === 'url' && !/^https:\/\//i.test(args.icon.value)) throw new ToolError('VALIDATION_ERROR', 'نشانی آیکون باید HTTPS باشد.');
-    await request(safePagePath(base, args.page_id) + '/update-icon', 'POST', { icon: { ty: { emoji: 0, url: 1, icon: 2 }[args.icon.type], value: args.icon.value } });
-    return { page_id: args.page_id };
+  if (name === 'set_page_icon' || name === 'set_page_icon_color') {
+    const page = await pageInfo(cloud, token, base, args.page_id);
+    if (page?.view_id !== args.page_id) throw new ToolError('RESOURCE_NOT_FOUND', 'صفحه پیدا نشد.');
+    const icon = name === 'set_page_icon' ? encodePageIcon(args.icon) : recolorPageIcon(page.icon, args.color);
+    return updatePageIcon(cloud, token, base, page, icon, args.expected_revision);
   }
   if (name === 'set_page_cover') {
     const page = await pageInfo(cloud, token, base, args.page_id);
@@ -6521,6 +6584,10 @@ export async function runAudited(name, args, context, execute) {
       for (const id of args.view_ids) await assertPageWritable(cloud, token, base, id);
     }
     if (args.database_id) await databaseAccess(cloud, token, base, args.database_id, true);
+    if (['set_database_icon', 'set_database_icon_color'].includes(name)) {
+      const current = await databaseIconPage(cloud, token, base, args.database_id, true);
+      if (current.view_id !== previous.result.page_id) throw new ToolError('VERSION_CONFLICT', 'صفحه اصلی پایگاه تغییر کرده است.');
+    }
     if (rowDocumentNames.has(name) || ['apply_database_row_template', 'convert_row_fields_to_blocks', 'bulk_convert_row_fields_to_blocks'].includes(name)) {
       const rowIds = name === 'batch_update_row_documents' ? previous.result.results.filter((r) => r.success).map((r) => r.row_id)
         : name === 'bulk_convert_row_fields_to_blocks' ? previous.result.rows.map((r) => r.row_id ?? r.rowId)

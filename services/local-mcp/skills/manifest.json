@@ -26,14 +26,17 @@
   {
     "id": "subtable-designer",
     "name": "ارتباط‌ها و زیرجدول‌ها",
-    "description": "رابطه زیرجدول relation subtable",
+    "description": "ساخت زیرجدول مرتبط رابطه دوطرفه پروژه تسک وظیفه subtable relation linked database project task hierarchy",
     "required_tools": [
-      "list_subtables",
+      "get_database_schema",
       "get_relation_schema",
+      "list_subtables",
+      "get_subtable_field",
       "create_subtable_field",
-      "set_subtable_relation"
+      "set_subtable_relation",
+      "list_subtable_rows"
     ],
-    "version": 2
+    "version": 3
   },
   {
     "id": "view-designer",
@@ -61,12 +64,14 @@
   {
     "id": "visual-designer",
     "name": "طراحی بصری",
-    "description": "ظاهر طراحی آیکون visual",
+    "description": "طراحی بصری آیکون رنگ صفحه دیتابیس visual icon color",
     "required_tools": [
-      "get_capabilities",
-      "get_page"
+      "get_page",
+      "list_page_icons",
+      "set_page_icon",
+      "set_page_icon_color"
     ],
-    "version": 1
+    "version": 2
   },
   {
     "id": "record-page-designer",
@@ -125,13 +130,18 @@
   {
     "id": "project-management",
     "name": "مدیریت پروژه",
-    "description": "پروژه تسک milestone project",
+    "description": "مدیریت پروژه تسک وظیفه زیرجدول ارتباط project task milestone",
     "required_tools": [
       "list_databases",
+      "get_database_schema",
       "create_project",
-      "create_task"
+      "create_task",
+      "create_subtable_field",
+      "get_relation_schema",
+      "create_database",
+      "set_subtable_relation"
     ],
-    "version": 1
+    "version": 2
   },
   {
     "id": "seo-management",
@@ -254,6 +264,21 @@
       "get_database_schema",
       "validate_database_row",
       "get_database_row"
+    ],
+    "version": 1
+  },
+  {
+    "id": "workspace-icons",
+    "name": "آیکون و رنگ فضای کاری",
+    "description": "انتخاب تغییر رنگ آیکون صفحه پایگاه دیتابیس icon color page database",
+    "required_tools": [
+      "list_page_icons",
+      "get_page",
+      "set_page_icon",
+      "set_page_icon_color",
+      "get_database_icon",
+      "set_database_icon",
+      "set_database_icon_color"
     ],
     "version": 1
   }

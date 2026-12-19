@@ -50,6 +50,28 @@ export function selectSkills(prompt, available) {
     .slice(0, 3).map(({ skill }) => skill);
 }
 
+// MCP prompts expose the same reviewed instructions to clients that support
+// prompt discovery. Only advertise skills whose operations exist in the profile.
+export function listSkillPrompts(available) {
+  const names = new Set(available);
+  return catalog.filter((skill) => skill.required_tools.every((name) => names.has(name))).map((skill) => ({
+    name: skill.id, title: skill.name, description: skill.description,
+    arguments: [{ name: 'request', description: 'درخواست و مقصد موردنظر در فضای کاری', required: false }],
+  }));
+}
+
+export function getSkillPrompt(name, args, available) {
+  const prompt = listSkillPrompts(available).find((item) => item.name === name);
+  if (!prompt || args !== undefined && (!args || typeof args !== 'object' || Array.isArray(args) ||
+      Object.keys(args).some((key) => key !== 'request') ||
+      args.request !== undefined && (typeof args.request !== 'string' || args.request.length > 4000))) {
+    throw new ToolError('VALIDATION_ERROR', 'نام مهارت یا ورودی آن معتبر نیست.');
+  }
+  const skill = getSkill(name);
+  return { description: prompt.description, messages: [{ role: 'user', content: { type: 'text',
+    text: skill.instructions + (args?.request ? '\n\n## درخواست کاربر\n' + args.request : '') } }] };
+}
+
 const templateIds = ['project-management', 'seo-management', 'business-management'];
 export function listSkillTemplates() {
   return templateIds.map((id) => {

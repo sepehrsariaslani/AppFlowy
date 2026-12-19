@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "hambaft": {
+      "type": "http",
+      "url": "https://app.hambaft.ir/mcp/manage"
+    }
+  }
+}

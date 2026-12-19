@@ -1,0 +1,16 @@
+{
+  "name": "hambaft",
+  "version": "1.71.0",
+  "description": "مدیریت پروژه‌ها، زیرجدول‌ها و آیکون‌های فضای کاری هم‌بافت",
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "هم‌بافت",
+    "shortDescription": "مدیریت فضای کاری و زیرجدول‌ها",
+    "longDescription": "با اتصال به فضای کاری هم‌بافت، پروژه و تسک مرتبط بسازید و آیکون و رنگ صفحه‌ها و پایگاه‌ها را مدیریت کنید.",
+    "developerName": "هم‌بافت",
+    "category": "Productivity",
+    "capabilities": ["Interactive", "Write"],
+    "websiteURL": "https://app.hambaft.ir"
+  }
+}
