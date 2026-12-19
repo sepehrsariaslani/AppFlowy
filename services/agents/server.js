@@ -10,6 +10,7 @@ import { makeMessaging } from './messaging.js';
 import { makeRuntime } from './runtime.js';
 import { makeScheduler } from './scheduler.js';
 import { makeWorker } from './worker.js';
+import { makeEventHub } from './event-hub.js';
 import { Problem, vault, requireId, textValue } from './security.js';
 import { toolCatalog } from './tools.js';
 import { chatgptVmAccess, enrollChatgptVm, importChatgpt, selfHostedChatgpt } from './chatgpt.js';
@@ -40,6 +41,20 @@ function json(res,status,data,headers={}) {
   res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff',...headers});
   res.end(JSON.stringify(data));
 }
+function waitForDrain(res) {
+  if (res.destroyed) return Promise.resolve();
+  return new Promise(resolve=>{
+    const done=()=>{
+      res.removeListener('drain',done);
+      res.removeListener('close',done);
+      res.removeListener('error',done);
+      resolve();
+    };
+    res.once('drain',done);
+    res.once('close',done);
+    res.once('error',done);
+  });
+}
 function cookie(req,name) {
   return (req.headers.cookie ?? '').split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='))?.slice(name.length+1);
 }
@@ -68,7 +83,8 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
   const messaging=makeMessaging({pool,auth});
   const runtime=makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl});
   const scheduler=makeScheduler({pool,store,auth,runtime});
-  const worker=makeWorker({store,runtime,scheduler});
+  const events=makeEventHub();
+  const worker=makeWorker({store,runtime,scheduler,events});
   const secure=origin.startsWith('https:');
   const cookieName=secure ? '__Host-hambaft-agent-oauth' : 'hambaft-agent-oauth';
   const cookieFlags='; Path=/; HttpOnly; SameSite=Lax'+(secure ? '; Secure' : '');
@@ -301,24 +317,40 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
         }
         if (action==='events' && req.method==='GET') {
           let cursor=url.searchParams.get('after') ?? '0';
-          // Fetch-based SSE supports bearer authentication and reconnect cursors.
-          let page=await store.eventPage(p,id,cursor), terminalDeadline;
-          res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-accel-buffering':'no'});
-          while (!res.destroyed) {
-            const current=page ?? await store.eventPage(p,id,cursor);
-            page=null;
-            const events=current.events;
-            for (const e of events) { cursor=e.seq; res.write('id: '+cursor+'\ndata: '+JSON.stringify(e.data)+'\n\n'); }
-            if (terminal.includes(current.status) && events.length<500) {
-              const finalType=['failed','uncertain'].includes(current.status) ? 'error' : current.status;
-              if (events.some(e=>e.data.type===finalType)) break;
-              // The terminal state can be committed just before its event.
-              terminalDeadline ??= Date.now()+2000;
-              if (Date.now()>=terminalDeadline) break;
-            } else terminalDeadline=undefined;
-            await new Promise(resolve=>setTimeout(resolve,terminalDeadline ? 100 : 700));
+          // Subscribe before reading so a commit during the read cannot be missed.
+          const subscription=events.subscribe(id);
+          res.once('close',subscription.close);
+          try {
+            let page=await store.eventPage(p,id,cursor), terminalDeadline;
+            if (res.destroyed) return;
+            res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-accel-buffering':'no'});
+            while (!res.destroyed) {
+              const current=page ?? await store.eventPage(p,id,cursor);
+              page=null;
+              if (res.destroyed) break;
+              const batch=current.events;
+              for (const e of batch) {
+                if (res.destroyed) break;
+                cursor=e.seq;
+                if (!res.write('id: '+cursor+'\ndata: '+JSON.stringify(e.data)+'\n\n')) await waitForDrain(res);
+              }
+              if (res.destroyed) break;
+              if (batch.length===500) continue;
+              if (terminal.includes(current.status)) {
+                const finalType=['failed','uncertain'].includes(current.status) ? 'error' : current.status;
+                if (batch.some(e=>e.data.type===finalType)) break;
+                // The terminal state can be committed just before its event.
+                terminalDeadline ??= Date.now()+2000;
+                if (Date.now()>=terminalDeadline) break;
+              } else terminalDeadline=undefined;
+              // Poll if the listener is disconnected or a notification was lost.
+              await subscription.wait(terminalDeadline ? 100 : events.ready ? 5000 : 700);
+            }
+            res.end(); return;
+          } finally {
+            res.removeListener('close',subscription.close);
+            subscription.close();
           }
-          res.end(); return;
         }
         if (action==='cancel' && req.method==='POST') {
           const uncertain=run.status==='running' && run.data.decision?.approved===true && Boolean(run.data.pending);

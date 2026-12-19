@@ -1,4 +1,4 @@
-export function makeWorker({store,runtime,scheduler}) {
+export function makeWorker({store,runtime,scheduler,events}) {
   const active=new Set();
   let running=false,timer,dispatching,scheduling,planning,requested=false,replan=false;
   let claimFailed=false,scheduleFailed=false;
@@ -64,6 +64,7 @@ export function makeWorker({store,runtime,scheduler}) {
   }
 
   function notification(message) {
+    if (message.channel==='hambaft_agents_events') { events?.notify(message.payload); return; }
     if (message.channel!=='hambaft_agents_work') return;
     if (message.payload==='schedule') tick();
     else if (message.payload==='queue') wake();
@@ -78,6 +79,7 @@ export function makeWorker({store,runtime,scheduler}) {
   function connectionLost() {
     if (listener!==this) return;
     listener=undefined;
+    events?.setReady(false);
     this.removeListener('notification',notification);
     this.release(true);
     tick();
@@ -94,6 +96,7 @@ export function makeWorker({store,runtime,scheduler}) {
         client.on('end',connectionLost);
         client.on('notification',notification);
         await client.query('LISTEN hambaft_agents_work');
+        await client.query('LISTEN hambaft_agents_events');
         // Older schemas must retain the one-second polling fallback.
         const ready=await client.query(`SELECT count(*)=2 AS ready FROM pg_trigger
           WHERE NOT tgisinternal AND tgenabled IN ('O','A') AND
@@ -102,6 +105,7 @@ export function makeWorker({store,runtime,scheduler}) {
         if (!running || !ready.rows[0]?.ready) return;
         listener=client;
         client=undefined;
+        events?.setReady(true);
         tick();
       } catch { /* Keep polling while the listener is unavailable. */ }
       finally {
@@ -125,6 +129,7 @@ export function makeWorker({store,runtime,scheduler}) {
 
   async function stop() {
     running=false;
+    events?.setReady(false);
     clearTimeout(timer);
     clearTimeout(reconnectTimer);
     reconnectTimer=undefined;

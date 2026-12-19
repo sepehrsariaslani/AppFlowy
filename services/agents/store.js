@@ -238,16 +238,21 @@ export class Store {
     return {status:rows[0].status,events:rows[0].seq===null ? [] : rows.map(({seq,data})=>({seq,data}))};
   }
   async events(p,id,after) { return (await this.eventPage(p,id,after)).events; }
-  async event(id,data) { await this.pool.query('INSERT INTO hambaft_agents.events(run_id,data) VALUES($1,$2)',[id,data]); }
+  async event(id,data) {
+    await this.pool.query(`WITH inserted AS (
+      INSERT INTO hambaft_agents.events(run_id,data) VALUES($1,$2) RETURNING run_id
+    ) SELECT pg_notify('hambaft_agents_events',run_id::text) FROM inserted LIMIT 1`,[id,data]);
+  }
   async eventBatch(id,events) {
     if (!events.length) return;
     const values=events.map((_,i)=>`($${i+2}::jsonb,${i})`).join(',');
     // Serialize the insert with cancellation so no delta follows a terminal event.
     await this.pool.query(`WITH target AS MATERIALIZED (
       SELECT id FROM hambaft_agents.runs WHERE id=$1 AND status='running' FOR SHARE
-    ) INSERT INTO hambaft_agents.events(run_id,data)
+    ), inserted AS (INSERT INTO hambaft_agents.events(run_id,data)
       SELECT target.id,batch.data FROM target CROSS JOIN (VALUES ${values}) AS batch(data,position)
-      ORDER BY batch.position`,[id,...events]);
+      ORDER BY batch.position RETURNING run_id
+    ) SELECT pg_notify('hambaft_agents_events',run_id::text) FROM inserted LIMIT 1`,[id,...events]);
   }
   async transition(id,from,to,data) {
     return (await this.pool.query("UPDATE hambaft_agents.runs SET status=$1,data=$2,updated_at=now(),lease_until=CASE WHEN $1='running' THEN now()+interval '10 minutes' ELSE NULL END WHERE id=$3 AND status=ANY($4::text[]) RETURNING id",[to,data,id,from])).rowCount > 0;
