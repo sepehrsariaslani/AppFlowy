@@ -2323,21 +2323,19 @@ async function queryNativeGroups(context, databaseId, viewId, timeZone) {
       configured.some((g) => typeof g.id !== 'string' || typeof g.visible !== 'boolean')) {
     throw new ToolError('VERSION_CONFLICT', 'ستون‌های گروه‌بندی معتبر نیستند.');
   }
+  const configuredById = new Map(configured.map((g) => [g.id, g]));
   const collapsed = new Set(Array.isArray(group.collapsed_group_ids) ? group.collapsed_group_ids : []);
   const groupIds = [...configured.map((g) => g.id).filter((id) => labels.has(id)),
-    ...[...labels.keys()].filter((id) => !configured.some((g) => g.id === id))];
+    ...[...labels.keys()].filter((id) => !configuredById.has(id))];
   const result = new Map(groupIds.map((id) => [id, { id, label: labels.get(id),
-    visible: configured.find((g) => g.id === id)?.visible ?? true, collapsed: collapsed.has(id), row_ids: [] }]));
-  // Reuse the saved grid filter and sort evaluator for the view's row order.
+    visible: configuredById.get(id)?.visible ?? true, collapsed: collapsed.has(id), row_ids: [] }]));
+  // The grouped view is already bounded to 200 rows. Evaluate it once so
+  // filtered and sorted views do not reload every row for a second page.
   const ungrouped = { ...view, layout: 0, groups: [] };
-  let cursor, rows = [];
-  do {
-    const page = await queryGridView({ cloud, base, token, databaseId, view: ungrouped, nativeFields: fields,
-      args: { limit: 100, cursor, time_zone: timeZone }, authorizeDatabase: databaseAccess });
-    rows.push(...page.rows);
-    cursor = page.next_cursor;
-  } while (cursor && rows.length < 200);
-  if (cursor) throw new ToolError('LIMIT_EXCEEDED', 'خواندن گروه‌ها تا ۲۰۰ ردیف پشتیبانی می‌شود.');
+  const page = await queryGridView({ cloud, base, token, databaseId, view: ungrouped, nativeFields: fields,
+    args: { limit: 200, time_zone: timeZone }, authorizeDatabase: databaseAccess });
+  if (page.next_cursor) throw new ToolError('LIMIT_EXCEEDED', 'خواندن گروه‌ها تا ۲۰۰ ردیف پشتیبانی می‌شود.');
+  const rows = page.rows;
   for (let i = 0; i < rows.length; i += 8) {
     const batch = await Promise.all(rows.slice(i, i + 8).map(async ({ id }) => {
       const row = await readNativeRow({ ...native, rowId: id });
