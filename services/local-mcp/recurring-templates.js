@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { digest, ToolError } from './tool-query.js';
-import { readStoreCollections, readStoreEntry } from './store.js';
+import { readStoreCollections, readStoreEntry, updateStoreCollections } from './store.js';
 
 export function recurringRevision(item) {
   const { revision, ...rest } = item;
@@ -27,7 +27,7 @@ export function publicRecurring(item) {
 // The store is single-instance. On startup, a claimed occurrence has an
 // uncertain outcome and must never be retried automatically.
 export async function recoverRecurringRuns(store, now = Date.now()) {
-  await store.update((state) => {
+  await updateStoreCollections(store, ['recurringRuns', 'recurringTemplates'], (state) => {
     for (const run of state.recurringRuns ?? []) {
       if (run.status !== 'running') continue;
       run.status = 'unknown'; run.finished_at = now;
@@ -47,7 +47,7 @@ export async function runDueRecurringTemplates({ store, execute, now = Date.now(
     .filter((r) => !r.deleted && r.enabled && r.next_run_at <= now).slice(0, 10).map((r) => r.id));
   const results = [];
   for (const id of due) {
-    const claim = await store.update((state) => {
+    const claim = await updateStoreCollections(store, ['recurringRuns', 'recurringTemplates'], (state) => {
       const rule = state.recurringTemplates?.[id];
       if (!rule || rule.deleted || !rule.enabled || rule.next_run_at > now) return null;
       state.recurringRuns ??= [];
@@ -78,7 +78,7 @@ export async function runDueRecurringTemplates({ store, execute, now = Date.now(
     } catch (error) {
       status = 'unknown'; code = error instanceof ToolError ? error.code : 'UPSTREAM_ERROR';
     }
-    await store.update((state) => {
+    await updateStoreCollections(store, ['recurringRuns', 'recurringTemplates'], (state) => {
       const run = state.recurringRuns?.find((r) => r.run_id === claim.run.run_id);
       const rule = state.recurringTemplates?.[id];
       if (run) Object.assign(run, { status, finished_at: now, ...(pageId ? { page_id: pageId } : {}), ...(code ? { error_code: code } : {}) });

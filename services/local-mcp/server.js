@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 
-import { JsonStore, readStoreCollections, readStoreEntry } from './store.js';
+import { JsonStore, readStoreCollections, readStoreEntry, updateStoreCollections } from './store.js';
 import { cloudDiagnostics } from './cloud-diagnostics.js';
 import { compactToolDefinitions, resolveCompactOperation } from './compact-tools.js';
 import { recoverRecurringRuns, runDueRecurringTemplates } from './recurring-templates.js';
@@ -598,7 +598,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
           redirect_uris: [...new Set(body.redirect_uris)],
           created_at: Date.now(),
         };
-        await store.update((state) => { state.clients[clientId] = client; });
+        await updateStoreCollections(store, ['clients'], (state) => { state.clients[clientId] = client; });
         sendJson(res, 201, {
           client_id: clientId,
           client_name: client.client_name,
@@ -660,7 +660,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
         }
         const code = randomToken('hbf_code_');
         const now = Date.now();
-        await store.update((state) => {
+        await updateStoreCollections(store, ['codes'], (state) => {
           state.codes[sha256(code)] = {
             client_id: client.client_id,
             redirect_uri: body.redirect_uri,
@@ -688,7 +688,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
         const body = await readForm(req);
         if (body.grant_type === 'authorization_code') {
           const code = body.code ?? '';
-          const exchange = await store.update((state) => {
+          const exchange = await updateStoreCollections(store, ['codes', 'sessions'], (state) => {
             const hash = sha256(code);
             const grant = state.codes[hash];
             const now = Date.now();
@@ -706,7 +706,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
           return;
         }
         if (body.grant_type === 'refresh_token') {
-          const refreshed = await store.update((state) => {
+          const refreshed = await updateStoreCollections(store, ['sessions'], (state) => {
             const hash = sha256(body.refresh_token ?? '');
             const old = Object.values(state.sessions).find((session) => session.refresh_hash === hash);
             const now = Date.now();
@@ -732,7 +732,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
       if (req.method === 'POST' && url.pathname === '/api/mcp/oauth/revoke') {
         const body = await readForm(req);
         const tokenHash = sha256(body.token ?? '');
-        await store.update((state) => {
+        await updateStoreCollections(store, ['sessions'], (state) => {
           const session = Object.values(state.sessions).find((item) => item.access_hash === tokenHash || item.refresh_hash === tokenHash);
           if (session && (!body.client_id || body.client_id === session.client_id)) session.revoked_at = Date.now();
         });
@@ -752,7 +752,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
             if (!['approved_only', 'verified_and_approved', 'any'].includes(body.approval_mode)) {
               throw new HttpError(400, 'invalid_request', 'invalid_request');
             }
-            autoApproved = await store.update((state) => {
+            autoApproved = await updateStoreCollections(store, ['sessions', 'workspaces', 'clients', 'requests'], (state) => {
               const added = [];
               if (body.approval_mode !== 'any') {
                 for (const session of Object.values(state.sessions)) {
@@ -782,14 +782,14 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
         }
         if (section === 'approvals' && req.method === 'PUT') {
           const clientId = url.searchParams.get('client_id');
-          await store.update((state) => approveClient(state, workspaceId, clientId, claims));
+          await updateStoreCollections(store, ['clients', 'workspaces', 'requests'], (state) => approveClient(state, workspaceId, clientId, claims));
           sendJson(res, 200, { approved: true });
           return;
         }
         if (section === 'approvals' && req.method === 'DELETE') {
           const clientId = url.searchParams.get('client_id');
           if (!clientId) throw new HttpError(400, 'invalid_request', 'invalid_request');
-          const disconnected = await store.update((state) => {
+          const disconnected = await updateStoreCollections(store, ['workspaces', 'sessions'], (state) => {
             const approvals = state.workspaces[workspaceId]?.approved_clients;
             if (approvals) delete approvals[clientId];
             let count = 0;
@@ -812,7 +812,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
         }
         if (section === 'access-requests' && req.method === 'DELETE') {
           const clientId = url.searchParams.get('client_id');
-          const dismissed = await store.update((state) => {
+          const dismissed = await updateStoreCollections(store, ['requests'], (state) => {
             const found = state.requests.some((item) => item.workspace_id === workspaceId && item.client_id === clientId);
             state.requests = state.requests.filter((item) => item.workspace_id !== workspaceId || item.client_id !== clientId);
             return found;
@@ -833,7 +833,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
           const familyId = url.searchParams.get('family_id');
           const all = url.searchParams.get('all') === 'true';
           if (!all && !clientId && !userId) throw new HttpError(400, 'invalid_request', 'invalid_request');
-          const disconnected = await store.update((state) => {
+          const disconnected = await updateStoreCollections(store, ['sessions'], (state) => {
             let count = 0;
             for (const session of Object.values(state.sessions)) {
               if (session.workspace_id === workspaceId && activeSession(session) && (all || ((!clientId || session.client_id === clientId) && (!userId || session.user_id === userId) && (!familyId || session.family_id === familyId)))) {
@@ -898,7 +898,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
           const clientId = url.searchParams.get('client_id');
           const familyId = url.searchParams.get('family_id');
           if (!clientId) throw new HttpError(400, 'invalid_request', 'invalid_request');
-          const disconnected = await store.update((state) => {
+          const disconnected = await updateStoreCollections(store, ['sessions'], (state) => {
             let count = 0;
             for (const session of Object.values(state.sessions)) {
               if (session.workspace_id === workspaceId && session.user_id === claims.sub && session.client_id === clientId && (!familyId || session.family_id === familyId) && activeSession(session)) {
@@ -921,7 +921,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
           if (role === 'owner' || snapshot.policy === 'any' || snapshot.approved) throw new HttpError(409, 'already_approved', 'already_approved');
           const now = Math.floor(Date.now() / 1000);
           const requester = { user_uuid: claims.sub, email: claims.email, name: claims.user_metadata?.name ?? null, requested_at: now };
-          await store.update((state) => {
+          await updateStoreCollections(store, ['requests'], (state) => {
             const found = state.requests.find((item) => item.workspace_id === workspaceId && item.client_id === body.client_id);
             if (found) {
               if (!found.requesters.some((item) => item.user_uuid === claims.sub)) found.requesters.push(requester);

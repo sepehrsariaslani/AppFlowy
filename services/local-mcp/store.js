@@ -1,7 +1,8 @@
 import { mkdir, open, readFile, rename, rm } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { StoreJournal, syncStoreDirectory } from './store-journal.js';
+import { isDeepStrictEqual } from 'node:util';
+import { scopedCollections, StoreJournal, syncStoreDirectory } from './store-journal.js';
 
 const EMPTY_STATE = () => ({
   version: 1,
@@ -215,6 +216,11 @@ export async function readStoreEntry(store, collection, id) {
 export async function readStoreCollections(store, collections, select) {
   if (typeof store.readCollections === 'function') return store.readCollections(collections, select);
   return store.read(select);
+}
+
+export async function updateStoreCollections(store, collections, mutate) {
+  if (typeof store.updateCollections === 'function') return store.updateCollections(collections, mutate);
+  return store.update(mutate);
 }
 
 export async function readStoreEntries(store, collection, match, fields, options) {
@@ -471,6 +477,50 @@ export class JsonStore {
       if (invalidateSessions) this.#sessionIndex = undefined;
       this.#operationIndex = undefined;
       this.#nextOperationExpiry = undefined;
+      return result;
+    });
+    this.#queue = operation.catch(() => {});
+    return operation;
+  }
+
+  // Keep related collection changes atomic without copying unrelated data.
+  async updateCollections(collections, mutator) {
+    this.#ensureAccepting();
+    const names = new Set(collections);
+    if ([...names].some((name) => !scopedCollections.includes(name))) throw new Error('Unsupported store collection');
+    this.#closeBatches();
+    const operation = this.#queue.then(async () => {
+      this.#ensureHealthy();
+      const draft = structuredClone(Object.fromEntries([...names]
+        .filter((name) => Object.hasOwn(this.#state, name)).map((name) => [name, this.#state[name]])));
+      const result = await mutator(draft);
+      if (Object.keys(draft).some((name) => !names.has(name))) throw new Error('Unexpected store collection');
+      const changes = [];
+      for (const name of names) {
+        if (!Object.hasOwn(draft, name)) {
+          if (Object.hasOwn(this.#state, name)) throw new Error('Store collection cannot be removed');
+          continue;
+        }
+        if (draft[name] === undefined) throw new Error('Store collection cannot be undefined');
+        if (!isDeepStrictEqual(this.#state[name], draft[name])) changes.push(['state', name, draft[name]]);
+      }
+      if (changes.length) {
+        const next = { ...this.#state, ...Object.fromEntries(changes.map(([, name, value]) => [name, value])) };
+        const invalidateSessions = changes.some(([, name]) => name === 'sessions') && this.#sessionIndex &&
+          !sameSessionHashes(this.#state.sessions, next.sessions);
+        const records = changes.flatMap((change) => {
+          const [, name, value] = change;
+          if (name !== 'sessions' || !value || !this.#state.sessions ||
+              Object.keys(this.#state.sessions).some((id) => !Object.hasOwn(value, id))) return [change];
+          // Session rotation and revocation usually change one record. A full
+          // collection replacement remains available when records are removed.
+          return Object.entries(value).filter(([id, session]) => !isDeepStrictEqual(this.#state.sessions[id], session))
+            .map(([id, session]) => ['sessions', id, session]);
+        });
+        await this.#save(next, records);
+        this.#state = next;
+        if (invalidateSessions) this.#sessionIndex = undefined;
+      }
       return result;
     });
     this.#queue = operation.catch(() => {});

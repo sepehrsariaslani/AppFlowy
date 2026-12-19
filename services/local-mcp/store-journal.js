@@ -7,6 +7,11 @@ const MAX_JOURNAL_BYTES = 64 * 1024 * 1024;
 const CHECKPOINT_BYTES = 1024 * 1024;
 const CHECKPOINT_RECORDS = 256;
 const collections = new Set(['operations', 'sessions']);
+export const scopedCollections = Object.freeze([
+  'clients', 'codes', 'sessions', 'workspaces', 'requests',
+  'automations', 'automationWatches', 'automationWatchRuns', 'recurringTemplates', 'recurringRuns',
+]);
+const scoped = new Set(scopedCollections);
 const hash = (value) => createHash('sha256').update(value).digest('hex');
 
 export async function syncStoreDirectory(path) {
@@ -17,9 +22,14 @@ export async function syncStoreDirectory(path) {
 function applyChanges(state, changes) {
   if (!Array.isArray(changes) || !changes.length) throw new Error('Invalid store journal changes');
   for (const change of changes) {
-    if (!Array.isArray(change) || change.length !== 3 || !collections.has(change[0]) ||
+    if (!Array.isArray(change) || change.length !== 3 || !(collections.has(change[0]) || change[0] === 'state') ||
         typeof change[1] !== 'string' || change[2] === undefined) throw new Error('Invalid store journal change');
     const [collection, id, value] = change;
+    if (collection === 'state') {
+      if (!scoped.has(id)) throw new Error('Invalid store journal collection');
+      Object.defineProperty(state, id, { value, enumerable: true, writable: true, configurable: true });
+      continue;
+    }
     state[collection] ??= {};
     Object.defineProperty(state[collection], id, { value, enumerable: true, writable: true, configurable: true });
   }

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { digest, ToolError } from './tool-query.js';
-import { readStoreCollections } from './store.js';
+import { readStoreCollections, updateStoreCollections } from './store.js';
 
 export const MAX_WATCH_ROWS = 100;
 export const MAX_WATCH_RULES = 8;
@@ -39,7 +39,7 @@ function disable(rule, now) {
 
 // An interrupted scan may already have written data. Never replay it automatically.
 export async function recoverAutomationWatches(store, now = Date.now()) {
-  await store.update((state) => {
+  await updateStoreCollections(store, ['automations', 'automationWatches', 'automationWatchRuns'], (state) => {
     for (const [id, watch] of Object.entries(state.automationWatches ?? {})) {
       if (!watch.running) continue;
       const rule = state.automations?.[id];
@@ -67,7 +67,7 @@ export async function pollAutomationWatch({ store, authorize, snapshot, execute,
     context = await authorize(rule);
     current = await snapshot(context, rule.database_id, rule.trigger_field_id);
   } catch (error) {
-    await store.update((state) => {
+    await updateStoreCollections(store, ['automations', 'automationWatches', 'automationWatchRuns'], (state) => {
       const r = state.automations?.[id], watch = state.automationWatches?.[id];
       if (r?.revision === rule.revision && watch) {
         disable(r, now); watch.error_code = error instanceof ToolError ? error.code : 'UPSTREAM_ERROR';
@@ -80,7 +80,7 @@ export async function pollAutomationWatch({ store, authorize, snapshot, execute,
     });
     return { automation_id: id, status: 'disabled' };
   }
-  const events = await store.update((state) => {
+  const events = await updateStoreCollections(store, ['automations', 'automationWatches', 'automationWatchRuns'], (state) => {
     const r = state.automations?.[id], watch = state.automationWatches?.[id];
     if (!r?.enabled || r.revision !== rule.revision || !watch || watch.running) return null;
     const allChanged = Object.entries(current).filter(([row, value]) =>
@@ -101,7 +101,7 @@ export async function pollAutomationWatch({ store, authorize, snapshot, execute,
   });
   if (!events) return { automation_id: id, status: 'changed' };
   for (const event of events) {
-    const claimed = await store.update((state) => {
+    const claimed = await updateStoreCollections(store, ['automations', 'automationWatchRuns'], (state) => {
       const r = state.automations?.[id], run = state.automationWatchRuns?.find((x) => x.run_id === event.run_id);
       if (!r?.enabled || r.revision !== rule.revision || !run || run.status !== 'pending') return false;
       run.status = 'running'; return true;
@@ -110,7 +110,7 @@ export async function pollAutomationWatch({ store, authorize, snapshot, execute,
     let status = 'completed', code;
     try { const result = await execute(context, rule, event); if (result?.status === 'skipped') status = 'skipped'; }
     catch (error) { status = 'unknown'; code = error instanceof ToolError ? error.code : 'UPSTREAM_ERROR'; }
-    await store.update((state) => {
+    await updateStoreCollections(store, ['automations', 'automationWatchRuns'], (state) => {
       const run = state.automationWatchRuns?.find((x) => x.run_id === event.run_id);
       if (run) { run.status = status; run.finished_at = Date.now(); if (code) run.error_code = code; }
       const r = state.automations?.[id];
@@ -118,7 +118,7 @@ export async function pollAutomationWatch({ store, authorize, snapshot, execute,
     });
     if (status === 'unknown') break;
   }
-  await store.update((state) => {
+  await updateStoreCollections(store, ['automationWatches', 'automationWatchRuns'], (state) => {
     const watch = state.automationWatches?.[id];
     if (watch) watch.running = false;
     for (const run of state.automationWatchRuns ?? []) {
