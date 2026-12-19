@@ -23,6 +23,21 @@ type SortOptions = {
   getFormulaContext?: (rowId: string) => ReadFieldValueContext;
 };
 
+/** These fields always produce comparable values of one type. */
+export function canSortAfterFiltering(sorts: YDatabaseSorts, fields: YDatabaseFields) {
+  return sorts.toArray().every((sort) => {
+    const field = fields.get(sort.get(YjsDatabaseKey.field_id));
+
+    return field && [
+      FieldType.RichText,
+      FieldType.URL,
+      FieldType.SingleSelect,
+      FieldType.MultiSelect,
+      FieldType.Checkbox,
+    ].includes(Number(field.get(YjsDatabaseKey.type)));
+  });
+}
+
 export function sortBy(
   rows: Row[],
   sorts: YDatabaseSorts,
@@ -185,6 +200,7 @@ export function sortBy(
         // human-readable duration. An epoch value of "0" is a real date.
         return Number.isFinite(timestamp) ? timestamp : defaultData;
       }
+
       if (rollupSortType === 'number') {
         if (typeof rollupValue?.rawNumeric === 'number' && Number.isFinite(rollupValue.rawNumeric)) {
           return rollupValue.rawNumeric;
@@ -210,9 +226,12 @@ export function sortBy(
   sortData.sort((a, b) => {
     for (let i = 0; i < sortArray.length; i++) {
       const order = sortPlan[i].condition === SortCondition.Descending ? 'desc' : 'asc';
+
       // Later keys are needed only when earlier keys tie.
       if (i >= a.values.length) a.values[i] = readSortValue(a.row, sortPlan[i]);
+
       if (i >= b.values.length) b.values[i] = readSortValue(b.row, sortPlan[i]);
+
       const result = compare(a.values[i], b.values[i], order);
 
       if (result !== 0) return result;

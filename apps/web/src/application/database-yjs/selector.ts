@@ -142,7 +142,7 @@ import { getInlineViewRowOrders, materializeVisibleRowOrders } from '@/applicati
 import { usePublishRowOrders } from '@/application/database-yjs/row-orders-store';
 import { getMetaIdMap, getMetaJSON, getRowKey } from '@/application/database-yjs/row_meta';
 import { subscribeSharedYjsDeep } from '@/application/database-yjs/shared-yjs-observer';
-import { sortBy } from '@/application/database-yjs/sort';
+import { canSortAfterFiltering, sortBy } from '@/application/database-yjs/sort';
 import { createTimelineLayoutStore } from '@/application/database-yjs/timeline-layout';
 import {
   DatabaseViewLayout,
@@ -2967,7 +2967,9 @@ export interface ComputeRowOrdersInput {
   unavailable: ReadonlySet<string>;
   /** The view's sort, when it has one. */
   sort?: (rows: Row[]) => Row[];
-  /** The view's filter, when it has one. It keeps the order of the rows it is given. */
+  /** Whether sorting is safe after the row-local filter. */
+  sortAfterFilter?: boolean;
+  /** The view's filter, when it has one. It keeps input order. */
   filter?: (rows: Row[]) => Row[];
   /** The partial result so far, for a caller that shows one while rows load. Advanced in place. */
   partial?: PartialFilterState;
@@ -2995,6 +2997,7 @@ export function computeRowOrders({
   docs,
   unavailable,
   sort,
+  sortAfterFilter,
   filter,
   partial,
 }: ComputeRowOrdersInput): ComputeRowOrdersResult {
@@ -3018,6 +3021,13 @@ export function computeRowOrders({
       unresolved,
       readable: readable.length,
     };
+  }
+
+  // Avoid reading sort keys for excluded rows when the comparison is transitive.
+  if (sortAfterFilter && filter) {
+    const filtered = filter(readable);
+
+    return { rows: sort ? sort(filtered) : filtered, unresolved, readable: readable.length };
   }
 
   const sorted = sort ? sort(readable) : readable;
@@ -3771,6 +3781,7 @@ export function useProgressiveRowOrdersSelector(options?: RowOrdersSelectorOptio
       rowOrders: originalRowOrders,
       docs: rowDocsForConditions,
       unavailable: unavailableConditionRowsRef.current,
+      sortAfterFilter: Boolean(sorts?.length && (filters?.length || searchQuery) && canSortAfterFiltering(sorts, fields)),
       sort: sorts?.length
         ? (rows) =>
             sortBy(rows, sorts, fields, rowDocsForConditions, {
