@@ -1,6 +1,7 @@
 import { inspectDatabaseIntegrity, restoreDatabaseView } from './database-integrity.js';
 import { rowDetailsTool } from './row-details.js';
 import { requireRevision } from './native-revision.js';
+import { readStoreEntry } from './store.js';
 import { normalizeFormulaInput } from './formula-input.js';
 import { readNativeFormulaValues } from './native-formula-values.js';
 import { parseRecurringStart, publicRecurring, recurringRevision } from './recurring-templates.js';
@@ -1964,7 +1965,7 @@ function publicButton(rule) {
 
 async function automationFromStore(context, id, includeDeleted = false) {
   if (!context.store) throw new ToolError('UNSUPPORTED_CAPABILITY', 'مخزن گردش‌کار در دسترس نیست.');
-  const rule = await context.store.read((state) => state.automations?.[id]);
+  const rule = await readStoreEntry(context.store, 'automations', id);
   if (!rule || rule.user_id !== context.userId || rule.workspace_id !== context.workspaceId || rule.deleted && !includeDeleted) {
     throw new ToolError('RESOURCE_NOT_FOUND', 'گردش‌کار این حساب پیدا نشد.');
   }
@@ -2567,7 +2568,7 @@ export async function executeExtended(name, args, context) {
         op.workspaceId === workspaceId && ['failed', 'unknown'].includes(op.status))
         .sort((a, b) => b[1].started - a[1].started).slice(0, args.limit ?? 50).map(([id, op]) => publicStatus(id, op)),
     }));
-    const op = await store.read((state) => state.operations?.[args.operation_id]);
+    const op = await readStoreEntry(store, 'operations', args.operation_id);
     if (!op || op.userId !== userId || op.workspaceId !== workspaceId) throw new ToolError('RESOURCE_NOT_FOUND', 'عملیات پیدا نشد.');
     const status = publicStatus(args.operation_id, op);
     if (name === 'get_operation_status') return status;
@@ -3439,7 +3440,7 @@ export async function executeExtended(name, args, context) {
       });
       return publicRecurring(rule);
     }
-    const rule = await store.read((state) => state.recurringTemplates?.[args.schedule_id]);
+    const rule = await readStoreEntry(store, 'recurringTemplates', args.schedule_id);
     if (!rule || rule.user_id !== userId || rule.workspace_id !== workspaceId || rule.deleted) {
       throw new ToolError('RESOURCE_NOT_FOUND', 'زمان‌بندی این حساب پیدا نشد.');
     }
@@ -3829,7 +3830,7 @@ export async function executeExtended(name, args, context) {
   }
   if (name === 'apply_project_plan') {
     if (args.confirm !== true) throw new ToolError('VALIDATION_ERROR', 'تأیید صریح اجرای برنامه لازم است.');
-    const saved = await store.read((state) => state.projectPlans?.[args.plan_id]);
+    const saved = await readStoreEntry(store, 'projectPlans', args.plan_id);
     if (!saved || saved.userId !== userId || saved.workspaceId !== workspaceId || saved.status !== 'preview' || saved.expires < Date.now()) {
       throw new ToolError('VERSION_CONFLICT', 'پیش‌نمایش برنامه معتبر نیست یا قبلاً استفاده شده است.');
     }
@@ -3927,7 +3928,7 @@ export async function executeExtended(name, args, context) {
   }
   if (name === 'bulk_link_rows') {
     if (args.confirm !== true) throw new ToolError('VALIDATION_ERROR', 'تأیید صریح پیوند گروهی لازم است.');
-    const preview = await store.read((state) => state.bulkLinkPreviews?.[args.preview_id]);
+    const preview = await readStoreEntry(store, 'bulkLinkPreviews', args.preview_id);
     if (!preview || preview.used || preview.userId !== userId || preview.workspaceId !== workspaceId || preview.expires < Date.now()) {
       throw new ToolError('VERSION_CONFLICT', 'پیش‌نمایش پیوند گروهی معتبر نیست.');
     }
@@ -4748,7 +4749,7 @@ export async function executeExtended(name, args, context) {
     return { field_id: fieldId, ...(resultType ? { result_type: resultType } : {}), revision };
   }
   if (name === 'resume_mcp_operation') {
-    const operation = await store.read((state) => state.operations?.[args.operation_id]);
+    const operation = await readStoreEntry(store, 'operations', args.operation_id);
     if (!operation || operation.userId !== userId || operation.workspaceId !== workspaceId ||
         operation.status !== 'unknown' || operation.error_code !== 'PARTIAL_FAILURE') {
       throw new ToolError('RESOURCE_NOT_FOUND', 'عملیات ناقص قابل ادامه پیدا نشد.');
@@ -6200,7 +6201,7 @@ export async function runAudited(name, args, context, execute) {
     }
     if (['update_template', 'delete_template'].includes(name)) await assertPageWritable(cloud, token, base, args.template_id);
     if (name === 'resume_mcp_operation' || name === 'resume_operation') {
-      const original = await store.read((state) => state.operations?.[args.operation_id]);
+      const original = await readStoreEntry(store, 'operations', args.operation_id);
       if (!original || original.userId !== userId || original.workspaceId !== workspaceId) throw new ToolError('RESOURCE_NOT_FOUND', 'عملیات پیدا نشد.');
       if (previous.result.database_id) await databaseAccess(cloud, token, base, previous.result.database_id, true);
       if (previous.result.view_id) await assertPageWritable(cloud, token, base, previous.result.view_id);

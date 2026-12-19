@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 
-import { JsonStore } from './store.js';
+import { JsonStore, readStoreEntry } from './store.js';
 import { cloudDiagnostics } from './cloud-diagnostics.js';
 import { compactToolDefinitions, resolveCompactOperation } from './compact-tools.js';
 import { recoverRecurringRuns, runDueRecurringTemplates } from './recurring-templates.js';
@@ -588,7 +588,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
 
       if (req.method === 'GET' && url.pathname === '/api/mcp/clients') {
         const id = url.searchParams.get('client_id') ?? '';
-        const client = await store.read((state) => state.clients[id]);
+        const client = await readStoreEntry(store, 'clients', id);
         if (!client) throw new HttpError(404, 'unknown_client', 'unknown_client', 'برنامهٔ درخواست‌دهنده ثبت نشده است.');
         sendJson(res, 200, clientSummary(client));
         return;
@@ -596,7 +596,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
 
       if (req.method === 'POST' && url.pathname === '/api/mcp/authorize/deny') {
         const body = await readJson(req);
-        const client = await store.read((state) => state.clients[body.client_id]);
+        const client = await readStoreEntry(store, 'clients', body.client_id);
         if (!client) throw new HttpError(404, 'unknown_client', 'unknown_client');
         const redirectUrl = buildRedirectUri(client, body.redirect_uri, { error: 'access_denied', state: body.state }, config.origin);
         sendJson(res, 200, { redirect_url: redirectUrl });
@@ -607,7 +607,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
         rateLimit(req, 'authorize', 60);
         const body = await readJson(req);
         const { token, claims } = requireMcpUser(req, config);
-        const client = await store.read((state) => state.clients[body.client_id]);
+        const client = await readStoreEntry(store, 'clients', body.client_id);
         if (!client) throw new HttpError(404, 'unknown_client', 'unknown_client');
         if (!client.redirect_uris.includes(body.redirect_uri) || !validateRedirectUri(body.redirect_uri)) throw new HttpError(400, 'invalid_redirect_uri', 'invalid_redirect_uri');
         if (typeof body.state === 'string' && body.state.length > 512) throw new HttpError(400, 'invalid_request', 'invalid_request');
@@ -885,7 +885,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
         }
         if (subpath === 'access-requests' && req.method === 'POST') {
           const body = await readJson(req);
-          if (!stateClientKnown(await store.read((state) => state.clients), body.client_id)) throw new HttpError(404, 'unknown_client', 'unknown_client');
+          if (typeof body.client_id !== 'string' || !await readStoreEntry(store, 'clients', body.client_id)) throw new HttpError(404, 'unknown_client', 'unknown_client');
           const snapshot = await store.read((state) => ({
             policy: getPolicy(state, workspaceId),
             approved: getApproved(state, workspaceId, body.client_id),
@@ -902,7 +902,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
               state.requests.push({ workspace_id: workspaceId, client_id: body.client_id, requesters: [requester], first_requested_at: now, last_requested_at: now });
             }
           });
-          const client = await store.read((state) => state.clients[body.client_id]);
+          const client = await readStoreEntry(store, 'clients', body.client_id);
           sendJson(res, 200, {
             requested: true,
             request: { ...clientSummary(client), approval_key: client.client_id, requesters: [requester], first_requested_at: now, last_requested_at: now },
@@ -1064,7 +1064,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
 
   let timer, ticking = false;
   const authorizeBackground = async (rule) => {
-    const session = await store.read((state) => state.sessions[rule.session_family_id]);
+    const session = await readStoreEntry(store, 'sessions', rule.session_family_id);
     if (!session || !activeSession(session) || session.user_id !== rule.user_id || session.workspace_id !== rule.workspace_id ||
         !['read', 'write', 'offline_access'].every((scope) => String(session.scope).split(/\s+/).includes(scope))) {
       throw new ToolError('PERMISSION_DENIED', 'اتصال اجرای خودکار معتبر نیست.');

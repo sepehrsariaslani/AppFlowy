@@ -16,6 +16,17 @@ function sameSessionHashes(previous, next) {
     Object.hasOwn(previous, id) && previous[id]?.access_hash === next[id]?.access_hash);
 }
 
+function ownEntry(state, collection, id) {
+  const entries = Object.hasOwn(state, collection) ? state[collection] : undefined;
+  return entries && Object.hasOwn(entries, id) ? entries[id] : undefined;
+}
+
+// Keep compatibility with stores that only implement the selector API.
+export async function readStoreEntry(store, collection, id) {
+  if (typeof store.readEntry === 'function') return store.readEntry(collection, id);
+  return store.read((state) => ownEntry(state, collection, id));
+}
+
 /** Durable, single-instance storage. Credentials are represented only by hashes. */
 export class JsonStore {
   #path;
@@ -46,6 +57,11 @@ export class JsonStore {
   async read(select) {
     await this.#queue;
     return select(structuredClone(this.#state));
+  }
+
+  async readEntry(collection, id) {
+    await this.#queue;
+    return structuredClone(ownEntry(this.#state, collection, id));
   }
 
   // Index IDs only. Resolve the current session on every lookup so expiry,

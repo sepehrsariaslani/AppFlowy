@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { digest, ToolError } from './tool-query.js';
+import { readStoreEntry } from './store.js';
 
 export function recurringRevision(item) {
   const { revision, ...rest } = item;
@@ -70,7 +71,7 @@ export async function runDueRecurringTemplates({ store, execute, now = Date.now(
     if (!claim) continue;
     let status = 'completed', pageId, code;
     try {
-      const current = await store.read((state) => state.recurringTemplates?.[id]);
+      const current = await readStoreEntry(store, 'recurringTemplates', id);
       if (!current?.enabled || current.running_id !== claim.run.run_id) throw new ToolError('PERMISSION_DENIED', 'زمان‌بندی متوقف شده است.');
       const result = await execute(claim.rule, claim.run);
       pageId = result.page_id;
