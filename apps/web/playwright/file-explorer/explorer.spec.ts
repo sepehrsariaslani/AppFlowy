@@ -168,6 +168,7 @@ test('uploads multiple files and retries only the unfinished files in their fold
 test('browses database products and page files, previews and copies a source file', async ({ page }) => {
   const frame = await openExplorer(page, 'en');
   await frame.getByRole('radio', { name: 'Databases', exact: true }).click();
+  await frame.getByRole('radio', { name: 'Gallery' }).click();
   await frame.getByText('Products', { exact: true }).click();
   await expect(frame.getByText('Wooden chair')).toBeVisible();
   await expect(frame.locator('.thumbnail img')).toBeVisible();
@@ -189,4 +190,17 @@ test('shows source navigation in Persian with Peyda and RTL', async ({ page }) =
   await expect(frame.getByText('Products', { exact: true })).toBeVisible();
   await expect(frame.getByRole('radio', { name: 'صفحه‌های دارای فایل' })).toHaveCSS('font-family', /Peyda/);
   await expect(frame.locator('html')).toHaveAttribute('dir', 'rtl');
+});
+
+
+test('switches all four views for virtual database folders', async ({ page }) => {
+  const frame = await openExplorer(page, 'en');
+  await frame.getByRole('radio', { name: 'Databases', exact: true }).click();
+  await frame.getByText('Products', { exact: true }).click();
+  await expect(frame.locator('.columns .column')).toHaveCount(2);
+  for (const [label, selector] of [['Grid', '.tiles:not(.gallery)'], ['List', '.source-list'], ['Gallery', '.tiles.gallery'], ['Columns', '.columns']] as const) {
+    await frame.getByRole('radio', { name: label }).click();
+    await expect(frame.locator(selector)).toBeVisible();
+    await expect(frame.getByText('Chair', { exact: true })).toBeVisible();
+  }
 });

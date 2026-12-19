@@ -1,14 +1,14 @@
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
-import { Database, File as FileIcon, Folder, Image, Layers } from 'lucide-react';
+import { Columns3, Database, File as FileIcon, Folder, GalleryHorizontal, Grid2X2, Image, Layers, List as ListIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import type { ExplorerInit, FileSource, SourceEntry, SourceLocation, SourcePage } from '../contracts';
 import { request } from './rpc';
 
 type Root = 'personal' | 'databases' | 'pages';
-type Place = { location: SourceLocation; name: string; href?: string };
+type Place = { location: SourceLocation; name: string; href?: string; parentEntries: SourceEntry[] };
 
 function blobType(blob: Blob, mime: string) {
   return mime.endsWith('/*') ? (/^(image|audio|video)\/[a-z0-9.+-]+$/i.test(blob.type) ? blob.type : mime) : mime;
@@ -89,7 +89,7 @@ export function SourcesExplorer({ init, root, onRoot }: {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [notice, setNotice] = useState(false);
-  const [view, setView] = useState<'gallery' | 'list'>('gallery');
+  const [view, setView] = useState<'columns' | 'grid' | 'list' | 'gallery'>('columns');
   const [revision, setRevision] = useState(0);
   const current: SourceLocation = places[places.length - 1]?.location ?? { kind: root };
   const generation = useRef(0);
@@ -122,7 +122,7 @@ export function SourcesExplorer({ init, root, onRoot }: {
   }, [places, root, revision]);
 
   const open = (entry: SourceEntry) => {
-    if (entry.location) setPlaces((old) => [...old, { location: entry.location!, name: entry.name, href: entry.href }]);
+    if (entry.location) setPlaces((old) => [...old, { location: entry.location!, name: entry.name, href: entry.href, parentEntries: entries }]);
     else if (entry.file) { setSelected(entry); setNotice(false); setError(false); }
   };
   const saveCopy = async () => {
@@ -161,9 +161,9 @@ export function SourcesExplorer({ init, root, onRoot }: {
         <div className='source-tools'>
           {sourceHref?.startsWith('/app/') && <a className='source-link' href={sourceHref} target='_top'>{l('openSource')}</a>}
           <Button variant='ghost' label={l('refresh')} onClick={() => setRevision((n) => n + 1)} />
-          <SegmentedControl label={l('title')} value={view} onChange={(v) => { if (v === 'gallery' || v === 'list') setView(v); }}>
-            <SegmentedControlItem value='gallery' label={l('gallery')} />
-            <SegmentedControlItem value='list' label={l('list')} />
+          <SegmentedControl label={l('title')} value={view} onChange={(v) => { if (v === 'columns' || v === 'grid' || v === 'list' || v === 'gallery') setView(v); }}>
+            {([['columns', Columns3], ['grid', Grid2X2], ['list', ListIcon], ['gallery', GalleryHorizontal]] as const).map(([key, Icon]) =>
+              <SegmentedControlItem key={key} value={key} label={l(key)} icon={<Icon size={16} />} isLabelHidden />)}
           </SegmentedControl>
         </div>
       </div>
@@ -171,11 +171,25 @@ export function SourcesExplorer({ init, root, onRoot }: {
     {(error || notice) && <div className='status-bar' role={error ? 'alert' : 'status'}>{l(error ? 'failed' : 'copySaved')}</div>}
     <div className='explorer-body'>
       <div className='browser-area'>
-        {entries.length > 0 && (view === 'gallery' ? <div className='tiles gallery'>
+        {view === 'columns' && <div className='columns'>
+          {places.map((place, index) => <section className='column' key={index} aria-label={index ? places[index - 1].name : l(root === 'databases' ? 'databaseSources' : 'pageSources')}>
+            {place.parentEntries.map((entry) => <button key={entry.id} type='button' className='source-list-item' onClick={() => {
+              setPlaces((old) => old.slice(0, index));
+              if (entry.location) setPlaces((old) => [...old, { location: entry.location!, name: entry.name, href: entry.href, parentEntries: place.parentEntries }]);
+            }}>{entry.file ? <FileIcon size={18} /> : <Folder size={18} />}<span dir='auto'>{entry.name}</span></button>)}
+          </section>)}
+          <section className='column' aria-label={places.at(-1)?.name ?? l(root === 'databases' ? 'databaseSources' : 'pageSources')}>
+            {entries.map((entry) => <button key={entry.id} type='button' className='source-list-item' onClick={() => open(entry)}>
+              {entry.file ? <FileIcon size={18} /> : <Folder size={18} />}<span dir='auto'>{entry.name}</span>
+              {entry.description && <small className='muted' dir='auto'>{entry.description}</small>}
+            </button>)}
+          </section>
+        </div>}
+        {entries.length > 0 && view !== 'columns' && (view === 'gallery' || view === 'grid' ? <div className={'tiles ' + (view === 'gallery' ? 'gallery' : '')}>
           {entries.map((entry) => <Card key={entry.id}>
             <button type='button' className={'tile ' + (selected?.id === entry.id ? 'selected' : '')} onClick={() => open(entry)}>
-              {entry.cover ? <SourceThumbnail {...entry.cover} />
-                : entry.file && !entry.file.externalUrl && entry.file.mime.startsWith('image/')
+              {view === 'gallery' && entry.cover ? <SourceThumbnail {...entry.cover} />
+                : view === 'gallery' && entry.file && !entry.file.externalUrl && entry.file.mime.startsWith('image/')
                   ? <SourceThumbnail id={entry.id} source={entry.file.source} mime={entry.file.mime} />
                   : <div className='thumbnail' aria-hidden='true'>{entry.file ? <FileIcon size={20} />
                     : entry.location?.kind === 'rows' ? <Database size={20} /> : <Layers size={20} />}</div>}
