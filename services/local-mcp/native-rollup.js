@@ -125,7 +125,7 @@ export async function validateNativeComputedGraph(context, rootFields, rootId, a
     if (schemas.has(id)) return schemas.get(id);
     if (schemas.size >= 16) throw new ToolError('LIMIT_EXCEEDED', 'تعداد پایگاه‌های وابسته بیش از حد مجاز است.');
     await authorizeDatabase(cloud, token, '/api/workspace/' + workspaceId, id);
-    const state = await readNativeDatabase({ cloud, token, workspaceId, databaseId: id });
+    const state = await readNativeDatabase({ cloud, token, workspaceId, databaseId: id, includeRevision: false });
     try { schemas.set(id, describeNativeFields(state)); } finally { state.doc.destroy(); }
     return schemas.get(id);
   }
@@ -175,7 +175,7 @@ export async function computeNativeRollup(context, fields, source, field, author
   if (!isUuid(targetId) || !option.target_field_id) throw new ToolError('VALIDATION_ERROR', 'تنظیمات ارتباط Rollup معتبر نیست.');
   const showAs = Number(option.show_as ?? 0);
   await authorizeDatabase(cloud, token, '/api/workspace/' + workspaceId, targetId);
-  const target = await readNativeDatabase({ cloud, token, workspaceId, databaseId: targetId });
+  const target = await readNativeDatabase({ cloud, token, workspaceId, databaseId: targetId, includeRevision: false });
   let targetField, resolved, targetFields;
   try {
     targetFields = describeNativeFields(target);

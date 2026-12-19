@@ -12,7 +12,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { isUuid } from './oauth.js';
 import { cellKeys, digest, filterSchema, queryGridView, queryRows, readRelationCells, personFilterIds, relationFilterIds, sortSchema, ToolError } from './tool-query.js';
-import { appendNativeRowMedia, readNativeMediaItems, applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, exportNativeCells, readNativeGroupIds, readNativeRelationIds, readNativeRow, readNativeScalarValues, restoreNativeCells, snapshotNativeCells, updateNativeRow } from './native-row.js';
+import { appendNativeRowMedia, readNativeMediaItems, applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, exportNativeCells, readNativeGroupIds, readNativeRelationIds, readNativeRow, readNativeRows, readNativeScalarValues, restoreNativeCells, snapshotNativeCells, updateNativeRow } from './native-row.js';
 import { appendDocumentBlocks, findNativePageReferences, containsDocumentBlock, deletableNativeBlock, describeNativeBlock, exportSimpleMarkdown, inspectDocumentReplacement, mutateDocumentBlocks, parseSimpleMarkdown, readDocumentVersion, readSimpleDocumentVersion, readNativeDocument, readNativeRichText, setDocumentRichText, updateDocumentBlock } from './native-document.js';
 import * as Y from 'yjs';
 import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSelfRelation, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mergeNativeFieldDescriptors, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeChartNumberColors, setNativeChartNumberColors, readNativeDashboard, readNativeDatabase, readNativeGridQuery, removeNativeLinkedView, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeLinkedView, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, snapshotNativeLinkedView, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
@@ -21,6 +21,8 @@ import { computeNativeRollup, resolveRollupTarget, rollupCalculations, rollupSel
 import { moveNativeViewRow, setNativeViewFilterTree, setNativeViewLayout, validateNativeViewLayout } from './native-database.js';
 
 const string = (maxLength = 256) => ({ type: 'string', minLength: 1, maxLength });
+// Private, request-scoped snapshots for a single recalculation page.
+const computedReadSession = Symbol('computedReadSession');
 const uuid = { type: 'string', format: 'uuid' };
 const fieldId = { type: 'string', minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9_-]+$' };
 const viewLayout = { type: 'string', enum: ['grid', 'board', 'calendar', 'list', 'gallery', 'feed', 'timeline'] };
@@ -1098,7 +1100,7 @@ async function createField(cloud, token, base, path, field, nativeContext) {
 async function hydrateRelationFields(context, fields, cellObjects) {
   const ids = new Set(cellObjects.flatMap((cells) => Object.keys(cells)));
   if (!fields.some((field) => ids.has(field.id) && ['relation', 'person'].includes(String(field.field_type).toLowerCase()))) return fields;
-  const state = await readNativeDatabase(context);
+  const state = await readNativeDatabase({ ...context, includeRevision: false });
   try {
     const native = new Map(describeNativeFields(state).map((field) => [field.id, field]));
     return fields.map((field) => {
@@ -2052,7 +2054,7 @@ async function prepareRollup(context, fields, args) {
   const targetId = relation?.options?.database_id;
   if (!isUuid(targetId)) throw new ToolError('VALIDATION_ERROR', 'فیلد ارتباط معتبر نیست.');
   await databaseAccess(cloud, token, base, targetId);
-  const target = await readNativeDatabase({ cloud, token, workspaceId, databaseId: targetId });
+  const target = await readNativeDatabase({ cloud, token, workspaceId, databaseId: targetId, includeRevision: false });
   let targetField, resolved;
   try {
     const targetFields = describeNativeFields(target);
@@ -2956,7 +2958,7 @@ export async function executeExtended(name, args, context) {
   if (name === 'export_database' || name === 'preview_import_database' || name === 'import_database') {
     const databaseId = args.database_id;
     await databaseAccess(cloud, token, base, databaseId, name === 'import_database');
-    const native = await readNativeDatabase({ cloud, token, workspaceId, databaseId });
+    const native = await readNativeDatabase({ cloud, token, workspaceId, databaseId, includeRevision: false });
     let fields;
     try { fields = describeNativeFields(native); } finally { native.doc.destroy(); }
     const schemaRevision = digest(fields);
@@ -2975,12 +2977,12 @@ export async function executeExtended(name, args, context) {
       }
       const page = await queryRows({ cloud, base, token, args: { database_id: databaseId, limit: args.limit ?? 20, cursor },
         authorizeDatabase: databaseAccess });
+      if (page.rows.some((ref) => !isUuid(ref.id))) {
+        throw new ToolError('UPSTREAM_ERROR', 'شناسه ردیف خروجی معتبر نیست.', true);
+      }
       const rows = [];
-      for (const ref of page.rows) {
-        if (!isUuid(ref.id)) throw new ToolError('UPSTREAM_ERROR', 'شناسه ردیف خروجی معتبر نیست.', true);
-        const row = await readNativeRow({ cloud, token, workspaceId, databaseId, rowId: ref.id });
-        try { rows.push({ source_row_id: ref.id, ...exportNativeCells(row, fields) }); }
-        finally { row.doc.destroy(); }
+      for await (const { id, row } of readNativeRows({ cloud, token, workspaceId, databaseId }, page.rows.map((ref) => ref.id))) {
+        rows.push({ source_row_id: id, ...exportNativeCells(row, fields) });
       }
       return { format: 'hambaft-cells-v1', database_id: databaseId, schema_revision: schemaRevision, fields,
         non_importable_field_ids: fields.filter((field) => ![0, 1, 2, 3, 4, 5, 6, 10].includes(field.type) ||
@@ -3007,7 +3009,7 @@ export async function executeExtended(name, args, context) {
   if (name === 'preview_formula') return executeExtended('evaluate_formula', args, context);
   if (name === 'recalculate_database') {
     await databaseAccess(cloud, token, base, args.database_id);
-    const state = await readNativeDatabase({ cloud, token, workspaceId, databaseId: args.database_id });
+    const state = await readNativeDatabase({ cloud, token, workspaceId, databaseId: args.database_id, includeRevision: false });
     let fields;
     try { fields = describeNativeFields(state); } finally { state.doc.destroy(); }
     if (new Set(args.field_ids).size !== args.field_ids.length ||
@@ -3015,27 +3017,39 @@ export async function executeExtended(name, args, context) {
       throw new ToolError('VALIDATION_ERROR', 'فیلدهای محاسباتی باید معتبر و یکتا باشند.');
     }
     const refs = await cloud(base + '/database/' + args.database_id + '/row', token);
-    if (!Array.isArray(refs) || refs.some((ref) => !isUuid(ref.id)) || new Set(refs.map((ref) => ref.id)).size !== refs.length) {
+    if (!Array.isArray(refs) || refs.some((ref) => !isUuid(ref.id))) {
       throw new ToolError('UPSTREAM_ERROR', 'فهرست ردیف‌های پایگاه معتبر نیست.', true);
     }
-    const ids = refs.map((ref) => ref.id), rowsRevision = digest(ids), offset = args.offset ?? 0;
+    const ids = refs.map((ref) => ref.id), rowIds = new Set(ids);
+    if (rowIds.size !== ids.length) throw new ToolError('UPSTREAM_ERROR', 'فهرست ردیف‌های پایگاه معتبر نیست.', true);
+    const rowsRevision = digest(ids), offset = args.offset ?? 0;
     if (offset > ids.length || offset > 0 && !args.rows_revision) throw new ToolError('VALIDATION_ERROR', 'نسخه و جایگاه صفحه‌بندی لازم است.');
     if (args.rows_revision) requireRevision(rowsRevision, args.rows_revision, 'فهرست ردیف‌ها تغییر کرده است.');
     const selected = ids.slice(offset, offset + Math.floor(20 / args.field_ids.length)), rows = [];
-    for (const rowId of selected) {
-      const values = {};
-      for (const fieldId of args.field_ids) {
-        try {
-          const result = await executeExtended('get_computed_field_value', {
-            database_id: args.database_id, row_id: rowId, field_id: fieldId,
-          }, context);
-          values[fieldId] = result.value;
-        } catch (error) {
-          if (!(error instanceof ToolError)) throw error;
-          values[fieldId] = { error: { code: error.code, retryable: error.retryable } };
+    const calculationContext = { ...context, [computedReadSession]: {
+      databaseId: args.database_id, fields, rowIds,
+    } };
+    // Independent read-only calculations run in bounded groups. Each call
+    // still checks its own workspace, database and row permissions.
+    for (let i = 0; i < selected.length; i += 4) {
+      const batch = await Promise.allSettled(selected.slice(i, i + 4).map(async (rowId) => {
+        const values = {};
+        for (const fieldId of args.field_ids) {
+          try {
+            const result = await executeExtended('get_computed_field_value', {
+              database_id: args.database_id, row_id: rowId, field_id: fieldId,
+            }, calculationContext);
+            values[fieldId] = result.value;
+          } catch (error) {
+            if (!(error instanceof ToolError)) throw error;
+            values[fieldId] = { error: { code: error.code, retryable: error.retryable } };
+          }
         }
-      }
-      rows.push({ row_id: rowId, values });
+        return { row_id: rowId, values };
+      }));
+      const failure = batch.find((item) => item.status === 'rejected');
+      if (failure) throw failure.reason;
+      rows.push(...batch.map((item) => item.value));
     }
     const next = offset + rows.length;
     return { rows, total: ids.length, rows_revision: rowsRevision, next_offset: next < ids.length ? next : null,
@@ -3043,16 +3057,26 @@ export async function executeExtended(name, args, context) {
   }
   if (['validate_formula', 'evaluate_formula', 'get_formula_dependencies', 'get_computed_field_value'].includes(name)) {
     await databaseAccess(cloud, token, base, args.database_id);
-    const native = await readNativeDatabase({ cloud, token, workspaceId, databaseId: args.database_id });
-    let fields;
-    try { fields = describeNativeFields(native); } finally { native.doc.destroy(); }
+    const candidate = context[computedReadSession];
+    const session = name === 'get_computed_field_value' && candidate?.databaseId === args.database_id ? candidate : null;
+    let fields = session?.fields;
+    if (!fields) {
+      const native = await readNativeDatabase({ cloud, token, workspaceId, databaseId: args.database_id, includeRevision: false });
+      try { fields = describeNativeFields(native); } finally { native.doc.destroy(); }
+    }
+    const requireComputedRow = async (message) => {
+      if (session) {
+        if (session.rowIds.has(args.row_id)) return;
+      } else {
+        const refs = await cloud(`${base}/database/${args.database_id}/row`, token);
+        if (Array.isArray(refs) && refs.some((ref) => ref.id === args.row_id)) return;
+      }
+      throw new ToolError('RESOURCE_NOT_FOUND', message);
+    };
     const attribution = fields.find((field) => field.id === args.field_id && [17, 18].includes(field.type));
     if (name === 'get_computed_field_value' && attribution) {
-      const refs = await cloud(`${base}/database/${args.database_id}/row`, token);
-      if (!Array.isArray(refs) || !refs.some((ref) => ref.id === args.row_id)) {
-        throw new ToolError('RESOURCE_NOT_FOUND', 'ردیف به پایگاه تعلق ندارد.');
-      }
-      const row = await readNativeRow({ cloud, token, workspaceId, databaseId: args.database_id, rowId: args.row_id });
+      await requireComputedRow('ردیف به پایگاه تعلق ندارد.');
+      const row = await readNativeRow({ cloud, token, workspaceId, databaseId: args.database_id, rowId: args.row_id, includeRevision: false });
       try {
         const raw = row.row.get(attribution.type === 17 ? 'created_by' : 'last_edited_by');
         const uid = typeof raw === 'string' || Number.isSafeInteger(raw) ? String(raw) : '';
@@ -3062,11 +3086,8 @@ export async function executeExtended(name, args, context) {
       } finally { row.doc.destroy(); }
     }
     if (name === 'get_computed_field_value' && fields.find((field) => field.id === args.field_id)?.type === 16) {
-      const refs = await cloud(`${base}/database/${args.database_id}/row`, token);
-      if (!Array.isArray(refs) || !refs.some((ref) => ref.id === args.row_id)) {
-        throw new ToolError('RESOURCE_NOT_FOUND', 'ردیف به پایگاه داده تعلق ندارد.');
-      }
-      const source = await readNativeRow({ cloud, token, workspaceId, databaseId: args.database_id, rowId: args.row_id });
+      await requireComputedRow('ردیف به پایگاه داده تعلق ندارد.');
+      const source = await readNativeRow({ cloud, token, workspaceId, databaseId: args.database_id, rowId: args.row_id, includeRevision: false });
       try {
         const result = await computeNativeRollup(context, fields, source, fields.find((field) => field.id === args.field_id), databaseAccess);
         const options = fields.find((field) => field.id === args.field_id).options;
@@ -3098,11 +3119,8 @@ export async function executeExtended(name, args, context) {
           !Number.isFinite(Date.parse(args.now)))) throw new ToolError('VALIDATION_ERROR', 'زمان آزمایشی معتبر نیست.');
       return runFormulaPreview(expression, fields, args.values, args.now ? Date.parse(args.now) : undefined);
     }
-    const rows = await cloud(`${base}/database/${args.database_id}/row`, token);
-    if (!Array.isArray(rows) || !rows.some((row) => row.id === args.row_id)) {
-      throw new ToolError('RESOURCE_NOT_FOUND', 'ردیف به پایگاه داده تعلق ندارد.');
-    }
-    const row = await readNativeRow({ cloud, token, workspaceId, databaseId: args.database_id, rowId: args.row_id });
+    await requireComputedRow('ردیف به پایگاه داده تعلق ندارد.');
+    const row = await readNativeRow({ cloud, token, workspaceId, databaseId: args.database_id, rowId: args.row_id, includeRevision: false });
     try {
       const dependencies = graph.transitive.map((id) => fields.find((field) => field.id === id));
       const scalarFields = dependencies.filter((field) => ![16, 19].includes(field.type));
@@ -3248,7 +3266,7 @@ export async function executeExtended(name, args, context) {
   if (name === 'list_row_attachments' || name === 'attach_file_to_row') {
     const writing = name === 'attach_file_to_row';
     await databaseAccess(cloud, token, base, args.database_id, writing);
-    const db = await readNativeDatabase({ cloud, token, workspaceId, databaseId: args.database_id });
+    const db = await readNativeDatabase({ cloud, token, workspaceId, databaseId: args.database_id, includeRevision: false });
     try {
       const field = describeNativeFields(db).find((f) => f.id === args.field_id);
       if (field?.type !== 14) throw new ToolError('INVALID_FIELD_TYPE', 'فیلد باید از نوع فایل و رسانه باشد.');

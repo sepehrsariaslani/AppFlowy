@@ -5,7 +5,7 @@ import { formulaDependencies } from './formula-validator.js';
 import { nativeRevision, requireRevision, withNativeWriteLock } from './native-revision.js';
 
 
-export async function readNativeDatabase({ cloud, token, workspaceId, databaseId }) {
+export async function readNativeDatabase({ cloud, token, workspaceId, databaseId, includeRevision = true }) {
   const state = await cloud('/api/workspace/v1/' + workspaceId + '/collab/' + databaseId + '?collab_type=1', token);
   if (state?.object_id !== databaseId || ![0, 1].includes(state.version) ||
       !Array.isArray(state.doc_state) || !state.doc_state.length ||
@@ -20,7 +20,9 @@ export async function readNativeDatabase({ cloud, token, workspaceId, databaseId
     if (!(database instanceof Y.Map) || database.get('id') !== databaseId || !(database.get('views') instanceof Y.Map)) {
       throw new Error('invalid database');
     }
-    return { doc, database, revision: nativeRevision(doc) };
+    // Schema-only reads can avoid walking and hashing every view and row order.
+    // Write paths retain the revision used to detect conflicting changes.
+    return { doc, database, revision: includeRevision ? nativeRevision(doc) : undefined };
   } catch {
     doc.destroy();
     throw new ToolError('VERSION_CONFLICT', 'ساختار همگام‌سازی پایگاه داده سازگار نیست.', true);

@@ -24,7 +24,7 @@ export async function readNativeFormulaValues(context, row, fields, authorizeDat
       budget.remaining -= ids.length;
       const { cloud, token, workspaceId } = context;
       await authorizeDatabase(cloud, token, '/api/workspace/' + workspaceId, targetId);
-      const target = await readNativeDatabase({ cloud, token, workspaceId, databaseId: targetId });
+      const target = await readNativeDatabase({ cloud, token, workspaceId, databaseId: targetId, includeRevision: false });
       let primary;
       try { primary = describeNativeFields(target).find((f) => f.is_primary && f.type === 0); }
       finally { target.doc.destroy(); }
