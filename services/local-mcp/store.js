@@ -97,6 +97,7 @@ export class JsonStore {
   #queue = Promise.resolve();
   #sessionIndex;
   #touchBatch;
+  #operationBatch;
   #operationIndex;
 
   constructor(path) {
@@ -121,19 +122,19 @@ export class JsonStore {
   }
 
   async read(select) {
-    this.#touchBatch = undefined;
+    this.#closeBatches();
     await this.#queue;
     return select(structuredClone(this.#state));
   }
 
   async readEntry(collection, id) {
-    this.#touchBatch = undefined;
+    this.#closeBatches();
     await this.#queue;
     return structuredClone(ownEntry(this.#state, collection, id));
   }
 
   async readCollections(collections, select) {
-    this.#touchBatch = undefined;
+    this.#closeBatches();
     await this.#queue;
     const snapshot = Object.fromEntries(collections
       .filter((name) => Object.hasOwn(this.#state, name))
@@ -142,7 +143,7 @@ export class JsonStore {
   }
 
   async readEntries(collection, match, fields, options) {
-    this.#touchBatch = undefined;
+    this.#closeBatches();
     await this.#queue;
     const operations = this.#state.operations;
     if (collection === 'operations' && operations && typeof operations === 'object' &&
@@ -192,7 +193,7 @@ export class JsonStore {
   // Index IDs only. Resolve the current session on every lookup so expiry,
   // rotation and revocation are checked against the latest committed state.
   async sessionsByAccessHash(hash) {
-    this.#touchBatch = undefined;
+    this.#closeBatches();
     await this.#queue;
     if (!this.#sessionIndex) {
       this.#sessionIndex = new Map();
@@ -211,6 +212,7 @@ export class JsonStore {
   // Batch adjacent touches into one durable write. Reads and updates close
   // the batch so their ordering with respect to touches is preserved.
   async touchSession(id) {
+    this.#operationBatch = undefined;
     if (this.#touchBatch) {
       this.#touchBatch.ids.add(id);
       return this.#touchBatch.operation;
@@ -240,7 +242,7 @@ export class JsonStore {
   }
 
   async update(mutator) {
-    this.#touchBatch = undefined;
+    this.#closeBatches();
     const operation = this.#queue.then(async () => {
       const next = structuredClone(this.#state);
       const result = await mutator(next);
@@ -255,23 +257,59 @@ export class JsonStore {
     return operation;
   }
 
-  // The audit record is isolated before mutation. Unrelated collections keep
-  // their existing references and remain protected by the same write queue.
+  #closeBatches() {
+    this.#touchBatch = undefined;
+    this.#operationBatch = undefined;
+  }
+
+  // Adjacent audit updates share a durable write. Reads, session touches and
+  // general updates close the batch to preserve their order in the queue.
   async updateOperation(id, mutator) {
     this.#touchBatch = undefined;
-    const operation = this.#queue.then(async () => {
-      const current = ownEntry(this.#state, 'operations', id);
-      const draft = structuredClone(current);
-      const result = await mutator(draft);
-      if (current === undefined) return result;
-      const next = { ...this.#state, operations: { ...this.#state.operations, [id]: draft } };
-      await this.#persist(next);
-      this.#state = next;
-      this.#operationIndex = undefined;
-      return result;
+    let batch = this.#operationBatch;
+    if (!batch) {
+      batch = { entries: [], operation: undefined };
+      const operation = this.#queue.then(async () => {
+        if (this.#operationBatch === batch) this.#operationBatch = undefined;
+        let operations = this.#state.operations;
+        let changed = false;
+        for (const entry of batch.entries) {
+          try {
+            const current = operations && Object.hasOwn(operations, entry.id) ? operations[entry.id] : undefined;
+            const draft = structuredClone(current);
+            entry.result = await entry.mutate(draft);
+            if (current === undefined) continue;
+            if (!changed) {
+              operations = { ...operations };
+              changed = true;
+            }
+            operations[entry.id] = draft;
+            entry.changed = true;
+          } catch (error) {
+            entry.failed = true;
+            entry.error = error;
+          }
+        }
+        if (!changed) return;
+        const next = { ...this.#state, operations };
+        await this.#persist(next);
+        this.#state = next;
+        this.#operationIndex = undefined;
+      });
+      batch.operation = operation;
+      this.#operationBatch = batch;
+      this.#queue = operation.catch(() => {});
+    }
+    const entry = { id, mutate: mutator };
+    batch.entries.push(entry);
+    return batch.operation.then(() => {
+      if (entry.failed) throw entry.error;
+      return entry.result;
+    }, (error) => {
+      if (entry.failed) throw entry.error;
+      if (entry.changed) throw error;
+      return entry.result;
     });
-    this.#queue = operation.catch(() => {});
-    return operation;
   }
 
   async #persist(state) {
