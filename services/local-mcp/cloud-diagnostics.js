@@ -6,11 +6,16 @@ const safeMessages = new Set([
   'Record not found', 'Record already exists', 'Not enough permissions',
   'User is not logged in', 'Service temporarily unavailable', 'Request timeout',
   'Invalid request', 'Invalid payload', 'License limit reached',
+  'permission resolver is busy: permission proof expired while completing the batch; retry later',
 ]);
 
 export function cloudDiagnostics(path, method, response, payload, cause) {
   const stage = path.includes('/web-update') ? 'collab_write'
     : path.includes('/permission') ? 'permission_read'
+    : path.includes('/page-view/row-document') ? 'row_document_create'
+    : path.includes('/row-document-collab-exists') ? 'row_document_exists'
+    : path.includes('/collab-exists') ? 'collab_exists'
+    : path.includes('row_document_id=') ? 'row_document_read'
     : path.includes('/collab/') ? 'collab_read'
     : path.includes('/database-view') ? 'view_create'
     : path.includes('/page-view') ? (method === 'GET' ? 'page_read' : 'page_write')

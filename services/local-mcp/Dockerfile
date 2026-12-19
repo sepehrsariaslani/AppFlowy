@@ -6,7 +6,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 COPY store-journal.js skill-catalog.js ./
 COPY skills ./skills
-COPY cloud-diagnostics.js database-integrity.js row-details.js native-revision.js native-formula-values.js formula-input.js automation-watches.js recurring-templates.js compact-tools.js server.js store.js oauth.js tool-query.js tool-profiles.js workspace-tools.js native-row.js native-row-comments.js native-database.js native-document.js native-rollup.js local-semantic.js formula-validator.js ./
+COPY cloud-diagnostics.js database-integrity.js row-details.js row-document.js row-document-operations.js row-blocks.js row-field-conversion.js row-templates.js native-revision.js native-formula-values.js formula-input.js automation-watches.js recurring-templates.js compact-tools.js server.js store.js oauth.js tool-query.js tool-profiles.js workspace-tools.js native-row.js native-row-comments.js native-database.js native-document.js native-rollup.js local-semantic.js formula-validator.js ./
 USER 10001:10001
 EXPOSE 8002
 CMD ["node", "server.js"]

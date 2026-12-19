@@ -178,18 +178,18 @@ export function readDocumentVersion(bytes) {
 }
 
 // Keep the same size limit as a serialized version when reading a live document.
-export function readNativeDocumentBlocks(doc) {
+export function readNativeDocumentBlocks(doc, limits) {
   if (Y.encodeStateAsUpdate(doc).byteLength > 2 * 1024 * 1024) {
     throw new ToolError('UPSTREAM_ERROR', 'نسخه سند معتبر نیست.', true);
   }
-  try { return documentVersionBlocks(doc); }
+  try { return documentVersionBlocks(doc, limits); }
   catch (error) {
     if (error instanceof ToolError) throw error;
     throw new ToolError('VERSION_CONFLICT', 'ساختار نسخه سند کامل یا سازگار نیست.');
   }
 }
 
-function documentVersionBlocks(doc) {
+function documentVersionBlocks(doc, { maxBlocks = 500, maxCharacters = 100000 } = {}) {
   const document = doc.getMap('data').get('document');
   const blocks = document instanceof Y.Map && document.get('blocks');
   const meta = document instanceof Y.Map && document.get('meta');
@@ -205,13 +205,13 @@ function documentVersionBlocks(doc) {
     const list = children.get(parent.get('children'));
     if (!(list instanceof Y.Array) || depth > 20) throw new Error('invalid children');
     for (const id of list.toArray()) {
-      if (result.length >= 500 || characters >= 100000) { truncated = true; return; }
+      if (result.length >= maxBlocks || characters >= maxCharacters) { truncated = true; return; }
       const block = blocks.get(id);
       if (typeof id !== 'string' || seen.has(id) || !(block instanceof Y.Map) || block.get('parent') !== parent.get('id')) throw new Error('invalid block');
       seen.add(id);
       const text = texts.get(block.get('external_id'));
       const value = text instanceof Y.Text ? text.toString() : '';
-      const clipped = value.slice(0, 100000 - characters);
+      const clipped = value.slice(0, maxCharacters - characters);
       characters += clipped.length;
       if (clipped.length !== value.length) truncated = true;
       let data = {};
@@ -263,12 +263,15 @@ export function readSimpleDocumentVersion(bytes) {
   } finally { doc.destroy(); }
 }
 
-export async function readNativeDocument({ cloud, token, workspaceId, pageId, write = false, includeRevision = true }) {
+export async function readNativeDocument({ cloud, token, workspaceId, pageId, rowSource, write = false, includeRevision = true }) {
   const permission = await cloud('/api/workspace/' + workspaceId + '/collab/' + pageId + '/permission?collab_type=0', token);
   if (permission?.object_id !== pageId || permission.collab_type !== 0 || !permission.can_read || write && !permission.can_write) {
     throw new ToolError('PERMISSION_DENIED', 'مجوز لازم برای سند تأیید نشد.');
   }
-  const state = await cloud('/api/workspace/v1/' + workspaceId + '/collab/' + pageId + '?collab_type=0', token);
+  const query = new URLSearchParams({ collab_type: '0', ...(rowSource ? {
+    database_id: rowSource.databaseId, row_id: rowSource.rowId, row_document_id: pageId,
+  } : {}) });
+  const state = await cloud('/api/workspace/v1/' + workspaceId + '/collab/' + pageId + '?' + query, token);
   if (state?.object_id !== pageId || ![0, 1].includes(state.version) || !Array.isArray(state.doc_state) ||
       !state.doc_state.length || state.doc_state.some((b) => !Number.isInteger(b) || b < 0 || b > 255)) {
     throw new ToolError('UPSTREAM_ERROR', 'وضعیت همگام‌سازی سند معتبر نیست.', true);
@@ -366,6 +369,22 @@ export function validateNativeBlocks(blocks) {
     throw new ToolError('VALIDATION_ERROR', 'بین ۱ تا ۱۰۰ بلاک لازم است.');
   }
   for (const block of blocks) {
+    if (['_image', '_attachment', '_database_view'].includes(block.type)) {
+      if (!block.nativeData || typeof block.nativeData !== 'object') throw new ToolError('VALIDATION_ERROR', 'داده بلاک معتبر نیست.');
+      continue;
+    }
+    if (block.type === 'table') {
+      const width = block.rows?.[0]?.length;
+      if (!Array.isArray(block.rows) || !block.rows.length || block.rows.length > 10 || !width || width > 10 ||
+          block.rows.length * width > 40 || block.rows.some((row) => !Array.isArray(row) || row.length !== width ||
+            row.some((cell) => typeof cell !== 'string' || cell.length > 10000)) ||
+          Object.keys(block).some((key) => !['type', 'rows', 'header_row', 'header_column'].includes(key)) ||
+          block.header_row !== undefined && typeof block.header_row !== 'boolean' ||
+          block.header_column !== undefined && typeof block.header_column !== 'boolean') {
+        throw new ToolError('VALIDATION_ERROR', 'ساختار جدول معتبر نیست.');
+      }
+      continue;
+    }
     if (!textTypes.has(block.type) && !['divider', 'math_equation'].includes(block.type)) throw new ToolError('UNSUPPORTED_CAPABILITY', 'نوع بلاک پشتیبانی نمی‌شود.');
     if (textTypes.has(block.type) && typeof block.text !== 'string' || !textTypes.has(block.type) && block.text !== undefined) {
       throw new ToolError('VALIDATION_ERROR', 'متن بلاک معتبر نیست.');
@@ -391,6 +410,9 @@ function validateEquation(formula) {
 }
 
 export function appendNativeBlocks(state, blocks, parentId = state.rootId) {
+  if (parentId !== state.rootId && blocks.some((block) => block.type === 'table')) {
+    throw new ToolError('UNSUPPORTED_CAPABILITY', 'جدول فقط در سطح اصلی سند قابل درج است.');
+  }
   if (parentId !== state.rootId && structuralParents.has(describeNativeBlock(state, parentId).type)) {
     throw new ToolError('UNSUPPORTED_CAPABILITY', 'چیدمان ستون فقط می‌تواند ستون داشته باشد.');
   }
@@ -400,6 +422,20 @@ export function appendNativeBlocks(state, blocks, parentId = state.rootId) {
   const ids = [];
   state.doc.transact(() => {
     for (const block of blocks) {
+      if (['_image', '_attachment', '_database_view'].includes(block.type)) {
+        if (parentId !== state.rootId) throw new ToolError('UNSUPPORTED_CAPABILITY', 'این بلاک فقط در سطح اصلی قابل درج است.');
+        let id;
+        do { id = blockId(); } while (state.blocks.has(id) || state.children.has(id));
+        const entry = new Y.Map();
+        entry.set('id', id); entry.set('ty', block.nativeType); entry.set('parent', parentId); entry.set('children', id);
+        entry.set('data', JSON.stringify(block.nativeData));
+        state.blocks.set(id, entry); state.children.set(id, new Y.Array()); children.push([id]); ids.push(id);
+        continue;
+      }
+      if (block.type === 'table') {
+        ids.push(createNativeSimpleTable(state, block.rows, undefined, block.header_row ?? false, block.header_column ?? false).block_id);
+        continue;
+      }
       let id;
       do { id = blockId(); } while (state.blocks.has(id) || state.children.has(id) || state.texts.has(id));
       const entry = new Y.Map();
@@ -546,6 +582,8 @@ function validRichAttributes(attributes) {
   for (const [key, value] of Object.entries(attributes)) {
     if (richMarks.has(key)) {
       if (value !== true) return false;
+    } else if (key === 'font_color') {
+      if (typeof value !== 'string' || !/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(value)) return false;
     } else if (key === 'href') {
       if (typeof value !== 'string' || value.length > 2048) return false;
       try {
@@ -628,8 +666,12 @@ export function moveNativeRootBlock(state, id, afterId = null, parentId, include
     throw new ToolError('VALIDATION_ERROR', 'بلاک یا مقصد جابه‌جایی معتبر نیست.');
   }
   if (destination !== info.parent_id) {
-    if (includeChildren) simpleNativeTree(state, id);
-    else simpleNativeBlock(state, id);
+    if (['image', 'file', 'grid', 'board', 'calendar', 'list', 'gallery', 'feed', 'timeline',
+      'simple_columns', 'simple_table'].includes(info.type) && destination !== state.rootId) {
+      throw new ToolError('UNSUPPORTED_CAPABILITY', 'انتقال این بلاک به درون بلاک دیگر پشتیبانی نمی‌شود.');
+    }
+    if (includeChildren) simpleNativeTree(state, id, true);
+    else simpleNativeBlock(state, id, false, true);
     let ancestor = destination;
     for (let depth = 0; ancestor !== state.rootId && depth < 50; depth++) {
       if (ancestor === id) throw new ToolError('VALIDATION_ERROR', 'بلاک را نمی‌توان به فرزند خود منتقل کرد.');
@@ -661,10 +703,22 @@ export function insertNativeRootBlocks(state, blocks, afterId = null, parentId =
   return { block_ids: ids };
 }
 
-export function simpleNativeBlock(state, id, allowChildren = false) {
+export function simpleNativeBlock(state, id, allowChildren = false, forReplacement = false) {
   const info = describeNativeBlock(state, id);
   const block = state.blocks.get(id);
   const text = state.texts.get(block.get('external_id'));
+  if (forReplacement && ['image', 'file', 'grid', 'board', 'calendar', 'list', 'gallery', 'feed', 'timeline'].includes(info.type)) {
+    const childKey = block.get('children');
+    const allowed = info.type === 'image' ? ['url', 'image_type', 'caption', 'name', 'source', 'width', 'height', 'align', 'link']
+      : info.type === 'file' ? ['url', 'url_type', 'name', 'uploaded_at'] : ['parent_id', 'view_id', 'view_ids', 'database_id'];
+    if (info.parent_id !== state.rootId || info.children.length || typeof childKey !== 'string' ||
+        !(state.children.get(childKey) instanceof Y.Array) || block.get('external_id') != null ||
+        Object.keys(info.data).some((key) => !allowed.includes(key)) ||
+        [...state.blocks.values()].some((other) => other !== block && other instanceof Y.Map && other.get('children') === childKey)) {
+      throw new ToolError('UNSUPPORTED_CAPABILITY', 'ساختار بلاک پیوندی برای جایگزینی معتبر نیست.');
+    }
+    return info;
+  }
   if (structuralTypes.has(info.type)) {
     const keys = Object.keys(info.data);
     const dataValid = info.type === 'simple_column' ? keys.every((key) => key === 'ratio') && Number.isFinite(info.data.ratio) && info.data.ratio > 0 && info.data.ratio <= 1
@@ -678,15 +732,21 @@ export function simpleNativeBlock(state, id, allowChildren = false) {
   }
   const allowedData = info.type === 'math_equation' ? ['formula'] : info.type === 'heading' ? ['level'] : info.type === 'todo_list' ? ['checked']
     : info.type === 'toggle_list' ? ['collapsed', 'level'] : info.type === 'callout' ? ['icon', 'icon_type', 'version', 'textColor'] : [];
+  // Cloud-created blocks can have distinct IDs for their text and child list.
+  // Only accept references owned by this block before removing any of them.
+  const childKey = block.get('children'), textKey = block.get('external_id');
+  const shared = [...state.blocks.values()].some((other) => other !== block && other instanceof Y.Map &&
+    (other.get('children') === childKey || textKey && other.get('external_id') === textKey));
   if ((!textTypes.has(info.type) && !['divider', 'math_equation'].includes(info.type)) || !allowChildren && info.children.length ||
       !childrenOf(state, info.parent_id).toArray().includes(id) || Object.keys(info.data).some((key) => !allowedData.includes(key)) ||
-      block.get('children') !== id || !(state.children.get(id) instanceof Y.Array) ||
-      textTypes.has(info.type) && block.get('external_id') !== id ||
+      shared || typeof childKey !== 'string' || !(state.children.get(childKey) instanceof Y.Array) ||
+      textTypes.has(info.type) && (typeof textKey !== 'string' || block.get('external_type') !== 'text') ||
       info.type === 'math_equation' && (typeof info.data.formula !== 'string' || !info.data.formula.trim() || info.data.formula.length > 10000 || info.children.length) ||
       info.type === 'heading' && info.data.level !== undefined && ![1, 2, 3].includes(info.data.level) ||
       info.type === 'todo_list' && info.data.checked !== undefined && typeof info.data.checked !== 'boolean' ||
       textTypes.has(info.type) && (!(text instanceof Y.Text) || block.get('external_type') !== 'text' ||
-        text.length > 100000 || text.toDelta().some((part) => typeof part.insert !== 'string' || Object.keys(part.attributes ?? {}).length)) ||
+        text.length > 100000 || text.toDelta().some((part) => typeof part.insert !== 'string' ||
+          (forReplacement ? !validRichAttributes(part.attributes ?? {}) : Object.keys(part.attributes ?? {}).length))) ||
       !textTypes.has(info.type) && block.has('external_id')) {
     throw new ToolError('UNSUPPORTED_CAPABILITY', 'فقط بلاک ساده و بدون فرزند در سطح اصلی پشتیبانی می‌شود.');
   }
@@ -695,13 +755,13 @@ export function simpleNativeBlock(state, id, allowChildren = false) {
 
 // Validate the entire subtree before any mutation. Only plain supported blocks
 // are copied or removed, so linked databases, files and comments stay intact.
-function simpleNativeTree(state, id) {
+function simpleNativeTree(state, id, forReplacement = false) {
   const seen = new Set(), result = [];
   function visit(blockId, parentId, depth) {
     if (seen.has(blockId) || seen.size >= 100 || depth > 20) {
       throw new ToolError('LIMIT_EXCEEDED', 'زیرشاخه چرخه‌ای یا بیش از سقف ۱۰۰ بلاک و عمق ۲۰ است.');
     }
-    const info = simpleNativeBlock(state, blockId, true);
+    const info = simpleNativeBlock(state, blockId, true, forReplacement);
     const columns = info.type === 'simple_columns', column = info.type === 'simple_column';
     const table = info.type === 'simple_table', row = info.type === 'simple_table_row', cell = info.type === 'simple_table_cell';
     const childTypes = (type) => info.children.every((child) => describeNativeBlock(state, child).type === type);
@@ -728,7 +788,7 @@ export function inspectDocumentReplacement(state, blocks) {
   validateNativeBlocks(blocks);
   const roots = state.rootChildren.toArray(), seen = new Set();
   for (const id of roots) {
-    const tree = simpleNativeTree(state, id);
+    const tree = simpleNativeTree(state, id, true);
     if (tree[0].parent_id !== state.rootId) throw new ToolError('VERSION_CONFLICT', 'ساختار ریشه سند معتبر نیست.');
     for (const item of tree) {
       if (seen.has(item.id) || seen.size >= 100) throw new ToolError('LIMIT_EXCEEDED', 'جایگزینی تا ۱۰۰ بلاک ساده پشتیبانی می‌شود.');
@@ -742,7 +802,7 @@ export function replaceNativeDocument(state, blocks) {
   const counts = inspectDocumentReplacement(state, blocks);
   let ids;
   state.doc.transact(() => {
-    for (const id of state.rootChildren.toArray()) deleteNativeRootBlock(state, id, true);
+    for (const id of state.rootChildren.toArray()) deleteNativeRootBlock(state, id, true, true);
     ids = appendNativeBlocks(state, blocks);
   }, 'hambaft-mcp');
   return { ...counts, block_ids: ids };
@@ -829,9 +889,9 @@ export function duplicateNativeRootBlock(state, id, includeChildren = false) {
   return { block_id: rootCopy };
 }
 
-export function deleteNativeRootBlock(state, id, includeChildren = false) {
-  const info = deletableNativeBlock(state, id, includeChildren);
-  const tree = includeChildren && info.type !== 'file' ? simpleNativeTree(state, id) : [info];
+export function deleteNativeRootBlock(state, id, includeChildren = false, forReplacement = false) {
+  const info = forReplacement ? simpleNativeBlock(state, id, true, true) : deletableNativeBlock(state, id, includeChildren);
+  const tree = includeChildren && (forReplacement || info.type !== 'file') ? simpleNativeTree(state, id, forReplacement) : [info];
   state.doc.transact(() => {
     for (const item of tree.toReversed()) {
       const block = state.blocks.get(item.id);
@@ -903,7 +963,7 @@ export async function mutateDocumentBlocks(context, expectedRevision, action, ..
   });
 }
 
-async function mutateDocument(context, expectedRevision, mutate) {
+export async function mutateDocument(context, expectedRevision, mutate) {
   const state = await readNativeDocument({ ...context, write: true });
   try {
     requireRevision(state.revision, expectedRevision, 'سند پس از خواندن تغییر کرده است.');

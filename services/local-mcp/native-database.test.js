@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as Y from 'yjs';
-import { copyNativeViewConfiguration, describeNativeView, listDeletedRowIds, nativeViewCopyFingerprint, readNativeDatabase, updateRowOrders, mutateNativeDatabase, renameNativeField, reorderNativeFields, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility } from './native-database.js';
+import { copyNativeViewConfiguration, deleteNativeSimpleField, describeNativeView, listDeletedRowIds, nativeViewCopyFingerprint, readNativeDatabase, restoreNativeSimpleField, updateRowOrders, mutateNativeDatabase, renameNativeField, reorderNativeFields, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility } from './native-database.js';
 
 const databaseId = '12345678-1234-4234-8234-123456789aaa';
 const workspaceId = '12345678-1234-4234-8234-123456789abc';
@@ -44,6 +44,29 @@ function fixture() {
   };
   return { doc, database, cloud, writes: () => writes };
 }
+
+test('backs up and restores fields containing Cloud-style plain objects', () => {
+  const f = fixture(), state = { doc: f.doc, database: f.database };
+  const field = f.database.get('fields').get('b'), metadata = { content: 'value' };
+  f.database.get('fields').get('a').set('id', 'a');
+  f.database.get('fields').get('a').set('ty', 0);
+  field.set('id', 'b'); field.set('ty', 5); field.set('metadata', metadata);
+  Object.setPrototypeOf(metadata, null);
+  const setting = new Y.Map();
+  f.database.get('views').get('v1').get('field_settings').set('b', setting);
+  setting.set('visibility', 2);
+  try {
+    const unsafe = new Y.Doc();
+    try { assert.throws(() => unsafe.getMap('snapshot').set('field', field.clone()), /Unexpected content type/); }
+    finally { unsafe.destroy(); }
+    const snapshot = deleteNativeSimpleField(state, 'b');
+    assert.equal(f.database.get('fields').has('b'), false);
+    restoreNativeSimpleField(state, 'b', snapshot);
+    assert.equal(f.database.get('fields').get('b').get('metadata').content, 'value');
+    assert.equal(f.database.get('views').get('v1').get('field_settings').get('b').get('visibility'), 2);
+    for (const view of f.database.get('views').values()) assert.deepEqual(view.get('field_orders').toArray().map((x) => x.id), ['a', 'b']);
+  } finally { f.doc.destroy(); }
+});
 
 test('soft deletes and restores rows in all views using sync updates', async () => {
   const f = fixture();

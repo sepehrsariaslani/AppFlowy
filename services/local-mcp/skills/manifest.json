@@ -1,36 +1,39 @@
 [
   {
     "id": "workspace-architect",
-    "name": "معماری فضای کاری",
-    "description": "معماری طراحی سیستم workspace",
+    "name": "ساخت فضای کاری",
+    "description": "فضای کاری workspace builder",
     "required_tools": [
+      "get_workspace",
       "list_pages",
       "list_databases",
-      "get_database_schema"
+      "create_page",
+      "create_database"
     ],
-    "version": 1
+    "version": 2
   },
   {
     "id": "database-designer",
-    "name": "طراحی دیتابیس",
-    "description": "دیتابیس پایگاه اطلاعات فیلد database",
+    "name": "مدیریت پایگاه داده",
+    "description": "پایگاه دیتابیس فیلد database management",
     "required_tools": [
       "get_database_schema",
-      "create_database_field",
-      "update_database_field"
+      "query_database",
+      "validate_database_row"
     ],
-    "version": 1
+    "version": 2
   },
   {
     "id": "subtable-designer",
-    "name": "طراحی زیرجدول",
-    "description": "زیرجدول جدول فرزند subtable",
+    "name": "ارتباط‌ها و زیرجدول‌ها",
+    "description": "رابطه زیرجدول relation subtable",
     "required_tools": [
       "list_subtables",
+      "get_relation_schema",
       "create_subtable_field",
-      "query_subtable_rows"
+      "set_subtable_relation"
     ],
-    "version": 1
+    "version": 2
   },
   {
     "id": "view-designer",
@@ -45,14 +48,15 @@
   },
   {
     "id": "dashboard-designer",
-    "name": "طراحی داشبورد",
-    "description": "داشبورد نمودار شاخص dashboard",
+    "name": "ساخت داشبورد",
+    "description": "داشبورد نمودار dashboard builder",
     "required_tools": [
+      "get_dashboard",
       "create_dashboard",
       "add_dashboard_widget",
-      "set_dashboard_filters"
+      "set_dashboard_layout"
     ],
-    "version": 1
+    "version": 2
   },
   {
     "id": "visual-designer",
@@ -175,13 +179,14 @@
   },
   {
     "id": "persian-localization",
-    "name": "بومی‌سازی فارسی",
-    "description": "فارسی راستچین شمسی persian",
+    "name": "طراحی فضای فارسی",
+    "description": "فارسی راست به چپ RTL Persian workspace design",
     "required_tools": [
-      "get_workspace",
-      "get_capabilities"
+      "get_database_schema",
+      "get_row_document",
+      "append_row_markdown"
     ],
-    "version": 1
+    "version": 2
   },
   {
     "id": "mcp-error-recovery",
@@ -191,6 +196,64 @@
       "get_operation_status",
       "get_operation_result",
       "resume_operation"
+    ],
+    "version": 1
+  },
+  {
+    "id": "row-document-management",
+    "name": "مدیریت سند داخلی ردیف",
+    "description": "سند ردیف row document",
+    "required_tools": [
+      "get_database_row",
+      "get_row_document",
+      "ensure_row_document",
+      "append_row_document_blocks"
+    ],
+    "version": 1
+  },
+  {
+    "id": "block-editor",
+    "name": "ویرایش بلاک‌ها",
+    "description": "بلاک متن ویرایشگر block editor",
+    "required_tools": [
+      "get_row_document_blocks",
+      "update_row_document_block",
+      "move_row_document_block",
+      "delete_row_document_block"
+    ],
+    "version": 1
+  },
+  {
+    "id": "database-templates",
+    "name": "قالب‌های پایگاه داده",
+    "description": "قالب ردیف template database",
+    "required_tools": [
+      "list_database_row_templates",
+      "get_database_row_template",
+      "apply_database_row_template",
+      "create_database_row_template"
+    ],
+    "version": 1
+  },
+  {
+    "id": "bulk-data-migration",
+    "name": "انتقال گروهی داده",
+    "description": "انتقال گروهی مهاجرت migration bulk",
+    "required_tools": [
+      "bulk_convert_row_fields_to_blocks",
+      "get_database_row",
+      "get_row_document_blocks"
+    ],
+    "version": 1
+  },
+  {
+    "id": "data-validation",
+    "name": "اعتبارسنجی داده",
+    "description": "اعتبارسنجی داده validation",
+    "required_tools": [
+      "get_database_schema",
+      "validate_database_row",
+      "get_database_row"
     ],
     "version": 1
   }

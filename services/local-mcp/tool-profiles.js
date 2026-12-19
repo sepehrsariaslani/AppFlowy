@@ -12,6 +12,12 @@ export const MANAGEMENT_TOOLS = [
   'set_row_property_pinned', 'set_row_property_order', 'set_row_detail_tabs',
   'get_capabilities', 'search_attachments', 'list_attachments', 'semantic_search', 'get_backlinks', 'list_row_attachments', 'attach_file_to_row', 'get_workspace', 'list_spaces', 'get_space', 'create_space', 'update_space', 'get_space_permissions', 'set_space_permissions', 'move_page_to_space', 'list_pages', 'get_page', 'get_page_children', 'create_page', 'update_page', 'move_page', 'reorder_pages',
   'get_document', 'get_document_blocks', 'get_block', 'update_block', 'get_block_rich_text', 'set_block_rich_text', 'set_block_equation', 'append_blocks', 'create_column_layout', 'create_simple_table', 'append_markdown', 'export_document_markdown', 'insert_blocks', 'move_block', 'duplicate_block', 'delete_block', 'replace_document_content',
+  'ensure_row_document', 'get_row_document', 'get_row_document_blocks', 'append_row_blocks', 'append_row_markdown', 'replace_row_blocks',
+  'append_row_document_blocks', 'update_row_document_block', 'delete_row_document_block', 'move_row_document_block',
+  'replace_row_document_blocks', 'batch_update_row_documents',
+  'create_database_row_template', 'get_database_row_template', 'list_database_row_templates', 'update_database_row_template',
+  'set_default_database_row_template', 'apply_database_row_template', 'delete_database_row_template',
+  'convert_row_fields_to_blocks', 'bulk_convert_row_fields_to_blocks',
   'list_row_comments', 'create_row_comment', 'update_row_comment', 'resolve_row_comment', 'delete_row_comment',
   'list_databases', 'list_database_fields', 'get_database',
   'get_database_schema', 'create_database', 'update_database', 'duplicate_database', 'move_database', 'duplicate_page', 'get_database_field', 'create_database_field', 'set_database_select_options',
@@ -36,7 +42,7 @@ export const MANAGEMENT_TOOLS = [
   'set_dashboard_layout', 'set_dashboard_filters', 'list_templates', 'list_template_categories',
   'list_template_creators', 'get_template', 'apply_template', 'create_template', 'update_template', 'delete_template',
   'preview_changes', 'apply_changes',
-  'delete_database_row', 'delete_database', 'delete_database_view',
+  'delete_database_row', 'delete_database', 'delete_database_view', 'delete_database_field',
 ];
 
 export const MCP_PATH = '/mcp';

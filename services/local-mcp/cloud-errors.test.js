@@ -37,6 +37,18 @@ test('unknown Cloud code 1079 remains visible without guessing its meaning', asy
   assert.equal(calls, 1);
 });
 
+test('refreshes only an expired permission proof and still requires a successful response', async () => {
+  let calls = 0;
+  const busy = { code: 1079, message: 'permission resolver is busy: permission proof expired while completing the batch; retry later' };
+  const cloud = createCloudApi({ cloudBaseUrl: 'http://cloud' }, async () =>
+    Response.json(++calls < 3 ? busy : { code: 0, data: { can_read: true } }));
+  assert.deepEqual(await cloud(path, 'token'), { can_read: true });
+  assert.equal(calls, 3);
+  calls = 0;
+  await assert.rejects(cloud(path, 'token', { method: 'POST' }), (error) => error.diagnostics.cloud_code === 1079);
+  assert.equal(calls, 1);
+});
+
 test('HTTP rate limiting remains a rate limit after bounded retries', async () => {
   let calls = 0;
   const cloud = createCloudApi({ cloudBaseUrl: 'http://cloud' }, async () => { calls++; return new Response('', { status: 429 }); });

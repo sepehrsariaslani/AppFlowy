@@ -1,5 +1,18 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## سند داخلی ردیف در MCP — ۲۰۲۶-۱۲-۱۹
+
+- نسخهٔ MCP به ۱٫۷۰٫۰ رسید. ابزارهای چرخهٔ سند، ویرایش و جابه‌جایی بلاک، عملیات گروهی، قالب ردیف و انتقال متن با ثبت در فهرست مدیریت و طرح ورودی و خروجی افزوده شدند. خواندن ردیف وضعیت سند، شناسه‌ها و مجوز را جدا گزارش می‌کند. مسیر بومی ساخت سند از شناسهٔ ردیف و مجوز پایگاه و سند استفاده می‌کند.
+- حذف فیلد دارای فرادادهٔ Cloud در پیش‌نمایش و بازیابی اصلاح شد. پاسخ خطای داخلی HTTP 200 با مرحله و شناسهٔ درخواست گزارش می‌شود. در خواندن مجوز، فقط خطای ۱۰۷۹ با پیام مشخص انقضای اثبات مجوز دوباره خوانده می‌شود. سورس Cloud قدیمی ۱۰۱۲ را مجوز ناکافی تعریف می‌کند. لاگ درخواست LOOYS در دسترس نبود.
+- فایل‌های پیاده‌سازی `services/local-mcp/row-document.js`، `row-document-operations.js`، `row-blocks.js`، `row-field-conversion.js`، `row-templates.js`، `native-document.js`، `native-database.js`، `cloud-diagnostics.js`، `server.js`، `workspace-tools.js`، `tool-profiles.js`، `Dockerfile`، `package.json` و `package-lock.json` هستند.
+- آزمون‌ها در `services/local-mcp/row-document.test.js`، `row-templates.test.js`، `row-document.integration.test.js`، `row-document.web-test.mjs`، `cloud-errors.test.js`، `native-database.test.js` و `skill-catalog.test.js` قرار دارند.
+- راهنماها در `services/local-mcp/skills/manifest.json` و `skills/{database-designer,subtable-designer,dashboard-designer,workspace-architect,persian-localization,row-document-management,block-editor,database-templates,bulk-data-migration,data-validation}/SKILL.md` به‌روز شدند. قرارداد ابزارها و روش آزمون در [راهنمای سند ردیف](mcp-row-documents.fa.md) ثبت شده‌اند.
+- آزمون MCP با Cloud مستقل، حساب آزمایشی، مجوز فقط‌خواندنی و حساب بیرون فضای کاری اجرا شد. ساخت، ویرایش، تعارض، تکرار، قالب، انتقال گروهی، حذف آزمایشی فیلد و حفظ رابطهٔ سلسله‌مراتبی پس از ویرایش سند موفق بودند. آزمون مرورگر روی خروجی ساخته‌شده، نمایش عنوان فارسی و بازخوانی پس از تازه‌سازی را تأیید کرد. چهار مجموعه آزمون وب ۵۱ قبولی داشتند.
+- ساخت MCP با تصویر Node 24 محیط و `git diff --check` بررسی شد. اجرای نهایی `node --test --test-concurrency=2` دارای ۲۰۸ قبولی و دو آزمون اختیاری غیرفعال بود. آزمون‌های اختیاری Cloud و مرورگر جداگانه با موفقیت اجرا شدند. تصویر نهایی `hambaft/local-mcp:row-documents-1.70.0` با شناسهٔ آغازین `8c4eca48e2e7` ساخته شد.
+- بلاک همگام‌شده و کپی گراف پایگاه توکار یا فایل با مالکیت فضای کاری هنوز پشتیبانی نمی‌شوند. قالب دارای چنین گرافی رد می‌شود. زیرجدول از ابزارهای ارتباطی موجود مدیریت می‌شود. نوشتن Yjs در Cloud شرط اتمی نسخه ندارد و تغییر بیرونی پس از بررسی نسخه ممکن است رخ دهد. قفل محلی و بازخوانی تغییرهای هدف اجرا می‌شوند. آزمون واقعی Desktop به دلیل نبود Flutter و محیط Desktop باز است.
+- گام بعد قرارداد Cloud برای نوشتن شرطی و ساخت اتمی گراف قالب، سپس آزمون Desktop با محیط مجاز است. فرمان آغاز بررسی Desktop در `frontend/appflowy_flutter` برابر `flutter test` است. اجرای آن در این میزبان به علت نبود Flutter ممکن نبود.
+
+
 ## گام نخست MCP زیرجدول و راهنماهای ایجنت — ۲۰۲۶-۱۲-۱۹
 
 - در `services/local-mcp/{workspace-tools.js,row-details.js,tool-profiles.js}` ابزارهای `list_subtables`، `list_subtable_rows`، `reorder_subtables`، `set_subtable_visibility` و `delete_subtable` افزوده شدند. حذف و پنهان‌سازی فقط نشانگر نمایش را تغییر می‌دهند و رابطه و ردیف‌ها حفظ می‌شوند. ترتیب از چیدمان موجود با کنترل نسخه استفاده می‌کند. خواندن مقصد و سطح دسترسی بررسی می‌شوند. نوشتن جدول فرزند مستقل تا ایجاد قرارداد مالکیت Cloud رد می‌شود.

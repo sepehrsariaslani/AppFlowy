@@ -1,6 +1,6 @@
 {
   "name": "hambaft-local-mcp",
-  "version": "1.0.0",
+  "version": "1.70.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,6 +9,7 @@
     "build:formula": "node build-formula-validator.cjs"
   },
   "dependencies": {
+    "protobufjs": "7.5.5",
     "yjs": "14.0.0-1"
   },
   "devDependencies": {

@@ -402,10 +402,10 @@ export function deleteNativeSimpleField(state, fieldId, reciprocalId, pairedData
   let encoded;
   try {
     const root = backup.getMap('snapshot');
-    root.set('field', field.clone());
+    root.set('field', cloneViewValue(field));
     const settings = new Y.Map(); root.set('settings', settings);
-    root.set('orders', projections.map(({ viewId, index, entry }) => ({ viewId, index, entry })));
-    for (const { viewId, setting } of projections) if (setting) settings.set(viewId, setting.clone());
+    root.set('orders', projections.map(({ viewId, index, entry }) => ({ viewId, index, entry: cloneViewValue(entry) })));
+    for (const { viewId, setting } of projections) if (setting) settings.set(viewId, cloneViewValue(setting));
     encoded = Buffer.from(Y.encodeStateAsUpdate(backup)).toString('base64');
     if (encoded.length > 65536) throw new ToolError('LIMIT_EXCEEDED', 'پشتیبان فیلد بیش از حد مجاز است.');
   } finally { backup.destroy(); }
@@ -452,10 +452,10 @@ export function restoreNativeSimpleField(state, fieldId, encoded) {
       return { targetOrders, targetSettings, index, entry, setting };
     });
     state.doc.transact(() => {
-      fields.set(fieldId, field.clone());
+      fields.set(fieldId, cloneViewValue(field));
       for (const p of projections) {
         p.targetOrders.insert(p.index, [p.entry]);
-        if (p.setting) p.targetSettings.set(fieldId, p.setting.clone());
+        if (p.setting) p.targetSettings.set(fieldId, cloneViewValue(p.setting));
       }
     }, 'hambaft-mcp');
   } finally { backup.destroy(); }
@@ -492,11 +492,15 @@ function cloneViewValue(value) {
     copy.push(value.toArray().map(cloneViewValue));
     return copy;
   }
-  if (value instanceof Uint8Array) return value.slice();
+  if (value instanceof Uint8Array) return Uint8Array.from(value);
   if (value instanceof Y.AbstractType) throw new ToolError('UNSUPPORTED_CAPABILITY', 'نوع تنظیمات نما برای کپی پشتیبانی نمی‌شود.');
   if (Array.isArray(value)) return value.map(cloneViewValue);
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, cloneViewValue(v)]));
-  return typeof value === 'bigint' ? Number(value) : value;
+  if (typeof value === 'bigint') {
+    if (!Number.isSafeInteger(Number(value))) throw new ToolError('UNSUPPORTED_CAPABILITY', 'عدد تنظیمات نما برای کپی دقیق بیش از حد بزرگ است.');
+    return Number(value);
+  }
+  return value;
 }
 
 export function nativeViewCopyFingerprint(state, viewId) {

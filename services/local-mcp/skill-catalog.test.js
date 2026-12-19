@@ -5,7 +5,7 @@ import { extendedDefinitions, executeExtended } from './workspace-tools.js';
 import { MANAGEMENT_TOOLS } from './tool-profiles.js';
 
 test('catalog is discoverable, versioned and rejects unknown skills', () => {
-  assert.equal(listSkills().length, 18);
+  assert.equal(listSkills().length, 23);
   assert.equal(listSkills('سئو')[0].id, 'seo-management');
   assert.match(getSkill('workspace-architect').revision, /^[a-f0-9]{64}$/);
   assert.throws(() => getSkill('../secret'), (error) => error.code === 'RESOURCE_NOT_FOUND');
@@ -39,10 +39,10 @@ test('MCP skill discovery respects the active tool profile when checking capabil
       return [{ workspace_id: workspaceId, role: 'Owner' }];
     }, toolNames: ['list_skills', 'check_skill_capabilities', 'list_subtables'] };
   const skills = await executeExtended('list_skills', {}, context);
-  assert.equal(skills.skills.length, 18);
+  assert.equal(skills.skills.length, 23);
   const status = await executeExtended('check_skill_capabilities', { skill_id: 'subtable-designer' }, context);
   assert.equal(status.available, false);
-  assert.deepEqual(status.missing_tools, ['create_subtable_field', 'query_subtable_rows']);
+  assert.deepEqual(status.missing_tools, ['get_relation_schema', 'create_subtable_field', 'set_subtable_relation']);
 });
 
 

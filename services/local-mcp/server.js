@@ -183,7 +183,8 @@ export function extractData(payload, allowEmpty = false) {
 export function createCloudApi(config, fetchImpl) {
   return async function cloudApi(path, token, options = {}) {
     const readOnly = !options.method || options.method === 'GET';
-    const attempts = readOnly ? 3 : 1;
+    const permissionRead = readOnly && /\/permission(?:\?|$)/.test(path);
+    const attempts = permissionRead ? 4 : readOnly ? 3 : 1;
     for (let attempt = 0; attempt < attempts; attempt++) {
       if (attempt) await new Promise((resolve) => setTimeout(resolve, 150 * attempt));
       const controller = new AbortController();
@@ -207,7 +208,7 @@ export function createCloudApi(config, fetchImpl) {
           ...(options.rawBody !== undefined ? { body: options.rawBody }
             : options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
         });
-        if (readOnly && [429, 500, 502, 503, 504].includes(response.status) && attempt + 1 < attempts) {
+        if (readOnly && [429, 500, 502, 503, 504].includes(response.status) && attempt + 1 < Math.min(3, attempts)) {
           await response.body?.cancel().catch(() => {});
           continue;
         }
@@ -253,6 +254,12 @@ export function createCloudApi(config, fetchImpl) {
           return Buffer.concat(chunks);
         }
         const payload = await response.json();
+        // This Cloud response explicitly means the permission proof expired
+        // during resolution. Retry the proof itself, and require a fresh
+        // successful authorization response before continuing.
+        if (permissionRead && payload?.code === 1079 &&
+            payload.message === 'permission resolver is busy: permission proof expired while completing the batch; retry later' &&
+            attempt + 1 < attempts) continue;
         // Cloud can return an HTTP 200 envelope with a transient application error.
         if (readOnly && [-5, 1005, 1017, 1020, 1023, 1054, 1057].includes(payload?.code) && attempt + 1 < attempts) {
           continue;
@@ -375,7 +382,9 @@ const TOOL_OUTPUT_SCHEMA = {
     success: { type: 'boolean' }, data: {},
     error: { type: 'object', properties: {
       code: { type: 'string' }, message: { type: 'string' }, details: { type: 'object' }, retryable: { type: 'boolean' },
-    }, required: ['code', 'message', 'details', 'retryable'] },
+      error_code: { type: 'string' }, request_id: { type: 'string' }, upstream_status: { type: ['integer', 'null'] },
+      cloud_code: { type: ['integer', 'null'] }, stage: { type: 'string' }, resource_type: { type: 'string' },
+    }, required: ['code', 'message', 'details', 'retryable', 'error_code', 'request_id', 'upstream_status', 'cloud_code', 'stage', 'resource_type'] },
     meta: { type: 'object', properties: {
       request_id: { type: 'string' }, workspace_id: { type: 'string' }, schema_version: { type: 'string' },
       operation_id: { type: 'string' }, replayed: { type: 'boolean' },
@@ -384,6 +393,89 @@ const TOOL_OUTPUT_SCHEMA = {
   },
   required: ['success', 'meta', 'warnings'],
 };
+
+const rowDocumentBlockSchema = { type: 'object', properties: {
+  id: { type: 'string' }, parent_id: { type: 'string' }, type: { type: 'string' }, text: { type: 'string' },
+  data: { type: 'object' }, order: { type: 'integer' }, children: { type: 'array', items: { type: 'string' } },
+  rich_text: { type: 'array', items: { type: 'object' } },
+}, required: ['id', 'parent_id', 'type', 'text', 'data', 'order', 'children'] };
+const rowDocumentDataSchemas = {
+  ensure_row_document: { type: 'object', properties: { row_id: { type: 'string' }, document_id: { type: 'string' },
+    has_doc: { type: 'boolean' }, created: { type: 'boolean' }, document_revision: { type: 'string' } },
+  required: ['row_id', 'document_id', 'has_doc', 'created', 'document_revision'] },
+};
+const stringArray = { type: 'array', items: { type: 'string' } };
+const nullableString = { type: ['string', 'null'] };
+const objectResult = (properties, required) => ({ type: 'object', properties, required });
+const stringResult = { type: 'string' }, booleanResult = { type: 'boolean' }, integerResult = { type: 'integer' };
+const appendRowResult = objectResult({ page_id: stringResult, row_id: stringResult, document_id: stringResult,
+  revision: stringResult, block_ids: stringArray }, ['page_id', 'row_id', 'document_id', 'revision', 'block_ids']);
+for (const name of ['append_row_blocks', 'append_row_document_blocks', 'append_row_markdown']) rowDocumentDataSchemas[name] = appendRowResult;
+for (const name of ['update_row_document_block', 'move_row_document_block', 'delete_row_document_block']) {
+  rowDocumentDataSchemas[name] = objectResult({ page_id: stringResult, row_id: stringResult, document_id: stringResult,
+    revision: stringResult, block_id: stringResult, deleted: booleanResult }, ['row_id', 'document_id', 'revision', 'block_id']);
+}
+const replaceRowResult = { oneOf: [
+  objectResult({ preview_id: stringResult, removed_block_count: integerResult, new_block_count: integerResult,
+    requires_confirmation: booleanResult, expires_in: integerResult },
+  ['preview_id', 'removed_block_count', 'new_block_count', 'requires_confirmation', 'expires_in']),
+  objectResult({ page_id: stringResult, removed_block_count: integerResult, new_block_count: integerResult,
+    block_ids: stringArray, revision: stringResult, document_id: stringResult, row_id: stringResult },
+  ['page_id', 'removed_block_count', 'new_block_count', 'block_ids']),
+] };
+rowDocumentDataSchemas.replace_row_blocks = rowDocumentDataSchemas.replace_row_document_blocks = replaceRowResult;
+const convertRowResult = { oneOf: [
+  objectResult({ preview_id: stringResult, requires_confirmation: booleanResult, hide_view_id: nullableString,
+    original_values_preserved: booleanResult, database_revision: stringResult, next_offset: { type: ['integer', 'null'] },
+    rows: { type: 'array', items: objectResult({
+      rowId: stringResult, rowRevision: stringResult, documentRevision: nullableString, documentId: stringResult,
+      blocks: { type: 'array', items: { type: 'object' } }, skipped: stringArray,
+    }, ['rowId', 'rowRevision', 'documentRevision', 'documentId', 'blocks', 'skipped']) } },
+  ['preview_id', 'requires_confirmation', 'hide_view_id', 'original_values_preserved', 'rows']),
+  objectResult({ original_values_preserved: booleanResult, hidden_in_view_id: nullableString,
+    database_revision: stringResult, next_offset: { type: ['integer', 'null'] },
+    rows: { type: 'array', items: objectResult({ row_id: stringResult, block_ids: stringArray, skipped: booleanResult,
+      revision: stringResult }, ['row_id']) } }, ['original_values_preserved', 'hidden_in_view_id', 'rows']),
+] };
+rowDocumentDataSchemas.convert_row_fields_to_blocks = rowDocumentDataSchemas.bulk_convert_row_fields_to_blocks = convertRowResult;
+for (const name of ['get_row_document', 'get_row_document_blocks']) rowDocumentDataSchemas[name] = {
+  type: 'object', properties: { document_id: stringResult, has_doc: booleanResult,
+    blocks: { type: 'array', items: rowDocumentBlockSchema }, markdown: stringResult, markdown_complete: booleanResult,
+    truncated: booleanResult, total: integerResult, next_offset: { type: ['integer', 'null'] },
+    revision: stringResult, revision_type: { type: 'string', enum: ['row', 'document'] } },
+  required: ['document_id', 'has_doc', 'blocks'],
+};
+rowDocumentDataSchemas.batch_update_row_documents = objectResult({
+  results: { type: 'array', items: objectResult({ row_id: stringResult, success: booleanResult,
+    result: objectResult({ row_id: stringResult, document_id: stringResult, revision: stringResult,
+      results: { type: 'array', items: { type: 'object' } } }, ['row_id', 'document_id', 'revision', 'results']),
+    error: objectResult({ code: stringResult, error_code: stringResult, message: stringResult, request_id: stringResult,
+      upstream_status: { type: ['integer', 'null'] }, cloud_code: { type: ['integer', 'null'] }, stage: stringResult,
+      resource_type: stringResult, details: { type: 'object' }, retryable: booleanResult },
+    ['code', 'error_code', 'message', 'request_id', 'upstream_status', 'cloud_code', 'stage', 'resource_type', 'details', 'retryable']) }, ['row_id', 'success']) },
+  succeeded: integerResult, failed: integerResult, partial_failure: booleanResult,
+}, ['results', 'succeeded', 'failed', 'partial_failure']);
+const templateMetadata = { template_id: stringResult, name: stringResult, doc_view_id: stringResult,
+  is_document_empty: booleanResult, embedded_databases: { type: 'array', items: { type: 'object' } },
+  default_cells: { type: 'array', items: { type: 'object' } }, created_at_ms: integerResult, updated_at_ms: integerResult,
+  icon: stringResult, cover: stringResult };
+const templateResult = objectResult({ ...templateMetadata,
+  doc_data: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 255 } } },
+['template_id', 'name', 'doc_data', 'is_document_empty', 'embedded_databases', 'default_cells', 'created_at_ms', 'updated_at_ms']);
+rowDocumentDataSchemas.get_database_row_template = objectResult({ template: templateResult, default_template_id: nullableString,
+  revision: stringResult }, ['template', 'default_template_id', 'revision']);
+rowDocumentDataSchemas.list_database_row_templates = objectResult({ templates: { type: 'array', items: objectResult(templateMetadata,
+  ['template_id', 'name']) }, default_template_id: nullableString, revision: stringResult }, ['templates', 'default_template_id', 'revision']);
+for (const name of ['create_database_row_template', 'update_database_row_template', 'set_default_database_row_template', 'delete_database_row_template']) {
+  rowDocumentDataSchemas[name] = objectResult({ template_id: nullableString, revision: stringResult }, ['template_id', 'revision']);
+}
+rowDocumentDataSchemas.apply_database_row_template = objectResult({ row_id: stringResult, document_id: stringResult,
+  revision: stringResult, block_ids: stringArray }, ['row_id', 'document_id', 'revision', 'block_ids']);
+rowDocumentDataSchemas.get_database_row = objectResult({ row_id: stringResult, database_id: stringResult, document_id: stringResult,
+  has_doc: { type: ['boolean', 'null'] }, document_revision: nullableString, row_revision: nullableString,
+  document_status: { type: 'string', enum: ['missing', 'available', 'permission_denied', 'unavailable'] },
+  permissions: objectResult({ can_read: { type: ['boolean', 'null'] }, can_write: { type: ['boolean', 'null'] } }, ['can_read', 'can_write']),
+}, ['row_id', 'database_id', 'document_id', 'has_doc', 'document_revision', 'row_revision', 'document_status', 'permissions']);
 
 // Tool definitions are static for the lifetime of the process. Cache the
 // serialized result separately for each public profile, keeping request IDs
@@ -396,7 +488,9 @@ function sendToolList(res, profile, definitions, id) {
       const scopes = requiredScopes ? [...requiredScopes] : requiredScope === 'read' ? ['read'] : ['read', requiredScope];
       if (!requiredScopes && ['remove_workspace_member', 'delete_template', 'update_member_role'].includes(tool.name)) scopes.push('delete');
       const securitySchemes = [{ type: 'oauth2', scopes }];
-      return { ...tool, outputSchema: TOOL_OUTPUT_SCHEMA, securitySchemes,
+      const dataSchema = rowDocumentDataSchemas[tool.name];
+      const outputSchema = dataSchema ? { ...TOOL_OUTPUT_SCHEMA, properties: { ...TOOL_OUTPUT_SCHEMA.properties, data: dataSchema } } : TOOL_OUTPUT_SCHEMA;
+      return { ...tool, outputSchema, securitySchemes,
         annotations: { readOnlyHint: requiredScope === 'read', destructiveHint: Boolean(destructive), openWorldHint: false },
         _meta: { securitySchemes } };
     });
@@ -410,7 +504,7 @@ function sendToolList(res, profile, definitions, id) {
   });
   res.write(prefix);
   res.end(cached.suffix);
-  console.info(JSON.stringify({ event: 'mcp_tools_list', profile, count: cached.count, version: '1.69.0' }));
+  console.info(JSON.stringify({ event: 'mcp_tools_list', profile, count: cached.count, version: '1.70.0' }));
 }
 
 export function toolFailure(error) {
@@ -427,6 +521,17 @@ export function toolFailure(error) {
     }, retryable: error.status === 429 || error.status >= 500,
   };
   return { code: 'INTERNAL_ERROR', message: 'اجرای ابزار ناموفق بود.', details: {}, retryable: false };
+}
+
+function describeToolFailure(error, name, requestId) {
+  const failure = toolFailure(error), details = failure.details ?? {};
+  name = typeof name === 'string' ? name : '';
+  const resource = /row.*document|document.*row|row_blocks|row_markdown|row_fields_to_blocks/.test(name) ? 'database_row_document'
+    : name.includes('row_template') ? 'database_row_template' : name.includes('row') ? 'database_row'
+    : name.includes('database') ? 'database' : name.includes('document') ? 'document' : 'workspace';
+  return { ...failure, error_code: failure.code, request_id: details.request_id ?? requestId,
+    upstream_status: details.upstream_status ?? null, cloud_code: details.cloud_code ?? null,
+    stage: details.stage ?? 'tool_execution', resource_type: resource };
 }
 
 function validateToolArgs(name, args) {
@@ -989,7 +1094,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
                 ? body.params.protocolVersion : PROTOCOL_VERSIONS[0],
               capabilities: { tools: { listChanged: false } },
               serverInfo: { name: compact ? 'hambaft-agent-mcp' : management ? 'hambaft-management-mcp' : 'hambaft-local-mcp',
-                title: compact ? 'عامل هم‌بافت' : management ? 'مدیریت ساختار هم‌بافت' : 'هم‌بافت', version: '1.69.0' },
+                title: compact ? 'عامل هم‌بافت' : management ? 'مدیریت ساختار هم‌بافت' : 'هم‌بافت', version: '1.70.0' },
               instructions: 'برای ساخت پایگاه از create_database، صفحه از create_page و داشبورد از create_dashboard استفاده کنید. ساختار و نسخه را با get_database_schema و include_revision بخوانید. نوشتن به idempotency_key نیاز دارد.',
             },
           });
@@ -1023,9 +1128,8 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
           requireScope(session, 'read');
           const meta = { request_id: randomUUID(), workspace_id: session.workspace_id, schema_version: '1.0' };
           if (!definition) {
-            sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: toolResult({
-              code: 'UNSUPPORTED_CAPABILITY', message: 'ابزار درخواستی وجود ندارد.', details: {}, retryable: false,
-            }, true, meta) });
+            sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: toolResult(describeToolFailure(
+              new ToolError('UNSUPPORTED_CAPABILITY', 'ابزار درخواستی وجود ندارد.'), name, meta.request_id), true, meta) });
             return;
           }
           try {
@@ -1064,7 +1168,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
                 ...(error.diagnostics ? { diagnostics: error.diagnostics } : {}),
               }));
             }
-            const result = toolResult(toolFailure(error), true, meta);
+            const result = toolResult(describeToolFailure(error, name, meta.request_id), true, meta);
             if (error instanceof HttpError && error.error === 'insufficient_scope') {
               const scopes = definition.requiredScope === 'read' ? 'read' : `read ${definition.requiredScope}`;
               result._meta = { 'mcp/www_authenticate': [authChallenge(config, url.pathname) + `, error="insufficient_scope", error_description="Additional permissions required", scope="${scopes}"`] };

@@ -14,8 +14,13 @@ import { isDeepStrictEqual } from 'node:util';
 import { isUuid, parseScopes } from './oauth.js';
 import { cellKeys, digest, filterSchema, queryGridView, queryRows, readRelationCells, personFilterIds, relationFilterIds, sortSchema, ToolError } from './tool-query.js';
 import { appendNativeRowMedia, readNativeMediaItems, applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, exportNativeCells, readNativeGroupIds, readNativeRelationIds, readNativeRow, readNativeRows, readNativeScalarValues, restoreNativeCells, snapshotNativeCells, updateNativeRow } from './native-row.js';
-import { appendDocumentBlocks, findNativePageReferences, containsDocumentBlock, deletableNativeBlock, describeNativeBlock, exportSimpleMarkdown, inspectDocumentReplacement, mutateDocumentBlocks, parseSimpleMarkdown, readDocumentVersion, readSimpleDocumentVersion, readNativeDocument, readNativeDocumentBlocks, readNativeRichText, setDocumentRichText, updateDocumentBlock } from './native-document.js';
+import { appendDocumentBlocks, findNativePageReferences, containsDocumentBlock, deletableNativeBlock, describeNativeBlock, exportSimpleMarkdown, inspectDocumentReplacement, mutateDocumentBlocks, parseSimpleMarkdown, readDocumentVersion, readSimpleDocumentVersion, readNativeDocument, readNativeDocumentBlocks, readNativeRichText, setDocumentRichText, updateDocumentBlock, validateNativeBlocks } from './native-document.js';
 import * as Y from 'yjs';
+import { describeRowDocument, ensureRowDocument, resolveRowDocument, rowDocumentStatus } from './row-document.js';
+import { convertRowFields } from './row-field-conversion.js';
+import { parseRowMarkdown } from './row-blocks.js';
+import { prepareRowTree, runRowDocumentOperations, validateRowAction } from './row-document-operations.js';
+import { executeRowTemplate } from './row-templates.js';
 import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSelfRelation, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mergeNativeFieldDescriptors, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeChartNumberColors, setNativeChartNumberColors, readNativeDashboard, readNativeDatabase, readNativeGridQuery, removeNativeLinkedView, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeLinkedView, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, snapshotNativeLinkedView, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { formulaDependencies, formulaFunctions, previewFormula, validateFormula } from './formula-validator.js';
 import { computeNativeRollup, resolveRollupTarget, rollupCalculations, rollupSelectOptions, validateNativeComputedGraph, validateRollupDisplay } from './native-rollup.js';
@@ -402,19 +407,105 @@ define('resolve_row_comment', 'وضعیت حل‌شدن نظر خود را تغ�
 define('delete_row_comment', 'نظر بدون پاسخ خود را با تأیید صریح حذف می‌کند.', write({
   ...rowCommentTarget, comment_id: uuid, expected_revision: revisionSchema, confirm: { type: 'boolean' },
 }, ['database_id', 'view_id', 'row_id', 'comment_id', 'expected_revision', 'confirm']), 'delete', true);
+const richAttributes = object({
+  bold: { type: 'boolean' }, italic: { type: 'boolean' }, underline: { type: 'boolean' },
+  strikethrough: { type: 'boolean' }, code: { type: 'boolean' }, href: string(2048), font_color: string(9),
+});
 const documentBlocksSchema = { type: 'array', minItems: 1, maxItems: 100, items: object({
-  type: { type: 'string', enum: ['paragraph', 'heading', 'quote', 'todo_list', 'bulleted_list', 'numbered_list', 'code', 'divider', 'toggle_list', 'callout', 'math_equation'] },
+  type: { type: 'string', enum: ['paragraph', 'heading', 'quote', 'todo_list', 'bulleted_list', 'numbered_list', 'code', 'divider', 'toggle_list', 'callout', 'math_equation', 'table'] },
     text: { type: 'string', maxLength: 100000 }, level: integer(1, 3), checked: { type: 'boolean' }, formula: string(10000),
+  runs: { type: 'array', maxItems: 1000, items: object({ text: { type: 'string', maxLength: 100000 }, attributes: richAttributes }, ['text']) },
+  rows: { type: 'array', minItems: 1, maxItems: 10, items: { type: 'array', minItems: 1, maxItems: 10, items: { type: 'string', maxLength: 10000 } } },
+  header_row: { type: 'boolean' }, header_column: { type: 'boolean' },
   }, ['type']) };
+const rowBlockProperties = { ...documentBlocksSchema.items.properties,
+  type: { type: 'string', enum: [...documentBlocksSchema.items.properties.type.enum, 'image', 'attachment', 'link', 'database_view'] },
+  url: string(2048), file_id: storedFileId, name: string(200), caption: string(500), database_id: uuid, view_id: uuid,
+};
+const rowBlockSchema = (depth) => object({ ...rowBlockProperties, ...(depth ? {
+  children: { type: 'array', minItems: 1, maxItems: 100, items: rowBlockSchema(depth - 1) },
+} : {}) }, ['type']);
+const rowBlocksSchema = { type: 'array', minItems: 1, maxItems: 100, items: rowBlockSchema(5) };
+const rowDocumentTarget = { workspace_id: uuid, database_id: uuid, row_id: uuid };
+const rowDocumentNames = new Set(['ensure_row_document', 'get_row_document', 'get_row_document_blocks', 'append_row_blocks',
+  'append_row_document_blocks', 'append_row_markdown', 'replace_row_blocks', 'replace_row_document_blocks',
+  'update_row_document_block', 'move_row_document_block', 'delete_row_document_block', 'batch_update_row_documents']);
+const rowTemplateNames = new Set(['create_database_row_template', 'get_database_row_template', 'list_database_row_templates',
+  'update_database_row_template', 'set_default_database_row_template', 'apply_database_row_template', 'delete_database_row_template']);
+define('ensure_row_document', 'سند داخلی ردیف را می‌سازد یا سند موجود را برمی‌گرداند. نسخه ورودی نسخه ردیف است.', write({
+  ...rowDocumentTarget, expected_revision: revisionSchema,
+}, ['database_id', 'row_id', 'expected_revision']), 'write');
+for (const name of ['get_row_document', 'get_row_document_blocks']) define(name, 'سند داخلی ردیف و بلوک‌های مرتب آن را می‌خواند.', object({
+  ...rowDocumentTarget, include_revision: { type: 'boolean' },
+  ...(name === 'get_row_document_blocks' ? { offset: integer(0, 10000), limit: integer(1, 100) } : {}),
+}, ['database_id', 'row_id']));
+for (const name of ['append_row_blocks', 'append_row_document_blocks', 'append_row_markdown']) define(name,
+  'محتوا را با کنترل نسخه به سند داخلی ردیف می‌افزاید. برای سند تازه نسخه ردیف را بدهید.', write({
+  ...rowDocumentTarget, expected_revision: revisionSchema,
+  ...(name !== 'append_row_markdown' ? { blocks: rowBlocksSchema } : { markdown: string(50000) }),
+}, ['database_id', 'row_id', 'expected_revision', name !== 'append_row_markdown' ? 'blocks' : 'markdown']), 'write');
+for (const name of ['replace_row_blocks', 'replace_row_document_blocks']) define(name,
+  'جایگزینی سند ردیف را پیش‌نمایش می‌کند و با تأیید صریح انجام می‌دهد.', write({
+  ...rowDocumentTarget, expected_revision: revisionSchema, blocks: rowBlocksSchema,
+  confirm: { type: 'boolean' }, preview_id: uuid,
+}, ['database_id', 'row_id', 'expected_revision', 'confirm']), 'delete', true);
+const rowBlockChange = {
+  block_id: fieldId, text: { type: 'string', maxLength: 100000 }, runs: documentBlocksSchema.items.properties.runs,
+  level: integer(1, 3), checked: { type: 'boolean' }, parent_id: fieldId, after_block_id: fieldId,
+  include_children: { type: 'boolean' }, confirm: { type: 'boolean' },
+};
+for (const [name, properties, scope] of [
+  ['update_row_document_block', { block_id: fieldId, text: rowBlockChange.text, runs: rowBlockChange.runs,
+    level: rowBlockChange.level, checked: rowBlockChange.checked }, 'write'],
+  ['move_row_document_block', { block_id: fieldId, parent_id: fieldId, after_block_id: fieldId, include_children: rowBlockChange.include_children }, 'write'],
+  ['delete_row_document_block', { block_id: fieldId, include_children: rowBlockChange.include_children, confirm: rowBlockChange.confirm }, 'delete'],
+]) define(name, 'بلاک سند داخلی ردیف را با کنترل نسخه تغییر می‌دهد.', write({
+  ...rowDocumentTarget, expected_revision: revisionSchema, ...properties,
+}, ['database_id', 'row_id', 'expected_revision', 'block_id', ...(scope === 'delete' ? ['confirm'] : [])]), scope, scope === 'delete');
+const rowDocumentAction = object({ action: { type: 'string', enum: ['append', 'update', 'move', 'delete'] },
+  ...rowBlockChange, blocks: rowBlocksSchema }, ['action']);
+define('batch_update_row_documents', 'تغییرهای چند سند را با نسخه هر ردیف اجرا و نتیجه جزئی را گزارش می‌کند.', write({
+  workspace_id: uuid, database_id: uuid, rows: { type: 'array', minItems: 1, maxItems: 20, items: object({
+    row_id: uuid, expected_revision: revisionSchema, operations: { type: 'array', minItems: 1, maxItems: 20, items: rowDocumentAction },
+  }, ['row_id', 'expected_revision', 'operations']) },
+}, ['database_id', 'rows']), 'write');
+define('list_database_row_templates', 'قالب‌های بومی ردیف و قالب پیش‌فرض پایگاه را می‌خواند.', object({
+  workspace_id: uuid, database_id: uuid,
+}, ['database_id']));
+define('get_database_row_template', 'قالب بومی ردیف و محتوای ذخیره‌شده آن را می‌خواند.', object({
+  workspace_id: uuid, database_id: uuid, template_id: uuid,
+}, ['database_id', 'template_id']));
+define('create_database_row_template', 'قالب ردیف را از بلاک‌ها یا سند یک ردیف همین پایگاه می‌سازد.', write({
+  workspace_id: uuid, database_id: uuid, name: string(200), source_row_id: uuid, blocks: rowBlocksSchema,
+  expected_revision: revisionSchema,
+}, ['database_id', 'name', 'expected_revision']), 'write');
+define('update_database_row_template', 'نام یا محتوای قالب را با کنترل نسخه ویرایش می‌کند.', write({
+  workspace_id: uuid, database_id: uuid, template_id: uuid, name: string(200), source_row_id: uuid, blocks: rowBlocksSchema,
+  expected_revision: revisionSchema,
+}, ['database_id', 'template_id', 'expected_revision']), 'write');
+define('set_default_database_row_template', 'قالب پیش‌فرض را تنظیم می‌کند. حذف شناسه، پیش‌فرض را پاک می‌کند.', write({
+  workspace_id: uuid, database_id: uuid, template_id: uuid, expected_revision: revisionSchema,
+}, ['database_id', 'expected_revision']), 'write');
+define('apply_database_row_template', 'بلاک‌های قالب را بدون حذف محتوای موجود به سند ردیف می‌افزاید.', write({
+  workspace_id: uuid, database_id: uuid, row_id: uuid, template_id: uuid,
+  expected_revision: revisionSchema, expected_database_revision: revisionSchema,
+}, ['database_id', 'row_id', 'template_id', 'expected_revision', 'expected_database_revision']), 'write');
+define('delete_database_row_template', 'قالب را با تأیید صریح حذف می‌کند. سند ردیف‌ها حفظ می‌شود.', write({
+  workspace_id: uuid, database_id: uuid, template_id: uuid, expected_revision: revisionSchema, confirm: { type: 'boolean' },
+}, ['database_id', 'template_id', 'expected_revision', 'confirm']), 'delete', true);
+for (const name of ['convert_row_fields_to_blocks', 'bulk_convert_row_fields_to_blocks']) define(name,
+  'متن فیلدها را با حفظ مقدار اصلی پیش‌نمایش و پس از تأیید به سند ردیف منتقل می‌کند.', write({
+    workspace_id: uuid, database_id: uuid, ...(name === 'convert_row_fields_to_blocks' ? { row_id: uuid } :
+      { row_ids: { type: 'array', minItems: 1, maxItems: 20, items: uuid }, offset: integer(0, 100000),
+        limit: integer(1, 20), expected_database_revision: revisionSchema }),
+    field_ids: { type: 'array', minItems: 1, maxItems: 20, items: fieldId },
+    include_field_names: { type: 'boolean' }, hide_view_id: uuid, confirm: { type: 'boolean' }, preview_id: uuid,
+  }, ['database_id', ...(name === 'convert_row_fields_to_blocks' ? ['row_id'] : []), 'field_ids', 'confirm']), 'write');
 define('get_document_blocks', 'بلاک‌های سند و نسخه آن را با محدودیت اندازه می‌خواند.', object({ page_id: uuid }, ['page_id']));
 define('get_block', 'مشخصات یک بلاک در سند و نسخه سند را می‌خواند.', object({ page_id: uuid, block_id: fieldId }, ['page_id', 'block_id']));
 define('get_block_rich_text', 'بخش‌های متن و قالب‌بندی پشتیبانی‌شده بلاک را می‌خواند.', object({
   page_id: uuid, block_id: fieldId,
 }, ['page_id', 'block_id']));
-const richAttributes = object({
-  bold: { type: 'boolean' }, italic: { type: 'boolean' }, underline: { type: 'boolean' },
-  strikethrough: { type: 'boolean' }, code: { type: 'boolean' }, href: string(2048),
-});
 define('update_block', 'متن ساده، سطح تیتر یا وضعیت چک‌لیست بلاک را با کنترل نسخه ویرایش می‌کند.', write({
   page_id: uuid, block_id: fieldId, expected_revision: revisionSchema,
   text: { type: 'string', maxLength: 100000 }, level: integer(1, 3), checked: { type: 'boolean' },
@@ -719,7 +810,7 @@ define('bulk_create_database_rows', 'حداکثر ۲۰ ردیف را پس از �
   }, ['cells']) },
 }, ['database_id', 'rows']), 'write');
 define('get_database_row', 'یک ردیف متعلق به پایگاه داده را می‌خواند.', object({
-  database_id: uuid, row_id: uuid, include_relations: { type: 'boolean' }, include_revision: { type: 'boolean' },
+  workspace_id: uuid, database_id: uuid, row_id: uuid, include_relations: { type: 'boolean' }, include_revision: { type: 'boolean' },
 }, ['database_id', 'row_id']));
 define('update_database_row', 'سلول‌های ردیف را با بررسی نسخه خوانده‌شده و مجوز ویرایش تغییر می‌دهد.', write({
   database_id: uuid, row_id: uuid, cells: { type: 'object', maxProperties: 100 },
@@ -2583,6 +2674,7 @@ export async function executeExtended(name, args, context) {
   const spec = byName.get(name);
   if (!spec) throw new ToolError('UNSUPPORTED_CAPABILITY', 'ابزار پشتیبانی نمی‌شود.');
   validateSchema(spec.inputSchema, args);
+  if (args.workspace_id && args.workspace_id !== context.workspaceId) throw new ToolError('PERMISSION_DENIED', 'فضای کاری با اتصال فعلی مطابقت ندارد.');
   if (typeof args.expression === 'string') args = { ...args, expression: normalizeFormulaInput(args.expression) };
   // Buttons share the validated manual action engine and its permission checks.
   // They are MCP shortcuts, not native editor blocks.
@@ -2601,6 +2693,13 @@ export async function executeExtended(name, args, context) {
   const base = '/api/workspace/' + workspaceId;
   const workspace = await workspaceInfo(cloud, token, workspaceId);
   const request = (path, method, body) => cloud(path, token, { method, ...(body === undefined ? {} : { body }) });
+  if (rowTemplateNames.has(name)) {
+    if (name === 'delete_database_row_template' && args.confirm !== true) throw new ToolError('VALIDATION_ERROR', 'تأیید حذف قالب لازم است.');
+    if (name === 'update_database_row_template' && !args.name && !args.source_row_id && !args.blocks) {
+      throw new ToolError('VALIDATION_ERROR', 'نام یا محتوای تازه لازم است.');
+    }
+    return executeRowTemplate(name, args, context, databaseAccess, listDatabases, attachmentPrefix);
+  }
   if (name === 'list_skills' || name === 'search_skills') return { skills: listSkills(args.query ?? '') };
   if (name === 'list_skill_templates') return { templates: listSkillTemplates() };
   if (name === 'get_skill_template') return getSkillTemplate(args.template_id);
@@ -4447,6 +4546,103 @@ export async function executeExtended(name, args, context) {
     const limit = args.limit ?? 50;
     return { versions: versions.slice(0, limit), has_more: versions.length > limit };
   }
+  if (['convert_row_fields_to_blocks', 'bulk_convert_row_fields_to_blocks'].includes(name)) {
+    if (args.workspace_id && args.workspace_id !== workspaceId) throw new ToolError('PERMISSION_DENIED', 'فضای کاری با اتصال فعلی مطابقت ندارد.');
+    return convertRowFields(context, args, databaseAccess, listDatabases);
+  }
+  if (rowDocumentNames.has(name)) {
+    if (args.workspace_id && args.workspace_id !== workspaceId) throw new ToolError('PERMISSION_DENIED', 'فضای کاری با اتصال فعلی مطابقت ندارد.');
+    if (name === 'ensure_row_document') return ensureRowDocument(context, args, databaseAccess, listDatabases);
+    if (['get_row_document', 'get_row_document_blocks'].includes(name)) {
+      const info = await resolveRowDocument(context, args.database_id, args.row_id, databaseAccess, listDatabases);
+      if (!info.exists) return { document_id: info.documentId, has_doc: false, blocks: [],
+        ...(name === 'get_row_document' ? { markdown: '', markdown_complete: true } : { total: 0, next_offset: null }),
+        ...(args.include_revision ? { revision: info.rowRevision, revision_type: 'row' } : {}) };
+      const state = await readNativeDocument(info.native);
+      try {
+        const content = describeRowDocument(state, { allBlocks: name === 'get_row_document_blocks' });
+        if (name === 'get_row_document_blocks') {
+          delete content.markdown; delete content.markdown_complete;
+          const total = content.blocks.length, offset = args.offset ?? 0, limit = args.limit ?? 100;
+          if (offset > total) throw new ToolError('VALIDATION_ERROR', 'جایگاه صفحه‌بندی معتبر نیست.');
+          content.blocks = content.blocks.slice(offset, offset + limit);
+          content.total = total; content.next_offset = offset + limit < total ? offset + limit : null;
+        }
+        return { document_id: info.documentId, has_doc: true, ...content,
+          ...(args.include_revision ? { revision: state.revision, revision_type: 'document' } : {}) };
+      } finally { state.doc.destroy(); }
+    }
+    if (name === 'batch_update_row_documents') {
+      if (new Set(args.rows.map((row) => row.row_id)).size !== args.rows.length) {
+        throw new ToolError('VALIDATION_ERROR', 'شناسه ردیف‌ها باید یکتا باشد.');
+      }
+      for (const row of args.rows) for (const op of row.operations) validateRowAction(op);
+      if (args.rows.some((row) => row.operations.some((op) => op.action === 'delete')) &&
+          !String(context.scope ?? '').split(/\s+/).includes('delete')) {
+        throw new ToolError('PERMISSION_DENIED', 'مجوز حذف برای عملیات گروهی لازم است.');
+      }
+      const results = [];
+      for (const row of args.rows) {
+        try {
+          const result = await runRowDocumentOperations(context, { ...row, database_id: args.database_id, idempotency_key: args.idempotency_key },
+            row.operations, databaseAccess, listDatabases, attachmentPrefix);
+          results.push({ row_id: row.row_id, success: true, result });
+        } catch (error) {
+          const details = error.details ?? error.diagnostics ?? {}, code = error.code ?? 'UPSTREAM_ERROR';
+          results.push({ row_id: row.row_id, success: false, error: {
+            code, error_code: code, message: error instanceof ToolError ? error.message : 'عملیات ردیف تأیید نشد.',
+            request_id: details.request_id ?? randomUUID(), upstream_status: details.upstream_status ?? null,
+            cloud_code: details.cloud_code ?? null, stage: details.stage ?? 'tool_execution', resource_type: 'database_row_document',
+            details, retryable: error.retryable === true,
+          } });
+        }
+      }
+      return { results, succeeded: results.filter((r) => r.success).length,
+        failed: results.filter((r) => !r.success).length, partial_failure: results.some((r) => !r.success) };
+    }
+    if (['replace_row_blocks', 'replace_row_document_blocks'].includes(name)) {
+      const info = await resolveRowDocument(context, args.database_id, args.row_id, databaseAccess, listDatabases, true);
+      if (!info.exists) throw new ToolError('RESOURCE_NOT_FOUND', 'ابتدا سند ردیف را بسازید.');
+      if (!args.confirm) {
+        if (!args.blocks || args.preview_id) throw new ToolError('VALIDATION_ERROR', 'بلوک‌های جایگزین برای پیش‌نمایش لازم‌اند.');
+        const state = await readNativeDocument({ ...info.native, write: true });
+        let counts;
+        try {
+          if (state.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'سند تغییر کرده است.');
+          const tree = await prepareRowTree(args.blocks, context, info.documentId, databaseAccess, attachmentPrefix);
+          counts = inspectDocumentReplacement(state, tree.map(({ children, ...block }) => block));
+        } finally { state.doc.destroy(); }
+        const id = randomUUID();
+        await store.update((s) => { s.previews ??= {}; s.previews[id] = { userId, workspaceId, operation: 'replace_row_blocks',
+          databaseId: args.database_id, rowId: args.row_id, revision: args.expected_revision, blocks: args.blocks, expires: Date.now() + 300000 }; });
+        return { preview_id: id, ...counts, requires_confirmation: true, expires_in: 300 };
+      }
+      if (!args.preview_id || args.blocks) throw new ToolError('VALIDATION_ERROR', 'شناسه پیش‌نمایش برای تأیید لازم است.');
+      const preview = await store.update((s) => {
+        const item = s.previews?.[args.preview_id];
+        if (!item || item.userId !== userId || item.workspaceId !== workspaceId || item.operation !== 'replace_row_blocks' || item.used ||
+            item.expires < Date.now() || item.databaseId !== args.database_id || item.rowId !== args.row_id || item.revision !== args.expected_revision) {
+          throw new ToolError('VERSION_CONFLICT', 'پیش‌نمایش معتبر نیست یا منقضی شده است.');
+        }
+        item.used = true; return item;
+      });
+      const result = await runRowDocumentOperations(context, args, [{ action: 'replace', blocks: preview.blocks }], databaseAccess, listDatabases, attachmentPrefix);
+      return { page_id: info.documentId, row_id: result.row_id, document_id: result.document_id,
+        revision: result.revision, ...result.results[0] };
+    }
+    let op;
+    if (['append_row_blocks', 'append_row_document_blocks', 'append_row_markdown'].includes(name)) {
+      op = { action: 'append', blocks: name === 'append_row_markdown' ? parseRowMarkdown(args.markdown) : args.blocks };
+    } else {
+      const action = { update_row_document_block: 'update', move_row_document_block: 'move', delete_row_document_block: 'delete' }[name];
+      const { workspace_id, database_id, row_id, expected_revision, idempotency_key, ...changes } = args;
+      op = { action, ...changes };
+    }
+    validateRowAction(op);
+    const result = await runRowDocumentOperations(context, args, [op], databaseAccess, listDatabases, attachmentPrefix);
+    return { page_id: result.document_id, row_id: result.row_id, document_id: result.document_id,
+      revision: result.revision, ...result.results[0] };
+  }
   if (name === 'get_document') {
     const page = await pageInfo(cloud, token, base, args.page_id);
     if (page?.layout !== 0 && page?.layout !== 'Document') throw new ToolError('VALIDATION_ERROR', 'صفحه از نوع سند نیست.');
@@ -5540,7 +5736,10 @@ export async function executeExtended(name, args, context) {
     }
     for (const row of args.rows) {
       if (!refs.some((r) => r.id === row.row_id) || !Object.keys(row.cells).length) throw new ToolError('VALIDATION_ERROR', 'ردیف یا سلول‌ها معتبر نیستند.');
-      const cells = await validateCells(cloud, token, base, fields, row.cells);
+      const cells = await validateCells(cloud, token, base, fields, row.cells, true);
+      const relations = fields.filter((field) => Object.hasOwn(cells, field.id) && field.type_option?.is_two_way);
+      if (relations.length > 1) throw new ToolError('UNSUPPORTED_CAPABILITY', 'در هر ردیف فقط یک ارتباط دوطرفه قابل تغییر است.');
+      if (relations.length) await databaseAccess(cloud, token, base, relations[0].type_option.database_id, true);
       const native = { cloud, token, workspaceId, databaseId: args.database_id, rowId: row.row_id };
       const state = await readNativeRow({ ...native, write: true });
       let snapshot;
@@ -5567,10 +5766,10 @@ export async function executeExtended(name, args, context) {
     try {
       for (const item of prepared) {
         attemptedRow = item.native.rowId;
-        const result = await updateNativeRow(item.native, fields, item.cells, item.revision, profile.uid_string);
+        const result = await updateRowWithReciprocal(item.native, fields, item.cells, item.revision, profile.uid_string);
         updated.push({ row_id: item.native.rowId, revision: result.revision, item });
       }
-    } catch {
+    } catch (error) {
       const restored = [];
       if (canRollback && updated.length) {
         const native = await readNativeDatabase({ cloud, token, workspaceId, databaseId: args.database_id }).catch(() => null);
@@ -5588,7 +5787,8 @@ export async function executeExtended(name, args, context) {
         }
       }
       throw new ToolError('PARTIAL_FAILURE', 'نتیجه همه ویرایش‌ها تأیید نشد. وضعیت ردیف‌های باقی‌مانده را بررسی کنید.', false,
-        { confirmed_updated: updated.map((entry) => entry.row_id), confirmed_restored: restored, uncertain_row_id: attemptedRow });
+        { confirmed_updated: updated.map((entry) => entry.row_id), confirmed_restored: restored, uncertain_row_id: attemptedRow,
+          cause: error.code ?? 'UPSTREAM_ERROR', ...(error instanceof ToolError ? { failure_details: error.details } : {}) });
     }
     const inverse = canRollback ? { operation: 'restore_bulk_rows', database_id: args.database_id, schema_revision: schemaRevision,
       expires_at: snapshotExpiresAt, rows: updated.map(({ row_id, revision }) => ({ row_id, revision })) } : undefined;
@@ -5664,10 +5864,9 @@ export async function executeExtended(name, args, context) {
       }
       const detail = await cloud(path + '/row/detail?' + new URLSearchParams({ ids: args.row_id, with_doc: 'true' }), token);
       if (!detail.length) throw new ToolError('RESOURCE_NOT_FOUND', 'ردیف پیدا نشد.');
-      if (args.include_revision) {
-        const native = await readNativeRow(nativeContext);
-        try { detail[0].revision = native.revision; } finally { native.doc.destroy(); }
-      }
+      const status = await rowDocumentStatus(context, args.database_id, args.row_id, databaseAccess, listDatabases);
+      Object.assign(detail[0], status);
+      if (args.include_revision) detail[0].revision = status.row_revision;
       if (args.include_relations) {
         const fields = await cloud(path + '/fields', token);
         return (await readRelationCells({ cloud, base, token, databaseId: args.database_id, fields, rows: detail, authorizeDatabase: databaseAccess }))[0];
@@ -6270,6 +6469,9 @@ export async function runAudited(name, args, context, execute) {
   const spec = byName.get(name);
   if (!spec || spec.requiredScope === 'read') return { data: await execute(), operationId: null };
   validateSchema(spec.inputSchema, args);
+  if ((rowDocumentNames.has(name) || rowTemplateNames.has(name)) && args.workspace_id && args.workspace_id !== context.workspaceId) {
+    throw new ToolError('PERMISSION_DENIED', 'فضای کاری با اتصال فعلی مطابقت ندارد.');
+  }
   const { store, userId, workspaceId } = context;
   const operationId = digest([userId, workspaceId, args.idempotency_key]);
   const fingerprint = digest([name, args]);
@@ -6319,6 +6521,18 @@ export async function runAudited(name, args, context, execute) {
       for (const id of args.view_ids) await assertPageWritable(cloud, token, base, id);
     }
     if (args.database_id) await databaseAccess(cloud, token, base, args.database_id, true);
+    if (rowDocumentNames.has(name) || ['apply_database_row_template', 'convert_row_fields_to_blocks', 'bulk_convert_row_fields_to_blocks'].includes(name)) {
+      const rowIds = name === 'batch_update_row_documents' ? previous.result.results.filter((r) => r.success).map((r) => r.row_id)
+        : name === 'bulk_convert_row_fields_to_blocks' ? previous.result.rows.map((r) => r.row_id ?? r.rowId)
+        : args.row_ids ?? [args.row_id];
+      for (const rowId of rowIds) {
+        const info = await resolveRowDocument(context, args.database_id, rowId, databaseAccess, listDatabases, true);
+        if (info.exists) {
+          const state = await readNativeDocument({ ...info.native, write: true });
+          state.doc.destroy();
+        }
+      }
+    }
     if (['add_row_relation', 'remove_row_relation'].includes(name)) {
       await executeExtended('get_relation_schema', { database_id: args.database_id, field_id: args.field_id }, context);
     }
