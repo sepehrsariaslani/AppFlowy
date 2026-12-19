@@ -148,6 +148,10 @@ export async function getUser<T extends User>(
   userId?: string,
   strategy: StrategyType = StrategyType.CACHE_AND_NETWORK
 ) {
+  // Network-only reads always replace the cached profile. Start the request
+  // immediately instead of waiting for an IndexedDB lookup we will discard.
+  if (strategy === StrategyType.NETWORK_ONLY) return revalidateUser(fetcher);
+
   const exist = userId && (await hasUserCache(userId));
 
   switch (strategy) {
