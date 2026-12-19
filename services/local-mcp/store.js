@@ -66,6 +66,31 @@ function sameSnapshotExpiry(previous, next) {
   return true;
 }
 
+// Keep unaffected owner groups when an audit update leaves its scope intact.
+// The index is changed only after the new state has been persisted.
+function refreshOperationIndex(index, previous, next, entries) {
+  if (!index || index.source !== previous) return undefined;
+  const replacements = new Map();
+  for (const { id, changed } of entries) {
+    if (!changed || replacements.has(id)) continue;
+    const slot = index.byId.get(id);
+    const before = slot?.group.entries[slot.position]?.[1];
+    const after = Object.hasOwn(next, id) ? next[id] : undefined;
+    if (!slot || !before || !after || !Object.hasOwn(after, 'userId') ||
+        !Object.hasOwn(after, 'workspaceId') ||
+        !Object.is(before.userId, after.userId) ||
+        !Object.is(before.workspaceId, after.workspaceId)) return undefined;
+    replacements.set(id, { slot, after });
+  }
+  for (const [id, { slot, after }] of replacements) {
+    slot.group.entries[slot.position] = [id, after];
+    slot.group.ordered = undefined;
+    slot.group.statusSelection = undefined;
+  }
+  index.source = next;
+  return index;
+}
+
 function selectEntries(state, collection, match, fields, { oneOf = {}, orderBy, limit } = {}, candidates, ordered = false) {
   // Filter and order before copying payloads. orderBy is descending.
   const entries = Object.hasOwn(state, collection) ? state[collection] : undefined;
@@ -210,19 +235,21 @@ export class JsonStore {
     const operations = this.#state.operations;
     if (collection === 'operations' && operations && typeof operations === 'object' &&
         Object.hasOwn(match, 'userId') && Object.hasOwn(match, 'workspaceId')) {
-      // Session touches preserve the operations object. General updates replace
-      // it, so the index can be rebuilt lazily after a committed change.
+      // Session touches preserve the operations object. General updates
+      // invalidate the index; scoped audit updates refresh affected groups.
       if (this.#operationIndex?.source !== operations) {
         const byUser = new Map();
+        const byId = new Map();
         for (const [id, entry] of Object.entries(operations)) {
           if (!entry || !Object.hasOwn(entry, 'userId') || !Object.hasOwn(entry, 'workspaceId')) continue;
           let byWorkspace = byUser.get(entry.userId);
           if (!byWorkspace) byUser.set(entry.userId, byWorkspace = new Map());
           let group = byWorkspace.get(entry.workspaceId);
           if (!group) byWorkspace.set(entry.workspaceId, group = { entries: [] });
+          byId.set(id, { group, position: group.entries.length });
           group.entries.push([id, entry]);
         }
-        this.#operationIndex = { source: operations, byUser };
+        this.#operationIndex = { source: operations, byUser, byId };
       }
       const group = this.#operationIndex.byUser.get(match.userId)?.get(match.workspaceId);
       if (group && options?.orderBy === 'started' && Number.isSafeInteger(options.limit) && options.limit >= 0) {
@@ -425,7 +452,7 @@ export class JsonStore {
         const next = { ...this.#state, operations };
         await this.#persist(next);
         this.#state = next;
-        this.#operationIndex = undefined;
+        this.#operationIndex = refreshOperationIndex(this.#operationIndex, previousOperations, operations, batch.entries);
         if (this.#nextOperationExpiry !== undefined && batch.entries.some((entry) => entry.changed &&
             !sameSnapshotExpiry(previousOperations?.[entry.id], operations[entry.id]))) {
           this.#nextOperationExpiry = undefined;
