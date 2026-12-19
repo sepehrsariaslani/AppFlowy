@@ -31,6 +31,8 @@ apply_change 2a85050ff81e096e51d06a710fa2bec6610d5f99 \
 apply_change 2f03136f1731cf1e3b0efe231b912efa35af4f58 \
   apps/web/docker/nginx.conf apps/web/vite.low-memory-minify.ts apps/web/vite.precompress-assets.ts
 apply_change 421d50ea8b5964fb77dd925e30ee2233b4fde6c2 apps/web/src/components/app/agents/AgentStudio.tsx
+apply_change 2a7b8139e7843534e57b54ed394629df4962868d \
+  apps/web/src/application/database-yjs/selector.ts apps/web/src/application/database-yjs/sort.ts
 
 python3 - "$source_dir/apps/web/vite.config.ts" <<'PY'
 from pathlib import Path
