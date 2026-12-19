@@ -120,3 +120,25 @@ it('reconstructs storage URLs within the current workspace and rejects unsafe pa
   expect(sourceStoragePath(ws, page, '../private')).toBeUndefined();
   expect(uuidv5('document_id', row)).toMatch(/^[a-f0-9-]{36}$/);
 });
+
+it('reads the actual primary cell from the authorized row when the detail endpoint omits it', async () => {
+  const { read } = fixture();
+  const doc = new Y.Doc();
+  const rowMap = new Y.Map();
+  const cells = new Y.Map();
+  const cell = new Y.Map();
+  doc.getMap('data').set('data', rowMap);
+  rowMap.set('cells', cells);
+  cells.set('title', cell);
+  cell.set('data', 'نام محصول');
+  const state = { object_id: row, version: 1, doc_state: Array.from(Y.encodeStateAsUpdateV2(doc)) };
+  doc.destroy();
+  const customRead = async (path: string) => {
+    if (path.includes('/collab/' + row + '?collab_type=4')) return state;
+    const result = await read(path);
+    if (path.includes('/row/detail?')) return (result as Array<{ cells: Record<string, unknown> }>).map((item) => ({ ...item, cells: { ...item.cells, Name: null } }));
+    return result;
+  };
+  const result = await listExplorerSources(customRead, ws, { kind: 'rows', databaseId: db, viewId: view }, 0);
+  expect(result.entries[0].name).toBe('نام محصول');
+});

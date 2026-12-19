@@ -7,7 +7,7 @@ type Read = (path: string) => Promise<unknown>;
 type RecordValue = Record<string, unknown>;
 type StoredFile = { id: string; name: string; mime: string; path?: string; externalUrl?: string };
 type Field = { id: string; name: string; field_type: string; is_primary: boolean; cellKey?: string };
-type Detail = { id: string; cells: RecordValue; has_doc: boolean };
+type Detail = { id: string; cells: RecordValue; has_doc: boolean; rowState?: { version: number; doc_state: number[] } };
 type View = { view_id: string; name: string; layout: number | string; children?: View[] };
 type Database = { database_id: string; views: { view_id: string; name: string; is_container: boolean; embedded: boolean }[] };
 
@@ -152,7 +152,17 @@ function rowFiles(workspace: string, view: string, fields: Field[], detail: Deta
 function rowName(fields: Field[], detail: Detail): string {
   const primary = fields.find((field) => field.is_primary);
   const name = primary && detail.cells[primary.cellKey ?? primary.name];
-  return typeof name === 'string' && name.trim() ? name : detail.id;
+  if (typeof name === 'string' && name.trim()) return name;
+  if (!primary || !detail.rowState) return '';
+  const doc = new Y.Doc();
+  try {
+    (detail.rowState.version === 1 ? Y.applyUpdateV2 : Y.applyUpdate)(doc, Uint8Array.from(detail.rowState.doc_state));
+    const row = doc.getMap('data').get('data');
+    const cells = row instanceof Y.Map && row.get('cells');
+    const cell = cells instanceof Y.Map && cells.get(primary.id);
+    const value = cell instanceof Y.Map && cell.get('data');
+    return typeof value === 'string' ? value : '';
+  } catch { return ''; } finally { doc.destroy(); }
 }
 
 function rowDescription(fields: Field[], detail: Detail): string | undefined {
@@ -233,11 +243,12 @@ async function rowContext(read: Read, workspace: string, databaseId: string, vie
 }
 
 async function rowDetails(read: Read, workspace: string, prefix: string, ids: string[]): Promise<Detail[]> {
-  const allowed = (await batches(ids, async (id) => await authorizedCollab(read, workspace, id, 4) ? id : null))
-    .filter((id): id is string => id !== null);
+  const states = await batches(ids, async (id) => ({ id, state: await authorizedCollab(read, workspace, id, 4) }));
+  const allowed = states.filter((item) => item.state !== null);
   if (!allowed.length) return [];
-  const details = array<Detail>(await read(`${prefix}/row/detail?ids=${allowed.join(',')}&with_doc=false`));
-  return details.filter((row) => allowed.includes(row.id) && record(row.cells));
+  const details = array<Detail>(await read(`${prefix}/row/detail?ids=${allowed.map((item) => item.id).join(',')}&with_doc=false`));
+  return details.filter((row) => allowed.some((item) => item.id === row.id) && record(row.cells))
+    .map((row) => ({ ...row, rowState: allowed.find((item) => item.id === row.id)?.state ?? undefined }));
 }
 
 export async function listExplorerSources(read: Read, workspace: string, location: SourceLocation, offset: number): Promise<SourcePage> {

@@ -72,7 +72,7 @@ function SourcePreview({ entry, labels }: { entry: SourceEntry; labels: Record<s
   if (failed) return <p role='alert'>{labels.failed}</p>;
   if (!file || file.externalUrl) return null;
   if (!url) return <p className='muted'>{labels.noPreview}</p>;
-  if (file.mime.startsWith('image/')) return <img className='preview-image' src={url} alt={entry.name} />;
+  if (file.mime.startsWith('image/')) return <img className='preview-image' src={url} alt={entry.name || '—'} />;
   if (file.mime.startsWith('audio/')) return <audio controls src={url} />;
   if (file.mime.startsWith('video/')) return <video className='preview-image' controls src={url} />;
   return <iframe className='pdf-preview' title={labels.preview} sandbox='' src={url} />;
@@ -122,7 +122,7 @@ export function SourcesExplorer({ init, root, onRoot }: {
   }, [places, root, revision]);
 
   const open = (entry: SourceEntry) => {
-    if (entry.location) setPlaces((old) => [...old, { location: entry.location!, name: entry.name, href: entry.href, parentEntries: entries }]);
+    if (entry.location) setPlaces((old) => [...old, { location: entry.location!, name: entry.name || '—', href: entry.href, parentEntries: entries }]);
     else if (entry.file) { setSelected(entry); setNotice(false); setError(false); }
   };
   const saveCopy = async () => {
@@ -175,12 +175,12 @@ export function SourcesExplorer({ init, root, onRoot }: {
           {places.map((place, index) => <section className='column' key={index} aria-label={index ? places[index - 1].name : l(root === 'databases' ? 'databaseSources' : 'pageSources')}>
             {place.parentEntries.map((entry) => <button key={entry.id} type='button' className='source-list-item' onClick={() => {
               setPlaces((old) => old.slice(0, index));
-              if (entry.location) setPlaces((old) => [...old, { location: entry.location!, name: entry.name, href: entry.href, parentEntries: place.parentEntries }]);
-            }}>{entry.file ? <FileIcon size={18} /> : <Folder size={18} />}<span dir='auto'>{entry.name}</span></button>)}
+              if (entry.location) setPlaces((old) => [...old, { location: entry.location!, name: entry.name || '—', href: entry.href, parentEntries: place.parentEntries }]);
+            }}>{entry.file ? <FileIcon size={18} /> : <Folder size={18} />}<span dir='auto'>{entry.name || '—'}</span></button>)}
           </section>)}
           <section className='column' aria-label={places.at(-1)?.name ?? l(root === 'databases' ? 'databaseSources' : 'pageSources')}>
             {entries.map((entry) => <button key={entry.id} type='button' className='source-list-item' onClick={() => open(entry)}>
-              {entry.file ? <FileIcon size={18} /> : <Folder size={18} />}<span dir='auto'>{entry.name}</span>
+              {entry.file ? <FileIcon size={18} /> : <Folder size={18} />}<span dir='auto'>{entry.name || '—'}</span>
               {entry.description && <small className='muted' dir='auto'>{entry.description}</small>}
             </button>)}
           </section>
@@ -193,13 +193,13 @@ export function SourcesExplorer({ init, root, onRoot }: {
                   ? <SourceThumbnail id={entry.id} source={entry.file.source} mime={entry.file.mime} />
                   : <div className='thumbnail' aria-hidden='true'>{entry.file ? <FileIcon size={20} />
                     : entry.location?.kind === 'rows' ? <Database size={20} /> : <Layers size={20} />}</div>}
-              <strong dir='auto'>{entry.name}</strong>
+              <strong dir='auto'>{entry.name || '—'}</strong>
               {entry.description && <small className='muted' dir='auto'>{entry.description}</small>}
             </button>
           </Card>)}
         </div> : <div className='source-list'>{entries.map((entry) => <button key={entry.id} type='button'
           className='source-list-item' onClick={() => open(entry)}>
-          {entry.file ? <FileIcon size={18} /> : <Folder size={18} />}<span dir='auto'>{entry.name}</span>
+          {entry.file ? <FileIcon size={18} /> : <Folder size={18} />}<span dir='auto'>{entry.name || '—'}</span>
           {entry.description && <small className='muted' dir='auto'>{entry.description}</small>}
         </button>)}</div>)}
         {!entries.length && !loading && next === null && !error && <p className='empty'>{l('sourceEmpty')}</p>}
