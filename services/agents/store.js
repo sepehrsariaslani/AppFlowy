@@ -197,13 +197,21 @@ export class Store {
   async eventPage(p,id,after) {
     requireId(id);
     const valid=/^\d{1,18}$/.test(String(after));
-    const rows=(await this.pool.query(`SELECT r.status,e.seq,e.data FROM hambaft_agents.runs r
+    // Validate the live session and read only its own run in one round trip.
+    // The guard also distinguishes an expired session from a missing run.
+    const rows=(await this.pool.query(`WITH valid AS MATERIALIZED (
+        SELECT 1 FROM hambaft_agents.valid_session($5::uuid,$3::uuid)
+      ), target AS MATERIALIZED (
+        SELECT id,status FROM hambaft_agents.runs
+        WHERE id=$1 AND workspace_id=$2 AND owner_id=$3 AND EXISTS (SELECT 1 FROM valid)
+      ) SELECT EXISTS (SELECT 1 FROM valid) AS session_valid,r.status,e.seq,e.data
+      FROM (VALUES (1)) AS guard(n) LEFT JOIN target r ON true
       LEFT JOIN LATERAL (
         SELECT seq,data FROM hambaft_agents.events WHERE run_id=r.id AND seq>$4 ORDER BY seq LIMIT 500
-      ) e ON true
-      WHERE r.id=$1 AND r.workspace_id=$2 AND r.owner_id=$3 ORDER BY e.seq`,
-      [id,p.workspace,p.user,valid ? after : '0'])).rows;
-    if (!rows.length) throw new Problem(404,'not_found');
+      ) e ON true ORDER BY e.seq`,
+      [id,p.workspace,p.user,valid ? after : '0',p.session])).rows;
+    if (!rows[0]?.session_valid) throw new Problem(401,'session_expired');
+    if (!rows[0].status) throw new Problem(404,'not_found');
     if (!valid) throw new Problem(400,'invalid_cursor');
     return {status:rows[0].status,events:rows[0].seq===null ? [] : rows.map(({seq,data})=>({seq,data}))};
   }

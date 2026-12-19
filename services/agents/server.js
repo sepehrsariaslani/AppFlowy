@@ -305,7 +305,6 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
           let page=await store.eventPage(p,id,cursor), terminalDeadline;
           res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-accel-buffering':'no'});
           while (!res.destroyed) {
-            await auth.session(p);
             const current=page ?? await store.eventPage(p,id,cursor);
             page=null;
             const events=current.events;
