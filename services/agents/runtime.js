@@ -4,17 +4,34 @@ import { toolCatalog, validateArgs, executeTool } from './tools.js';
 
 export async function* sse(body) {
   const decoder=new TextDecoder();
-  let buffer='';
+  const separator=/\r?\n\r?\n/g;
+  let parts=[], part='', tail='', buffered=0;
+  function append(text) {
+    part+=text;
+    if (part.length>=8192) { parts.push(part); part=''; }
+  }
   for await (const chunk of body) {
-    buffer+=decoder.decode(chunk,{stream:true});
-    if (buffer.length>4_000_000) throw new Problem(502,'invalid_stream');
-    let match;
-    while ((match=/\r?\n\r?\n/.exec(buffer))) {
-      const frame=buffer.slice(0,match.index);
-      buffer=buffer.slice(match.index+match[0].length);
+    const decoded=decoder.decode(chunk,{stream:true});
+    buffered+=decoded.length;
+    if (buffered>4_000_000) throw new Problem(502,'invalid_stream');
+    // Scan new text and the last three characters for a split delimiter.
+    // Keeping earlier text in parts avoids rescanning large, fragmented events.
+    const text=tail+decoded;
+    separator.lastIndex=0;
+    let start=0, match;
+    while ((match=separator.exec(text))) {
+      append(text.slice(start,match.index));
+      if (parts.length) parts.push(part);
+      const frame=parts.length ? parts.join('') : part;
+      parts=[]; part='';
+      start=separator.lastIndex;
       const data=frame.split(/\r?\n/).filter(l=>l.startsWith('data:')).map(l=>l.slice(5).trimStart()).join('\n');
       if (data && data!=='[DONE]') yield JSON.parse(data);
     }
+    if (start) buffered=text.length-start;
+    const remaining=text.slice(start), split=Math.max(0,remaining.length-3);
+    append(remaining.slice(0,split));
+    tail=remaining.slice(split);
   }
 }
 export function actionHash(tool,args,agentVersion) {
