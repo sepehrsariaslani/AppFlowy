@@ -1,7 +1,7 @@
 import { inspectDatabaseIntegrity, restoreDatabaseView } from './database-integrity.js';
 import { rowDetailsTool } from './row-details.js';
 import { requireRevision } from './native-revision.js';
-import { readStoreCollections, readStoreEntry } from './store.js';
+import { readStoreCollections, readStoreEntries, readStoreEntry } from './store.js';
 import { normalizeFormulaInput } from './formula-input.js';
 import { readNativeFormulaValues } from './native-formula-values.js';
 import { parseRecurringStart, publicRecurring, recurringRevision } from './recurring-templates.js';
@@ -2563,11 +2563,12 @@ export async function executeExtended(name, args, context) {
       started_at: op.started, ...(op.finished ? { finished_at: op.finished } : {}),
       ...(op.error_code ? { error_code: op.error_code } : {}),
       ...(typeof op.error_details?.stage === 'string' ? { stage: op.error_details.stage } : {}) });
-    if (name === 'list_failed_operations') return readStoreCollections(store, ['operations'], (state) => ({
-      operations: Object.entries(state.operations ?? {}).filter(([, op]) => op.userId === userId &&
-        op.workspaceId === workspaceId && ['failed', 'unknown'].includes(op.status))
-        .sort((a, b) => b[1].started - a[1].started).slice(0, args.limit ?? 50).map(([id, op]) => publicStatus(id, op)),
-    }));
+    if (name === 'list_failed_operations') {
+      const entries = await readStoreEntries(store, 'operations', { userId, workspaceId },
+        ['name', 'status', 'started', 'finished', 'error_code', 'error_details'],
+        { oneOf: { status: ['failed', 'unknown'] }, orderBy: 'started', limit: args.limit ?? 50 });
+      return { operations: entries.map(([id, op]) => publicStatus(id, op)) };
+    }
     const op = await readStoreEntry(store, 'operations', args.operation_id);
     if (!op || op.userId !== userId || op.workspaceId !== workspaceId) throw new ToolError('RESOURCE_NOT_FOUND', 'عملیات پیدا نشد.');
     const status = publicStatus(args.operation_id, op);
@@ -6153,10 +6154,11 @@ export async function executeExtended(name, args, context) {
     await store.update((state) => { state.operations[args.operation_id].rolledBack = true; });
     return { restored: true, page_ids: restored };
   }
-  if (name === 'list_activity_logs') return readStoreCollections(store, ['operations'], (state) => Object.entries(state.operations ?? {})
-    .filter(([, op]) => op.userId === userId && op.workspaceId === workspaceId)
-    .sort((a, b) => b[1].started - a[1].started).slice(0, args.limit ?? 50)
-    .map(([id, op]) => ({ operation_id: id, operation: op.name, status: op.status, started: op.started, finished: op.finished ?? null })));
+  if (name === 'list_activity_logs') {
+    const entries = await readStoreEntries(store, 'operations', { userId, workspaceId }, ['name', 'status', 'started', 'finished'],
+      { orderBy: 'started', limit: args.limit ?? 50 });
+    return entries.map(([id, op]) => ({ operation_id: id, operation: op.name, status: op.status, started: op.started, finished: op.finished ?? null }));
+  }
   throw new ToolError('UNSUPPORTED_CAPABILITY', 'ابزار پشتیبانی نمی‌شود.');
 }
 

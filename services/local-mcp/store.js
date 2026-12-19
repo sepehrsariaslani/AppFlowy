@@ -21,6 +21,25 @@ function ownEntry(state, collection, id) {
   return entries && Object.hasOwn(entries, id) ? entries[id] : undefined;
 }
 
+function selectEntries(state, collection, match, fields, { oneOf = {}, orderBy, limit } = {}) {
+  // Filter and order before copying payloads. orderBy is descending.
+  const entries = Object.hasOwn(state, collection) ? state[collection] : undefined;
+  const conditions = Object.entries(match);
+  const choices = Object.entries(oneOf);
+  let selected = Object.entries(entries ?? {}).filter(([, entry]) => entry &&
+    conditions.every(([key, value]) => Object.hasOwn(entry, key) && entry[key] === value) &&
+    choices.every(([key, values]) => Object.hasOwn(entry, key) && values.includes(entry[key])));
+  if (orderBy) selected.sort((a, b) => b[1][orderBy] - a[1][orderBy]);
+  if (limit !== undefined) selected = selected.slice(0, limit);
+  return selected.map(([id, entry]) => {
+    const projection = {};
+    for (const key of fields) if (Object.hasOwn(entry, key)) {
+      Object.defineProperty(projection, key, { value: entry[key], enumerable: true, writable: true, configurable: true });
+    }
+    return [id, projection];
+  });
+}
+
 // Keep compatibility with stores that only implement the selector API.
 export async function readStoreEntry(store, collection, id) {
   if (typeof store.readEntry === 'function') return store.readEntry(collection, id);
@@ -32,6 +51,11 @@ export async function readStoreEntry(store, collection, id) {
 export async function readStoreCollections(store, collections, select) {
   if (typeof store.readCollections === 'function') return store.readCollections(collections, select);
   return store.read(select);
+}
+
+export async function readStoreEntries(store, collection, match, fields, options) {
+  if (typeof store.readEntries === 'function') return store.readEntries(collection, match, fields, options);
+  return store.read((state) => selectEntries(state, collection, match, fields, options));
 }
 
 /** Durable, single-instance storage. Credentials are represented only by hashes. */
@@ -77,6 +101,11 @@ export class JsonStore {
       .filter((name) => Object.hasOwn(this.#state, name))
       .map((name) => [name, this.#state[name]]));
     return select(structuredClone(snapshot));
+  }
+
+  async readEntries(collection, match, fields, options) {
+    await this.#queue;
+    return structuredClone(selectEntries(this.#state, collection, match, fields, options));
   }
 
   // Index IDs only. Resolve the current session on every lookup so expiry,
