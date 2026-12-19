@@ -535,7 +535,7 @@ export async function queryRows({ cloud, base, token, args, authorizeDatabase })
   const ids = refs.map((r) => r.id).filter((id) => typeof id === 'string');
   if (ids.length !== refs.length || new Set(ids).size !== ids.length) throw new ToolError('UPSTREAM_ERROR', 'شناسه‌های ردیف معتبر نیستند.', true);
   const shape = { id, ids, fields: fields.map(({ id, name, field_type }) => ({ id, name, field_type })), search, filters, sorts };
-  let signature = digest(shape);
+  let signature = !advanced && cursor ? digest(shape) : undefined;
   let offset = 0;
   let decoded;
   if (cursor) {
@@ -550,9 +550,11 @@ export async function queryRows({ cloud, base, token, args, authorizeDatabase })
   const byId = new Map(rows.map((r) => [r.id, r]));
   if (selected.some((id) => !byId.has(id))) throw new ToolError('VERSION_CONFLICT', 'برخی ردیف‌ها هنگام خواندن تغییر کردند؛ دوباره تلاش کنید.', true);
   let ordered = selected.map((id) => byId.get(id));
-  if (advanced) {
-    signature = digest({ ...shape, cells: ordered.map(({ id, cells }) => ({ id, cells })) });
-    if (decoded && decoded.signature !== signature) {
+  const snapshot = ordered;
+  const snapshotSignature = () => digest({ ...shape, cells: snapshot.map(({ id, cells }) => ({ id, cells })) });
+  if (advanced && decoded) {
+    signature = snapshotSignature();
+    if (decoded.signature !== signature) {
       throw new ToolError('VERSION_CONFLICT', 'داده‌های جست‌وجو تغییر کرده‌اند؛ جست‌وجو را از ابتدا اجرا کنید.');
     }
   }
@@ -579,6 +581,10 @@ export async function queryRows({ cloud, base, token, args, authorizeDatabase })
       for (const condition of conditions) if (condition.matches(row.cells?.[condition.key])) matched++;
       return filters.operator === 'and' ? matched === conditions.length : matched > 0;
     });
+  }
+  // Single-page results never expose a cursor, so they need no snapshot hash.
+  if (!signature && (advanced ? ordered.length : ids.length) > offset + limit) {
+    signature = advanced ? snapshotSignature() : digest(shape);
   }
   if (sorts.length) sortRows(ordered,sorts,fieldById,keys,true);
   let result = advanced ? ordered.slice(offset, offset + limit) : ordered;
@@ -650,12 +656,15 @@ export async function queryGridView({ cloud, base, token, databaseId, view, args
   const rowCache = relationIds.size && args.include_relations ? new Map() : undefined;
   if (relationIds.size) ordered = await readRelationCells({ cloud, base, token, databaseId,
     fields: fields.filter((field) => relationIds.has(field.id)), rows: ordered, authorizeDatabase, rowCache, cacheFields: fields });
-  const signature = digest({ view: view.id, ids, sorts, filters: view.filters, time_zone: args.time_zone,
+  const snapshot = ordered;
+  const snapshotSignature = () => digest({ view: view.id, ids, sorts, filters: view.filters, time_zone: args.time_zone,
     relative_day: relative ? dayKey(dayFormatter(args.time_zone), now) : undefined, fields: fields.map(({ id, name, field_type }) => ({ id, name, field_type })),
-    cells: view.filters.length ? ordered.map((r) => [r.cells, r.relations]) :
-      sorts.length ? ordered.map((r) => sorts.map((s) => r.cells?.[keys.get(s.field_id)])) : undefined });
+    cells: view.filters.length ? snapshot.map((r) => [r.cells, r.relations]) :
+      sorts.length ? snapshot.map((r) => sorts.map((s) => r.cells?.[keys.get(s.field_id)])) : undefined });
+  let signature = cursor ? snapshotSignature() : undefined;
   if (cursor && cursor.signature !== signature) throw new ToolError('VERSION_CONFLICT', 'نما تغییر کرده است؛ از ابتدا بخوانید.');
   if (view.filters.length) ordered = ordered.filter(filter);
+  if (!signature && (advanced ? ordered.length : ids.length) > offset + limit) signature = snapshotSignature();
   if (sorts.length) sortRows(ordered,sorts,fieldById,keys);
   const total = advanced ? ordered.length : ids.length;
   if (offset > total) throw new ToolError('VERSION_CONFLICT', 'جایگاه صفحه‌بندی نما معتبر نیست.');
