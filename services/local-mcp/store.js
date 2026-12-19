@@ -64,6 +64,7 @@ export class JsonStore {
   #state = EMPTY_STATE();
   #queue = Promise.resolve();
   #sessionIndex;
+  #touchBatch;
 
   constructor(path) {
     this.#path = path;
@@ -86,16 +87,19 @@ export class JsonStore {
   }
 
   async read(select) {
+    this.#touchBatch = undefined;
     await this.#queue;
     return select(structuredClone(this.#state));
   }
 
   async readEntry(collection, id) {
+    this.#touchBatch = undefined;
     await this.#queue;
     return structuredClone(ownEntry(this.#state, collection, id));
   }
 
   async readCollections(collections, select) {
+    this.#touchBatch = undefined;
     await this.#queue;
     const snapshot = Object.fromEntries(collections
       .filter((name) => Object.hasOwn(this.#state, name))
@@ -104,6 +108,7 @@ export class JsonStore {
   }
 
   async readEntries(collection, match, fields, options) {
+    this.#touchBatch = undefined;
     await this.#queue;
     return structuredClone(selectEntries(this.#state, collection, match, fields, options));
   }
@@ -111,6 +116,7 @@ export class JsonStore {
   // Index IDs only. Resolve the current session on every lookup so expiry,
   // rotation and revocation are checked against the latest committed state.
   async sessionsByAccessHash(hash) {
+    this.#touchBatch = undefined;
     await this.#queue;
     if (!this.#sessionIndex) {
       this.#sessionIndex = new Map();
@@ -126,24 +132,39 @@ export class JsonStore {
     return structuredClone(sessions);
   }
 
-  // The recorded timestamp has one-second precision. Avoid cloning and
-  // syncing the entire store again for every call within the same second.
+  // Batch adjacent touches into one durable write. Reads and updates close
+  // the batch so their ordering with respect to touches is preserved.
   async touchSession(id) {
+    if (this.#touchBatch) {
+      this.#touchBatch.ids.add(id);
+      return this.#touchBatch.operation;
+    }
+    const batch = { ids: new Set([id]), operation: undefined };
     const operation = this.#queue.then(async () => {
-      const current = ownEntry(this.#state, 'sessions', id);
+      if (this.#touchBatch === batch) this.#touchBatch = undefined;
       const now = Math.floor(Date.now() / 1000);
-      if (!current || current.revoked_at || current.last_used_at === now) return;
+      const updates = [];
+      for (const sessionId of batch.ids) {
+        const current = ownEntry(this.#state, 'sessions', sessionId);
+        if (current && !current.revoked_at && current.last_used_at !== now) {
+          updates.push([sessionId, { ...current, last_used_at: now }]);
+        }
+      }
+      if (!updates.length) return;
       const next = { ...this.#state, sessions: {
-        ...this.#state.sessions, [id]: { ...current, last_used_at: now },
+        ...this.#state.sessions, ...Object.fromEntries(updates),
       } };
       await this.#persist(next);
       this.#state = next;
     });
+    batch.operation = operation;
+    this.#touchBatch = batch;
     this.#queue = operation.catch(() => {});
     return operation;
   }
 
   async update(mutator) {
+    this.#touchBatch = undefined;
     const operation = this.#queue.then(async () => {
       const next = structuredClone(this.#state);
       const result = await mutator(next);
