@@ -6,7 +6,7 @@ const TYPES = { richtext: 0, text: 0, number: 1, datetime: 2, date: 2, singlesel
 
 // Read the same collab state and encoding used by the web editor. The caller
 // separately checks database access and row membership before entering here.
-export async function readNativeRow({ cloud, token, workspaceId, databaseId, rowId, write = false }) {
+export async function readNativeRow({ cloud, token, workspaceId, databaseId, rowId, write = false, includeRevision = true }) {
   const base = '/api/workspace/' + workspaceId;
   const permission = await cloud(base + '/collab/' + rowId + '/permission?collab_type=4', token);
   if (permission?.object_id !== rowId || permission.collab_type !== 4 || permission.can_read !== true ||
@@ -26,11 +26,34 @@ export async function readNativeRow({ cloud, token, workspaceId, databaseId, row
     const row = doc.getMap('data').get('data');
     if (!(row instanceof Y.Map) || row.get('id') !== rowId || row.get('database_id') !== databaseId ||
         !(row.get('cells') instanceof Y.Map)) throw new Error('invalid row');
-    const revision = nativeRevision(doc);
+    // Read-only projections can omit the full-document hash. Writes always
+    // retain the revision used for conflict checks.
+    const revision = includeRevision || write ? nativeRevision(doc) : undefined;
     return { doc, row, revision };
   } catch {
     doc.destroy();
     throw new ToolError('VERSION_CONFLICT', 'ساختار همگام‌سازی ردیف کامل یا سازگار نیست.', true);
+  }
+}
+
+// Read independent rows in bounded batches. Each row still passes its own
+// permission and database checks. The iterator owns and releases the documents.
+export async function* readNativeRows({ cloud, token, workspaceId, databaseId }, ids) {
+  for (let offset = 0; offset < ids.length; offset += 8) {
+    const batch = ids.slice(offset, offset + 8);
+    const results = await Promise.allSettled(batch.map((rowId) =>
+      readNativeRow({ cloud, token, workspaceId, databaseId, rowId, includeRevision: false })));
+    try {
+      const failure = results.find((result) => result.status === 'rejected');
+      if (failure) throw failure.reason;
+      for (let index = 0; index < results.length; index++) {
+        yield { id: batch[index], row: results[index].value };
+        results[index].value.doc.destroy();
+        results[index].value = undefined;
+      }
+    } finally {
+      for (const result of results) if (result.status === 'fulfilled') result.value?.doc.destroy();
+    }
   }
 }
 

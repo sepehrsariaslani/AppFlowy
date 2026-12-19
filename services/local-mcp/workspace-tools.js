@@ -1266,7 +1266,7 @@ async function updateRowWithReciprocal(context, fields, cells, expectedRevision,
       if (forbidden.has(cursor) || seen.has(cursor)) throw new ToolError('VALIDATION_ERROR', 'این ارتباط چرخه ایجاد می‌کند.');
       if (seen.size >= 100) throw new ToolError('LIMIT_EXCEEDED', 'بررسی سلسله‌مراتب تا ۱۰۰ ردیف پشتیبانی می‌شود.');
       seen.add(cursor);
-      const ancestor = await readNativeRow({ ...context, rowId: cursor });
+      const ancestor = await readNativeRow({ ...context, rowId: cursor, includeRevision: false });
       try {
         const parents = readNativeRelationIds(ancestor, parentField);
         if (parents.length > 1) throw new ToolError('VERSION_CONFLICT', 'ردیف بیش از یک والد دارد.');
@@ -2276,7 +2276,7 @@ async function validateViewReferences(context, state, groups) {
   for (const [target, rows] of targets) {
     await databaseAccess(cloud, token, base, target);
     for (const rowId of rows) {
-      const row = await readNativeRow({ cloud, token, workspaceId, databaseId: target, rowId });
+      const row = await readNativeRow({ cloud, token, workspaceId, databaseId: target, rowId, includeRevision: false });
       row.doc.destroy();
     }
   }
@@ -2338,7 +2338,7 @@ async function queryNativeGroups(context, databaseId, viewId, timeZone) {
   const rows = page.rows;
   for (let i = 0; i < rows.length; i += 8) {
     const batch = await Promise.all(rows.slice(i, i + 8).map(async ({ id }) => {
-      const row = await readNativeRow({ ...native, rowId: id });
+      const row = await readNativeRow({ ...native, rowId: id, includeRevision: false });
       try { return { id, groups: readNativeGroupIds(row, field, options) }; }
       finally { row.doc.destroy(); }
     }));
@@ -2378,7 +2378,7 @@ async function queryNativeChart(context, databaseId, viewId) {
   const data = [];
   for (let i = 0; i < orders.length; i += 8) {
     const batch = await Promise.all(orders.slice(i, i + 8).map(async ({ id }) => {
-      const state = await readNativeRow({ cloud, token, workspaceId, databaseId, rowId: id });
+      const state = await readNativeRow({ cloud, token, workspaceId, databaseId, rowId: id, includeRevision: false });
       try {
         const raw = x ? chartCell(state, x) : null;
         const group = !x ? null : x.type === 5 ? (raw === true || /^(1|true|yes)$/i.test(String(raw))) : raw;
@@ -4185,7 +4185,7 @@ export async function executeExtended(name, args, context) {
       throw new ToolError('VALIDATION_ERROR', 'فیلدهای محاسبه باید متفاوت باشند.');
     }
     await databaseAccess(cloud, token, base, goalDb);
-    const goal = await readNativeRow({ cloud, token, workspaceId, databaseId: goalDb, rowId: goalRow });
+    const goal = await readNativeRow({ cloud, token, workspaceId, databaseId: goalDb, rowId: goalRow, includeRevision: false });
     goal.doc.destroy();
     await databaseAccess(cloud, token, base, db);
     const native = await readNativeDatabase({ cloud, token, workspaceId, databaseId: db });
@@ -4205,7 +4205,7 @@ export async function executeExtended(name, args, context) {
       if (results.length + page.rows.length > 200) throw new ToolError('LIMIT_EXCEEDED', 'پیشرفت تا ۲۰۰ نتیجه کلیدی پشتیبانی می‌شود.');
       for (let i = 0; i < page.rows.length; i += 8) {
         const batch = await Promise.all(page.rows.slice(i, i + 8).map(async ({ id }) => {
-          const row = await readNativeRow({ cloud, token, workspaceId, databaseId: db, rowId: id });
+          const row = await readNativeRow({ cloud, token, workspaceId, databaseId: db, rowId: id, includeRevision: false });
           try {
             const values = readNativeScalarValues(row, numeric);
             if (weightId && values[weightId] === undefined) {

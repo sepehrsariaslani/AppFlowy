@@ -2,7 +2,7 @@ import { isUuid } from './oauth.js';
 import { readNativeFormulaValues } from './native-formula-values.js';
 import * as Y from 'yjs';
 import { ToolError } from './tool-query.js';
-import { readNativeRelationIds, readNativeRow, readNativeScalarValues } from './native-row.js';
+import { readNativeRelationIds, readNativeRows, readNativeScalarValues } from './native-row.js';
 import { describeNativeFields, readNativeDatabase } from './native-database.js';
 import { arithmeticMean, arithmeticSum, formulaDependencies, midpoint, previewFormula, validateFormula } from './formula-validator.js';
 
@@ -200,51 +200,48 @@ export async function computeNativeRollup(context, fields, source, field, author
     throw new ToolError('RESOURCE_NOT_FOUND', 'برخی ردیف‌های مرتبط در پایگاه مقصد پیدا نشدند.');
   }
   const values = [], selections = [], now = budget.now;
-  for (const id of ids) {
-    const row = await readNativeRow({ cloud, token, workspaceId, databaseId: targetId, rowId: id });
-    try {
-      let value;
-      if (resolved.expression) {
-        const values = await readNativeFormulaValues(context, row, resolved.scalars, authorizeDatabase, budget);
-        for (const nested of resolved.rollups) {
-          const result = await computeNativeRollup(context, resolved.fields, row, nested, authorizeDatabase, budget, nextPath);
-          values[nested.id] = result.value ?? undefined;
-        }
-        let result;
-        try { result = previewFormula(resolved.expression, resolved.fields, values, now, id).value; }
-        catch { throw new ToolError('VALIDATION_ERROR', 'اجرای فرمول مقصد Rollup ممکن نیست.'); }
-        if (result.type !== 'empty' && !['number', 'text', 'boolean', 'date'].includes(result.type)) {
-          throw new ToolError('UNSUPPORTED_CAPABILITY', 'نتیجه فرمول مقصد پشتیبانی نمی‌شود.');
-        }
-        value = result.type === 'empty' ? undefined : result.value;
-      } else if (targetField.type === 16) {
-        const nested = await computeNativeRollup(context, targetFields, row, targetField, authorizeDatabase, budget, nextPath);
-        value = nested.value ?? undefined;
-      } else if ([3, 4].includes(targetField.type)) {
-        const selected = readSelectIds(row, targetField);
-        selections.push(selected);
-        value = selected.map((id) => selectOptions.find((o) => o.id === id || o.name === id)?.name)
-          .filter(Boolean).join(',');
-      } else if ([17, 18].includes(targetField.type)) {
-        const raw = row.row.get(targetField.type === 17 ? 'created_by' : 'last_edited_by');
-        if (raw !== undefined && raw !== null && raw !== '') {
-          const uid = String(raw);
-          if (!/^[1-9]\d*$/.test(uid)) throw new ToolError('VERSION_CONFLICT', 'شناسه انتساب ردیف معتبر نیست.');
-          value = uid;
-        }
-      } else if ([8, 9].includes(targetField.type)) {
-        const raw = row.row.get(targetField.type === 9 ? 'created_at' : 'last_modified');
-        if (typeof raw === 'number' || typeof raw === 'string' && raw.trim()) {
-          const n = Number(raw);
-          if (!Number.isFinite(n)) throw new ToolError('VERSION_CONFLICT', 'زمان ردیف معتبر نیست.');
-          value = { start: Math.abs(n) >= 1e12 ? n : n * 1000, includeTime: true };
-        }
-      } else {
-        value = readNativeScalarValues(row, [targetField])[targetField.id];
-        if (targetField.type === 6 && typeof value === 'string') value = value.trim();
+  for await (const { id, row } of readNativeRows({ cloud, token, workspaceId, databaseId: targetId }, ids)) {
+    let value;
+    if (resolved.expression) {
+      const values = await readNativeFormulaValues(context, row, resolved.scalars, authorizeDatabase, budget);
+      for (const nested of resolved.rollups) {
+        const result = await computeNativeRollup(context, resolved.fields, row, nested, authorizeDatabase, budget, nextPath);
+        values[nested.id] = result.value ?? undefined;
       }
-      values.push(value);
-    } finally { row.doc.destroy(); }
+      let result;
+      try { result = previewFormula(resolved.expression, resolved.fields, values, now, id).value; }
+      catch { throw new ToolError('VALIDATION_ERROR', 'اجرای فرمول مقصد Rollup ممکن نیست.'); }
+      if (result.type !== 'empty' && !['number', 'text', 'boolean', 'date'].includes(result.type)) {
+        throw new ToolError('UNSUPPORTED_CAPABILITY', 'نتیجه فرمول مقصد پشتیبانی نمی‌شود.');
+      }
+      value = result.type === 'empty' ? undefined : result.value;
+    } else if (targetField.type === 16) {
+      const nested = await computeNativeRollup(context, targetFields, row, targetField, authorizeDatabase, budget, nextPath);
+      value = nested.value ?? undefined;
+    } else if ([3, 4].includes(targetField.type)) {
+      const selected = readSelectIds(row, targetField);
+      selections.push(selected);
+      value = selected.map((id) => selectOptions.find((o) => o.id === id || o.name === id)?.name)
+        .filter(Boolean).join(',');
+    } else if ([17, 18].includes(targetField.type)) {
+      const raw = row.row.get(targetField.type === 17 ? 'created_by' : 'last_edited_by');
+      if (raw !== undefined && raw !== null && raw !== '') {
+        const uid = String(raw);
+        if (!/^[1-9]\d*$/.test(uid)) throw new ToolError('VERSION_CONFLICT', 'شناسه انتساب ردیف معتبر نیست.');
+        value = uid;
+      }
+    } else if ([8, 9].includes(targetField.type)) {
+      const raw = row.row.get(targetField.type === 9 ? 'created_at' : 'last_modified');
+      if (typeof raw === 'number' || typeof raw === 'string' && raw.trim()) {
+        const n = Number(raw);
+        if (!Number.isFinite(n)) throw new ToolError('VERSION_CONFLICT', 'زمان ردیف معتبر نیست.');
+        value = { start: Math.abs(n) >= 1e12 ? n : n * 1000, includeTime: true };
+      }
+    } else {
+      value = readNativeScalarValues(row, [targetField])[targetField.id];
+      if (targetField.type === 6 && typeof value === 'string') value = value.trim();
+    }
+    values.push(value);
   }
   const filled = values.filter((v) => v !== undefined && v !== null && (typeof v !== 'string' || v.trim() !== ''));
   if (showAs !== 0) return { value: showAs === 2 ? [...new Set(filled)] : filled,
