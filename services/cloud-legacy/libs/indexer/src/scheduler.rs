@@ -155,7 +155,11 @@ impl IndexerScheduler {
     }
 
     let redis_client = self.redis_client.clone();
-    tokio::spawn(add_background_embed_task(redis_client, pending_collabs));
+    tokio::spawn(async move {
+      if let Err(err) = add_background_embed_task(redis_client, pending_collabs).await {
+        error!("[Background Embedding] Failed to enqueue tasks: {err}");
+      }
+    });
     Ok(())
   }
 

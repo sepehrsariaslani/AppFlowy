@@ -11,6 +11,8 @@ use tracing::error;
 pub const INDEX_TASK_STREAM_NAME: &str = "index_collab_task_stream";
 const INDEXER_WORKER_GROUP_NAME: &str = "indexer_worker_group";
 const INDEXER_CONSUMER_NAME: &str = "appflowy_worker";
+const ENQUEUE_BATCH_SIZE: usize = 128;
+const ENQUEUE_BATCH_BYTES: usize = 4 * 1024 * 1024;
 
 impl TryFrom<&StreamId> for UnindexedCollabTask {
   type Error = IndexerError;
@@ -40,34 +42,49 @@ impl TryFrom<&StreamId> for UnindexedCollabTask {
   }
 }
 
-/// Adds a list of tasks to the Redis stream.
-///
-/// This function pushes a batch of `EmbedderTask` items into the Redis stream for processing.
-/// The tasks are serialized into JSON format before being added to the stream.
-///
+/// Adds one stream entry per task, sending bounded pipelines to Redis.
 pub async fn add_background_embed_task(
-  redis_client: ConnectionManager,
+  mut redis_client: ConnectionManager,
   tasks: Vec<UnindexedCollabTask>,
 ) -> Result<(), AppError> {
-  let items = tasks
-    .into_iter()
-    .flat_map(|task| {
-      let task = serde_json::to_string(&task).ok()?;
-      Some(("task", task))
-    })
-    .collect::<Vec<_>>();
-
-  let _: () = redis_client
-    .clone()
-    .xadd(INDEX_TASK_STREAM_NAME, "*", &items)
-    .await
-    .map_err(|err| {
-      AppError::Internal(anyhow!(
-        "Failed to push embedder task to Redis stream: {}",
-        err
-      ))
-    })?;
+  let mut pipeline = redis::pipe();
+  let mut batch_bytes = 0usize;
+  for task in tasks {
+    let task = serde_json::to_string(&task)
+      .map_err(|err| AppError::Internal(anyhow!("Failed to serialize embedder task: {err}")))?;
+    if !pipeline.is_empty()
+      && (pipeline.len() >= ENQUEUE_BATCH_SIZE
+        || batch_bytes.saturating_add(task.len()) > ENQUEUE_BATCH_BYTES)
+    {
+      enqueue_pipeline(&pipeline, &mut redis_client).await?;
+      pipeline = redis::pipe();
+      batch_bytes = 0;
+    }
+    batch_bytes = batch_bytes.saturating_add(task.len());
+    // Redis streams allow repeated field names, but StreamId decodes them into
+    // a map. Each task needs its own entry to survive that conversion.
+    pipeline
+      .cmd("XADD")
+      .arg(INDEX_TASK_STREAM_NAME)
+      .arg("*")
+      .arg("task")
+      .arg(task)
+      .ignore();
+  }
+  if !pipeline.is_empty() {
+    enqueue_pipeline(&pipeline, &mut redis_client).await?;
+  }
   Ok(())
+}
+
+async fn enqueue_pipeline(
+  pipeline: &redis::Pipeline,
+  redis_client: &mut ConnectionManager,
+) -> Result<(), AppError> {
+  pipeline
+    .exec_async(redis_client)
+    .await
+    .map_err(|err| AppError::Internal(anyhow!("Failed to push embedder tasks to Redis: {err}")))
 }
 
 /// Reads tasks from the Redis stream for processing by a consumer group.
