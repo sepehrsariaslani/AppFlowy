@@ -205,18 +205,22 @@ export function makeMessaging({ pool, auth }) {
         (SELECT json_build_object('user_id',po.user_id,'name',po.display_name,'avatar_url',po.avatar_url)
           FROM hambaft_agents.message_participants po
           WHERE po.conversation_id=c.id AND po.user_id<>$2 LIMIT 1) AS peer,
-        (SELECT m.content FROM hambaft_agents.messages m WHERE m.conversation_id=c.id
-          ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS last_message,
-        (SELECT m.created_at FROM hambaft_agents.messages m WHERE m.conversation_id=c.id
-          ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS last_message_at,
+        latest.content AS last_message,latest.created_at AS last_message_at,
         (SELECT count(*)::int FROM hambaft_agents.messages m
-          WHERE m.conversation_id=c.id AND m.sender_id<>$2 AND m.deleted_at IS NULL AND m.created_at>p.read_at) AS unread_count,
-        (SELECT max(m.id::text) FROM hambaft_agents.messages m
-          WHERE m.conversation_id=c.id AND m.sender_id=$2) AS peer_read_through_id
+          WHERE m.workspace_id=c.workspace_id AND m.conversation_id=c.id
+            AND m.sender_id<>$2 AND m.deleted_at IS NULL AND m.created_at>p.read_at) AS unread_count,
+        (SELECT m.id::text FROM hambaft_agents.messages m
+          WHERE m.workspace_id=c.workspace_id AND m.conversation_id=c.id AND m.sender_id=$2
+          ORDER BY m.id::text DESC LIMIT 1) AS peer_read_through_id
        FROM hambaft_agents.message_conversations c
        JOIN hambaft_agents.message_participants p ON p.conversation_id=c.id AND p.workspace_id=c.workspace_id
+       LEFT JOIN LATERAL (
+         SELECT m.content,m.created_at FROM hambaft_agents.messages m
+         WHERE m.workspace_id=c.workspace_id AND m.conversation_id=c.id
+         ORDER BY m.created_at DESC,m.id DESC LIMIT 1
+       ) latest ON true
        WHERE c.workspace_id=$1 AND p.user_id=$2
-       ORDER BY coalesce((SELECT max(m.created_at) FROM hambaft_agents.messages m WHERE m.conversation_id=c.id),c.updated_at) DESC,c.id DESC`,
+       ORDER BY coalesce(latest.created_at,c.updated_at) DESC,c.id DESC`,
       [principal.workspace, principal.user]
     );
 

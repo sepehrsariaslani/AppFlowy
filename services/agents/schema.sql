@@ -160,6 +160,7 @@ CREATE INDEX IF NOT EXISTS message_history
   ON hambaft_agents.messages(workspace_id,conversation_id,created_at DESC,id DESC);
 CREATE INDEX IF NOT EXISTS message_threads
   ON hambaft_agents.messages(conversation_id,parent_message_id,created_at,id);
+-- message_sender_latest is created concurrently by migrate.js for existing installations.
 
 CREATE TABLE IF NOT EXISTS hambaft_agents.message_reactions (
   message_id uuid NOT NULL REFERENCES hambaft_agents.messages(id) ON DELETE CASCADE,
