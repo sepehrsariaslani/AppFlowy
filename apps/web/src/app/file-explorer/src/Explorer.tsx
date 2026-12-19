@@ -25,6 +25,7 @@ import { request } from './rpc';
 type DialogAction = 'folder' | 'rename' | 'move' | 'tags' | 'trash' | 'purge';
 type History = { entries: string[][]; index: number };
 type Labels = Record<string, string>;
+type UploadOperation = Extract<ExplorerOperation, { op: 'upload' }>;
 
 function FileSymbol({ item }: { item: ExplorerItem }) {
   const kind = previewKind(item.mime_type);
@@ -107,6 +108,7 @@ export function Explorer({ init }: { init: ExplorerInit }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [pendingUploads, setPendingUploads] = useState<UploadOperation[]>([]);
   const [history, setHistory] = useState<History>({ entries: [[]], index: 0 });
   const [tab, setTab] = useState<ExplorerTab>('files');
   const [view, setView] = useState<ViewMode>('columns');
@@ -168,6 +170,7 @@ export function Explorer({ init }: { init: ExplorerInit }) {
 
   const perform = async (operations: ExplorerOperation[], message = 'changed') => {
     if (busy) return false;
+    setPendingUploads([]);
     setBusy(true); setError(''); setNotice('');
     try {
       for (const operation of operations) await request(operation);
@@ -219,11 +222,28 @@ export function Explorer({ init }: { init: ExplorerInit }) {
     }
   };
 
-  const upload = async (files: FileList | File[]) => {
+  const uploadFiles = async (operations: UploadOperation[]) => {
+    if (!init.canWrite || busy || !operations.length) return;
+    setBusy(true); setError(''); setNotice(''); setPendingUploads([]);
+    let index = 0;
+    try {
+      for (; index < operations.length; index++) await request(operations[index]);
+      await load();
+      setNotice('uploaded');
+    } catch (e) {
+      await load();
+      const tooLarge = e instanceof Error && e.message === 'too_large';
+      if (!tooLarge) setPendingUploads(operations.slice(index));
+      setError(tooLarge ? 'tooLarge' : 'failed');
+    } finally { setBusy(false); }
+  };
+  const upload = (files: FileList | File[]) => {
     if (!init.canWrite || busy || flat) return;
     const list = Array.from(files);
-    if (list.some((file) => file.size > 25 * 1024 * 1024)) { setError('tooLarge'); return; }
-    if (list.length) await perform(list.map((file) => ({ op: 'upload', file, parent_id: folderId })), 'uploaded');
+    if (list.some((file) => file.size > 25 * 1024 * 1024)) {
+      setPendingUploads([]); setError('tooLarge'); setNotice(''); return;
+    }
+    void uploadFiles(list.map((file) => ({ op: 'upload', file, parent_id: folderId })));
   };
   const download = async (item: ExplorerItem) => {
     setError('');
@@ -307,7 +327,10 @@ export function Explorer({ init }: { init: ExplorerInit }) {
     </header>
     {(error || notice || busy || !init.canWrite) && <div className='status-bar' role={error ? 'alert' : 'status'}>
       {error ? l(error) : busy ? l('working') : notice ? l(notice) : l('readOnly')}
-      {error && <Button label={l('retry')} variant='ghost' onClick={() => void load()} />}
+      {error && error !== 'tooLarge' && <Button label={l('retry')} variant='ghost' onClick={() => {
+        if (pendingUploads.length) void uploadFiles(pendingUploads);
+        else void load();
+      }} />}
     </div>}
     <div className='explorer-body'>
       <div className='browser-area'>
