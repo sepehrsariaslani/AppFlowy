@@ -1023,6 +1023,19 @@ async function readPageAttachments({ cloud, token, workspaceId, origin }, pageId
   } finally { state.doc.destroy(); }
 }
 
+async function readRowAttachmentFields({ cloud, token, workspaceId }, base, databaseId, write = false) {
+  await databaseAccess(cloud, token, base, databaseId, write);
+  const db = await readNativeDatabase({ cloud, token, workspaceId, databaseId, includeRevision: false });
+  try { return new Set(describeNativeFields(db).filter((field) => field.type === 14).map((field) => field.id)); }
+  finally { db.doc.destroy(); }
+}
+
+async function readRowAttachmentIds(cloud, token, base, databaseId) {
+  const refs = await cloud(base + '/database/' + databaseId + '/row', token);
+  if (!Array.isArray(refs)) throw new ToolError('RESOURCE_NOT_FOUND', 'ردیف متعلق به این پایگاه نیست.');
+  return new Set(refs.map((row) => row.id));
+}
+
 const normalizeTitle = (value) => String(value ?? '').normalize('NFKC').replace(/ي/g, 'ی').replace(/ك/g, 'ک').toLocaleLowerCase('fa').trim();
 
 function paginateTitles(items, args) {
@@ -3298,14 +3311,9 @@ export async function executeExtended(name, args, context) {
   }
   if (name === 'list_row_attachments' || name === 'attach_file_to_row') {
     const writing = name === 'attach_file_to_row';
-    await databaseAccess(cloud, token, base, args.database_id, writing);
-    const db = await readNativeDatabase({ cloud, token, workspaceId, databaseId: args.database_id, includeRevision: false });
-    try {
-      const field = describeNativeFields(db).find((f) => f.id === args.field_id);
-      if (field?.type !== 14) throw new ToolError('INVALID_FIELD_TYPE', 'فیلد باید از نوع فایل و رسانه باشد.');
-    } finally { db.doc.destroy(); }
-    const refs = await cloud(base + '/database/' + args.database_id + '/row', token);
-    if (!Array.isArray(refs) || !refs.some((r) => r.id === args.row_id)) {
+    const fields = await readRowAttachmentFields(context, base, args.database_id, writing);
+    if (!fields.has(args.field_id)) throw new ToolError('INVALID_FIELD_TYPE', 'فیلد باید از نوع فایل و رسانه باشد.');
+    if (!(await readRowAttachmentIds(cloud, token, base, args.database_id)).has(args.row_id)) {
       throw new ToolError('RESOURCE_NOT_FOUND', 'ردیف متعلق به این پایگاه نیست.');
     }
     const native = { cloud, token, workspaceId, databaseId: args.database_id, rowId: args.row_id };
@@ -3375,13 +3383,28 @@ export async function executeExtended(name, args, context) {
       offset = cursor.offset;
     }
     const selected = sources.slice(offset, offset + (args.scan_limit ?? 10));
+    // Share schema and membership reads within this search. Each row still checks its own permission.
+    const databases = new Map();
+    const readRowSource = async ({ database_id, row_id, field_id }) => {
+      let pending = databases.get(database_id);
+      if (!pending) {
+        pending = readRowAttachmentFields(context, base, database_id).then((fields) => ({ fields }));
+        databases.set(database_id, pending);
+      }
+      const database = await pending;
+      if (!database.fields.has(field_id)) throw new ToolError('INVALID_FIELD_TYPE', 'فیلد باید از نوع فایل و رسانه باشد.');
+      database.rows ??= readRowAttachmentIds(cloud, token, base, database_id);
+      if (!(await database.rows).has(row_id)) throw new ToolError('RESOURCE_NOT_FOUND', 'ردیف متعلق به این پایگاه نیست.');
+      const row = await readNativeRow({ cloud, token, workspaceId, databaseId: database_id, rowId: row_id, includeRevision: false });
+      try { return { attachments: readNativeMediaItems(row, field_id) }; }
+      finally { row.doc.destroy(); }
+    };
     const scanned = await readInBatches(selected, async (source) => {
       try {
         let result;
         if (source.page_id) {
-          await workspaceInfo(cloud, token, workspaceId);
           result = await readPageAttachments(context, source.page_id, false);
-        } else result = await executeExtended('list_row_attachments', source, context);
+        } else result = await readRowSource(source);
         const found = result.attachments.filter((item) => normalizeTitle(item.name ?? item.file_id ?? '').includes(query));
         return { source, found: found.slice(0, 50), truncated: result.truncated || found.length > 50 };
       } catch (error) {
