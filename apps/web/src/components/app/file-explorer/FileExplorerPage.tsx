@@ -76,7 +76,7 @@ export function FileExplorerPage() {
       }
       if (!isExplorerRequest(event.data)) return;
       const { requestId, operation } = event.data;
-      if (!canWrite && !['list', 'content'].includes(operation.op)) {
+      if (!canWrite && !['list', 'content', 'sources', 'source-content'].includes(operation.op)) {
         target.postMessage({ type: 'file-explorer-response', requestId, error: 'failed' }, window.location.origin);
         return;
       }

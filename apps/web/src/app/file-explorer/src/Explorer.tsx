@@ -21,6 +21,7 @@ import {
   type ExplorerTab, type SortMode, type ViewMode,
 } from './navigation';
 import { request } from './rpc';
+import { SourceNavigation, SourcesExplorer } from './SourcesExplorer';
 
 type DialogAction = 'folder' | 'rename' | 'move' | 'tags' | 'trash' | 'purge';
 type History = { entries: string[][]; index: number };
@@ -111,6 +112,7 @@ export function Explorer({ init }: { init: ExplorerInit }) {
   const [pendingUploads, setPendingUploads] = useState<UploadOperation[]>([]);
   const [history, setHistory] = useState<History>({ entries: [[]], index: 0 });
   const [tab, setTab] = useState<ExplorerTab>('files');
+  const [sourceRoot, setSourceRoot] = useState<'personal' | 'databases' | 'pages'>('personal');
   const [view, setView] = useState<ViewMode>('columns');
   const [sort, setSort] = useState<SortMode>('name');
   const [group, setGroup] = useState(false);
@@ -144,7 +146,7 @@ export function Explorer({ init }: { init: ExplorerInit }) {
     } finally { setLoading(false); }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (sourceRoot === 'personal') void load(); }, [load, sourceRoot]);
   useEffect(() => {
     if (initialized.current || loading || !items.length) return;
     initialized.current = true;
@@ -290,11 +292,16 @@ export function Explorer({ init }: { init: ExplorerInit }) {
     </Fragment>)}
   </List>;
 
+  if (sourceRoot !== 'personal') return <SourcesExplorer key={sourceRoot} init={init} root={sourceRoot} onRoot={setSourceRoot} />;
+
   return <main className='explorer' dir={direction} lang={init.language}
     onDragOver={(event) => { if (init.canWrite && !flat) event.preventDefault(); }}
     onDrop={(event) => { event.preventDefault(); if (event.dataTransfer.files.length) void upload(event.dataTransfer.files); }}>
     <header className='explorer-header'>
       <div className='title-row'><h1>{l('title')}</h1>
+        <SourceNavigation init={init} value={sourceRoot} onChange={setSourceRoot} />
+      </div>
+      <div className='source-toolbar'>
         <SegmentedControl label={l('title')} value={tab} onChange={setSection}>
           <SegmentedControlItem value='files' label={l('myFiles')} />
           <SegmentedControlItem value='favorites' label={l('favorites')} />

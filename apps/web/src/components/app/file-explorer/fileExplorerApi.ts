@@ -1,12 +1,36 @@
-import { executeAPIRequest, executeAPIVoidRequest, getAxios } from '@/application/services/js-services/http/core';
+import { executeAPIRequest, executeAPIVoidRequest, getAxios, type APIResponse } from '@/application/services/js-services/http/core';
 import type { ExplorerItem, ExplorerOperation } from '@/app/file-explorer/contracts';
+import { explorerSourcePath, listExplorerSources, SourceUnavailable } from './explorerSources';
 
 type ItemPage = { items: ExplorerItem[]; next: string | null };
 
 export async function runExplorerOperation(workspace: string, operation: ExplorerOperation): Promise<unknown> {
   const base = `/api/hambaft-file-explorer/${encodeURIComponent(workspace)}`;
   const options = { timeout: 120_000, skipResponseCache: true, skipTransportRetry: true };
+  const read = async (path: string) => {
+    const client = getAxios();
+    if (!client) throw new Error('API unavailable');
+    let response;
+    try { response = await client.get<APIResponse>(path, options); }
+    catch (error) {
+      const status = (error as { response?: { status?: number } })?.response?.status;
+      if (status === 403 || status === 404) throw new SourceUnavailable();
+      throw error;
+    }
+    if (response.data?.code === -2 || response.data?.code === 1012) throw new SourceUnavailable();
+    if (response.data?.code !== 0) throw new Error('Source unavailable');
+    return response.data.data;
+  };
   switch (operation.op) {
+    case 'sources':
+      return listExplorerSources(read, workspace, operation.location, operation.offset);
+    case 'source-content': {
+      const path = await explorerSourcePath(read, workspace, operation.source, operation.id);
+      const client = getAxios();
+      if (!client) throw new Error('API unavailable');
+      const response = await client.get<Blob>(path, { ...options, responseType: 'blob' });
+      return response.data;
+    }
     case 'list': {
       const items: ExplorerItem[] = [];
       let after: string | null = null;
