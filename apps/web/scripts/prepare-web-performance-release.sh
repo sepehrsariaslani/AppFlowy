@@ -34,6 +34,13 @@ apply_change 421d50ea8b5964fb77dd925e30ee2233b4fde6c2 apps/web/src/components/ap
 apply_change 2a7b8139e7843534e57b54ed394629df4962868d \
   apps/web/src/application/database-yjs/selector.ts apps/web/src/application/database-yjs/sort.ts
 
+# Use committed build tooling from this checkout for the reviewed snapshot.
+tools_revision=$(git -C "$repo" rev-parse HEAD)
+for tool in apps/web/vite.optimized-imports.ts apps/web/scripts/build-web.mjs; do
+  mkdir -p "$source_dir/$(dirname "$tool")"
+  git -C "$repo" show "$tools_revision:$tool" > "$source_dir/$tool"
+done
+
 python3 - "$source_dir/apps/web/vite.config.ts" <<'PY'
 from pathlib import Path
 import sys
@@ -42,11 +49,17 @@ path = Path(sys.argv[1])
 source = path.read_text()
 anchor = "import compatibilityPolicy from './src/application/compatibility/web-server-compatibility.json';"
 assert source.count(anchor) == 1
-source = source.replace(anchor, anchor + "\nimport { lowMemoryMinification } from './vite.low-memory-minify';\nimport { precompressAssets } from './vite.precompress-assets';")
+source = source.replace(anchor, anchor + "\nimport { lowMemoryMinification } from './vite.low-memory-minify';\nimport { optimizedVendorImports } from './vite.optimized-imports';\nimport { precompressAssets } from './vite.precompress-assets';")
 anchor = "    plugins: [\n      viteStaticCopy("
 assert source.count(anchor) == 1
-source = source.replace(anchor, "    plugins: [\n      lowMemoryBuild ? lowMemoryMinification() : undefined,\n      isProd ? precompressAssets() : undefined,\n      viteStaticCopy(")
+source = source.replace(anchor, "    plugins: [\n      isProd ? optimizedVendorImports(__dirname) : undefined,\n      lowMemoryBuild ? lowMemoryMinification() : undefined,\n      isProd ? precompressAssets() : undefined,\n      viteStaticCopy(")
 path.write_text(source)
+
+package = path.with_name('package.json')
+source = package.read_text()
+anchor = '&& vite build"'
+assert source.count(anchor) == 1
+package.write_text(source.replace(anchor, '&& node scripts/build-web.mjs"'))
 PY
 
-echo "Prepared $source_dir"
+echo "Prepared $source_dir with build tools from $tools_revision"

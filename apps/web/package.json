@@ -7,7 +7,7 @@
     "dev": "pnpm run build:astryx-print-editor && pnpm --dir src/app/file-explorer install --frozen-lockfile && vite",
     "dev:coverage": "pnpm run build:astryx-print-editor && pnpm --dir src/app/file-explorer install --frozen-lockfile && cross-env COVERAGE=true vite",
     "dev:server": "bun deploy/server.ts",
-    "build": "pnpm run build:astryx-print-editor && pnpm run build:astryx-file-explorer && vite build",
+    "build": "pnpm run build:astryx-print-editor && pnpm run build:astryx-file-explorer && node scripts/build-web.mjs",
     "build:astryx-print-editor": "pnpm --dir src/app/canvas-editor install --frozen-lockfile && pnpm --dir src/app/canvas-editor build",
     "clean": "rm -rf dist storybook-static coverage .nyc_output node_modules/.vite node_modules/.cache",
     "type-check": "tsc --noEmit --project tsconfig.web.json",

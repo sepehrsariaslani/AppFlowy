@@ -12,6 +12,7 @@ import { getViteCacheDir } from './vite.cache';
 import compatibilityPolicy from './src/application/compatibility/web-server-compatibility.json';
 import { fileExplorerDevPlugin } from './vite.file-explorer';
 import { lowMemoryMinification } from './vite.low-memory-minify';
+import { optimizedVendorImports } from './vite.optimized-imports';
 import { precompressAssets } from './vite.precompress-assets';
 
 const resourcesPath = path.resolve(__dirname, '../resources');
@@ -224,6 +225,7 @@ export default defineConfig(async ({ command, mode }) => {
       __APPFLOWY_WEB_VERSION__: JSON.stringify(webClientVersion),
     },
     plugins: [
+      isProd ? optimizedVendorImports(__dirname) : undefined,
       lowMemoryBuild ? lowMemoryMinification() : undefined,
       isProd ? precompressAssets() : undefined,
       viteStaticCopy({ targets: ['cmaps', 'standard_fonts', 'wasm'].map((directory) => ({
