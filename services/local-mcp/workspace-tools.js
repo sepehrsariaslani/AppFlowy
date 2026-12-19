@@ -13,7 +13,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { isUuid } from './oauth.js';
 import { cellKeys, digest, filterSchema, queryGridView, queryRows, readRelationCells, personFilterIds, relationFilterIds, sortSchema, ToolError } from './tool-query.js';
 import { appendNativeRowMedia, readNativeMediaItems, applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, exportNativeCells, readNativeGroupIds, readNativeRelationIds, readNativeRow, readNativeRows, readNativeScalarValues, restoreNativeCells, snapshotNativeCells, updateNativeRow } from './native-row.js';
-import { appendDocumentBlocks, findNativePageReferences, containsDocumentBlock, deletableNativeBlock, describeNativeBlock, exportSimpleMarkdown, inspectDocumentReplacement, mutateDocumentBlocks, parseSimpleMarkdown, readDocumentVersion, readSimpleDocumentVersion, readNativeDocument, readNativeRichText, setDocumentRichText, updateDocumentBlock } from './native-document.js';
+import { appendDocumentBlocks, findNativePageReferences, containsDocumentBlock, deletableNativeBlock, describeNativeBlock, exportSimpleMarkdown, inspectDocumentReplacement, mutateDocumentBlocks, parseSimpleMarkdown, readDocumentVersion, readSimpleDocumentVersion, readNativeDocument, readNativeDocumentBlocks, readNativeRichText, setDocumentRichText, updateDocumentBlock } from './native-document.js';
 import * as Y from 'yjs';
 import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSelfRelation, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mergeNativeFieldDescriptors, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeChartNumberColors, setNativeChartNumberColors, readNativeDashboard, readNativeDatabase, readNativeGridQuery, removeNativeLinkedView, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeLinkedView, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, snapshotNativeLinkedView, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { formulaDependencies, formulaFunctions, previewFormula, validateFormula } from './formula-validator.js';
@@ -990,7 +990,7 @@ function flatten(tree) {
   return [tree, ...(Array.isArray(tree.children) ? tree.children.flatMap(flatten) : [])];
 }
 
-async function readPagesInBatches(pages, read) {
+async function readInBatches(pages, read) {
   const results = [];
   for (let i = 0; i < pages.length; i += 4) {
     const batch = await Promise.allSettled(pages.slice(i, i + 4).map(read));
@@ -999,6 +999,28 @@ async function readPagesInBatches(pages, read) {
     results.push(...batch.map((item) => item.value));
   }
   return results;
+}
+
+function attachmentPrefix(origin, workspaceId, pageId) {
+  try { origin = new URL(origin).origin; } catch { throw new ToolError('UPSTREAM_ERROR', 'نشانی محلی فایل تنظیم نشده است.'); }
+  if (!/^https?:\/\//.test(origin)) throw new ToolError('UPSTREAM_ERROR', 'نشانی محلی فایل معتبر نیست.');
+  return `${origin}/api/file_storage/${workspaceId}/v1/blob/${pageId}/`;
+}
+
+async function readPageAttachments({ cloud, token, workspaceId, origin }, pageId, includeRevision = true) {
+  const prefix = attachmentPrefix(origin, workspaceId, pageId);
+  const state = await readNativeDocument({ cloud, token, workspaceId, pageId, includeRevision });
+  try {
+    const { blocks, truncated } = readNativeDocumentBlocks(state.doc);
+    const attachments = [];
+    for (const block of blocks) {
+      if (!['file', 'image', 'video', 'audio', 'pdf'].includes(block.type) || typeof block.data?.url !== 'string') continue;
+      const fileId = block.data.url.startsWith(prefix) ? block.data.url.slice(prefix.length) : block.data.url;
+      if (!new RegExp(storedFileId.pattern).test(fileId) || fileId.length > storedFileId.maxLength) continue;
+      attachments.push({ block_id: block.id, file_id: fileId, name: typeof block.data.name === 'string' ? block.data.name : null });
+    }
+    return { attachments, truncated, ...(includeRevision ? { revision: state.revision } : {}) };
+  } finally { state.doc.destroy(); }
 }
 
 const normalizeTitle = (value) => String(value ?? '').normalize('NFKC').replace(/ي/g, 'ی').replace(/ك/g, 'ک').toLocaleLowerCase('fa').trim();
@@ -3352,19 +3374,27 @@ export async function executeExtended(name, args, context) {
       }
       offset = cursor.offset;
     }
-    const selected = sources.slice(offset, offset + (args.scan_limit ?? 10)), matches = [], truncated = [];
-    for (const source of selected) {
+    const selected = sources.slice(offset, offset + (args.scan_limit ?? 10));
+    const scanned = await readInBatches(selected, async (source) => {
       try {
-        const result = await executeExtended(source.page_id ? 'list_attachments' : 'list_row_attachments', source, context);
+        let result;
+        if (source.page_id) {
+          await workspaceInfo(cloud, token, workspaceId);
+          result = await readPageAttachments(context, source.page_id, false);
+        } else result = await executeExtended('list_row_attachments', source, context);
         const found = result.attachments.filter((item) => normalizeTitle(item.name ?? item.file_id ?? '').includes(query));
-        if (result.truncated || found.length > 50) truncated.push(source);
-        for (const item of found.slice(0, 50)) {
-          matches.push({ ...source, ...(item.block_id ? { block_id: item.block_id, file_id: item.file_id } : { attachment_id: item.id }), name: item.name ?? null });
-        }
+        return { source, found: found.slice(0, 50), truncated: result.truncated || found.length > 50 };
       } catch (error) {
-        if (error.code === 'PERMISSION_DENIED' || error.code === 'RESOURCE_NOT_FOUND' || error.status === 403 || error.status === 404) continue;
+        if (error.code === 'PERMISSION_DENIED' || error.code === 'RESOURCE_NOT_FOUND' || error.status === 403 || error.status === 404) return null;
         throw error;
       }
+    });
+    const matches = [], truncated = [];
+    for (const item of scanned) {
+      if (!item) continue;
+      if (item.truncated) truncated.push(item.source);
+      for (const file of item.found) matches.push({ ...item.source,
+        ...(file.block_id ? { block_id: file.block_id, file_id: file.file_id } : { attachment_id: file.id }), name: file.name ?? null });
     }
     const next = offset + selected.length;
     return { matches, scanned: selected.length, truncated_sources: truncated, has_more: next < sources.length,
@@ -3372,25 +3402,9 @@ export async function executeExtended(name, args, context) {
       ...(!args.page_ids && !args.rows ? { tree_depth: 10 } : {}) };
   }
   if (name === 'list_attachments' || name === 'attach_file_to_page' || name === 'rename_attachment') {
+    if (name === 'list_attachments') return readPageAttachments(context, args.page_id);
     const native = { cloud, token, workspaceId, pageId: args.page_id };
-    let origin;
-    try { origin = new URL(context.origin).origin; } catch { throw new ToolError('UPSTREAM_ERROR', 'نشانی محلی فایل تنظیم نشده است.'); }
-    if (!/^https?:\/\//.test(origin)) throw new ToolError('UPSTREAM_ERROR', 'نشانی محلی فایل معتبر نیست.');
-    const prefix = `${origin}/api/file_storage/${workspaceId}/v1/blob/${args.page_id}/`;
-    if (name === 'list_attachments') {
-      const state = await readNativeDocument(native);
-      try {
-        const { blocks, truncated } = readDocumentVersion(Y.encodeStateAsUpdate(state.doc));
-        const attachments = [];
-        for (const block of blocks) {
-          if (!['file', 'image', 'video', 'audio', 'pdf'].includes(block.type) || typeof block.data?.url !== 'string') continue;
-          const fileId = block.data.url.startsWith(prefix) ? block.data.url.slice(prefix.length) : block.data.url;
-          if (!new RegExp(storedFileId.pattern).test(fileId) || fileId.length > storedFileId.maxLength) continue;
-          attachments.push({ block_id: block.id, file_id: fileId, name: typeof block.data.name === 'string' ? block.data.name : null });
-        }
-        return { attachments, truncated, revision: state.revision };
-      } finally { state.doc.destroy(); }
-    }
+    const prefix = attachmentPrefix(context.origin, workspaceId, args.page_id);
     await assertPageWritable(cloud, token, base, args.page_id);
     if (name === 'rename_attachment') return mutateDocumentBlocks(native, args.expected_revision, 'rename_file', args.block_id, args.name);
     const bytes = await cloud(`/api/file_storage/${workspaceId}/v1/blob/${args.page_id}/${args.file_id}`, token, { binary: true });
@@ -3727,7 +3741,7 @@ export async function executeExtended(name, args, context) {
     }
     const requestedIds = args.page_ids && new Set(args.page_ids);
     const selected = requestedIds ? pages.filter((page) => requestedIds.has(page.view_id)) : pages.slice(0, 50);
-    const documents = (await readPagesInBatches(selected, async (page) => {
+    const documents = (await readInBatches(selected, async (page) => {
       try {
         const state = await readNativeDocument({ cloud, token, workspaceId, pageId: page.view_id, includeRevision: false });
         try { return { page_id: page.view_id, title: typeof page.name === 'string' ? page.name.slice(0, 200) : '',
@@ -3762,7 +3776,7 @@ export async function executeExtended(name, args, context) {
       offset = cursor.offset;
     }
     const end = Math.min(offset + (args.scan_limit ?? 10), pages.length);
-    const matches = await readPagesInBatches(pages.slice(offset, end), async (page) => {
+    const matches = await readInBatches(pages.slice(offset, end), async (page) => {
       try {
         const state = await readNativeDocument({ cloud, token, workspaceId, pageId: page.view_id, includeRevision: false });
         try { return { page, match: findNativePageReferences(state, args.page_id) }; }
@@ -3791,7 +3805,7 @@ export async function executeExtended(name, args, context) {
       throw new ToolError('UPSTREAM_ERROR', 'صفحه جست‌وجو معتبر نیست.', true);
     }
     const candidates = result.items.filter((item) => item.workspace_id === workspaceId && isUuid(item.object_id) && !item.database_row_id && !item.database_id);
-    const items = (await readPagesInBatches(candidates, async (item) => {
+    const items = (await readInBatches(candidates, async (item) => {
       try {
         const page = await pageInfo(cloud, token, base, item.object_id);
         if (page?.view_id !== item.object_id || page.layout !== 0 && page.layout !== 'Document') return null;
@@ -4386,7 +4400,7 @@ export async function executeExtended(name, args, context) {
       if (name === 'get_block') return { page_id: args.page_id, block: describeNativeBlock(state, args.block_id), revision: state.revision };
       if (name === 'get_block_rich_text') return { page_id: args.page_id, block_id: args.block_id,
         runs: readNativeRichText(state, args.block_id), revision: state.revision };
-      return { page_id: args.page_id, ...readDocumentVersion(Y.encodeStateAsUpdate(state.doc)), revision: state.revision };
+      return { page_id: args.page_id, ...readNativeDocumentBlocks(state.doc), revision: state.revision };
     } finally { state.doc.destroy(); }
   }
   if (['list_inline_comments', 'reply_inline_comment', 'resolve_inline_comment'].includes(name)) {

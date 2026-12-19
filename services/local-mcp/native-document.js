@@ -170,42 +170,58 @@ export function readDocumentVersion(bytes) {
   const doc = new Y.Doc();
   try {
     Y.applyUpdate(doc, bytes);
-    const document = doc.getMap('data').get('document');
-    const blocks = document instanceof Y.Map && document.get('blocks');
-    const meta = document instanceof Y.Map && document.get('meta');
-    const children = meta instanceof Y.Map && meta.get('children_map');
-    const texts = meta instanceof Y.Map && meta.get('text_map');
-    const rootId = document instanceof Y.Map && document.get('page_id');
-    const root = blocks instanceof Y.Map && blocks.get(rootId);
-    if (doc.store.pendingStructs || doc.store.pendingDs || !(root instanceof Y.Map) || root.get('ty') !== 'page' ||
-        !(children instanceof Y.Map) || !(texts instanceof Y.Map)) throw new Error('invalid');
-    const result = [], seen = new Set([rootId]);
-    let characters = 0, truncated = false;
-    function visit(parent, depth) {
-      const list = children.get(parent.get('children'));
-      if (!(list instanceof Y.Array) || depth > 20) throw new Error('invalid children');
-      for (const id of list.toArray()) {
-        if (result.length >= 500 || characters >= 100000) { truncated = true; return; }
-        const block = blocks.get(id);
-        if (typeof id !== 'string' || seen.has(id) || !(block instanceof Y.Map) || block.get('parent') !== parent.get('id')) throw new Error('invalid block');
-        seen.add(id);
-        const text = texts.get(block.get('external_id'));
-        const value = text instanceof Y.Text ? text.toString() : '';
-        const clipped = value.slice(0, 100000 - characters);
-        characters += clipped.length;
-        if (clipped.length !== value.length) truncated = true;
-        let data = {};
-        try { data = JSON.parse(block.get('data') ?? '{}'); } catch { throw new Error('invalid data'); }
-        result.push({ id, parent_id: parent.get('id'), type: block.get('ty'), text: clipped, data });
-        if (children.has(block.get('children'))) visit(block, depth + 1);
-      }
-    }
-    visit(root, 0);
-    return { blocks: result, truncated };
+    return documentVersionBlocks(doc);
   } catch (error) {
     if (error instanceof ToolError) throw error;
     throw new ToolError('VERSION_CONFLICT', 'ساختار نسخه سند کامل یا سازگار نیست.');
   } finally { doc.destroy(); }
+}
+
+// Keep the same size limit as a serialized version when reading a live document.
+export function readNativeDocumentBlocks(doc) {
+  if (Y.encodeStateAsUpdate(doc).byteLength > 2 * 1024 * 1024) {
+    throw new ToolError('UPSTREAM_ERROR', 'نسخه سند معتبر نیست.', true);
+  }
+  try { return documentVersionBlocks(doc); }
+  catch (error) {
+    if (error instanceof ToolError) throw error;
+    throw new ToolError('VERSION_CONFLICT', 'ساختار نسخه سند کامل یا سازگار نیست.');
+  }
+}
+
+function documentVersionBlocks(doc) {
+  const document = doc.getMap('data').get('document');
+  const blocks = document instanceof Y.Map && document.get('blocks');
+  const meta = document instanceof Y.Map && document.get('meta');
+  const children = meta instanceof Y.Map && meta.get('children_map');
+  const texts = meta instanceof Y.Map && meta.get('text_map');
+  const rootId = document instanceof Y.Map && document.get('page_id');
+  const root = blocks instanceof Y.Map && blocks.get(rootId);
+  if (doc.store.pendingStructs || doc.store.pendingDs || !(root instanceof Y.Map) || root.get('ty') !== 'page' ||
+      !(children instanceof Y.Map) || !(texts instanceof Y.Map)) throw new Error('invalid');
+  const result = [], seen = new Set([rootId]);
+  let characters = 0, truncated = false;
+  function visit(parent, depth) {
+    const list = children.get(parent.get('children'));
+    if (!(list instanceof Y.Array) || depth > 20) throw new Error('invalid children');
+    for (const id of list.toArray()) {
+      if (result.length >= 500 || characters >= 100000) { truncated = true; return; }
+      const block = blocks.get(id);
+      if (typeof id !== 'string' || seen.has(id) || !(block instanceof Y.Map) || block.get('parent') !== parent.get('id')) throw new Error('invalid block');
+      seen.add(id);
+      const text = texts.get(block.get('external_id'));
+      const value = text instanceof Y.Text ? text.toString() : '';
+      const clipped = value.slice(0, 100000 - characters);
+      characters += clipped.length;
+      if (clipped.length !== value.length) truncated = true;
+      let data = {};
+      try { data = JSON.parse(block.get('data') ?? '{}'); } catch { throw new Error('invalid data'); }
+      result.push({ id, parent_id: parent.get('id'), type: block.get('ty'), text: clipped, data });
+      if (children.has(block.get('children'))) visit(block, depth + 1);
+    }
+  }
+  visit(root, 0);
+  return { blocks: result, truncated };
 }
 
 // Restoring through the block editor is lossless only for these plain root
