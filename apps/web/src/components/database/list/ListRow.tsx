@@ -14,6 +14,7 @@ import {
   useRowCommentCount,
   useRowMetaSelector,
 } from '@/application/database-yjs';
+import { readButtonProperty } from '@/application/database-yjs/button-property';
 import type { Column, Row } from '@/application/database-yjs';
 import type { RelationTypeOption } from '@/application/database-yjs/fields/relation/relation.type';
 import { boardColumnTint } from '@/application/database-yjs/board-column-color';
@@ -104,6 +105,7 @@ function ListRelationPropertyCell(props: ListPropertyCellProps) {
 function ListEditablePropertyCell({ field, leading, rowId, existingRelationTarget }:
   ListPropertyCellProps & { existingRelationTarget?: RelationTypeOption }) {
   const cell = useCellSelector({ fieldId: field.fieldId, rowId });
+  const { field: liveField } = useFieldSelector(field.fieldId);
   const { t } = useTranslation();
   const readOnly = useReadOnly();
   const { canWrite, dataSource, localSubtable } = useDatabaseContext();
@@ -112,11 +114,12 @@ function ListEditablePropertyCell({ field, leading, rowId, existingRelationTarge
   const minWidth = leading ? getListLeadingFieldMinWidth(field.fieldType) : undefined;
   const fieldReadOnly = field.localSubtableField ? !localSubtable?.canWrite : readOnly;
   const fieldCanWrite = field.localSubtableField ? Boolean(localSubtable?.canWrite) : canWrite !== false;
-  const editable = !fieldReadOnly && fieldCanWrite && dataSource?.type !== 'history' && isLoaded &&
+  const button = Boolean(readButtonProperty(liveField));
+  const editable = !button && !fieldReadOnly && fieldCanWrite && dataSource?.type !== 'history' && isLoaded &&
     (field.fieldType === FieldType.Relation
       ? canWrite === true && Boolean(existingRelationTarget)
       : field.fieldType !== undefined && EDITABLE_LIST_PROPERTY_TYPES.has(field.fieldType));
-  const interactive = field.fieldType === FieldType.Checkbox || editable;
+  const interactive = button || field.fieldType === FieldType.Checkbox || editable;
   const label = t('list.editProperty', { name: field.fieldName || t('list.propertyFallback') });
 
   useEffect(() => {
@@ -134,7 +137,7 @@ function ListEditablePropertyCell({ field, leading, rowId, existingRelationTarge
         !leading && 'shrink-0 pl-3 rtl:pl-0 rtl:pr-3'
       )}
       data-field-id={field.fieldId}
-      data-list-interactive={editable ? 'true' : undefined}
+      data-list-interactive={editable || button ? 'true' : undefined}
       data-testid={`list-field-${field.fieldId}-${rowId}`}
       aria-label={editable ? label : undefined}
       role={editable && !editing ? 'button' : undefined}

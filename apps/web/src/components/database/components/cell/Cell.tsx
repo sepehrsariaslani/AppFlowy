@@ -1,7 +1,8 @@
 import { isEqual } from 'lodash-es';
-import { FC, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { FC, lazy, ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { readButtonProperty } from '@/application/database-yjs/button-property';
 import { parseYDatabaseCellToCell } from '@/application/database-yjs/cell.parse';
 import { CellProps, Cell as CellType } from '@/application/database-yjs/cell.type';
 import { useDatabaseContextOptional } from '@/application/database-yjs/context';
@@ -26,6 +27,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { FileMediaCell } from 'src/components/database/components/cell/file-media';
 
 import { PersonCell } from './person';
+
+const ButtonPropertyCell = lazy(() =>
+  import('@/components/database/components/property/button/ButtonPropertyCell').then(({ ButtonPropertyCell: Component }) => ({ default: Component }))
+);
 
 /** Rollup and Formula cells compute their value; every other cell reads it from the row. */
 export function isComputedCellType(fieldType: FieldType) {
@@ -162,7 +167,7 @@ function EditNotSupportedText() {
   return <>{t('common.editNotSupported')}</>;
 }
 
-export function Cell(props: CellProps<CellType>) {
+export function Cell(props: CellProps<CellType> & { disableButtonActions?: boolean }) {
   const { rowId, fieldId, style, wrap, isHovering } = props;
   const { field } = useFieldSelector(fieldId);
   const context = useDatabaseContextOptional();
@@ -203,6 +208,10 @@ export function Cell(props: CellProps<CellType>) {
         return TextCell;
     }
   }, [fieldType]) as FC<CellProps<CellType>>;
+
+  if (!isLocalSubtableField && readButtonProperty(field)) return <Suspense fallback={null}>
+    <ButtonPropertyCell fieldId={fieldId} rowId={rowId} disabled={props.disableButtonActions} />
+  </Suspense>;
 
   if (fieldType === FieldType.CreatedTime || fieldType === FieldType.LastEditedTime) {
     const attrName = fieldType === FieldType.CreatedTime ? YjsDatabaseKey.created_at : YjsDatabaseKey.last_modified;

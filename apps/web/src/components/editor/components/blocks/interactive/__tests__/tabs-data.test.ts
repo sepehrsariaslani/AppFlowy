@@ -13,7 +13,7 @@ import { BlockType, CollabOrigin, YjsEditorKey } from '@/application/types';
 import { handleBlockDrop } from '@/components/editor/components/drag-drop/handleBlockDrop';
 import { resolveSiblingSelection, runStructuralEdit } from '@/components/editor/utils/structural-selection';
 
-import { addTab, initializeTabs, removeTab } from '../tabs-data';
+import { addTab, initializeTabs, movePageContentToTab, removeTab } from '../tabs-data';
 
 function setup(type: BlockType = BlockType.TabsBlock) {
   const doc = withTestingYDoc('page');
@@ -134,5 +134,62 @@ it('initializes tabs immediately after converting a paragraph and moves blocks b
     expect(firstChildren.length).toBe(1);
     expect(secondChildren.toArray()).toEqual([moving, target]);
     expect(handleBlockDrop({ editor: f.editor, sourceBlockId: extraId, targetBlockId: target, edge: 'bottom' })).toBe(false);
+  } finally { f.dispose(); }
+});
+
+it('moves existing page blocks into a tab and back without changing their identities', () => {
+  const f = setup();
+
+  try {
+    const tabId = addTab(f.editor, f.id, 'تب')!;
+    const page = getBlock('page', f.root);
+    const siblings = getChildrenArray(page.get(YjsEditorKey.block_children), f.root);
+    const tab = getBlock(tabId, f.root);
+    const children = getChildrenArray(tab.get(YjsEditorKey.block_children), f.root);
+    const ids: string[] = [];
+
+    runStructuralEdit(f.editor, () => f.doc.transact(() => {
+      for (let i = 0; i < 2; i++) {
+        const block = createBlock(f.root, { ty: BlockType.Paragraph, data: {} });
+        const id = block.get(YjsEditorKey.block_id);
+        updateBlockParent(f.root, block, page, siblings.length);
+        getText(block.get(YjsEditorKey.block_external_id), f.root).insert(0, 'متن ' + i);
+        ids.push(id);
+      }
+    }, CollabOrigin.LocalManual));
+    const original = children.toArray();
+    expect(movePageContentToTab(f.editor, f.id, tabId, true)).toBe(true);
+    expect(siblings.toArray()).toEqual([f.id]);
+    expect(children.toArray()).toEqual([...ids, ...original]);
+    expect(getBlock(ids[0], f.root).get(YjsEditorKey.block_parent)).toBe(tabId);
+    expect(f.editor.children).toEqual(yDocToSlateContent(f.doc)?.children);
+    f.editor.undo();
+    expect(siblings.toArray()).toEqual([f.id, ...ids]);
+    f.editor.redo();
+    expect(movePageContentToTab(f.editor, f.id, tabId, false)).toBe(true);
+    expect(siblings.toArray()).toEqual([f.id, ...ids, ...original]);
+    expect(children.length).toBe(1);
+    expect(getBlock(ids[0], f.root).get(YjsEditorKey.block_parent)).toBe('page');
+    expect(f.editor.children).toEqual(yDocToSlateContent(f.doc)?.children);
+    f.editor.undo();
+    expect(children.toArray()).toEqual([...ids, ...original]);
+    expect(f.editor.children).toEqual(yDocToSlateContent(f.doc)?.children);
+    f.editor.redo();
+    expect(siblings.toArray()).toEqual([f.id, ...ids, ...original]);
+    expect(f.editor.children).toEqual(yDocToSlateContent(f.doc)?.children);
+  } finally { f.dispose(); }
+});
+
+it('does not move locked blocks or content into an unrelated tab', () => {
+  const f = setup();
+
+  try {
+    const tab = addTab(f.editor, f.id, 'تب')!;
+    const before = Y.encodeStateAsUpdate(f.doc);
+
+    expect(movePageContentToTab(f.editor, f.id, 'missing', true)).toBe(false);
+    f.editor.isElementReadOnly = () => true;
+    expect(movePageContentToTab(f.editor, f.id, tab, false)).toBe(false);
+    expect(Y.encodeStateAsUpdate(f.doc)).toEqual(before);
   } finally { f.dispose(); }
 });

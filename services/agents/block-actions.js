@@ -34,6 +34,23 @@ export async function executeBlockAction(input, principal, { auth, store, messag
     if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Problem(400, 'invalid_arguments');
     return await integrations.execute(principal, tool, args);
   }
+  if (input.type === 'append_row_content') {
+    const database_id = requireId(input.args?.database_id);
+    const row_id = requireId(input.args?.row_id);
+    const markdown = input.args?.markdown;
+    if (typeof markdown !== 'string' || markdown.length > 50000 || !markdown.trim()) throw new Problem(400, 'invalid_text');
+    const token = await auth.workspace(principal);
+    const context = { cloud: auth.cloud, token, workspaceId: principal.workspace, userId: principal.user, scope: 'write' };
+    const current = await executeExtended('get_row_document', { database_id, row_id, include_revision: true }, context);
+    try {
+      return await executeExtended('append_row_markdown', {
+        database_id, row_id, markdown, expected_revision: current.revision, idempotency_key: randomUUID(),
+      }, context);
+    } catch (error) {
+      if (error?.code === 'PARTIAL_FAILURE') throw new Problem(409, 'action_uncertain');
+      throw error;
+    }
+  }
   if (input.type === 'list_rows') {
     const database_id = requireId(input.args?.database_id);
     const search = textValue(input.args?.query ?? '', 500);

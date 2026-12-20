@@ -1,6 +1,8 @@
+import { MousePointerClick } from 'lucide-react';
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { readButtonProperty, useSetButtonProperty } from '@/application/database-yjs/button-property';
 import { FieldType, FieldVisibility, useFieldSelector, useFieldVisibility } from '@/application/database-yjs';
 import {
   useDuplicatePropertyDispatch,
@@ -44,6 +46,12 @@ import { TextareaAutosize } from '@/components/ui/textarea-autosize';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Log } from '@/utils/log';
 
+const ButtonPropertySettings = lazy(() =>
+  import('@/components/database/components/property/button/ButtonPropertySettings').then(
+    ({ ButtonPropertySettings: Component }) => ({ default: Component })
+  )
+);
+
 const FormulaEditorDialog = lazy(() =>
   import('@/components/database/components/property/formula/FormulaEditorDialog').then(
     ({ FormulaEditorDialog: Component }) => ({ default: Component })
@@ -73,6 +81,9 @@ function PropertyMenu({
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [relationDialogOpen, setRelationDialogOpen] = useState(false);
   const [formulaDialogOpen, setFormulaDialogOpen] = useState(false);
+  const [buttonDialogOpen, setButtonDialogOpen] = useState(false);
+  const button = readButtonProperty(field);
+  const setButtonProperty = useSetButtonProperty();
   const switchType = useSwitchPropertyType();
   const updatePropertyName = useUpdatePropertyNameDispatch(fieldId);
   const updatePropertyDescription = useUpdatePropertyDescriptionDispatch(fieldId);
@@ -96,6 +107,11 @@ function PropertyMenu({
 
   // The editor is a dialog owned here, not by the menu content: the content
   // unmounts when the dropdown closes, and the dialog must outlive it.
+  const handleRequestButton = useCallback(() => {
+    onOpenChangeRef.current?.(false);
+    setButtonDialogOpen(true);
+  }, []);
+
   const handleRequestFormula = useCallback(() => {
     onOpenChangeRef.current?.(false);
     setFormulaDialogOpen(true);
@@ -107,6 +123,7 @@ function PropertyMenu({
 
       try {
         await switchType(fieldId, FieldType.Relation);
+        if (button) setButtonProperty(fieldId);
         updatePropertyName(result.fieldName);
         await updateRelationTypeOption({
           database_id: result.relatedDatabaseId,
@@ -119,7 +136,7 @@ function PropertyMenu({
         Log.warn('[PropertyMenu] Failed to create relation field', { fieldId, error });
       }
     },
-    [fieldId, switchType, updatePropertyName, updateRelationTypeOption]
+    [fieldId, switchType, updatePropertyName, updateRelationTypeOption, button, setButtonProperty]
   );
   const operations = useMemo(
     () => [
@@ -213,9 +230,13 @@ function PropertyMenu({
                 fieldId={fieldId}
                 onRequestRelation={handleRequestRelation}
                 onRequestFormula={handleRequestFormula}
+                onRequestButton={handleRequestButton}
               />
             ))}
 
+          {button && <DropdownMenuItem onSelect={handleRequestButton}>
+            <MousePointerClick size={16} />{t('interactiveBlocks.configure')}
+          </DropdownMenuItem>}
           {propertyContent}
           <div className='space-y-1 px-2 py-2' data-testid='property-description-editor'>
             <label htmlFor={`property-description-${fieldId}`} className='text-xs font-medium text-text-secondary'>
@@ -271,6 +292,9 @@ function PropertyMenu({
         onOpenChange={setRelationDialogOpen}
         onCreate={handleCreateRelation}
       />
+      {buttonDialogOpen && <Suspense fallback={null}>
+        <ButtonPropertySettings fieldId={fieldId} onClose={() => setButtonDialogOpen(false)} />
+      </Suspense>}
       {formulaDialogOpen ? (
         <Suspense fallback={null}>
           <FormulaEditorDialog fieldId={fieldId} open={formulaDialogOpen} onOpenChange={setFormulaDialogOpen} />

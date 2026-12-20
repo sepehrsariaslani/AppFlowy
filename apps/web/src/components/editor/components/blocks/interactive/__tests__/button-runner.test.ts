@@ -9,7 +9,11 @@ import { createBlock, getBlock, getChildrenArray, updateBlockParent } from '@/ap
 import { BlockType, CollabOrigin, YjsEditorKey } from '@/application/types';
 import { EditorContextState } from '@/components/editor/EditorContext';
 
-import { runButtonActions } from '../button-runner';
+import { agentApi } from '@/components/app/agents/api';
+
+import { runButtonActions, runConfiguredButtonActions } from '../button-runner';
+
+jest.mock('@/components/app/agents/api', () => ({ agentApi: jest.fn(), saveItem: jest.fn() }));
 
 function setup() {
   const doc = withTestingYDoc('page');
@@ -94,4 +98,51 @@ it('reserves URL windows before actions and closes them when cancelled', async (
     expect(popup.location.replace).not.toHaveBeenCalled();
     expect(popup.close).toHaveBeenCalled();
   } finally { open.mockRestore(); f.dispose(); }
+});
+
+it('stops a row button when permission changes between actions', async () => {
+  let writable = true;
+  const inserted: string[] = [];
+
+  await expect(runConfiguredButtonActions({
+    row: { databaseId: 'database', rowId: 'row' },
+    canRun: () => writable,
+    insertContent: markdown => { inserted.push(markdown); writable = false; },
+  }, { workspaceId: 'workspace', viewId: 'database' }, [
+    { type: 'insert_content', markdown: '{{row_id}}' },
+    { type: 'insert_content', markdown: 'بعدی' },
+  ], () => true, () => undefined)).rejects.toThrow('changed');
+  expect(inserted).toEqual(['row']);
+});
+
+it('rejects current-row actions outside a database before writing', async () => {
+  const f = setup();
+
+  try {
+    const before = Y.encodeStateAsUpdate(f.doc);
+
+    await expect(runButtonActions(f.editor, f.id, f.context, [
+      { type: 'insert_content', markdown: 'متن' },
+      { type: 'edit_current_row', cells_json: '{}' },
+    ], () => true, () => undefined)).rejects.toThrow('invalidAction');
+    expect(Y.encodeStateAsUpdate(f.doc)).toEqual(before);
+  } finally { f.dispose(); }
+});
+
+it('updates the clicked row with expanded values using the authenticated action API', async () => {
+  jest.mocked(agentApi).mockResolvedValue({});
+  const progress: number[] = [];
+
+  await expect(runConfiguredButtonActions({
+    row: { databaseId: 'database', rowId: 'row-1' },
+    canRun: () => true,
+    insertContent: () => { throw new Error('unexpected insertion'); },
+  }, { workspaceId: 'workspace', viewId: 'page' }, [
+    { type: 'edit_current_row', cells_json: '{"title":"{{row_id}}"}' },
+  ], () => true, count => progress.push(count))).resolves.toBe('completed');
+  expect(agentApi).toHaveBeenCalledWith('workspace', 'block-actions', 'POST', {
+    type: 'update_database_row',
+    args: { database_id: 'database', row_id: 'row-1', cells_json: '{"title":"row-1"}' },
+  });
+  expect(progress).toEqual([1]);
 });

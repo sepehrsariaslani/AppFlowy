@@ -1,3 +1,4 @@
+import { Settings2 } from 'lucide-react';
 import { createContext, forwardRef, memo, useContext, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Element } from 'slate';
@@ -7,11 +8,13 @@ import { YjsEditor } from '@/application/slate-yjs';
 import { CustomEditor } from '@/application/slate-yjs/command';
 import { BlockType } from '@/application/types';
 import { BlockNode, EditorElementProps } from '@/components/editor/editor.type';
+import { notify } from '@/components/_shared/notify';
 import { Button } from '@/components/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 
 import { canEditInteractiveBlock, TabData } from './block-data';
-import { addTab, removeTab } from './tabs-data';
+import { addTab, movePageContentToTab, removeTab } from './tabs-data';
 
 const ActiveTab = createContext<string | undefined>(undefined);
 
@@ -68,6 +71,20 @@ export const TabsBlock = memo(forwardRef<HTMLDivElement, EditorElementProps<Bloc
               if (id) setActive(id);
             }}>+ {t('interactiveBlocks.addTab')}</Button>
             {activeId && <>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button type='button' variant='ghost' size='icon-sm' aria-label={t('interactiveTabs.tabSettings')}>
+                    <Settings2 size={16} aria-hidden />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align='end'>
+                  {([true, false] as const).map(intoTab => <DropdownMenuItem key={String(intoTab)} onSelect={() => {
+                    if (editable() && window.confirm(t(intoTab ? 'interactiveTabs.moveIntoConfirm' : 'interactiveTabs.moveOutConfirm'))) {
+                      if (!movePageContentToTab(editor, node.blockId, activeId, intoTab)) notify.error(t('interactiveTabs.moveFailed'));
+                    }
+                  }}>{t(intoTab ? 'interactiveTabs.moveIntoTab' : 'interactiveTabs.moveOutTab')}</DropdownMenuItem>)}
+                </DropdownMenuContent>
+              </DropdownMenu>
               <Button type='button' variant='ghost' size='sm' onClick={() => {
                 const tab = tabs.find((item) => item.blockId === activeId);
 

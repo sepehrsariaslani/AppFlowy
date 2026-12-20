@@ -1,7 +1,10 @@
+import { MousePointerClick } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FieldType, isAIFieldType, useFieldSelector } from '@/application/database-yjs';
+import { useDatabaseContext } from '@/application/database-yjs/context';
+import { readButtonProperty, useSetButtonProperty } from '@/application/database-yjs/button-property';
 import { useSwitchPropertyType } from '@/application/database-yjs/dispatch';
 import { YjsDatabaseKey } from '@/application/types';
 import { useAIEnabled } from '@/components/app/app.hooks';
@@ -49,17 +52,22 @@ export function PropertySelectTrigger({
   disabled,
   onRequestRelation,
   onRequestFormula,
+  onRequestButton,
 }: {
   fieldId: string;
   disabled?: boolean;
   onRequestRelation?: () => void;
   /** Called after a switch to Formula so the host can open the editor right away. */
   onRequestFormula?: () => void;
+  onRequestButton?: () => void;
 }) {
   const { field } = useFieldSelector(fieldId);
   const type = Number(field?.get(YjsDatabaseKey.type)) as unknown as FieldType;
   const { t } = useTranslation();
   const switchType = useSwitchPropertyType();
+  const setButtonProperty = useSetButtonProperty();
+  const { readOnly, canWrite, dataSource } = useDatabaseContext();
+  const button = readButtonProperty(field);
   const aiEnabled = useAIEnabled();
   const selectableProperties = useMemo(
     () => (aiEnabled ? properties : properties.filter((property) => !isAIFieldType(property))),
@@ -72,11 +80,25 @@ export function PropertySelectTrigger({
     if (!aiEnabled && isAIFieldType(property)) return false;
 
     try {
-      await switchType(fieldId, property, { previous: getFieldTypeName(type, t), next: getFieldTypeName(property, t) });
+      await switchType(fieldId, property, { previous: button ? t('interactiveBlocks.button') : getFieldTypeName(type, t), next: getFieldTypeName(property, t) });
+      if (button) setButtonProperty(fieldId);
       return true;
     } catch (error) {
       Log.warn('[PropertySelectTrigger] Failed to switch field type', { fieldId, property, error });
       return false;
+    }
+  };
+
+  const selectButton = async () => {
+    if (disabled || readOnly || canWrite === false || dataSource) return;
+    try {
+      if (!button) {
+        await switchType(fieldId, FieldType.RichText, { previous: getFieldTypeName(type, t), next: t('interactiveBlocks.button') });
+        setButtonProperty(fieldId, { label: t('interactiveBlocks.newButton'), actions: [] });
+      }
+      onRequestButton?.();
+    } catch (error) {
+      Log.warn('[PropertySelectTrigger] Failed to create button property', { fieldId, error });
     }
   };
 
@@ -115,11 +137,18 @@ export function PropertySelectTrigger({
     <DropdownMenuGroup>
       <DropdownMenuSub open={open} onOpenChange={setOpen}>
         <DropdownMenuSubTrigger data-testid="property-type-trigger" disabled={disabled}>
-          <FieldTypeIcon type={type} />
-          <FieldLabel type={type} />
+          {button ? <><MousePointerClick size={16} /><span>{t('interactiveBlocks.button')}</span></> :
+            <><FieldTypeIcon type={type} /><FieldLabel type={type} /></>}
         </DropdownMenuSubTrigger>
         <DropdownMenuPortal>
           <DropdownMenuSubContent className="appflowy-scroller max-h-[450px] overflow-y-auto">
+            <DropdownMenuItem data-testid='property-type-button' onSelect={(event) => {
+              event.preventDefault();
+              setOpen(false);
+              void selectButton();
+            }}>
+              <MousePointerClick size={16} />{t('interactiveBlocks.button')}
+            </DropdownMenuItem>
             {selectableProperties.map((property) => {
               const isUnsupported = unsupportedFieldTypes.includes(property);
 

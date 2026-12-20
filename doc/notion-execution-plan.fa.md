@@ -1,5 +1,15 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## محتوای تب و دکمهٔ ویژگی جدول — ۲۰۲۶-۱۲-۲۰
+
+- تنظیمات تب انتقال بلوک‌های پس از گروه به تب انتخاب‌شده و بازگرداندن محتوای تب را انجام می‌دهد. شناسه و زیرمحتوای بلوک حفظ می‌شوند. جابه‌جایی از مسیر مشترک ویرایشگر و با بررسی قفل و دسترسی انجام می‌شود.
+- ویژگی «دکمه» در انتخاب نوع ویژگی، جدول، فهرست و کارت نمایش داده می‌شود. تنظیمات مشترک ستون و اجرای جداگانهٔ هر ردیف، ویرایش همین ردیف، درج محتوا در سند ردیف و ویرایش مقدار ویژگی‌ها با نام آن‌ها افزوده شدند. نمای JSON برای مقدارهای پیچیده در دسترس است.
+- پیکربندی دکمه در گزینهٔ نسخه‌دار ویژگی متن ذخیره می‌شود تا نوع ذخیره‌سازی سازگار بماند. نمایش و اجرای دکمه در این مرحله ویژهٔ وب است. ایجاد صفحهٔ فرزند از دکمهٔ جدول زیر صفحهٔ جدول انجام می‌شود.
+- فایل‌های وب `apps/web/src/application/database-yjs/button-property.ts` و آزمون آن، `apps/web/src/components/database/components/{cell/Cell.tsx,field/CardField.tsx,field/FieldCustomIcon.tsx,property/PropertyMenu.tsx,property/PropertySelectTrigger.tsx,property/button/*}` و `apps/web/src/components/database/list/{ListCell.tsx,ListRow.tsx}` تغییر کردند.
+- فایل‌های `apps/web/src/components/editor/components/blocks/interactive/{TabsBlock.tsx,tabs-data.ts,TemplateButton.tsx,ButtonActionsEditor.tsx,ButtonCellValuesEditor.tsx,button-data.ts,button-icons.ts,button-runner.ts,__tests__/*}`، آزمون `apps/web/playwright/e2e/integrations/interactive-blocks.spec.ts` و ترجمه‌های `apps/web/src/@types/translations/{fa.json,en.json}` به‌روز شدند. مسیر `apps/web/src/application/slate-yjs/utils/applyToSlate.ts` برای بازچینی پس از واگرد انتقال و حذف جای خالی اصلاح شد.
+- مسیر نوشتن سند ردیف با بررسی مجوز و نسخه در `services/agents/block-actions.js` و آزمون `services/agents/block-actions.test.js` افزوده شد. ۲۴ آزمون Jest در ۷ مجموعه و ۷ آزمون Node موفق بودند. آزمون مرورگر انتقال محتوا و بازخوانی صفحه را با دادهٔ آزمایشی بررسی کرد. آزمون بازچینی و واگرد موفق بود. بررسی کامل نوع‌ها و ESLint نوع‌آگاه در زمان تعیین‌شده پایان نیافتند. بررسی سبک قواعد قلاب‌ها و متغیرهای بلااستفاده موفق بود.
+- پیش‌نمایش زندهٔ Vite روی `http://127.0.0.1:8003` فعال است. مسیر محلی ۸۰۳۰ به سرویس ایجنت محیط آزمایشی وصل شد. اجرای درج محتوای ردیف به نسخهٔ تازهٔ سرویس ایجنت نیاز دارد. پذیرش با حساب واقعی و انتشار سرویس انجام نشده است. گام بعد آزمون یکپارچهٔ دکمه با حساب آزمایشی پس از انتشار سرویس سازگار است.
+
 ## مهارت زیرجدول و آیکون MCP — ۲۰۲۶-۱۲-۲۰
 
 - نسخهٔ MCP به ۱٫۷۱٫۰ رسید. راهنمای پروژه و تسک مسیر استفادهٔ دوباره از رابطه، ساخت زیرجدول و بررسی سمت معکوس را شرح می‌دهد. راهنمای آیکون فضای کاری انتخاب آیکون کتابخانهٔ وب و رنگ را برای صفحه و پایگاه توضیح می‌دهد.

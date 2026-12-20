@@ -1,6 +1,8 @@
 import DOMPurify from 'dompurify';
+import { MousePointerClick } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 
+import { readButtonProperty } from '@/application/database-yjs/button-property';
 import { FieldType, useFieldSelector } from '@/application/database-yjs';
 import { YjsDatabaseKey } from '@/application/types';
 import { FieldTypeIcon } from '@/components/database/components/field/FieldTypeIcon';
@@ -53,7 +55,9 @@ function FieldCustomIcon({
     );
   }, [iconContent, className, props]);
 
-  return icon || <FieldTypeIcon type={type} className={cn('icon h-5 w-5', className)} />;
+  if (icon) return icon;
+  if (readButtonProperty(field)) return <MousePointerClick className={cn('icon h-5 w-5 text-text-secondary', className)} />;
+  return <FieldTypeIcon type={type} className={cn('icon h-5 w-5', className)} />;
 }
 
 export default FieldCustomIcon;

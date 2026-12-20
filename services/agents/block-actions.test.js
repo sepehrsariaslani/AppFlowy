@@ -69,3 +69,34 @@ test('only executes tools enabled on the current user’s connected MCP account'
   assert.deepEqual(await executeBlockAction({ type: 'run_integration', args }, principal, dependencies), { ok: true });
   assert.deepEqual(calls, [[principal, tool, { text: 'سلام' }]]);
 });
+
+test('row content rejects invalid targets and text before contacting Cloud', async () => {
+  const database_id = '11111111-1111-4111-8111-111111111111';
+  const row_id = '22222222-2222-4222-8222-222222222222';
+  const auth = { workspace() { throw new Error('unexpected network access'); } };
+
+  await assert.rejects(executeBlockAction({ type: 'append_row_content', args: { database_id, row_id: 'bad', markdown: 'متن' } },
+    principal, { auth }), { code: 'invalid_id' });
+  await assert.rejects(executeBlockAction({ type: 'append_row_content', args: { database_id, row_id, markdown: ' ' } },
+    principal, { auth }), { code: 'invalid_text' });
+});
+
+test('row content cannot write to a database without Cloud permission', async () => {
+  const database_id = '11111111-1111-4111-8111-111111111111';
+  const row_id = '22222222-2222-4222-8222-222222222222';
+  const workspace = '33333333-3333-4333-8333-333333333333';
+  const requests = [];
+  const auth = {
+    workspace: async () => 'token',
+    cloud: async (path) => {
+      requests.push(path);
+      if (path === '/api/workspace?include_role=true') return [{ workspace_id: workspace, role: 'Member' }];
+      if (path.includes('/permission')) return { object_id: database_id, collab_type: 1, can_read: false };
+      return { workspace_id: principal.workspace, role: 1 };
+    },
+  };
+
+  await assert.rejects(executeBlockAction({ type: 'append_row_content', args: { database_id, row_id, markdown: 'متن' } },
+    { ...principal, workspace }, { auth }), { code: 'PERMISSION_DENIED' });
+  assert.equal(requests.some(path => path.includes('/collab/')), true);
+});

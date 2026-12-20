@@ -8,6 +8,7 @@ import {
   useFieldSelector,
   useReadOnly,
 } from '@/application/database-yjs';
+import { readButtonProperty } from '@/application/database-yjs/button-property';
 import type { Column } from '@/application/database-yjs';
 import type { Cell as DatabaseCell, FileMediaCellDataItem } from '@/application/database-yjs/cell.type';
 import { useUpdateCellDispatch } from '@/application/database-yjs/dispatch';
@@ -232,6 +233,9 @@ export function ListCell({
   showPersonNames?: boolean;
   disableEditing?: boolean;
 }) {
+  const { field: liveField } = useFieldSelector(field.fieldId);
+
+  if (readButtonProperty(liveField)) return <Cell fieldId={field.fieldId} rowId={rowId} disableButtonActions={disableEditing} />;
   switch (field.fieldType) {
     case FieldType.Checkbox:
       return <ListCheckboxCell cell={cell} fieldId={field.fieldId} fieldName={field.fieldName} rowId={rowId} disableEditing={disableEditing} />;

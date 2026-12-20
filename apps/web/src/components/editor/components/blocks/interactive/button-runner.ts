@@ -35,15 +35,36 @@ export async function runButtonActions(
   editor: YjsEditor, blockId: string, context: EditorContextState, actions: ButtonAction[],
   confirm: (message: string, reason?: 'agent' | 'email' | 'integration') => boolean, progress: (count: number) => void
 ): Promise<'completed' | 'cancelled'> {
-  const plan = expandActions(actions);
+  let anchor = blockId;
+
+  return runConfiguredButtonActions({
+    canRun: () => canEditInteractiveBlock(editor, blockId, BlockType.TemplateButtonBlock),
+    insertContent: markdown => { anchor = insertAfter(editor, anchor, markdown); },
+  }, context, actions, confirm, progress);
+}
+
+type ButtonRunTarget = {
+  canRun: () => boolean;
+  insertContent: (markdown: string) => void | Promise<void>;
+  row?: { databaseId: string; rowId: string };
+};
+
+export async function runConfiguredButtonActions(
+  target: ButtonRunTarget, context: Pick<EditorContextState, 'workspaceId' | 'viewId' | 'navigateToView'>,
+  actions: ButtonAction[],
+  confirm: (message: string, reason?: 'agent' | 'email' | 'integration') => boolean, progress: (count: number) => void
+): Promise<'completed' | 'cancelled'> {
+  if (actions.length > 8) throw new Error('invalidAction');
+  const plan = expandActions(actions, target.row ? { row_id: target.row.rowId, database_id: target.row.databaseId } : {});
 
   // Validate navigation before any earlier action can write data.
   for (const action of plan) {
+    if (action.type === 'edit_current_row' && !target.row) throw new Error('invalidAction');
+    if (target.row && action.type === 'insert_content' && action.markdown.length > 50000) throw new Error('invalidAction');
     if (action.type === 'open_url' && !safeButtonUrl(action.url)) throw new Error('invalidUrl');
     if ((action.type === 'open_page' || action.type === 'open_form') && !context.navigateToView) throw new Error('unavailable');
   }
 
-  let anchor = blockId;
   let completed = 0;
   const call = (type: string, args: Record<string, string>) =>
     agentApi(context.workspaceId, 'block-actions', 'POST', { type, args });
@@ -62,10 +83,10 @@ export async function runButtonActions(
     }
 
     for (const action of plan) {
-      if (!canEditInteractiveBlock(editor, blockId, BlockType.TemplateButtonBlock)) throw new Error('changed');
+      if (!target.canRun()) throw new Error('changed');
       switch (action.type) {
         case 'insert_content':
-          anchor = insertAfter(editor, anchor, action.markdown);
+          await target.insertContent(action.markdown);
           break;
         case 'create_child_page':
           await call('create_page', { parent_id: context.viewId, name: action.page_title, body: action.markdown || '' });
@@ -78,10 +99,13 @@ export async function runButtonActions(
           break;
         case 'edit_pages':
           for (const rowId of [...new Set(action.row_ids.split(',').map(id => id.trim()))]) {
-            if (!canEditInteractiveBlock(editor, blockId, BlockType.TemplateButtonBlock)) throw new Error('changed');
+            if (!target.canRun()) throw new Error('changed');
             await call('update_database_row', { database_id: action.database_id, row_id: rowId, cells_json: action.cells_json });
           }
 
+          break;
+        case 'edit_current_row':
+          await call('update_database_row', { database_id: target.row!.databaseId, row_id: target.row!.rowId, cells_json: action.cells_json });
           break;
         case 'send_notification':
           await call('send_notification', { user_id: action.user_id, message: action.message });
@@ -117,7 +141,7 @@ export async function runButtonActions(
           if (!confirm(action.message, 'agent')) return 'cancelled';
           const agent = await agentApi<Agent>(context.workspaceId, 'objects/agent/' + encodeURIComponent(action.agent_id));
 
-          if (!agent.data.model || !canEditInteractiveBlock(editor, blockId, BlockType.TemplateButtonBlock)) throw new Error('unavailable');
+          if (!agent.data.model || !target.canRun()) throw new Error('unavailable');
           const chat = await saveItem<{ name: string }>(context.workspaceId, 'chat', {
             name: agent.data.name, agentId: agent.id, approvalMode: agent.data.approvalMode,
           });

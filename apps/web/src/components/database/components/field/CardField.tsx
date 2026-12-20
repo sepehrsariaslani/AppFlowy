@@ -1,6 +1,7 @@
 import { ComponentProps, CSSProperties, memo, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { readButtonProperty } from '@/application/database-yjs/button-property';
 import { FieldType, useFieldSelector, useReadOnly } from '@/application/database-yjs';
 import { Cell as CellType, TextCell } from '@/application/database-yjs/cell.type';
 import { useUpdateCellDispatch } from '@/application/database-yjs/dispatch';
@@ -33,7 +34,7 @@ export function CardField({
   fieldId: string;
   index?: number;
 }) {
-  const { field } = useFieldSelector(fieldId);
+  const { field, clock } = useFieldSelector(fieldId);
   const viewReadOnly = useReadOnly();
   const readOnly = viewReadOnly || forceReadOnly;
   const onUpdateCell = useUpdateCellDispatch(rowId, fieldId);
@@ -66,6 +67,8 @@ export function CardField({
 
   const renderCell = useCallback(
     (cell: CellType | undefined) => {
+      // Field options mutate in place; the clock refreshes this renderer.
+      void clock;
       if (isPrimary) {
         return (
           <PrimaryCardField
@@ -79,6 +82,10 @@ export function CardField({
             wrap
           />
         );
+      }
+
+      if (readButtonProperty(field)) {
+        return <Cell fieldId={fieldId} rowId={rowId} disableButtonActions={forceReadOnly} wrap />;
       }
 
       // Even the data is empty, we still need to show the checkbox
@@ -127,7 +134,7 @@ export function CardField({
 
       return <Cell style={style} readOnly cell={cell || undefined} rowId={rowId} fieldId={fieldId} wrap isCardCell />;
     },
-    [editing, fieldId, fieldName, isPrimary, onUpdateCell, readOnly, rowId, setEditing, style, type]
+    [editing, field, clock, fieldId, fieldName, forceReadOnly, isPrimary, onUpdateCell, readOnly, rowId, setEditing, style, type]
   );
 
   return (

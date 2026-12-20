@@ -2,7 +2,7 @@ import { BlockData } from '@/application/types';
 
 export const ACTION_TYPES = [
   'insert_content', 'create_child_page', 'add_page', 'edit_page', 'edit_pages',
-  'send_notification', 'show_confirmation', 'open_page', 'open_form', 'open_url', 'send_agent', 'send_email', 'run_integration', 'define_variables',
+  'edit_current_row', 'send_notification', 'show_confirmation', 'open_page', 'open_form', 'open_url', 'send_agent', 'send_email', 'run_integration', 'define_variables',
 ] as const;
 export type ButtonActionType = typeof ACTION_TYPES[number];
 export type ButtonAction = { type: ButtonActionType | 'unsupported'; [key: string]: string };
@@ -21,6 +21,7 @@ export const ACTION_FIELDS: Record<ButtonActionType, string[]> = {
   add_page: ['database_id', 'cells_json'],
   edit_page: ['page_id', 'name'],
   edit_pages: ['database_id', 'row_ids', 'cells_json'],
+  edit_current_row: ['cells_json'],
   send_notification: ['user_id', 'message'],
   show_confirmation: ['message'],
   open_page: ['page_id'],
@@ -66,8 +67,11 @@ export function validAction(action: ButtonAction): boolean {
   if (action.type === 'edit_pages' && (action.row_ids.split(',').length > 100 || action.row_ids.split(',').some(id => !id.trim()))) return false;
   if (action.type === 'send_email' && (/[\r\n]/.test(action.subject) || action.subject.length > 500 ||
       action.to.split(',').length > 50 || action.to.split(',').some(to => !/^[^\s@<>(),;:]+@[^\s@<>(),;:]+$/.test(to.trim())))) return false;
-  if (action.type === 'add_page' || action.type === 'edit_pages') {
-    try { parseCells(action.cells_json); } catch { return false; }
+  if (action.type === 'add_page' || action.type === 'edit_pages' || action.type === 'edit_current_row') {
+    try {
+      const cells = parseCells(action.cells_json);
+      if (action.type !== 'add_page' && !Object.keys(cells).length) return false;
+    } catch { return false; }
   }
 
   if (action.type === 'run_integration') {
@@ -78,8 +82,8 @@ export function validAction(action: ButtonAction): boolean {
 }
 
 /** Variables are literal strings. They are never evaluated as code. */
-export function expandActions(actions: ButtonAction[]): ButtonAction[] {
-  const variables = new Map<string, string>();
+export function expandActions(actions: ButtonAction[], initial: Record<string, string> = {}): ButtonAction[] {
+  const variables = new Map<string, string>(Object.entries(initial));
   const expand = (value: string) => value.replace(/\{\{([a-zA-Z_][a-zA-Z0-9_]*)\}\}/g, (_, key: string) => {
     if (!variables.has(key)) throw new Error('undefinedVariable');
     return variables.get(key)!;

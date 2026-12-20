@@ -65,3 +65,18 @@ test('a configured button inserts real blocks', async ({ page }) => {
   await page.getByRole('button', { name: 'دکمه جدید' }).click();
   await expect(snapshot(page)).toContainText('متن آزمایشی');
 });
+
+test('moves page content out of and back into a tab', async ({ page }) => {
+  await insert(page, 'tabs', 'tabsBlock');
+  await page.getByRole('tabpanel').locator('[data-block-type="paragraph"]').click();
+  await page.keyboard.insertText('متن آزمون تب');
+  await page.getByRole('button', { name: 'تنظیمات تب' }).click();
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByText('انتقال محتوای این تب به بعد از تب‌ها', { exact: true }).click();
+  await expect(page.getByRole('tabpanel')).not.toContainText('متن آزمون تب');
+  await page.getByRole('button', { name: 'تنظیمات تب' }).click();
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByText('انتقال بلوک‌های بعد از تب‌ها به این تب', { exact: true }).click();
+  await page.reload();
+  await expect(page.getByRole('tabpanel')).toContainText('متن آزمون تب');
+});

@@ -66,13 +66,11 @@ export function translateYEvents(editor: YjsEditor, events: Array<YEvent>) {
     }
   });
 
-  // A move preserves the block map; only children_map and possibly parent
-  // pointers change. Block creation/deletion retains the existing bridge.
+  // Undo can combine a move with creation or deletion of an editing slot.
+  // Reconcile after the block bridge when the same IDs exist in both models.
   const childOrderChanged = events.some(({ path }) => path.length >= 4 &&
     path[0] === 'document' && path[1] === 'meta' && path[2] === 'children_map');
-  const blockMapChanged = events.some(({ path }) => path.length === 2 &&
-    path[0] === 'document' && path[1] === 'blocks');
-  const moved = childOrderChanged && !blockMapChanged && reconcileChildOrder(editor);
+  const moved = childOrderChanged && reconcileChildOrder(editor);
   Log.debug('=== Yjs events translation completed ===');
   return moved;
 }
