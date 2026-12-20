@@ -46,7 +46,7 @@ function googleOAuthFailure(detail) {
 function markGoogleOAuthFailure(error,detail) {
   const safeDetail=googleOAuthErrorCodes.has(detail) || /^token_http_[1-5]\d\d$/.test(detail) ||
     /^identity_http_[1-5]\d\d$/.test(detail) || ['missing_refresh_token','missing_search_console_scope','unverified_email',
-      'incomplete_identity','invalid_token_response','provider_error'].includes(detail) ? detail : 'provider_error';
+      'incomplete_identity','invalid_token_response','token_transport_error','identity_transport_error','provider_error'].includes(detail) ? detail : 'provider_error';
   error.oauthFailure=googleOAuthFailure(safeDetail);
   error.oauthDetail=safeDetail;
   return error;
@@ -82,7 +82,14 @@ export function makeOAuth({store,pool,vault,env,fetchImpl=fetch}) {
   async function tokenRequest(config,params,providerName) {
     const body=new URLSearchParams({...params,client_id:config.clientId,...(config.secret ? {client_secret:config.secret} : {}),
       ...(config.resource ? {resource:config.resource} : {})});
-    const r=await fetchImpl(config.token,{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers:{accept:'application/json','content-type':'application/x-www-form-urlencoded'},body});
+    let r;
+    try {
+      r=await fetchImpl(config.token,{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers:{accept:'application/json','content-type':'application/x-www-form-urlencoded'},body});
+    } catch (error) {
+      if (providerName==='google-search-console')
+        throw markGoogleOAuthFailure(new Problem(401,'provider_reconnect'),'token_transport_error');
+      throw error;
+    }
     let t;
     try { t=await r.json(); } catch { t={}; }
     if (!r.ok) {
@@ -129,7 +136,14 @@ export function makeOAuth({store,pool,vault,env,fetchImpl=fetch}) {
       subject=t.team.id;
     } else {
       const url=['google','google-mail','google-search-console'].includes(tx.name) ? 'https://openidconnect.googleapis.com/v1/userinfo' : 'https://api.github.com/user';
-      const response=await fetchImpl(url,{headers:{authorization:'Bearer '+t.access_token,accept:'application/json','user-agent':'Hambaft-Agents'},redirect:'error',signal:AbortSignal.timeout(20000)});
+      let response;
+      try {
+        response=await fetchImpl(url,{headers:{authorization:'Bearer '+t.access_token,accept:'application/json','user-agent':'Hambaft-Agents'},redirect:'error',signal:AbortSignal.timeout(20000)});
+      } catch (error) {
+        if (tx.name==='google-search-console')
+          throw markGoogleOAuthFailure(new Problem(401,'provider_reconnect'),'identity_transport_error');
+        throw error;
+      }
       if (!response.ok) {
         const error=new Problem(401,'provider_reconnect');
         throw tx.name==='google-search-console' ? markGoogleOAuthFailure(error,'identity_http_'+response.status) : error;

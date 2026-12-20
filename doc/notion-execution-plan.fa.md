@@ -1,5 +1,12 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## رفع اتصال Google Search Console در شبکهٔ ایجنت — ۲۰۲۶-۱۲-۲۱
+
+- callback زنده کد Google و scope را دریافت کرد. تماس HTTPS ایجنت با endpoint توکن و هویت timeout شد. آزمون شبکه نشان داد MTU رابط میزبان ۱۴۰۰ و شبکهٔ Docker برابر ۱۵۰۰ بود. در کانتینر آزمایشی روی همان شبکه، تنظیم MTU به ۱۴۰۰ پاسخ Google و GitHub را برگرداند.
+- شبکهٔ خروجی ویژهٔ ایجنت با MTU ۱۴۰۰ و اولویت مسیر پیش‌فرض در `/root/hambaft-deployment/cloud/hambaft.stage.yml` ثبت و فقط ایجنت بازآفرینی شد. شبکهٔ اصلی برای Cloud حفظ شد. تصویر `hambaft/agents:gsc-mtu-20261221` روی سرویس زنده اجرا و وضعیت آن سالم تأیید شد. مسیر عمومی callback بدون state پاسخ ۴۰۰ با `invalid_oauth` داد. رابط محلی Vite روی پورت ۸۰۰۳ و مسیر محلی ایجنت روی ۸۰۳۰ پاسخ ۲۰۰ دادند. پشتیبان `hambaft.stage.yml.before-gsc-mtu-20261221` است. در کانتینر زنده، توکن آزمایشی Google پاسخ `invalid_grant`، هویت بدون توکن ۴۰۱، Search Console بدون توکن ۴۰۳، Cloud بدون توکن ۴۰۱ و health برابر ۲۰۰ داد. ورود واقعی همچنان نیاز به رضایت کاربر دارد.
+- فایل اختیاری `services/agents/compose-egress-mtu.yml` و راهنمای `services/agents/README.fa.md` افزوده شدند. در `services/agents/oauth.js` خطاهای انتقال توکن و هویت با کد امن جدا ثبت می‌شوند و `search-console.test.js` پوشش آن‌ها را دارد. آزمون Search Console با ۸ قبولی و مجموعهٔ ایجنت با ۹۶ قبولی و ۲ مورد اجرا‌نشده به‌علت نبود پایگاه آزمون گذشت. پیکربندی Compose و `git diff --check` موفق بودند.
+- پنل تنظیمات Search Console در `SearchConsolePanel.tsx` و `ConnectionsPanel.tsx` رابط React وب است. سرویس OAuth ایجنت JavaScript است و Cloud برای بررسی فضای کاری و همگام‌سازی به کار می‌رود. تغییری در Rust یا برنامهٔ بومی انجام نشد. گام بعد تلاش اتصال دوباره با حساب Google و بررسی گزارش است.
+
 ## تکمیل عملیات دکمه‌های صفحه و جدول — ۲۰۲۶-۱۲-۲۰
 
 - عملیات دکمه با راهنمای [Notion](https://www.notion.com/help/buttons) و [دکمه‌های پایگاه](https://www.notion.com/help/database-buttons) مقایسه شد. محل درج، فیلتر و تأیید ویرایش گروهی، فرمول و اشاره، پیوند صفحهٔ ساخته‌شده، گیرندگان ویژگی شخص، اتصال اسلک و وب‌هوک افزوده شدند. مسیرهای موجود ایمیل، ایجنت و ابزار اتصال حفظ شدند.

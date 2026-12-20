@@ -112,6 +112,26 @@ test('Google OAuth reports safe causes for denied access and rejected authorizat
     e=>e.oauthFailure==='google_oauth_code' && e.oauthDetail==='invalid_grant' && e.oauthWorkspace===p.workspace);
 });
 
+test('Google OAuth identifies token and identity transport failures without exposing errors',async()=>{
+  const {makeOAuth}=await import('./oauth.js');
+  const {vault}=await import('./security.js');
+  const box=vault(Buffer.alloc(32,9).toString('base64')), pending=new Map();
+  const p={workspace:'12345678-1234-4234-8234-123456789abc',user:'12345678-1234-4234-8234-123456789def'};
+  const store={oauthPut:async(key,value)=>pending.set(key,value),oauthTake:async(key)=>{const v=pending.get(key);pending.delete(key);return v;}};
+  let tokenAvailable=false;
+  const oauth=makeOAuth({store,pool:{},vault:box,fetchImpl:async(url)=>{
+    if (tokenAvailable && url==='https://oauth2.googleapis.com/token')
+      return Response.json({access_token:'test-token',refresh_token:'test-refresh'});
+    throw new TypeError('sensitive transport details');
+  },env:{AGENTS_GOOGLE_CLIENT_ID:'client',AGENTS_GOOGLE_CLIENT_SECRET:'secret',AGENTS_PUBLIC_ORIGIN:'https://example.test'}});
+  for (const [available,detail] of [[false,'token_transport_error'],[true,'identity_transport_error']]) {
+    tokenAvailable=available;
+    const tx=await oauth.begin('google-search-console',p);
+    await assert.rejects(oauth.finish(new URL(tx.url).searchParams.get('state'),tx.browser,'code',{workspace:async()=> 'token'}),
+      e=>e.oauthDetail===detail && e.oauthFailure==='google_oauth_failed');
+  }
+});
+
 test('disconnecting a Google connection preserves a grant shared with another connection',async()=>{
   const {makeOAuth}=await import('./oauth.js');
   for (const provider of ['google','google-mail','google-search-console']) {

@@ -1,0 +1,13 @@
+# Optional overlay for hosts whose uplink MTU is lower than the Docker bridge MTU.
+services:
+  hambaft_agents:
+    networks:
+      default: {}
+      agents_egress:
+        gw_priority: 1
+
+networks:
+  agents_egress:
+    driver: bridge
+    driver_opts:
+      com.docker.network.driver.mtu: "${HAMBAFT_AGENTS_NETWORK_MTU:-1400}"
