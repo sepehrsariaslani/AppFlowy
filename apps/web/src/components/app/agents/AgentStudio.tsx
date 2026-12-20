@@ -1,3 +1,4 @@
+import { WorkerStudioDialog } from '@/components/workers/WorkerStudioDialog';
 import { ActionBarMorePrimitive, ActionBarPrimitive, AssistantRuntimeProvider, ComposerPrimitive, ThreadPrimitive, useExternalStoreRuntime, type AssistantRuntime, type ThreadMessageLike } from '@assistant-ui/react';
 import { ArrowDown, ArrowUp, Check as CheckIcon, Copy, Download, ExternalLink, Link2, Loader2, Mic, MicOff, MoreHorizontal, Paperclip, Pencil, RotateCcw, Share2, Sparkles, Square, ThumbsDown, ThumbsUp, Volume2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
@@ -95,6 +96,7 @@ function ScopedAgentStudio({ userId }: { userId: string }) {
     {area !== 'chats' && <div className='mb-6 flex flex-wrap items-center justify-between gap-2'>
       <h1 className='text-2xl font-semibold text-text-primary'>{t('agentStudio.' + (area || 'agents'))}</h1>
       <div className='flex flex-wrap gap-1'>
+        {area === 'agents' && <WorkerStudioDialog workspaceId={workspace} />}
         {(['chats','agents','skills','connections','triggers'] as const).map(x =>
           <Button key={x} size='sm' variant={area === x ? 'outline' : 'ghost'} onClick={() => go(x)}>{t('agentStudio.' + x)}</Button>)}
       </div>

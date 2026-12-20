@@ -54,3 +54,6 @@ __pycache__/
 mention-eval-report.json
 
 public/astryx-file-explorer/
+
+# Generated isolated Worker Studio build
+public/worker-studio/

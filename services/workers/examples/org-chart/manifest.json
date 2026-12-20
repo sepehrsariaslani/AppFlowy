@@ -1,0 +1,11 @@
+{
+  "name": "org-chart",
+  "kind": "customView",
+  "entry": "index.ts",
+  "databases": {
+    "people": "read"
+  },
+  "secrets": [],
+  "origins": [],
+  "oauth": []
+}

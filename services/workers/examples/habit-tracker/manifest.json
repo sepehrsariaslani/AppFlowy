@@ -1,0 +1,11 @@
+{
+  "name": "habit-tracker",
+  "kind": "customBlock",
+  "entry": "index.ts",
+  "databases": {
+    "habits": "write"
+  },
+  "secrets": [],
+  "origins": [],
+  "oauth": []
+}

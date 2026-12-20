@@ -1,0 +1,6 @@
+{
+  "name": "hambaft-worker-sandbox",
+  "private": true,
+  "type": "module",
+  "dependencies": { "esbuild": "0.25.12", "react": "19.3.1", "react-dom": "19.3.1" }
+}

@@ -1,6 +1,7 @@
 // The management endpoint has its own OAuth audience and a stable, focused
 // tool inventory. Keep the full endpoint available for existing clients.
 export const MANAGEMENT_TOOLS = [
+  'list_workers', 'get_worker', 'deploy_worker', 'run_worker', 'list_worker_runs', 'share_worker',
   'search_console_list_connections', 'search_console_list_sites', 'search_console_query',
   'search_console_list_databases', 'search_console_get_database', 'search_console_list_syncs',
   'search_console_configure_sync', 'search_console_sync_now', 'search_console_set_sync_enabled', 'search_console_remove_sync',

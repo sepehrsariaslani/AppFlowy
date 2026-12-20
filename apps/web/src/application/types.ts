@@ -83,6 +83,8 @@ export enum AlignType {
 }
 
 export interface BlockData {
+  /** A hosted worker instance rendered inside an isolated frame. */
+  hambaftWorkerBlock?: { version: 1; instanceId?: string };
   bgColor?: string;
   font_color?: string;
   align?: AlignType;
@@ -2145,6 +2147,9 @@ export interface RowDocumentSourceExtra {
 }
 
 export interface ViewExtra extends SpaceInfo, DatabaseViewExtra {
+  /** Web custom views retain a native Grid layout for compatible clients. */
+  hambaft_worker_view_v1?: { instanceId: string };
+  hambaft_worker_page_v1?: { instanceId: string };
   /** Hambaft's per-database library details, stored on the database folder view. */
   hambaft_library?: {
     version: 1;

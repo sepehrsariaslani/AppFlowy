@@ -1,4 +1,5 @@
 import { Edge } from '@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge';
+import { WorkerAwareHtmlEmbed } from '@/components/workers/WorkerBlock';
 import { warnUnsafeSelection } from '@/components/editor/utils/structural-selection';
 import { DropIndicator } from '@atlaskit/pragmatic-drag-and-drop-react-drop-indicator/box';
 import React, { FC, useCallback, useEffect, useLayoutEffect, useMemo } from 'react';
@@ -18,7 +19,7 @@ import { AudioBlock } from '@/components/editor/components/blocks/audio';
 import { BulletedList } from '@/components/editor/components/blocks/bulleted-list';
 import { Callout } from '@/components/editor/components/blocks/callout';
 import { CodeBlock } from '@/components/editor/components/blocks/code';
-import { HtmlEmbed, TabsBlock, TabBlock, TemplateButton, useActiveTab } from '@/components/editor/components/blocks/interactive';
+import { TabsBlock, TabBlock, TemplateButton, useActiveTab } from '@/components/editor/components/blocks/interactive';
 import { Column, Columns } from '@/components/editor/components/blocks/columns';
 import { DatabaseBlock } from '@/components/editor/components/blocks/database';
 import { DividerNode } from '@/components/editor/components/blocks/divider';
@@ -199,7 +200,7 @@ export const Element = ({
       case BlockType.CodeBlock:
         return CodeBlock;
       case BlockType.HtmlEmbedBlock:
-        return HtmlEmbed;
+        return WorkerAwareHtmlEmbed;
       case BlockType.TabsBlock:
         return TabsBlock;
       case BlockType.TabBlock:

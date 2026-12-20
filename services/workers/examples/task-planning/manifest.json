@@ -1,0 +1,11 @@
+{
+  "name": "task-planning",
+  "kind": "customView",
+  "entry": "index.ts",
+  "databases": {
+    "tasks": "write"
+  },
+  "secrets": [],
+  "origins": [],
+  "oauth": []
+}

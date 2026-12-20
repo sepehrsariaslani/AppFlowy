@@ -1,0 +1,82 @@
+CREATE SCHEMA IF NOT EXISTS hambaft_workers;
+CREATE TABLE IF NOT EXISTS hambaft_workers.definitions (
+  id uuid PRIMARY KEY, workspace_id uuid NOT NULL, owner_id uuid NOT NULL,
+  name text NOT NULL, kind text NOT NULL, shared boolean NOT NULL DEFAULT false,
+  current_version integer NOT NULL DEFAULT 0, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS worker_definitions_workspace ON hambaft_workers.definitions(workspace_id,owner_id);
+CREATE TABLE IF NOT EXISTS hambaft_workers.versions (
+  worker_id uuid NOT NULL REFERENCES hambaft_workers.definitions(id) ON DELETE CASCADE,
+  version integer NOT NULL, manifest jsonb NOT NULL, files jsonb NOT NULL,
+  bundle text NOT NULL, digest text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(worker_id,version)
+);
+CREATE TABLE IF NOT EXISTS hambaft_workers.instances (
+  id uuid PRIMARY KEY, workspace_id uuid NOT NULL, owner_id uuid NOT NULL,
+  worker_id uuid NOT NULL REFERENCES hambaft_workers.definitions(id), version integer NOT NULL,
+  target_type text NOT NULL, target_id uuid NOT NULL, bindings jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY(worker_id,version) REFERENCES hambaft_workers.versions(worker_id,version)
+);
+CREATE TABLE IF NOT EXISTS hambaft_workers.instance_grants (
+  instance_id uuid NOT NULL REFERENCES hambaft_workers.instances(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL, approved_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(instance_id,user_id)
+);
+CREATE TABLE IF NOT EXISTS hambaft_workers.state (
+  workspace_id uuid NOT NULL, user_id uuid NOT NULL, worker_id uuid NOT NULL,
+  key text NOT NULL, value jsonb NOT NULL, revision bigint NOT NULL DEFAULT 1,
+  PRIMARY KEY(workspace_id,user_id,worker_id,key)
+);
+CREATE TABLE IF NOT EXISTS hambaft_workers.secrets (
+  workspace_id uuid NOT NULL, user_id uuid NOT NULL, name text NOT NULL, sealed text NOT NULL,
+  PRIMARY KEY(workspace_id,user_id,name)
+);
+CREATE TABLE IF NOT EXISTS hambaft_workers.runs (
+  id uuid PRIMARY KEY, workspace_id uuid NOT NULL, user_id uuid NOT NULL, session_id uuid NOT NULL,
+  principal jsonb NOT NULL, worker_id uuid NOT NULL, version integer NOT NULL,
+  bindings jsonb NOT NULL, broker_hash text, expires_at timestamptz NOT NULL,
+  status text NOT NULL, result jsonb, logs jsonb NOT NULL DEFAULT '[]',
+  created_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS worker_runs_history ON hambaft_workers.runs(workspace_id,user_id,created_at DESC);
+CREATE TABLE IF NOT EXISTS hambaft_workers.jobs (
+  id uuid PRIMARY KEY, workspace_id uuid NOT NULL, user_id uuid NOT NULL,
+  principal jsonb NOT NULL, worker_id uuid NOT NULL REFERENCES hambaft_workers.definitions(id),
+  version integer NOT NULL, bindings jsonb NOT NULL, input jsonb NOT NULL,
+  interval_seconds integer NOT NULL, next_at timestamptz NOT NULL, enabled boolean NOT NULL DEFAULT false,
+  lease_until timestamptz, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS worker_jobs_due ON hambaft_workers.jobs(next_at) WHERE enabled;
+ALTER TABLE hambaft_workers.jobs ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'schedule';
+ALTER TABLE hambaft_workers.jobs ADD COLUMN IF NOT EXISTS hook_hash text;
+ALTER TABLE hambaft_workers.jobs ADD COLUMN IF NOT EXISTS last_error text;
+CREATE TABLE IF NOT EXISTS hambaft_workers.oauth_states (
+  state_hash text PRIMARY KEY, workspace_id uuid NOT NULL, user_id uuid NOT NULL,
+  provider text NOT NULL, principal jsonb NOT NULL, verifier text NOT NULL, browser_hash text NOT NULL, expires_at timestamptz NOT NULL
+);
+CREATE TABLE IF NOT EXISTS hambaft_workers.oauth_tokens (
+  workspace_id uuid NOT NULL, user_id uuid NOT NULL, provider text NOT NULL,
+  sealed text NOT NULL, PRIMARY KEY(workspace_id,user_id,provider)
+);
+CREATE TABLE IF NOT EXISTS hambaft_workers.previews (
+  id uuid PRIMARY KEY, workspace_id uuid NOT NULL, owner_id uuid NOT NULL,
+  manifest jsonb NOT NULL, bundle text NOT NULL, target_type text NOT NULL,
+  target_id uuid NOT NULL, bindings jsonb NOT NULL, expires_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS worker_preview_expiry ON hambaft_workers.previews(expires_at);
+ALTER TABLE hambaft_workers.runs ADD COLUMN IF NOT EXISTS call_count integer NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS hambaft_workers.sync_state (
+  workspace_id uuid NOT NULL, user_id uuid NOT NULL, worker_id uuid NOT NULL,
+  binding text NOT NULL, database_id uuid NOT NULL, value jsonb NOT NULL,
+  PRIMARY KEY(workspace_id,user_id,worker_id,binding,database_id)
+);
+CREATE TABLE IF NOT EXISTS hambaft_workers.managed_databases (
+  workspace_id uuid NOT NULL, user_id uuid NOT NULL, worker_id uuid NOT NULL,
+  binding text NOT NULL, database_id uuid, view_id uuid, status text NOT NULL,
+  PRIMARY KEY(workspace_id,user_id,worker_id,binding)
+);
+CREATE TABLE IF NOT EXISTS hambaft_workers.pacers (
+  workspace_id uuid NOT NULL, worker_id uuid NOT NULL, name text NOT NULL, next_at timestamptz NOT NULL,
+  PRIMARY KEY(workspace_id,worker_id,name)
+);

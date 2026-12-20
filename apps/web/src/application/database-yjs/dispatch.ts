@@ -3010,6 +3010,7 @@ export function useAddDatabaseView() {
 
     return createDefaultDatabaseView({
       workspaceId, databaseDoc, databaseId, parentViewId: container.view_id,
+      workerInstanceId: options?.workerInstanceId,
       sourceViewId: options?.sourceViewId, layout, name: nameOverride ?? names[layout],
       embedded: isDatabaseContainer(container) ? isEmbeddedView(container) : isEmbeddedView(current) || Boolean(isDocumentBlock),
       position: index >= 0 ? { kind: 'index', index } : { kind: 'end' },

@@ -8,6 +8,7 @@ import { compactToolDefinitions, resolveCompactOperation } from './compact-tools
 import { recoverRecurringRuns, runDueRecurringTemplates } from './recurring-templates.js';
 import { pollAutomationWatches, recoverAutomationWatches } from './automation-watches.js';
 import { ToolError } from './tool-query.js';
+import { workerDefinitions, isWorkerTool, executeWorkerTool } from './worker-tools.js';
 import { COMPACT_PATH, MANAGEMENT_PATH, MANAGEMENT_TOOLS, MCP_PATH, metadataForPath, resourceForPath, validResource } from './tool-profiles.js';
 import { databaseAccess, executeExtended, extendedDefinitions, extendedSpec, runAudited, snapshotAutomationTrigger } from './workspace-tools.js';
 import { mergeNativeFieldDescriptors, readNativeDatabase } from './native-database.js';
@@ -368,6 +369,7 @@ const TOOL_DEFINITIONS = [
 const ALL_TOOLS = [
   ...TOOL_DEFINITIONS,
   ...extendedDefinitions,
+  ...workerDefinitions,
 ];
 const MANAGEMENT_DEFINITIONS = MANAGEMENT_TOOLS.map((name) => {
   const tool = ALL_TOOLS.find((item) => item.name === name);
@@ -1177,7 +1179,9 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
             await requireWorkspace(cloudApi, token, session.workspace_id);
             const context = { cloud: cloudApi, token, workspaceId: session.workspace_id, userId: session.user_id, scope: session.scope, store,
               origin: config.origin, agentsUrl:config.agentsUrl, sessionId: session.family_id, toolNames: management ? MANAGEMENT_TOOLS : undefined };
-            const result = extendedSpec(operationName)
+            const result = isWorkerTool(operationName)
+              ? { data: await executeWorkerTool(operationName, args, session, config, token, fetchImpl) }
+              : extendedSpec(operationName)
               ? await runAudited(operationName, args, context, () => executeExtended(operationName, args, context))
               : { data: await executeTool(operationName, validateToolArgs(operationName, args), session, config, cloudApi) };
             if (typeof store.touchSession === 'function') await store.touchSession(session.family_id);

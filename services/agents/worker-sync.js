@@ -1,0 +1,121 @@
+import { randomUUID } from 'node:crypto';
+import { executeExtended, databaseAccess } from '../local-mcp/workspace-tools.js';
+import { readNativeRow } from '../local-mcp/native-row.js';
+import { readNativeDatabase, updateRowOrders } from '../local-mcp/native-database.js';
+import { Problem, hash } from './security.js';
+import { isName } from '../workers/sdk/contract.js';
+
+const deny = () => { throw new Problem(403,'worker_denied'); };
+const invalid = () => { throw new Problem(400,'invalid_worker'); };
+const conflict = () => { throw new Problem(409,'worker_sync_conflict'); };
+
+export function makeWorkerSync({ pool, auth }) {
+  async function reconcile(p,def,bindings,args) {
+    const { binding,records,mode } = args;
+    if (def.manifest.kind !== 'sync' || !isName(binding) || def.manifest.databases[binding] !== 'write' ||
+        !bindings[binding] || !['incremental','replace'].includes(mode) ||
+        mode === 'replace' && !def.manifest.allowReplace) deny();
+    if (!Array.isArray(records) || records.length>20 || records.some(r => !r || typeof r.key !== 'string' ||
+      !r.key.trim() || r.key.length>200 || /[\0-\x1f]/.test(r.key) || !r.cells || typeof r.cells !== 'object' ||
+      Array.isArray(r.cells) || Object.keys(r.cells).length>100) ||
+      new Set(records.map(r=>r.key)).size!==records.length || Buffer.byteLength(JSON.stringify(records))>256*1024) invalid();
+    const db=bindings[binding], token=await auth.workspace(p), base='/api/workspace/' + p.workspace;
+    await databaseAccess(auth.cloud,token,base,db,true);
+    const context={cloud:auth.cloud,token,workspaceId:p.workspace,userId:p.user,scope:'write'};
+    const native={cloud:auth.cloud,token,workspaceId:p.workspace,databaseId:db};
+    const keys=[p.workspace,p.user,def.id,binding,db];
+    const client=await pool.connect();
+    const lock=JSON.stringify(keys);
+    let held=false;
+    try {
+      held=(await client.query('SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS locked',[lock])).rows[0].locked;
+      if (!held) conflict();
+      const saved=(await client.query(`SELECT value FROM hambaft_workers.sync_state
+        WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3 AND binding=$4 AND database_id=$5`,keys)).rows[0];
+      const state=saved?.value ?? { rows:[],pending:null };
+      if (!Array.isArray(state.rows) || state.pending) conflict();
+      const map=new Map(state.rows.map(row=>[row.key,row]));
+      if (map.size>10000 || mode==='replace' && map.size>20) invalid();
+      const persist=async()=>client.query(`INSERT INTO hambaft_workers.sync_state
+        (workspace_id,user_id,worker_id,binding,database_id,value) VALUES($1,$2,$3,$4,$5,$6)
+        ON CONFLICT(workspace_id,user_id,worker_id,binding,database_id) DO UPDATE SET value=EXCLUDED.value`,
+        [...keys,JSON.stringify({rows:[...map.values()],pending:state.pending})]);
+      const get=async id=>executeExtended('get_database_row',{database_id:db,row_id:id,include_revision:true},context);
+      const verify=async row=>{
+        const current=await get(row.rowId);
+        if (!current.revision || current.revision!==row.revision) conflict();
+      };
+      const count={created:0,updated:0,removed:0};
+      for (const record of records) {
+        const previous=map.get(record.key), fingerprint=hash(JSON.stringify(record.cells));
+        if (previous?.fingerprint===fingerprint) continue;
+        if (previous) await verify(previous);
+        state.pending={operation:previous ? 'update' : 'create',key:record.key,rowId:previous?.rowId ?? null};
+        await persist();
+        const result=previous
+          ? await executeExtended('update_database_row',{database_id:db,row_id:previous.rowId,cells:record.cells,
+              expected_revision:previous.revision,idempotency_key:randomUUID()},context)
+          : await executeExtended('create_database_row',{database_id:db,cells:record.cells,idempotency_key:randomUUID()},context);
+        const rowId=previous?.rowId ?? result.row_id;
+        const row=await get(rowId);
+        if (!row.revision) conflict();
+        map.set(record.key,{key:record.key,rowId,revision:row.revision,fingerprint});
+        state.pending=null; await persist();
+        previous ? count.updated++ : count.created++;
+      }
+      if (mode==='replace') {
+        const present=new Set(records.map(r=>r.key));
+        for (const [key,row] of map) {
+          if (present.has(key)) continue;
+          await verify(row);
+          const writable=await readNativeRow({ ...native,rowId:row.rowId,write:true });
+          try { if (writable.revision!==row.revision) conflict(); } finally { writable.doc.destroy(); }
+          const database=await readNativeDatabase(native);
+          const revision=database.revision; database.doc.destroy();
+          state.pending={operation:'remove',key,rowId:row.rowId}; await persist();
+          await updateRowOrders(native,[row.rowId],true,revision);
+          map.delete(key); state.pending=null; await persist(); count.removed++;
+        }
+      }
+      return count;
+    } finally {
+      if (held) await client.query('SELECT pg_advisory_unlock(hashtextextended($1,0))',[lock]).catch(()=>{});
+      client.release();
+    }
+  }
+  async function status(p,workerId) {
+    return (await pool.query(`SELECT binding,database_id,value FROM hambaft_workers.sync_state
+      WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3`,[p.workspace,p.user,workerId])).rows;
+  }
+  // A human must inspect Cloud and explicitly select the row to retain or forget.
+  async function recover(p,def,bindings,input) {
+    if (input.confirm!==true || !isName(input.binding) || !bindings[input.binding] ||
+        !['keep','forget'].includes(input.action) || typeof input.key!=='string') invalid();
+    const db=bindings[input.binding], token=await auth.workspace(p);
+    await databaseAccess(auth.cloud,token,'/api/workspace/' + p.workspace,db,true);
+    const keys=[p.workspace,p.user,def.id,input.binding,db], client=await pool.connect();
+    const lock=JSON.stringify(keys); let held=false;
+    try {
+      held=(await client.query('SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS locked',[lock])).rows[0].locked;
+      if (!held) conflict();
+      const row=(await client.query(`SELECT value FROM hambaft_workers.sync_state
+        WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3 AND binding=$4 AND database_id=$5`,keys)).rows[0];
+      if (!row?.value?.pending || row.value.pending.key!==input.key) conflict();
+      const map=new Map(row.value.rows.map(r=>[r.key,r]));
+      if (input.action==='keep') {
+        const current=await executeExtended('get_database_row',{database_id:db,row_id:input.rowId,include_revision:true},
+          {cloud:auth.cloud,token,workspaceId:p.workspace,userId:p.user,scope:'write'});
+        if (!current.revision) conflict();
+        map.set(input.key,{key:input.key,rowId:input.rowId,revision:current.revision,fingerprint:''});
+      } else map.delete(input.key);
+      await client.query(`UPDATE hambaft_workers.sync_state SET value=$6
+        WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3 AND binding=$4 AND database_id=$5`,
+        [...keys,JSON.stringify({rows:[...map.values()],pending:null})]);
+      return {ok:true};
+    } finally {
+      if (held) await client.query('SELECT pg_advisory_unlock(hashtextextended($1,0))',[lock]).catch(()=>{});
+      client.release();
+    }
+  }
+  return { reconcile,status,recover };
+}

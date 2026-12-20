@@ -18,6 +18,7 @@ import { makeCodex } from './codex.js';
 import { validateAttachments } from './attachments.js';
 import { executeBlockAction } from './block-actions.js';
 import { makeSearchConsole } from './search-console.js';
+import { makeWorkers } from './workers.js';
 
 const kinds=['agent','skill','chat','connection','trigger','settings'];
 const terminal=['completed','failed','cancelled','uncertain','approval'];
@@ -79,6 +80,8 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
   const store=new Store(pool), auth=makeAuth({pool,secret:env.APPFLOWY_GOTRUE_JWT_SECRET,cloudUrl:env.APPFLOWY_CLOUD_BASE_URL,fetchImpl});
   const oauth=makeOAuth({store,pool,vault:box,env,fetchImpl});
   const searchConsole=makeSearchConsole({pool,auth,oauth,env,fetchImpl});
+  const workers=makeWorkers({pool,auth,vault:box,env,fetchImpl});
+  let workerTimer, workerTick;
   const codex=makeCodex({pool,store,vault:box,env});
   const integrations=makeIntegrations({pool,store,vault:box,oauth,env,fetchImpl});
   const mailbox=makeMailbox({oauth,fetchImpl});
@@ -89,6 +92,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
   const worker=makeWorker({store,runtime,scheduler,events});
   const secure=origin.startsWith('https:');
   const cookieName=secure ? '__Host-hambaft-agent-oauth' : 'hambaft-agent-oauth';
+  const workerCookie=secure ? '__Host-hambaft-worker-oauth' : 'hambaft-worker-oauth';
   const cookieFlags='; Path=/; HttpOnly; SameSite=Lax'+(secure ? '; Secure' : '');
   const server=createServer(async(req,res)=>{
     try {
@@ -135,9 +139,39 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
         res.writeHead(303,{'location':origin+'/app/'+ws+'?agents='+(provider==='google-mail' ? 'mail' : 'connections')+(failed ? '&connectionError=1' : ''),'cache-control':'no-store','referrer-policy':'no-referrer','set-cookie':cookieName+'=; Max-Age=0'+cookieFlags});
         res.end(); return;
       }
+      if (url.pathname==='/agent-api/worker-oauth/callback' && req.method==='GET') {
+        let ws;
+        try {
+          ws=await workers.oauth.callback(url.searchParams.get('state'),url.searchParams.get('code'),cookie(req,workerCookie));
+        } catch {}
+        res.writeHead(303,{'location':origin+(ws ? '/app/'+ws+'?agents=connections' : '/app'),
+          'cache-control':'no-store','referrer-policy':'no-referrer',
+          'set-cookie':workerCookie+'=; Max-Age=0'+cookieFlags});
+        res.end(); return;
+      }
+      if (url.pathname==='/agent-api/worker-broker' && req.method==='POST') {
+        const bearer=req.headers.authorization;
+        if (!bearer?.startsWith('Bearer ')) throw new Problem(403,'worker_denied');
+        return json(res,200,await workers.broker(bearer.slice(7),await body(req)));
+      }
+      if (parts[0]==='agent-api' && parts[1]==='worker-hooks' && parts[2] && parts.length===3 && req.method==='POST') {
+        const bearer=req.headers.authorization;
+        if (!bearer?.startsWith('Bearer ')) throw new Problem(403,'worker_denied');
+        return json(res,200,await workers.webhook(parts[2],bearer.slice(7),await body(req)));
+      }
       if (parts[0]!=='agent-api' || parts[1]!=='w' || !parts[2]) throw new Problem(404,'not_found');
       const p=await auth.authenticate(req.headers.authorization,parts[2]);
       const [, , ,resource, id, action] = parts;
+      if (resource==='workers') {
+        if (id==='oauth' && action==='connect' && parts.length===7 && req.method==='POST') {
+          const browser=random(), provider=parts[6];
+          const result=await workers.oauth.connect(p,provider,browser);
+          return json(res,200,result,{'set-cookie':workerCookie+'='+browser+'; Max-Age=600'+cookieFlags});
+        }
+        const input=['POST','PUT','DELETE','GET'].includes(req.method) && req.method!=='GET' ? await body(req) :
+          Object.fromEntries(url.searchParams);
+        return json(res,200,await workers.handle(p,parts.slice(4),req.method,input));
+      }
       if (resource==='search-console') {
         const route=parts.slice(4);
         if (route[0]==='connections' && route.length===1 && req.method==='GET')
@@ -430,8 +464,11 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
       json(res,e instanceof Problem ? e.status : mapped?.[0] ?? 500,{error:e instanceof Problem ? e.code : mapped?.[1] ?? 'internal_error'});
     }
   });
-  return {server,startWorker:()=>{ worker.start(); searchConsole.start(); },
-    stopWorker:async()=>{ await Promise.all([worker.stop(),searchConsole.stop()]); },closeCodex:()=>codex.close()};
+  return {server,startWorker:()=>{ worker.start(); searchConsole.start();
+      workerTimer=setInterval(()=>{ if (!workerTick) workerTick=workers.tick().catch(()=>{}).finally(()=>{workerTick=undefined;}); },30000);
+      workerTimer.unref();
+    },
+    stopWorker:async()=>{ clearInterval(workerTimer); await Promise.all([worker.stop(),searchConsole.stop(),workerTick]); },closeCodex:()=>codex.close()};
 }
 if (process.argv[1] && new URL(import.meta.url).pathname===process.argv[1]) {
   const env=process.env;

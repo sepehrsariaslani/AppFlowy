@@ -1,0 +1,132 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeWorkers } from './workers.js';
+import { redactWorkerValue } from './worker-values.js';
+import { publicWorkerUrl, workerFetch } from './worker-http.js';
+import { makeWorkerOAuth } from './worker-oauth.js';
+import { hash, vault } from './security.js';
+
+const p={workspace:'11111111-1111-4111-8111-111111111111',user:'22222222-2222-4222-8222-222222222222',
+  session:'33333333-3333-4333-8333-333333333333'};
+const worker='44444444-4444-4444-8444-444444444444', db='55555555-5555-4555-8555-555555555555';
+const token='a'.repeat(43);
+const manifest={name:'test',kind:'tool',entry:'index.ts',databases:{source:'read'},secrets:[],origins:[],oauth:[]};
+function fixture() {
+  const calls=[];
+  const pool={async query(sql,params) {
+    calls.push([sql,params]);
+    if (sql.includes('UPDATE hambaft_workers.runs SET call_count'))
+      return {rows:params[0]===hash(token) ? [{id:'run',principal:p,worker_id:worker,version:1,bindings:{source:db}}] : []};
+    if (sql.includes('FROM hambaft_workers.definitions d JOIN'))
+      return {rows:[{id:worker,owner_id:p.user,kind:'tool',manifest,version:1}]};
+    throw new Error('Unexpected query');
+  }};
+  let checked=0;
+  const auth={async workspace(){checked++;return 'cloud';},cloud(){throw new Error('Unexpected cloud access');}};
+  return {service:makeWorkers({pool,auth,vault:{},env:{}}),calls,checked:()=>checked};
+}
+test('broker rejects unknown tokens and writes outside the declared binding',async()=>{
+  const f=fixture();
+  await assert.rejects(f.service.broker('b'.repeat(43),{method:'database.query',args:{binding:'source'}}),{code:'worker_denied'});
+  await assert.rejects(f.service.broker(token,{method:'database.create',args:{binding:'source',cells:{}}}),{code:'worker_denied'});
+  await assert.rejects(f.service.broker(token,{method:'database.query',args:{binding:'other'}}),{code:'worker_denied'});
+  await assert.rejects(f.service.broker(token,{method:'secret.get',args:{name:'private'}}),{code:'worker_denied'});
+  assert.equal(f.checked(),3);
+  assert.match(f.calls[0][0],/call_count<200/);
+});
+test('definition reads accept a bounded version from the URL query',async()=>{
+  const f=fixture();
+  await f.service.handle(p,['definitions',worker],'GET',{version:'2'});
+  assert.equal(f.calls[0][1][3],2);
+  await assert.rejects(f.service.handle(p,['definitions',worker],'GET',{version:'2.5'}),{code:'invalid_worker'});
+});
+test('redacts known secret values and sensitive fields recursively',()=>{
+  assert.deepEqual(redactWorkerValue({message:'hello abcdef',token:'abc',nested:[{password:'x'}]},['abcdef']),
+    {message:'hello [redacted]',token:'[redacted]',nested:[{password:'[redacted]'}]});
+});
+test('network broker rejects private addresses and restricts redirects and headers',async()=>{
+  for (const url of ['http://example.com','https://127.0.0.1','https://[::1]','https://example.com:8443',
+    'https://user@example.com','https://other.example.com'])
+    assert.throws(()=>publicWorkerUrl(url,['https://example.com']));
+  await assert.rejects(workerFetch('https://example.com',{headers:{cookie:'x'}},['https://example.com']),{code:'worker_denied'});
+  const result=await workerFetch('https://example.com/path',{},['https://example.com'],{
+    fetchImpl:async (url,options)=>{
+      assert.equal(url,'https://example.com/path');assert.equal(options.redirect,'error');
+      assert.ok(options.dispatcher);return new Response('ok');
+    }});
+  assert.deepEqual(result,{status:200,body:'ok'});
+  await assert.rejects(workerFetch('https://example.com',{},['https://example.com'],{
+    lookup:async()=>[{address:'127.0.0.1',family:4}]
+  }),{code:'worker_network_failed'});
+});
+test('OAuth binds a one-use PKCE state to the initiating browser',async()=>{
+  let saved;
+  const pool={async query(sql,values) {
+    if (sql.includes('INSERT INTO hambaft_workers.oauth_states')) {saved=values;return {rows:[]};}
+    if (sql.includes('DELETE FROM hambaft_workers.oauth_states'))
+      return {rows:saved[0]===values[0] && saved[6]===values[1] ? [{principal:p,provider:'example',verifier:saved[5]}] : []};
+    throw new Error('Unexpected query');
+  }};
+  const box=vault(Buffer.alloc(32,7).toString('base64'));
+  const config={example:{clientId:'client',clientSecret:'secret',scopes:['read'],
+    authorizationUrl:'https://example.com/authorize',tokenUrl:'https://example.com/token',resourceOrigins:['https://example.com']}};
+  const oauth=makeWorkerOAuth({pool,vault:box,auth:{workspace:async()=>{}},env:{
+    WORKER_OAUTH_PROVIDERS:JSON.stringify(config),WORKER_OAUTH_CALLBACK_URL:'https://app.example.com/agent-api/worker-oauth/callback'
+  }});
+  const browser='b'.repeat(43);
+  const url=new URL((await oauth.connect(p,'example',browser)).url);
+  assert.equal(url.searchParams.get('code_challenge_method'),'S256');
+  assert.equal(saved[0],hash(url.searchParams.get('state')));
+  assert.equal(saved[6],hash(browser));
+  await assert.rejects(oauth.callback(url.searchParams.get('state'),'code','c'.repeat(43)),{code:'worker_oauth_denied'});
+});
+
+test('row cells are exposed using stable field IDs, including duplicate names',async()=>{
+  const {workerRowCells}=await import('./worker-values.js');
+  const keys=new Map([['field1','Title'],['field2','Title-field2'],['field3','Done']]);
+  assert.deepEqual(workerRowCells({id:'row',cells:{Title:'A','Title-field2':'B',Done:true}},keys),
+    {id:'row',cells:{field1:'A',field2:'B',field3:true}});
+  assert.deepEqual(workerRowCells({cells:{field1:'A'}},keys),{cells:{field1:'A'}});
+});
+
+test('each viewer must approve an instance before its bundle or calls are available',async()=>{
+  const instance='66666666-6666-4666-8666-666666666666';
+  let approved=false;
+  const pool={async query(sql) {
+    if (sql.includes('FROM hambaft_workers.instances')) return {rows:[{id:instance,worker_id:worker,version:1,
+      target_type:'database',target_id:db,bindings:{source:db}}]};
+    if (sql.includes('FROM hambaft_workers.definitions d JOIN')) return {rows:[{id:worker,owner_id:p.user,
+      kind:'customView',version:1,bundle:'bundle',manifest:{...manifest,kind:'customView'}}]};
+    if (sql.includes('SELECT 1 FROM hambaft_workers.instance_grants')) return {rowCount:approved ? 1 : 0};
+    if (sql.includes('INSERT INTO hambaft_workers.instance_grants')) { approved=true;return {rowCount:1}; }
+    if (sql.includes('DELETE FROM hambaft_workers.instance_grants')) { approved=false;return {rowCount:1}; }
+    throw new Error('Unexpected query');
+  }};
+  const auth={workspace:async()=> 'cloud',cloud:async()=>({object_id:db,collab_type:1,can_read:true})};
+  const service=makeWorkers({pool,auth,vault:{},env:{}});
+  await assert.rejects(service.handle(p,['instances',instance],'GET'),{code:'worker_grant_required'});
+  assert.equal((await service.handle(p,['instances',instance,'grants'],'GET')).approved,false);
+  await assert.rejects(service.handle(p,['instances',instance,'grants'],'POST',{}),{code:'worker_denied'});
+  await service.handle(p,['instances',instance,'grants'],'POST',{confirm:true});
+  assert.equal((await service.handle(p,['instances',instance],'GET')).bundle,'bundle');
+  await service.handle(p,['instances',instance,'grants'],'DELETE');
+  await assert.rejects(service.handle(p,['instances',instance,'call'],'POST',{method:'database.query',args:{binding:'source'}}),
+    {code:'worker_grant_required'});
+});
+
+test('outbound pacers reject concurrent reservations and undeclared names',async()=>{
+  const {makeWorkerPacer}=await import('./worker-pacer.js');
+  let reserved=false;
+  const pool={async query(sql,params) {
+    if (sql.includes('INSERT INTO hambaft_workers.pacers')) {
+      assert.equal(params[3],500);const rowCount=reserved ? 0 : 1;reserved=true;return {rowCount};
+    }
+    return {rows:[{ms:500}]};
+  }};
+  const pacer=makeWorkerPacer({pool}), def={id:worker,manifest:{pacers:{api:{origin:'https://example.com',intervalMs:500}}}};
+  await pacer.reserve(p,def,'https://other.example.com');
+  await pacer.reserve(p,def,'https://example.com');
+  await assert.rejects(pacer.reserve(p,def,'https://example.com'),{code:'worker_rate_limited'});
+  assert.deepEqual(await pacer.status(p,def,'api'),{retryAfterMs:500});
+  await assert.rejects(pacer.status(p,def,'other'),{code:'worker_denied'});
+});

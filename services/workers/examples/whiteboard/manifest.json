@@ -1,0 +1,11 @@
+{
+  "name": "whiteboard",
+  "kind": "customBlock",
+  "entry": "index.ts",
+  "databases": {
+    "shapes": "write"
+  },
+  "secrets": [],
+  "origins": [],
+  "oauth": []
+}

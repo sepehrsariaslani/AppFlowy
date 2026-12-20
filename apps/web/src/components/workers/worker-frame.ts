@@ -1,0 +1,58 @@
+export type WorkerFrameCall = { method: string; args: Record<string, unknown> };
+
+export function workerFrameDocument(bundle: string): string {
+  // The bundle is compiled by the isolated runner. Escape HTML script terminators.
+  const script = bundle.replace(/<\/script/gi, '<\\/script');
+
+  return `<!doctype html><html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<style>html,body{margin:0;min-height:0;color:var(--worker-text,CanvasText);background:var(--worker-bg,Canvas);font-family:Peyda,system-ui,sans-serif}*{box-sizing:border-box}#root{display:flow-root}</style>
+</head><body><div id="root"></div><script>
+addEventListener('message',function init(event){
+  if(event.source!==parent || event.data?.type!=='hambaft:init' || !event.ports[0]) return;
+  removeEventListener('message',init);
+  const port=event.ports[0], pending=new Map();let seq=0;
+  document.documentElement.dir=event.data.dir==='rtl'?'rtl':'ltr';
+  document.documentElement.lang=event.data.lang==='fa'?'fa':'en';
+  document.documentElement.style.colorScheme=event.data.dark?'dark':'light';
+  globalThis.__hambaftWorkerBridge=(method,args)=>new Promise((resolve,reject)=>{
+    const id=++seq;pending.set(id,{resolve,reject});port.postMessage({type:'call',id,method,args});
+  });
+  port.onmessage=({data})=>{
+    if(data.type==='theme') {
+      const style=document.documentElement.style;
+      if(typeof data.bg==='string') style.setProperty('--worker-bg',data.bg);
+      if(typeof data.text==='string') style.setProperty('--worker-text',data.text);
+      if(typeof data.border==='string') style.setProperty('--worker-border',data.border);
+      if(typeof data.dark==='boolean') style.colorScheme=data.dark?'dark':'light';
+      if(typeof data.font==='string' && data.font.startsWith('data:font/')) {
+        const face=new FontFace('Peyda','url('+data.font+')');
+        face.load().then(font=>document.fonts.add(font)).catch(()=>{});
+      }
+      return;
+    }
+    const item=pending.get(data.id);if(!item)return;
+    pending.delete(data.id);data.error?item.reject(new Error('worker_operation_denied')):item.resolve(data.result);
+  };
+  port.start();
+  try {
+    const mount=globalThis.HambaftExtension?.default;
+    if(typeof mount!=='function') throw new Error();
+    Promise.resolve(mount(document.getElementById('root'),{kind:event.data.kind})).catch(()=>port.postMessage({type:'error'}));
+  } catch { port.postMessage({type:'error'}); }
+  new ResizeObserver(()=>port.postMessage({type:'resize',height:document.getElementById('root').getBoundingClientRect().height}))
+    .observe(document.getElementById('root'));
+});
+</script><script>${script}</script></body></html>`;
+}
+
+export function validWorkerCall(value: unknown): value is WorkerFrameCall & { id: number } {
+  if (!value || typeof value !== 'object') return false;
+  const call = value as Record<string, unknown>;
+
+  if (call.type !== 'call' || !Number.isSafeInteger(call.id) || typeof call.method !== 'string' ||
+      !['database.schema', 'database.query', 'database.get', 'database.create', 'database.update'].includes(call.method) ||
+      !call.args || typeof call.args !== 'object' || Array.isArray(call.args)) return false;
+  try { return JSON.stringify(call.args).length <= 65536; } catch { return false; }
+}

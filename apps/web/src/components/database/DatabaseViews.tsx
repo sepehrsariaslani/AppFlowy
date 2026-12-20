@@ -28,7 +28,6 @@ import { WidgetPlaceholder } from '@/components/database/dashboard/WidgetPlaceho
 import { DatabaseHistoryScope } from '@/components/database/DatabaseHistoryScope';
 import { Calendar } from '@/components/database/fullcalendar';
 import { GalleryViewProvider } from '@/components/database/gallery/GalleryViewContext';
-import { Grid } from '@/components/database/grid';
 import { GridGroupingProvider } from '@/components/database/grid/GridGroupingContext';
 import {
   getDatabaseViewportStyle,
@@ -40,6 +39,7 @@ import { ListGroupingProvider } from '@/components/database/list/ListGroupingCon
 import { TimelineGroupingProvider } from '@/components/database/timeline/TimelineGroupingContext';
 import { ElementFallbackRender } from '@/components/error/ElementFallbackRender';
 import { cn } from '@/lib/utils';
+import { WorkerGrid } from '@/components/workers/WorkerGrid';
 import {
   appendViewId,
   readStoredViewOrder,
@@ -84,7 +84,7 @@ type DatabaseViewsHost = 'page' | 'history' | 'widget';
 function renderDatabaseView(layout: DatabaseViewLayout | undefined, activeViewId: string, host: DatabaseViewsHost) {
   switch (layout) {
     case DatabaseViewLayout.Grid:
-      return <Grid />;
+      return <WorkerGrid viewId={activeViewId} history={host === 'history'} />;
     case DatabaseViewLayout.Board:
       return <Board />;
     case DatabaseViewLayout.Calendar:

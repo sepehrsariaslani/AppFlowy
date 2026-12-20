@@ -19,6 +19,7 @@ import { useCurrentUserWorkspaceAvatar } from '@/components/app/useWorkspaceMemb
 import { Editor } from '@/components/editor';
 import { useCurrentUser } from '@/components/main/app.hooks';
 import ViewMetaPreview from '@/components/view-meta/ViewMetaPreview';
+import { WorkerPageSurface } from '@/components/workers/WorkerPageSurface';
 
 export type DocumentProps = ViewComponentProps & {
   onEditorConnected?: (editor: YjsEditor) => void;
@@ -168,6 +169,10 @@ export const Document = (props: DocumentProps) => {
         uploadFile={uploadFile}
         onFocus={handleBlur}
       />
+      <WorkerPageSurface key={viewMeta.viewId} workspaceId={props.workspaceId} viewId={viewMeta.viewId}
+        initialInstanceId={isTemplateThumb ? undefined : viewMeta.extra?.hambaft_worker_page_v1?.instanceId}
+        readOnly={readOnly || Boolean(isTemplateThumb)} canWrite={props.canWrite} loadViewMeta={props.loadViewMeta}
+        onRendered={handleRendered}>
       <Suspense fallback={<EditorSkeleton maxWidth={maxWidth ?? null} />}>
         <div className={'relative flex w-full justify-center'} style={{ maxWidth: width ? maxWidth : undefined }}>
           <Editor
@@ -187,6 +192,7 @@ export const Document = (props: DocumentProps) => {
           />
         </div>
       </Suspense>
+      </WorkerPageSurface>
     </div>
   );
 };

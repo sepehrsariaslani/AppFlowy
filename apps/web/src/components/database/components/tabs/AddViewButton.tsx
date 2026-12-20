@@ -3,18 +3,20 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
 import { AtomicCreationPendingError } from '@/application/atomic-creation/journal';
+import { useDatabase } from '@/application/database-yjs';
 import { useDatabaseContext } from '@/application/database-yjs/context';
 import { DATABASE_VIEW_LAYOUT_TO_VIEW_LAYOUT } from '@/application/database-yjs/database-view-doc-ops';
 import { useAddDatabaseView } from '@/application/database-yjs/dispatch';
-import { DatabaseViewLayout, ViewLayout } from '@/application/types';
+import { DatabaseViewLayout, ViewLayout, YjsDatabaseKey } from '@/application/types';
 import { ReactComponent as PlusIcon } from '@/assets/icons/plus.svg';
 import { DatabaseViewCreationItem } from '@/components/_shared/DatabaseViewCreationItem';
 import { ViewIcon } from '@/components/_shared/view-icon';
 import { useDashboardCreationGate } from '@/components/app/hooks/useDashboardCreationGate';
 import { useDatabaseViewCreation } from '@/components/app/hooks/useDatabaseViewCreation';
 import { Button } from '@/components/ui/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Progress } from '@/components/ui/progress';
+import { WorkerPicker } from '@/components/workers/WorkerPicker';
 import { getErrorMessage } from '@/utils/errors';
 
 interface AddViewButtonProps {
@@ -94,7 +96,7 @@ export function useAddDatabaseViewMenu({
     };
   }, [databasePageId]);
 
-  const handleAddView = async (layout: DatabaseViewLayout, name: string) => {
+  const handleAddView = async (layout: DatabaseViewLayout, name: string, instanceId?: string) => {
     if (layout === DatabaseViewLayout.Dashboard && !canCreateDashboard) return;
     if (!checkCreation(DATABASE_VIEW_LAYOUT_TO_VIEW_LAYOUT[layout], () => setMenuOpen(false))) return;
     const actionScopeRevision = actionScopeRevisionRef.current;
@@ -106,7 +108,7 @@ export function useAddDatabaseViewMenu({
     const MIN_LOADING_TIME = 300; // Minimum time to show spinner for smooth UX
 
     try {
-      const viewId = await onAddView(layout, name);
+      const viewId = await onAddView(layout, name, instanceId ? { workerInstanceId: instanceId } : undefined);
 
       if (isCurrentActionScope()) completionCallbacksRef.current.onViewAdded(viewId);
     } catch (e: unknown) {
@@ -117,6 +119,7 @@ export function useAddDatabaseViewMenu({
         if (e instanceof AtomicCreationPendingError && e.committed) toast.info(message);
         else toast.error(message);
       }
+      if (instanceId) throw e;
     } finally {
       if (isCurrentActionScope()) {
         completionCallbacksRef.current.onAfterAddView?.();
@@ -199,6 +202,7 @@ export function useAddDatabaseViewMenu({
 
   return {
     addLoading,
+    workspaceId,
     menuOpen,
     setMenuOpen,
     options,
@@ -211,14 +215,19 @@ export function useAddDatabaseViewMenu({
 
 export function AddViewButton({ databasePageId, onBeforeAddView, onAfterAddView, onViewAdded }: AddViewButtonProps) {
   const { t } = useTranslation();
-  const { addLoading, menuOpen, setMenuOpen, options, addView, getAction, checkoutLayout, upgradeView } = useAddDatabaseViewMenu({
+  const { addLoading, workspaceId, menuOpen, setMenuOpen, options, addView, getAction, checkoutLayout, upgradeView } = useAddDatabaseViewMenu({
     databasePageId,
     onBeforeAddView,
     onAfterAddView,
     onViewAdded,
   });
 
+  const database = useDatabase();
+  const databaseId = database?.get(YjsDatabaseKey.id) as string | undefined;
+  const [workerOpen, setWorkerOpen] = useState(false);
+
   return (
+    <>
     <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
       <DropdownMenuTrigger asChild>
         <Button
@@ -256,7 +265,14 @@ export function AddViewButton({ databasePageId, onBeforeAddView, onAfterAddView,
             {label}
           </DatabaseViewCreationItem>
         ))}
+        {databaseId && <DropdownMenuItem onSelect={() => setWorkerOpen(true)}>
+          {t('workerPlatform.customView')}
+        </DropdownMenuItem>}
       </DropdownMenuContent>
     </DropdownMenu>
+    {databaseId && workerOpen && <WorkerPicker open={workerOpen} onClose={() => setWorkerOpen(false)}
+      workspaceId={workspaceId} kind='customView' targetType='database' targetId={databaseId}
+      onCreated={(id, name) => addView(DatabaseViewLayout.Grid, name, id)} />}
+    </>
   );
 }

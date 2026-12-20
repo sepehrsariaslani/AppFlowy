@@ -1,0 +1,11 @@
+{
+  "name": "sync",
+  "kind": "sync",
+  "entry": "index.ts",
+  "databases": {
+    "target": "write"
+  },
+  "secrets": [],
+  "origins": [],
+  "oauth": []
+}

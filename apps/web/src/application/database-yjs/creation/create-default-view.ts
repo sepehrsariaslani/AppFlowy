@@ -49,6 +49,7 @@ export interface DefaultDatabaseViewIntent {
   position?: CreateDefaultDatabaseViewRequest['position'];
   /** Commit Folder ownership with the view; mirror it locally before exposing the hydrated view. */
   dashboardOwner?: string;
+  workerInstanceId?: string;
   /** A failed numbered copy must recover its command even if realtime already delivered its name. */
   recoveryKey?: string;
   assertCurrent?: () => void;
@@ -87,7 +88,9 @@ async function createDefaultDatabaseViewOwned(intent: DefaultDatabaseViewIntent)
   const capturedFence = fence.current;
 
   owner.assertCurrent();
-  const logicalTarget = intent.recoveryKey
+  const logicalTarget = intent.workerInstanceId
+    ? JSON.stringify([databaseId, intent.parentViewId, 'worker', intent.workerInstanceId])
+    : intent.recoveryKey
     ? JSON.stringify([databaseId, intent.parentViewId, intent.recoveryKey])
     : JSON.stringify([databaseId, intent.parentViewId, intent.sourceViewId ?? null,
       intent.layout, intent.name, intent.embedded]);
@@ -103,12 +106,14 @@ async function createDefaultDatabaseViewOwned(intent: DefaultDatabaseViewIntent)
       timezone_id: [DatabaseViewLayout.Calendar, DatabaseViewLayout.Timeline].includes(intent.layout)
         ? Intl.DateTimeFormat().resolvedOptions().timeZone : null,
     }, position: intent.position ?? { kind: 'end' }, icon: null,
-    extra: intent.dashboardOwner ? { dashboard_owner: intent.dashboardOwner } : null,
+    extra: intent.workerInstanceId ? { hambaft_worker_view_v1: { instanceId: intent.workerInstanceId } }
+      : intent.dashboardOwner ? { dashboard_owner: intent.dashboardOwner } : null,
   };
 
   owner.assertCurrent();
   if (request.database_restore_id !== restoreId || request.view.database_id !== databaseId ||
-    request.extra?.dashboard_owner !== intent.dashboardOwner) {
+    request.extra?.dashboard_owner !== intent.dashboardOwner ||
+    (request.extra?.hambaft_worker_view_v1 as { instanceId?: string } | undefined)?.instanceId !== intent.workerInstanceId) {
     throw new Error('Pending Database creation belongs to another restore generation');
   }
 
@@ -225,7 +230,9 @@ async function createDefaultDatabaseViewOwned(intent: DefaultDatabaseViewIntent)
             if ((internal as Y.Map<unknown>).get(YjsDatabaseKey.id) !== id ||
               internal.get(YjsDatabaseKey.database_id) !== databaseId || folder.extra?.database_id !== databaseId || folder.view_id !== id ||
               folder.parent_view_id !== request.view.parent_view_id ||
-              (index === 0 && request.extra?.dashboard_owner !== folder.extra?.dashboard_owner) ||
+              (index === 0 && (request.extra?.dashboard_owner !== folder.extra?.dashboard_owner ||
+                (request.extra?.hambaft_worker_view_v1 as { instanceId?: string } | undefined)?.instanceId !==
+                  folder.extra?.hambaft_worker_view_v1?.instanceId)) ||
               folder.layout !== LAYOUTS[Number(internal.get(YjsDatabaseKey.layout))]) {
               throw new Error('Created Database view is not currently readable in Folder and content');
             }

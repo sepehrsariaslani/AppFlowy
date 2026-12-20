@@ -1,0 +1,78 @@
+import { createInterface } from 'node:readline';
+import { posix } from 'node:path';
+import { build } from 'esbuild';
+import { validatePackage } from '../sdk/contract.js';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+
+const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
+const pending = new Map();
+let sequence = 0, started = false;
+const send = message => process.stdout.write(JSON.stringify(message) + '\n');
+globalThis.__hambaftWorkerBridge = (method, args) => new Promise((resolve, reject) => {
+  const id = ++sequence;
+  pending.set(id, { resolve, reject });
+  send({ type:'call', id, method, args });
+});
+
+async function compile(raw) {
+  const { manifest, files } = validatePackage(raw);
+  const sdk = await readFile(new URL('../sdk/index.js', import.meta.url), 'utf8');
+  const browser = ['customBlock','customView','customPage'].includes(manifest.kind);
+  const plugin = {
+    name:'workspace-sources',
+    setup(build) {
+      build.onResolve({ filter: /.*/ }, args => {
+        if (args.namespace === 'file') return undefined;
+        if (browser && ['react','react/jsx-runtime','react/jsx-dev-runtime','react-dom','react-dom/client'].includes(args.path))
+          return { path:require.resolve(args.path), namespace:'file' };
+        if (args.path === '@hambaft/workers') return { path:'sdk', namespace:'worker' };
+        if (args.kind === 'entry-point') return { path:manifest.entry, namespace:'worker' };
+        if (!args.path.startsWith('./') && !args.path.startsWith('../')) return { errors:[{ text:'Unsupported import' }] };
+        const path = posix.normalize(posix.join(posix.dirname(args.importer), args.path));
+        const found = [path, ...['.ts','.tsx','.js','.jsx','.mjs'].map(ext => path + ext)].find(p => Object.hasOwn(files,p));
+        return found ? { path:found, namespace:'worker' } : { errors:[{ text:'Missing source file' }] };
+      });
+      build.onLoad({ filter: /.*/, namespace:'worker' }, args => {
+        if (args.path === 'sdk') return { contents:sdk, loader:'js' };
+        const ext = args.path.split('.').pop();
+        if (ext === 'css' && !browser) return { errors:[{ text:'Styles are only supported in browser components' }] };
+        return { contents:files[args.path], loader:ext === 'mjs' ? 'js' : ext };
+      });
+    }
+  };
+  const result = await build({ entryPoints:[manifest.entry], bundle:true, write:false, plugins:[plugin],
+    platform:browser ? 'browser' : 'neutral', target:'es2022', jsx:'automatic', outdir:'out', format:browser ? 'iife' : 'esm',
+    ...(browser ? { globalName:'HambaftExtension' } : {}), logLevel:'silent', legalComments:'none' });
+  const js = result.outputFiles.find(file => file.path.endsWith('.js'))?.text;
+  const css = result.outputFiles.find(file => file.path.endsWith('.css'))?.text;
+  if (!js) throw new Error('missing_bundle');
+  return css ? `{const style=document.createElement('style');style.textContent=${JSON.stringify(css)};document.head.appendChild(style);}
+` + js : js;
+}
+
+async function start(message) {
+  if (message.mode === 'build') return { bundle:await compile(message.package) };
+  if (message.mode !== 'execute' || typeof message.bundle !== 'string') throw new Error('invalid_request');
+  const module = await import('data:text/javascript;base64,' + Buffer.from(message.bundle).toString('base64'));
+  if (typeof module.default !== 'function') throw new Error('missing_entry');
+  return await module.default({ input:message.input, kind:message.kind });
+}
+lines.on('line', line => {
+  let message;
+  try { message = JSON.parse(line); } catch { send({ type:'failure' }); return; }
+  if (!started) {
+    started = true;
+    Promise.resolve().then(() => start(message)).then(
+      result => send({ type:'result', result:result ?? null }),
+      () => send({ type:'failure' })
+    );
+    return;
+  }
+  const waiter = pending.get(message.id);
+  if (!waiter) return;
+  pending.delete(message.id);
+  if (message.error) waiter.reject(new Error('worker_operation_denied'));
+  else waiter.resolve(message.result);
+});

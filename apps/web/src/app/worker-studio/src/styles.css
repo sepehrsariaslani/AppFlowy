@@ -1,0 +1,18 @@
+@layer reset, theme, base, astryx-base, astryx-theme, components;
+@font-face {
+  font-family: Peyda;
+  src: url('/fonts/peyda/Peyda-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: Peyda;
+  src: url('/fonts/peyda/Peyda-Medium.ttf') format('truetype');
+  font-weight: 500 700;
+  font-display: swap;
+}
+html, body, #root { margin: 0; min-height: 100%; }
+body { font-family: Peyda, var(--font-family-body, sans-serif); color: var(--color-text-primary); background: var(--color-background-surface); }
+.worker-source textarea { direction: ltr; text-align: left; font-family: monospace; }
+.worker-result { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22rem; overflow: auto; }
+.worker-studio { padding: clamp(0.75rem, 3vw, 2rem); max-width: 70rem; margin-inline: auto; }

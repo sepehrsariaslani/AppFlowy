@@ -1808,6 +1808,14 @@ export function SlashPanel({
         },
       },
       {
+        label: t('workerPlatform.customBlock'),
+        key: 'hambaftWorkerBlock',
+        icon: <CodeIcon />,
+        group: SlashMenuGroupKey.AdvancedBlocks,
+        keywords: ['worker', 'custom block', 'بلوک سفارشی'],
+        onClick: () => { turnInto(BlockType.HtmlEmbedBlock, { hambaftWorkerBlock: { version: 1 } }); },
+      },
+      {
         label: t('interactiveBlocks.html'),
         key: 'htmlEmbed',
         icon: <CodeIcon />,

@@ -23,7 +23,8 @@
     "coverage",
     "src/components/app/agents/assistant-ui-elements/**/*",
     "src/components/app/agents/utils/**/*",
-    "src/app/canvas-editor/**/*"
+    "src/app/canvas-editor/**/*",
+    "src/app/worker-studio/**/*"
   ],
   "references": [
     {

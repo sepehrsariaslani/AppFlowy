@@ -5,6 +5,7 @@ const pool = new pg.Pool({ connectionString: process.env.AGENTS_DATABASE_URL });
 const client = await pool.connect();
 try {
   await client.query(await readFile(new URL('./schema.sql', import.meta.url), 'utf8'));
+  await client.query(await readFile(new URL('./workers-schema.sql', import.meta.url), 'utf8'));
   // Concurrent index creation must run outside the schema's multi-statement transaction.
   await client.query("SET lock_timeout = '2s'");
   await client.query(`CREATE INDEX CONCURRENTLY IF NOT EXISTS message_sender_latest

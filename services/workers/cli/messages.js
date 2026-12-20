@@ -1,0 +1,38 @@
+const messages = {
+  en: {
+    configuration:'Set HAMBAFT_WORKSPACE_ID, HAMBAFT_ACCESS_TOKEN and a valid HAMBAFT_URL.',
+    example:'Unknown example.', previewTarget:'Set --target-type and --target-id for preview.',
+    previewUpdated:'Preview updated', buildVerified:'Build verified', preview:'Preview',
+    usage:'Usage: hambaft-workers init|dev|deploy|list|run|logs|share|rollback [directory] [options]',
+    workerId:'Set --id or deploy this project first.', sharing:'Choose exactly one of --shared or --private.',
+    worker_denied:'Access was denied. Check workspace and database permissions.',
+    worker_runner_unavailable:'The worker runner is unavailable. Check its configuration.',
+    worker_conflict:'The version changed. Reload the project before retrying.',
+    worker_missing:'The worker was not found or is not accessible.',
+    invalid_worker:'The worker package or input is invalid.',
+    EEXIST:'The project already exists. Choose another directory.',
+    unavailable:'The worker operation failed. Check the connection, permissions and project settings.',
+  },
+  fa: {
+    configuration:'متغیرهای HAMBAFT_WORKSPACE_ID و HAMBAFT_ACCESS_TOKEN و نشانی معتبر HAMBAFT_URL را تنظیم کنید.',
+    example:'نمونه شناخته نشد.', previewTarget:'برای پیش‌نمایش، --target-type و --target-id را مشخص کنید.',
+    previewUpdated:'پیش‌نمایش به‌روز شد', buildVerified:'ساخت بررسی شد', preview:'پیش‌نمایش',
+    usage:'روش استفاده: hambaft-workers init|dev|deploy|list|run|logs|share|rollback [directory] [options]',
+    workerId:'گزینهٔ --id را مشخص کنید یا ابتدا پروژه را منتشر کنید.',
+    sharing:'فقط یکی از گزینه‌های --shared و --private را انتخاب کنید.',
+    worker_denied:'دسترسی رد شد. مجوزهای فضای کاری و پایگاه را بررسی کنید.',
+    worker_runner_unavailable:'اجرای ایزوله در دسترس نیست. پیکربندی آن را بررسی کنید.',
+    worker_conflict:'نسخه تغییر کرده است. پیش از تلاش دوباره پروژه را بازخوانی کنید.',
+    worker_missing:'ورکر پیدا نشد یا قابل دسترسی نیست.',
+    invalid_worker:'بسته یا ورودی ورکر معتبر نیست.',
+    EEXIST:'پروژه از قبل وجود دارد. پوشهٔ دیگری انتخاب کنید.',
+    unavailable:'عملیات ورکر انجام نشد. اتصال، مجوزها و تنظیمات پروژه را بررسی کنید.',
+  },
+};
+
+export function cliText(key, locale=process.env.HAMBAFT_LOCALE ?? process.env.LC_ALL ?? process.env.LANG ?? 'en') {
+  const language=locale.toLowerCase().startsWith('fa') ? 'fa' : 'en';
+  return Object.hasOwn(messages[language],key) ? messages[language][key] : messages[language].unavailable;
+}
+export const cliError = key => Object.assign(new Error(key),{ cliKey:key });
+export const formatCliError = error => cliText(error?.cliKey ?? (error?.code === 'EEXIST' ? 'EEXIST' : error?.message) ?? 'unavailable');

@@ -1,5 +1,15 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## ورکرها و رابط‌های سفارشی وب — ۲۰۲۶-۱۲-۲۱
+
+- بستهٔ مستقل هامبافت برای ساخت و نسخه‌بندی ورکر، ابزار، همگام‌سازی، وب‌هوک، OAuth و محدودسازی نرخ افزوده شد. بلوک، نمای پایگاه و صفحهٔ سفارشی از داده و مجوزهای هامبافت استفاده می‌کنند. اتصال مستقیم به Notion وجود ندارد.
+- کد SDK، CLI، نمونه‌ها و runner در `services/workers/{sdk,cli,examples,runner}` و `services/workers/package.json` است. راه‌اندازی، نمونهٔ تنظیمات و محدودیت‌ها در [راهنمای ورکر](../services/workers/README.fa.md) آمده‌اند.
+- سرویس `services/agents/{workers.js,worker-http.js,worker-oauth.js,worker-sync.js,worker-managed.js,worker-pacer.js,worker-values.js,workers-schema.sql,workers.test.js}` و فایل‌های `server.js`، `migrate.js`، `Dockerfile` و `compose-service.yml` تغییر کردند. ابزارهای MCP در `services/local-mcp/{worker-tools.js,worker-tools.test.js,server.js,tool-profiles.js,Dockerfile}` ثبت شدند.
+- رابط `apps/web/src/components/workers/{WorkerFrame.tsx,worker-frame.ts,WorkerPicker.tsx,WorkerBlock.tsx,WorkerGrid.tsx,WorkerPageSurface.tsx,WorkerStudioDialog.tsx}` با ویرایشگر، سند، نما و بخش ایجنت پیوند دارد. مسیرهای `apps/web/src/application/database-yjs/{dispatch.ts,database-view-doc-ops.ts,creation/create-default-view.ts}`، `apps/web/src/application/types.ts`، `apps/web/src/components/{document/Document.tsx,database/DatabaseViews.tsx,database/components/tabs/AddViewButton.tsx,editor/components/element/Element.tsx,editor/components/panels/slash-panel/SlashPanel.tsx,app/agents/AgentStudio.tsx}` و ترجمه‌های `apps/web/src/@types/translations/{fa.json,en.json}` به‌روز شدند.
+- استودیوی جداگانهٔ React 19 در `apps/web/src/app/worker-studio` و `apps/web/scripts/build-worker-studio.mjs` ساخته می‌شود. `apps/web/package.json`، `apps/web/.gitignore` و `apps/web/tsconfig.web.json` برای ساخت، خروجی و جداسازی بررسی نوع آن به‌روز شدند.
+- آزمون‌های هدفمند Node با ۱۸ قبولی و آزمون CLI با سه قبولی گذشتند. پوشش ترجمهٔ فارسی ۲ قبولی داشت. بررسی نوع و ساخت استودیوی جداگانه، بررسی نحوی ۱۷ فایل وب و تجزیهٔ نحوی ۲۶ فایل JavaScript موفق بودند. آزمون گستردهٔ ایجنت، بررسی کامل و محدود نوع وب و ESLint هدفمند در مهلت مقرر پایان نیافتند. بررسی مرورگر با حساب واقعی، مهاجرت PostgreSQL و اجرای gVisor با Cloud تأیید نشده‌اند. پیش‌نمایش Vite روی `http://127.0.0.1:8003` پاسخ ۲۰۰ داد.
+- وضعیت پذیرش باز است. گام بعد اجرای مهاجرت با نقش مالک، آماده‌سازی runner دارای gVisor و آزمون رفت‌وبرگشت بلوک، نما، صفحه، همگام‌سازی و مجوز با دو حساب در محیط آزمایشی است. سپس بررسی کامل نوع وب و آزمون مرورگر اجرا شود.
+
 ## رفع اتصال Google Search Console در شبکهٔ ایجنت — ۲۰۲۶-۱۲-۲۱
 
 - callback زنده کد Google و scope را دریافت کرد. تماس HTTPS ایجنت با endpoint توکن و هویت timeout شد. آزمون شبکه نشان داد MTU رابط میزبان ۱۴۰۰ و شبکهٔ Docker برابر ۱۵۰۰ بود. در کانتینر آزمایشی روی همان شبکه، تنظیم MTU به ۱۴۰۰ پاسخ Google و GitHub را برگرداند.

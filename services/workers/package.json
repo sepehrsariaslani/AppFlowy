@@ -1,0 +1,10 @@
+{
+  "name": "@hambaft/workers",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": { "types": "./sdk/index.d.ts", "default": "./sdk/index.js" } },
+  "bin": { "hambaft-workers": "./cli/index.js" },
+  "files": ["sdk", "cli", "examples"],
+  "engines": { "node": ">=24" }
+}
