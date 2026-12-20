@@ -78,6 +78,34 @@ it('reports a blocked OAuth popup without requesting authorization', async () =>
   open.mockRestore();
 });
 
+it('explains how to configure Google OAuth and copies the exact callback when unavailable', async () => {
+  api.mockImplementation(async (_workspace, path) => {
+    if (path === 'search-console/connections') return { available: false, connections: [] };
+    if (path === 'search-console/jobs') return [];
+    throw new Error('Unexpected request');
+  });
+  const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  const writeText = jest.fn().mockResolvedValue(undefined);
+
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  render(<SearchConsolePanel workspaceId='workspace' />);
+
+  const connectButton = await screen.findByRole('button', { name: 'Connect Google account' });
+
+  expect((connectButton as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByText(/workspace administrator needs to do this once/)).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Open OAuth clients in Google Cloud' }).getAttribute('href'))
+    .toBe('https://console.cloud.google.com/auth/clients');
+  expect(screen.getByText(`${window.location.origin}/agent-api/oauth/callback`)).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Copy callback address' }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/agent-api/oauth/callback`));
+  expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
+
+  if (clipboardDescriptor) Object.defineProperty(navigator, 'clipboard', clipboardDescriptor);
+  else Reflect.deleteProperty(navigator, 'clipboard');
+});
+
 it('sends explicit consent for shared or unverified destinations', async () => {
   render(<SearchConsolePanel workspaceId='workspace' />);
   await screen.findByText('sc-domain:example.test');

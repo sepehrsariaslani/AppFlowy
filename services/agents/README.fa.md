@@ -101,6 +101,8 @@ AGENTS_TEST_DATABASE_URL="$DEDICATED_TEST_DATABASE_URL" npm test --prefix servic
 
 در محیط زندهٔ `app.hambaft.ir` وب، ایجنت و MCP منتشر شده‌اند. چون `AGENTS_GOOGLE_CLIENT_ID` و `AGENTS_GOOGLE_CLIENT_SECRET` هنوز در `hambaft.agents.env` تنظیم نشده‌اند، پاسخ `available` نادرست است و دکمهٔ اتصال غیرفعال می‌ماند. ادامهٔ پذیرش به ساخت OAuth Client وب، افزودن `webmasters.readonly` و تنظیم مقدارها در محیط امن سرویس نیاز دارد.
 
+برای راهنمایی کاربران، پنل وب در همین وضعیت صفحهٔ راه‌اندازی OAuth را با مبدأ مجاز و callback محاسبه‌شده از دامنهٔ جاری نمایش می‌دهد. callback را می‌توان از رابط کپی کرد. secret فقط باید در محیط امن سمت سرور قرار بگیرد و نباید در مرورگر یا گفت‌وگو ثبت شود.
+
 پس از مهاجرت، برای نقش اجرایی مجوز جدول‌های جدید را نیز بدهید. نام نقش را با نقش محیط خود تطبیق دهید.
 
 ```sql

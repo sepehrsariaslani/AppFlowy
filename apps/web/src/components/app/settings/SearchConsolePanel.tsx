@@ -75,6 +75,7 @@ export function SearchConsolePanel({ workspaceId }: { workspaceId: string }) {
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [callbackCopied, setCallbackCopied] = useState(false);
   const [target, setTarget] = useState<{ type: 'disconnect' | 'delete'; id: string }>();
   const popup = useRef<Window | null>(null);
   const popupTimer = useRef<ReturnType<typeof setInterval>>();
@@ -159,6 +160,17 @@ export function SearchConsolePanel({ workspaceId }: { workspaceId: string }) {
         }
       }, 1000);
     } catch (e) { win.close(); popup.current = null; setBusy(false); showError(e); }
+  }
+
+  async function copyCallbackUrl() {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/agent-api/oauth/callback`);
+      setCallbackCopied(true);
+      setError('');
+    } catch {
+      setCallbackCopied(false);
+      setError('copy_failed');
+    }
   }
 
   async function perform(action: () => Promise<unknown>) {
@@ -270,7 +282,28 @@ export function SearchConsolePanel({ workspaceId }: { workspaceId: string }) {
         {account && <Button variant='ghost' disabled={busy} onClick={() => void connect(account)}>{tr('reconnect')}</Button>}
         {account && <Button variant='destructive-outline' disabled={busy} onClick={() => setTarget({ type: 'disconnect', id: account })}>{tr('disconnect')}</Button>}
       </div>
-      {!available && <p className='text-sm text-text-secondary'>{tr('unavailable')}</p>}
+      {!available && <div className='space-y-3 rounded-400 border border-border-primary bg-fill-content p-4'>
+        <p className='text-sm text-text-secondary'>{tr('unavailable')}</p>
+        <details open className='space-y-3 text-sm text-text-secondary'>
+          <summary className='cursor-pointer font-medium text-text-primary'>{tr('setupGuide')}</summary>
+          <ol className='list-inside list-decimal space-y-2 ps-1'>
+            <li>{tr('setupProject')}</li>
+            <li>{tr('setupClient')} <a className='text-text-action hover:underline' href='https://console.cloud.google.com/auth/clients'
+              target='_blank' rel='noreferrer'>{tr('openGoogleCloud')}</a></li>
+            <li>{tr('setupOrigin')} <code dir='ltr' className='break-all rounded-100 bg-fill-default px-1'>{window.location.origin}</code></li>
+            <li>{tr('setupRedirect')}</li>
+          </ol>
+          <div className='flex flex-wrap items-center gap-2 rounded-200 bg-fill-default p-2'>
+            <code dir='ltr' className='min-w-0 flex-1 break-all text-xs text-text-primary'>
+              {window.location.origin}/agent-api/oauth/callback
+            </code>
+            <Button type='button' variant='outline' onClick={() => void copyCallbackUrl()}>{tr(callbackCopied ? 'copied' : 'copyCallback')}</Button>
+          </div>
+          <p>{tr('setupCredentials')} <code dir='ltr'>AGENTS_GOOGLE_CLIENT_ID</code> · <code dir='ltr'>AGENTS_GOOGLE_CLIENT_SECRET</code></p>
+          <p>{tr('setupScope')} <code dir='ltr'>https://www.googleapis.com/auth/webmasters.readonly</code></p>
+          <p>{tr('setupComplete')}</p>
+        </details>
+      </div>}
       {accounts.length > 0 && <label className={labelClass}>{tr('account')}
         <select className={selectClass} value={account} onChange={(e) => { setAccount(e.target.value); setConfirmed(false); }}>
           {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
