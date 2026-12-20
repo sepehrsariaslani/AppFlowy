@@ -154,7 +154,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
           return json(res,200,await searchConsole.deleteJob(p,requireId(route[1]),await body(req)));
       }
       if (resource==='block-actions' && !id && req.method==='POST') {
-        return json(res,200,await executeBlockAction(await body(req),p,{auth,store,messaging,integrations}));
+        return json(res,200,await executeBlockAction(await body(req),p,{auth,store,messaging,integrations,oauth,env}));
       }
       if (resource==='messaging') {
         const route=parts.slice(4);
@@ -210,14 +210,14 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
       }
       if (req.method==='GET' && resource==='status') {
         const connections=(await store.list(p,'connection')).map(safeObject);
-        let chatgptAvailable=false,googleAvailable=false,githubAvailable=false;
-        for (const [name,set] of [['chatgpt',v=>chatgptAvailable=v],['google',v=>googleAvailable=v],['github',v=>githubAvailable=v]]) {
+        let chatgptAvailable=false,googleAvailable=false,githubAvailable=false,slackAvailable=false;
+        for (const [name,set] of [['chatgpt',v=>chatgptAvailable=v],['google',v=>googleAvailable=v],['github',v=>githubAvailable=v],['slack',v=>slackAvailable=v]]) {
           try { providerConfig(name,env); set(true); } catch {}
         }
         const activeChatgptId=await store.activeChatgpt(p);
         const vm=await chatgptVmAccess(pool,p,env);
         return json(res,200,{chatgptAvailable,chatgptCodexAvailable:await codex.allowed(p),chatgptImportAvailable:vm.allowed,chatgptEnrollmentAvailable:vm.enrollment,activeChatgptId,
-          googleAvailable,githubAvailable,connections,mcpServers:allowedMcp(env).map(([name])=>name),tools:toolCatalog});
+          googleAvailable,githubAvailable,slackAvailable,connections,mcpServers:allowedMcp(env).map(([name])=>name),tools:toolCatalog});
       }
       if (resource==='chatgpt' && req.method==='POST') {
         const input=await body(req);

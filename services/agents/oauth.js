@@ -23,6 +23,10 @@ const providers = {
     revoke:'https://oauth2.googleapis.com/revoke',
     scope:'openid email https://www.googleapis.com/auth/webmasters.readonly'
   },
+  slack: {
+    authorize:'https://slack.com/oauth/v2/authorize', token:'https://slack.com/api/oauth.v2.access',
+    revoke:null, scope:'chat:write,channels:read,groups:read'
+  },
   github: {
     authorize:'https://github.com/login/oauth/authorize', token:'https://github.com/login/oauth/access_token',
     revoke:null, scope:'read:user user:email repo'
@@ -44,8 +48,12 @@ export function makeOAuth({store,pool,vault,env,fetchImpl=fetch}) {
         throw new Problem(403,'invalid_connection');
     }
     const config=providerConfig(name,env), state=random(), verifier=random(), nonce=random(), browser=random();
-    const params=new URLSearchParams({response_type:'code',client_id:config.clientId,redirect_uri:config.redirect,
-      scope:config.scope,state,code_challenge:Buffer.from(hash(verifier),'hex').toString('base64url'),code_challenge_method:'S256'});
+    const params=new URLSearchParams({client_id:config.clientId,redirect_uri:config.redirect,scope:config.scope,state});
+    if (name!=='slack') {
+      params.set('response_type','code');
+      params.set('code_challenge',Buffer.from(hash(verifier),'hex').toString('base64url'));
+      params.set('code_challenge_method','S256');
+    }
     if (name==='chatgpt') { params.set('nonce',nonce); params.set('resource',config.resource); }
     if (['google','google-mail','google-search-console'].includes(name)) { params.set('access_type','offline'); params.set('prompt','consent select_account'); params.set('nonce',nonce); }
     const data={name,p,verifier,nonce,browser:hash(browser),reconnectId};
@@ -58,7 +66,7 @@ export function makeOAuth({store,pool,vault,env,fetchImpl=fetch}) {
     const r=await fetchImpl(config.token,{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers:{accept:'application/json','content-type':'application/x-www-form-urlencoded'},body});
     if (!r.ok) throw new Problem(401,'provider_reconnect');
     const t=await r.json();
-    if (!t.access_token) throw new Problem(401,'provider_reconnect');
+    if (!t.access_token || t.ok===false) throw new Problem(401,'provider_reconnect');
     return t;
   }
   async function finish(state,browser,code,auth) {
@@ -71,7 +79,8 @@ export function makeOAuth({store,pool,vault,env,fetchImpl=fetch}) {
       if (!code) throw new Problem(400,'invalid_oauth');
     await auth.workspace(tx.p);
     const config=providerConfig(tx.name,env);
-    const t=await tokenRequest(config,{grant_type:'authorization_code',code,code_verifier:tx.verifier,redirect_uri:config.redirect});
+    const t=await tokenRequest(config,tx.name==='slack' ? {code,redirect_uri:config.redirect} :
+      {grant_type:'authorization_code',code,code_verifier:tx.verifier,redirect_uri:config.redirect});
     let label, subject;
     if (tx.name==='chatgpt') {
       if (!String(t.scope ?? '').split(/\s+/).includes('chatgpt.tokens.use.direct') || !t.id_token) throw new Problem(403,'plan_not_authorized');
@@ -81,6 +90,12 @@ export function makeOAuth({store,pool,vault,env,fetchImpl=fetch}) {
       } catch { throw new Problem(401,'invalid_oauth'); }
       if (!claims.sub || !equal(claims.nonce,tx.nonce)) throw new Problem(401,'invalid_oauth');
       label=typeof claims.email==='string' ? claims.email : claims.sub;
+    } else if (tx.name==='slack') {
+      if (t.token_type!=='bot' || !t.team?.id || !t.team?.name ||
+          !['chat:write','channels:read','groups:read'].every(scope=>String(t.scope ?? '').split(',').includes(scope)))
+        throw new Problem(403,'provider_reconnect');
+      label=t.team.name;
+      subject=t.team.id;
     } else {
       const url=['google','google-mail','google-search-console'].includes(tx.name) ? 'https://openidconnect.googleapis.com/v1/userinfo' : 'https://api.github.com/user';
       const response=await fetchImpl(url,{headers:{authorization:'Bearer '+t.access_token,accept:'application/json','user-agent':'Hambaft-Agents'},redirect:'error',signal:AbortSignal.timeout(20000)});
@@ -97,7 +112,7 @@ export function makeOAuth({store,pool,vault,env,fetchImpl=fetch}) {
     }
     const {randomUUID}=await import('node:crypto');
     const id=tx.reconnectId ?? randomUUID(), context=tx.p.workspace+':'+tx.p.user+':'+id;
-    const data={name:String(label ?? tx.name).slice(0,160),provider:tx.name,...(subject ? {subject} : {}),secret:vault.seal({...t,expiresAt:Date.now()+Number(t.expires_in ?? (tx.name==='github' ? 3153600000 : 3600))*1000},context)};
+    const data={name:String(label ?? tx.name).slice(0,160),provider:tx.name,...(subject ? {subject} : {}),secret:vault.seal({...t,expiresAt:tx.name==='slack' && !t.expires_in ? Number.MAX_SAFE_INTEGER : Date.now()+Number(t.expires_in ?? (tx.name==='github' ? 3153600000 : 3600))*1000},context)};
     if (tx.reconnectId) {
       const existing=await store.get(tx.p,'connection',id);
       if (existing.data.provider!==tx.name || existing.data.subject!==subject) throw new Problem(403,'invalid_connection');
@@ -149,10 +164,14 @@ export function makeOAuth({store,pool,vault,env,fetchImpl=fetch}) {
     try {
       await client.query('BEGIN');
       const row=(await client.query("DELETE FROM hambaft_agents.objects WHERE id=$1 AND workspace_id=$2 AND owner_id=$3 AND kind='connection' RETURNING data",[id,p.workspace,p.user])).rows[0];
-      let sharedGoogleGrant=false;
+      let sharedGoogleGrant=false, sharedSlackGrant=false;
       if (row?.data.provider==='google-search-console') {
         await client.query("UPDATE hambaft_agents.search_console_jobs SET enabled=false,requested=false,paused_reason='connection_missing',updated_at=now() WHERE connection_id=$1 AND workspace_id=$2 AND owner_id=$3",
           [id,p.workspace,p.user]);
+      }
+      if (row?.data.provider==='slack' && row.data.subject) {
+        const other=await client.query("SELECT 1 FROM hambaft_agents.objects WHERE kind='connection' AND data->>'provider'='slack' AND data->>'subject'=$1 LIMIT 1",[row.data.subject]);
+        sharedSlackGrant=other.rowCount>0;
       }
       if (['google','google-mail','google-search-console'].includes(row?.data.provider)) {
         const other=await client.query(`SELECT 1 FROM hambaft_agents.objects WHERE kind='connection'
@@ -164,6 +183,15 @@ export function makeOAuth({store,pool,vault,env,fetchImpl=fetch}) {
       if (!row) throw new Problem(404,'connection_missing');
       // Google revocation can remove the app's entire grant for this account.
       if (sharedGoogleGrant) return {revoked:false,sharedGrant:true};
+      if (row.data.provider==='slack' && row.data.secret) {
+        if (sharedSlackGrant) return {revoked:false,sharedGrant:true};
+        const t=vault.open(row.data.secret,p.workspace+':'+p.user+':'+id);
+        try {
+          const r=await fetchImpl('https://slack.com/api/auth.revoke',{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),
+            headers:{authorization:'Bearer '+t.access_token}});
+          return {revoked:r.ok && (await r.json()).ok===true};
+        } catch { return {revoked:false}; }
+      }
       if (row.data.provider==='chatgpt' && row.data.secret) {
         const t=vault.open(row.data.secret,p.workspace+':'+p.user+':'+id);
         if (t.clientId && t.refresh_token) {

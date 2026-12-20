@@ -80,3 +80,23 @@ test('moves page content out of and back into a tab', async ({ page }) => {
   await page.reload();
   await expect(page.getByRole('tabpanel')).toContainText('متن آزمون تب');
 });
+
+test('button variables and insertion position survive reload', async ({ page }) => {
+  await insert(page, 'button', 'templateButton');
+  await page.getByRole('button', { name: 'دکمه جدید' }).click();
+  await page.getByRole('button', { name: 'تعریف متغیر' }).click();
+  await page.getByRole('textbox', { name: 'نام متغیر' }).fill('greeting');
+  await page.getByRole('textbox', { name: 'مقدار' }).fill('سلام');
+  await page.getByRole('button', { name: 'افزودن بلوک‌ها' }).click();
+  await page.getByLabel('محل درج').selectOption('top');
+  const content = page.getByRole('textbox', { name: 'محتوا با قالب Markdown' });
+  await content.fill('پیام ');
+  await page.getByLabel('درج مقدار').last().selectOption('greeting');
+  await expect(content).toHaveValue('پیام {{greeting}}');
+  await page.getByRole('button', { name: 'ذخیره' }).click();
+  await page.getByRole('button', { name: 'دکمه جدید' }).click();
+  await expect(snapshot(page)).toContainText('پیام سلام');
+  await page.reload();
+  await expect(snapshot(page)).toHaveAttribute('data-ready', 'true');
+  await expect(snapshot(page)).toContainText('پیام سلام');
+});

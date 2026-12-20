@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { executeBlockAction } from './block-actions.js';
+import { executeBlockAction, parseButtonFilter } from './block-actions.js';
 
 const principal = { user: '00000000-0000-4000-8000-000000000001' };
 const recipient = '00000000-0000-4000-8000-000000000002';
@@ -15,6 +15,7 @@ test('rejects unsupported actions and invalid arguments before calling services'
 test('sends notifications through the authenticated messaging service', async () => {
   const calls = [];
   const messaging = {
+    listMembers: async () => [{ user_id: recipient }],
     createDirect: async (p, id) => { calls.push([p, id]); return { conversation_id: 'conversation' }; },
     sendMessage: async (p, id, message) => { calls.push([p, id, message]); },
   };
@@ -99,4 +100,34 @@ test('row content cannot write to a database without Cloud permission', async ()
   await assert.rejects(executeBlockAction({ type: 'append_row_content', args: { database_id, row_id, markdown: 'متن' } },
     { ...principal, workspace }, { auth }), { code: 'PERMISSION_DENIED' });
   assert.equal(requests.some(path => path.includes('/collab/')), true);
+});
+
+
+test('validates all notification recipients before sending and reports partial delivery', async () => {
+  const second = '00000000-0000-4000-8000-000000000003';
+  let sent = 0;
+  const messaging = {
+    listMembers: async () => [{ user_id: recipient }],
+    createDirect: async () => ({ conversation_id: 'conversation' }),
+    sendMessage: async () => { sent++; },
+  };
+  await assert.rejects(executeBlockAction({ type: 'send_notification', args: {
+    user_id: recipient + ',' + second, message: 'سلام',
+  } }, principal, { messaging }), { code: 'member_denied' });
+  assert.equal(sent, 0);
+  messaging.listMembers = async () => [{ user_id: recipient }, { user_id: second }];
+  messaging.sendMessage = async () => { if (sent++) throw new Error('network'); };
+  await assert.rejects(executeBlockAction({ type: 'send_notification', args: {
+    user_id: recipient + ',' + second, message: 'سلام',
+  } }, principal, { messaging }), { code: 'action_uncertain' });
+});
+
+test('rejects empty or malformed filters before contacting Cloud', () => {
+  const valid = { operator: 'and', conditions: [{ field_id: 'status', operator: 'equals', value: 'ready' }] };
+  assert.deepEqual(parseButtonFilter(JSON.stringify(valid)), valid);
+  for (const value of ['{}', '{"operator":"and","conditions":[]}',
+    '{"operator":"and","conditions":[{"field_id":"","operator":"equals","value":"x"}]}',
+    '{"operator":"and","conditions":[{"field_id":"x","operator":"eval","value":"x"}]}']) {
+    assert.throws(() => parseButtonFilter(value), { code: 'invalid_arguments' });
+  }
 });

@@ -1608,11 +1608,11 @@ function Connections({ workspace, revision, refresh, chatgptOnly = false }: { wo
     </>}
     {new URLSearchParams(window.location.search).get('connectionError') === '1' && <ErrorMessage />}
     {!chatgptOnly && <p className='text-sm text-text-secondary'>{t('agentStudio.connectionInfo')}</p>}
-    {(['chatgpt','google','github'] as const).filter(provider => !chatgptOnly || (provider === 'chatgpt' && status?.chatgptAvailable)).map(provider => <div key={provider} className='flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-primary p-3'>
-      <div><h2 className='font-medium'>{provider === 'chatgpt' ? 'ChatGPT' : provider === 'google' ? 'Google' : 'GitHub'}</h2>
-        {!status?.[provider + 'Available' as 'chatgptAvailable' | 'googleAvailable' | 'githubAvailable'] && !(provider==='chatgpt' && status?.chatgptImportAvailable) &&
+    {(['chatgpt','google','github','slack'] as const).filter(provider => !chatgptOnly || (provider === 'chatgpt' && status?.chatgptAvailable)).map(provider => <div key={provider} className='flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-primary p-3'>
+      <div><h2 className='font-medium'>{provider === 'chatgpt' ? 'ChatGPT' : provider === 'google' ? 'Google' : provider === 'slack' ? 'Slack' : 'GitHub'}</h2>
+        {!status?.[provider + 'Available' as 'chatgptAvailable' | 'googleAvailable' | 'githubAvailable' | 'slackAvailable'] && !(provider==='chatgpt' && status?.chatgptImportAvailable) &&
           <p className='text-xs text-text-secondary'>{t(provider==='chatgpt' ? 'agentStudio.chatgptHostedRequired' : 'agentStudio.setupRequired')}</p>}</div>
-      <Button variant='outline' disabled={!status?.[provider + 'Available' as 'chatgptAvailable' | 'googleAvailable' | 'githubAvailable']}
+      <Button variant='outline' disabled={!status?.[provider + 'Available' as 'chatgptAvailable' | 'googleAvailable' | 'githubAvailable' | 'slackAvailable']}
         onClick={() => void connect(provider)}>{t(provider==='chatgpt' ? 'agentStudio.continueWithChatgpt' : 'agentStudio.connect')}</Button>
     </div>)}
     {status?.chatgptCodexAvailable && <CodexChatgptLogin workspace={workspace}

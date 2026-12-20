@@ -17,6 +17,7 @@ import { canEditInteractiveBlock } from './block-data';
 import { ButtonAction, readButtonActions, TemplateButtonData, validAction } from './button-data';
 import { ButtonActionsEditor } from './ButtonActionsEditor';
 import { runButtonActions } from './button-runner';
+import { confirmButtonAction } from './button-confirm';
 import { buttonIcons as icons, getButtonIcon } from './button-icons';
 
 export const TemplateButton = memo(forwardRef<HTMLDivElement, EditorElementProps<BlockNode>>(
@@ -67,15 +68,14 @@ export const TemplateButton = memo(forwardRef<HTMLDivElement, EditorElementProps
 
       try {
         const outcome = await runButtonActions(editor, node.blockId, context, configured,
-          (message, reason) => window.confirm(reason === 'agent' ? t('interactiveBlocks.confirmAgent', { message }) :
-            reason === 'email' ? t('interactiveBlocks.confirmEmail', { message }) :
-              reason === 'integration' ? t('interactiveBlocks.confirmIntegration', { message }) : message), n => { count = n; });
+          (message, reason) => confirmButtonAction(t, message, reason), n => { count = n; });
 
         setNotice(outcome === 'completed' ? t('interactiveBlocks.completed') : t('interactiveBlocks.cancelled', { count }));
       } catch (failure) {
         const code = failure instanceof Error ? failure.message : '';
-
-        setNotice(!count && ['invalidUrl', 'undefinedVariable', 'invalidAction'].includes(code)
+        if (code === 'action_uncertain') setNotice(t('interactiveButtonExtras.uncertain'));
+        else if (!count && ['invalidFormula', 'filterLimit'].includes(code)) setNotice(t('interactiveButtonExtras.' + code));
+        else setNotice(!count && ['invalidUrl', 'undefinedVariable', 'invalidAction'].includes(code)
           ? t('interactiveBlocks.' + code) : t('interactiveBlocks.failed', { count }));
       } finally { busy.current = false; setRunning(false); }
     };

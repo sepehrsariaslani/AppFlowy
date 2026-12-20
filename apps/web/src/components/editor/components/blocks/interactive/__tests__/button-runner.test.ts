@@ -146,3 +146,73 @@ it('updates the clicked row with expanded values using the authenticated action 
   });
   expect(progress).toEqual([1]);
 });
+
+it('inserts above, at the beginning and at the end of the actual page', async () => {
+  const f = setup();
+  try {
+    await runButtonActions(f.editor, f.id, f.context, [
+      { type: 'insert_content', markdown: 'بالا', position: 'above' },
+      { type: 'insert_content', markdown: 'ابتدا', position: 'top' },
+      { type: 'insert_content', markdown: 'پایان', position: 'bottom' },
+    ], () => true, () => undefined);
+    expect(f.children.length).toBe(4);
+    expect(f.children.get(2)).toBe(f.id);
+    expect(f.children.toArray().indexOf(f.id)).toBe(2);
+  } finally { f.dispose(); }
+});
+
+it('confirms filtered bulk edits and stops before writes when cancelled or too broad', async () => {
+  const target = { canRun: () => true, insertContent: () => undefined };
+  const action = { type: 'edit_pages' as const, mode: 'filter', database_id: 'db',
+    filter_json: '{"operator":"and","conditions":[{"field_id":"status","operator":"equals","value":"ready"}]}',
+    cells_json: '{"status":"done"}' };
+  const context = { workspaceId: 'workspace', viewId: 'page' };
+  jest.mocked(agentApi).mockReset().mockResolvedValueOnce({ row_ids: ['a', 'b'], total: 2, has_more: false });
+  const confirm = jest.fn(() => false);
+  await expect(runConfiguredButtonActions(target, context, [action], confirm, () => undefined)).resolves.toBe('cancelled');
+  expect(confirm).toHaveBeenCalledWith('2', 'bulk');
+  expect(agentApi).toHaveBeenCalledTimes(1);
+  jest.mocked(agentApi).mockReset().mockResolvedValueOnce({ row_ids: ['a'], total: 101, has_more: true });
+  await expect(runConfiguredButtonActions(target, context, [action], () => true, () => undefined)).rejects.toThrow('filterLimit');
+  expect(agentApi).toHaveBeenCalledTimes(1);
+  jest.mocked(agentApi).mockReset().mockResolvedValueOnce({ row_ids: ['a', 'b'], total: 2, has_more: false })
+    .mockResolvedValue({});
+  await runConfiguredButtonActions(target, context, [action], () => true, () => undefined);
+  expect(agentApi).toHaveBeenCalledTimes(3);
+  expect(agentApi).toHaveBeenLastCalledWith('workspace', 'block-actions', 'POST', {
+    type: 'update_database_row', args: { database_id: 'db', row_id: 'b', cells_json: '{"status":"done"}' },
+  });
+});
+
+it('requires confirmation for Slack and webhooks and navigates to the created row', async () => {
+  const navigateToView = jest.fn();
+  const context = { workspaceId: 'workspace', viewId: 'page', navigateToView };
+  const target = { canRun: () => true, insertContent: () => undefined };
+  jest.mocked(agentApi).mockReset();
+  const confirm = jest.fn<boolean, [string, string?]>(() => false);
+  await expect(runConfiguredButtonActions(target, context, [
+    { type: 'send_webhook', url: 'https://hooks.example.com/test', headers_json: '{}' },
+  ], confirm, () => undefined)).resolves.toBe('cancelled');
+  await expect(runConfiguredButtonActions(target, context, [
+    { type: 'send_slack', connection_id: 'connection', channel: 'C12345678', message: 'سلام' },
+  ], confirm, () => undefined)).resolves.toBe('cancelled');
+  expect(confirm.mock.calls.map(args => args[1])).toEqual(['webhook', 'slack']);
+  expect(agentApi).not.toHaveBeenCalled();
+  jest.mocked(agentApi).mockResolvedValueOnce({ row_id: 'row', view_id: 'view' });
+  await runConfiguredButtonActions(target, context, [
+    { type: 'add_page', database_id: 'db', cells_json: '{}' }, { type: 'open_page', page_id: '{{created_page_id}}' },
+  ], () => true, () => undefined);
+  expect(navigateToView).toHaveBeenCalledWith('view', 'row');
+});
+
+it('resolves notification recipients from the clicked row’s people property', async () => {
+  jest.mocked(agentApi).mockReset().mockResolvedValue({});
+  const target = { canRun: () => true, insertContent: () => undefined, row: { databaseId: 'db', rowId: 'row' } };
+  const action = { type: 'send_notification' as const, recipient_mode: 'property', person_field_id: 'owner', message: 'سلام' };
+  await runConfiguredButtonActions(target, { workspaceId: 'ws', viewId: 'page' }, [action], () => true, () => undefined);
+  expect(agentApi).toHaveBeenCalledWith('ws', 'block-actions', 'POST', {
+    type: 'send_notification', args: { database_id: 'db', row_id: 'row', person_field_id: 'owner', message: 'سلام' },
+  });
+  await expect(runConfiguredButtonActions({ ...target, row: undefined }, { workspaceId: 'ws', viewId: 'page' },
+    [action], () => true, () => undefined)).rejects.toThrow('invalidAction');
+});

@@ -7,6 +7,8 @@ import { useDatabaseContext } from '@/application/database-yjs/context';
 import { useFieldSelector } from '@/application/database-yjs/selector';
 import { type YDatabase, YjsDatabaseKey as K, YjsEditorKey } from '@/application/types';
 import { agentApi } from '@/components/app/agents/api';
+import { buttonFormulaContext } from '@/components/editor/components/blocks/interactive/button-formula';
+import { confirmButtonAction } from '@/components/editor/components/blocks/interactive/button-confirm';
 import { getButtonIcon } from '@/components/editor/components/blocks/interactive/button-icons';
 import { readButtonActions, validAction } from '@/components/editor/components/blocks/interactive/button-data';
 import { runConfiguredButtonActions } from '@/components/editor/components/blocks/interactive/button-runner';
@@ -49,19 +51,19 @@ export function ButtonPropertyCell({ fieldId, rowId, disabled = false }: { field
     try {
       const result = await runConfiguredButtonActions({
         canRun: stillCurrent, row: { databaseId, rowId },
+        formula: buttonFormulaContext(database, context.rowMap?.[rowId]),
         insertContent: async markdown => {
           await agentApi(workspaceId, 'block-actions', 'POST', {
             type: 'append_row_content', args: { database_id: databaseId, row_id: rowId, markdown },
           });
         },
       }, { workspaceId, viewId: context.databasePageId, navigateToView: context.navigateToView }, configured,
-      (message, reason) => window.confirm(reason === 'agent' ? t('interactiveBlocks.confirmAgent', { message }) :
-        reason === 'email' ? t('interactiveBlocks.confirmEmail', { message }) :
-          reason === 'integration' ? t('interactiveBlocks.confirmIntegration', { message }) : message), n => { count = n; });
+      (message, reason) => confirmButtonAction(t, message, reason), n => { count = n; });
       setNotice(result === 'completed' ? t('interactiveBlocks.completed') : t('interactiveBlocks.cancelled', { count }));
     } catch (failure) {
       const code = failure instanceof Error ? failure.message : '';
       if (code === 'action_uncertain') { setNotice(t('interactiveTabs.actionUncertain')); return; }
+      if (!count && ['invalidFormula', 'filterLimit'].includes(code)) { setNotice(t('interactiveButtonExtras.' + code)); return; }
       setNotice(!count && ['invalidUrl', 'undefinedVariable', 'invalidAction'].includes(code)
         ? t('interactiveBlocks.' + code) : t('interactiveTabs.rowFailed', { count }));
     } finally { busy.current = false; setRunning(false); }
