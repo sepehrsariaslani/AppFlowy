@@ -94,6 +94,24 @@ test('Google OAuth binds reconnects to the same verified account and never store
   assert.equal(objects.get(id).version,1);
 });
 
+test('Google OAuth reports safe causes for denied access and rejected authorization codes',async()=>{
+  const {makeOAuth}=await import('./oauth.js');
+  const {vault}=await import('./security.js');
+  const box=vault(Buffer.alloc(32,8).toString('base64')), pending=new Map();
+  const p={workspace:'12345678-1234-4234-8234-123456789abc',user:'12345678-1234-4234-8234-123456789def'};
+  const store={oauthPut:async(key,value)=>pending.set(key,value),oauthTake:async(key)=>{const v=pending.get(key);pending.delete(key);return v;}};
+  const oauth=makeOAuth({store,pool:{query:async()=>({rowCount:1})},vault:box,
+    fetchImpl:async()=>Response.json({error:'invalid_grant'},{status:400}),
+    env:{AGENTS_GOOGLE_CLIENT_ID:'client',AGENTS_GOOGLE_CLIENT_SECRET:'secret',AGENTS_PUBLIC_ORIGIN:'https://example.test'}});
+  const auth={workspace:async()=> 'token'};
+  const denied=await oauth.begin('google-search-console',p);
+  await assert.rejects(oauth.finish(new URL(denied.url).searchParams.get('state'),denied.browser,null,auth,'access_denied'),
+    e=>e.oauthFailure==='google_oauth_cancelled' && e.oauthDetail==='access_denied' && e.oauthWorkspace===p.workspace);
+  const rejected=await oauth.begin('google-search-console',p);
+  await assert.rejects(oauth.finish(new URL(rejected.url).searchParams.get('state'),rejected.browser,'expired-code',auth),
+    e=>e.oauthFailure==='google_oauth_code' && e.oauthDetail==='invalid_grant' && e.oauthWorkspace===p.workspace);
+});
+
 test('disconnecting a Google connection preserves a grant shared with another connection',async()=>{
   const {makeOAuth}=await import('./oauth.js');
   for (const provider of ['google','google-mail','google-search-console']) {

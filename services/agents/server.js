@@ -72,7 +72,7 @@ function parseSkillIds(value) {
   if (!Array.isArray(value) || value.length>5) throw new Problem(400,'invalid_skill');
   return [...new Set(value.map(requireId))];
 }
-export function createAgentServer({pool,env,fetchImpl=fetch}) {
+export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
   const box=vault(env.AGENTS_VAULT_KEY);
   if (!env.APPFLOWY_GOTRUE_JWT_SECRET || !env.APPFLOWY_CLOUD_BASE_URL || !env.AGENTS_PUBLIC_ORIGIN) throw new Error('Missing agent configuration');
   const origin=new URL(env.AGENTS_PUBLIC_ORIGIN).origin;
@@ -107,12 +107,18 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
         res.end(script); return;
       }
       if (parts.join('/')==='agent-api/oauth/callback' && req.method==='GET') {
-        let ws, provider, failed=false;
-        try { const result=await oauth.finish(url.searchParams.get('state'),cookie(req,cookieName),url.searchParams.get('code'),auth);
+        let ws, provider, failed=false, failure;
+        try { const result=await oauth.finish(url.searchParams.get('state'),cookie(req,cookieName),url.searchParams.get('code'),auth,
+          url.searchParams.get('error'));
           ws=result.workspace; provider=result.provider; }
         catch (error) {
           if (!error.oauthWorkspace) throw error;
           ws=error.oauthWorkspace; provider=error.oauthProvider; failed=true;
+          if (provider==='google-search-console') {
+            failure=typeof error.oauthFailure==='string' ? error.oauthFailure : 'google_oauth_failed';
+            const detail=typeof error.oauthDetail==='string' ? error.oauthDetail : 'unknown';
+            logger.warn('Google Search Console OAuth callback failed',{failure,detail});
+          }
         }
         if (provider==='google-search-console') {
           const nonce=random();
@@ -122,7 +128,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
             'content-security-policy':"default-src 'none'; script-src 'nonce-"+nonce+"'; frame-ancestors 'none'"});
           res.end('<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><title>اتصال Google</title>'+
             '<p>پنجره را ببندید و به تنظیمات اتصالات بازگردید.</p><script nonce="'+nonce+'">'+
-            'if(window.opener){window.opener.postMessage('+JSON.stringify({type:'hambaft:search-console-oauth',ok:!failed})+','+
+            'if(window.opener){window.opener.postMessage('+JSON.stringify({type:'hambaft:search-console-oauth',ok:!failed,...(failed ? {error:failure} : {})})+','+
             JSON.stringify(origin)+');window.close();}</script></html>');
           return;
         }

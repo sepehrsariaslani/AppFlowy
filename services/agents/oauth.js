@@ -32,6 +32,25 @@ const providers = {
     revoke:null, scope:'read:user user:email repo'
   }
 };
+const googleOAuthErrorCodes=new Set(['access_denied','invalid_client','unauthorized_client','invalid_grant','invalid_scope',
+  'invalid_request','unsupported_grant_type','temporarily_unavailable','server_error']);
+function googleOAuthFailure(detail) {
+  if (detail==='access_denied') return 'google_oauth_cancelled';
+  if (detail==='invalid_client' || detail==='unauthorized_client') return 'google_oauth_config';
+  if (detail==='invalid_grant') return 'google_oauth_code';
+  if (detail==='invalid_scope' || detail==='missing_search_console_scope') return 'google_oauth_scope';
+  if (detail==='missing_refresh_token') return 'google_oauth_refresh';
+  if (detail==='unverified_email') return 'google_oauth_email';
+  return 'google_oauth_failed';
+}
+function markGoogleOAuthFailure(error,detail) {
+  const safeDetail=googleOAuthErrorCodes.has(detail) || /^token_http_[1-5]\d\d$/.test(detail) ||
+    /^identity_http_[1-5]\d\d$/.test(detail) || ['missing_refresh_token','missing_search_console_scope','unverified_email',
+      'incomplete_identity','invalid_token_response','provider_error'].includes(detail) ? detail : 'provider_error';
+  error.oauthFailure=googleOAuthFailure(safeDetail);
+  error.oauthDetail=safeDetail;
+  return error;
+}
 const jwks=createRemoteJWKSet(new URL('https://auth.openai.com/.well-known/jwks.json'));
 export function providerConfig(name,env) {
   const base=providers[name], prefix='AGENTS_'+(['google-mail','google-search-console'].includes(name) ? 'GOOGLE' : name.toUpperCase());
@@ -60,27 +79,39 @@ export function makeOAuth({store,pool,vault,env,fetchImpl=fetch}) {
     await store.oauthPut(hash(state),vault.seal(data,'oauth:'+hash(state)));
     return {url:config.authorize+'?'+params,browser};
   }
-  async function tokenRequest(config,params) {
+  async function tokenRequest(config,params,providerName) {
     const body=new URLSearchParams({...params,client_id:config.clientId,...(config.secret ? {client_secret:config.secret} : {}),
       ...(config.resource ? {resource:config.resource} : {})});
     const r=await fetchImpl(config.token,{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers:{accept:'application/json','content-type':'application/x-www-form-urlencoded'},body});
-    if (!r.ok) throw new Problem(401,'provider_reconnect');
-    const t=await r.json();
-    if (!t.access_token || t.ok===false) throw new Problem(401,'provider_reconnect');
+    let t;
+    try { t=await r.json(); } catch { t={}; }
+    if (!r.ok) {
+      const detail=typeof t.error==='string' && googleOAuthErrorCodes.has(t.error) ? t.error : 'token_http_'+r.status;
+      const error=new Problem(401,'provider_reconnect');
+      throw providerName==='google-search-console' ? markGoogleOAuthFailure(error,detail) : error;
+    }
+    if (!t.access_token || t.ok===false) {
+      const error=new Problem(401,'provider_reconnect');
+      throw providerName==='google-search-console' ? markGoogleOAuthFailure(error,'invalid_token_response') : error;
+    }
     return t;
   }
-  async function finish(state,browser,code,auth) {
+  async function finish(state,browser,code,auth,providerError) {
     if (!state || !browser || state.length>256) throw new Problem(400,'invalid_oauth');
     const sealed=await store.oauthTake(hash(state));
     if (!sealed) throw new Problem(400,'invalid_oauth');
     const tx=vault.open(sealed,'oauth:'+hash(state));
     if (!equal(tx.browser,hash(browser))) throw new Problem(400,'invalid_oauth');
     try {
+      if (tx.name==='google-search-console' && providerError) {
+        const detail=googleOAuthErrorCodes.has(providerError) ? providerError : 'provider_error';
+        throw markGoogleOAuthFailure(new Problem(401,'provider_reconnect'),detail);
+      }
       if (!code) throw new Problem(400,'invalid_oauth');
     await auth.workspace(tx.p);
     const config=providerConfig(tx.name,env);
     const t=await tokenRequest(config,tx.name==='slack' ? {code,redirect_uri:config.redirect} :
-      {grant_type:'authorization_code',code,code_verifier:tx.verifier,redirect_uri:config.redirect});
+      {grant_type:'authorization_code',code,code_verifier:tx.verifier,redirect_uri:config.redirect},tx.name);
     let label, subject;
     if (tx.name==='chatgpt') {
       if (!String(t.scope ?? '').split(/\s+/).includes('chatgpt.tokens.use.direct') || !t.id_token) throw new Problem(403,'plan_not_authorized');
@@ -99,13 +130,18 @@ export function makeOAuth({store,pool,vault,env,fetchImpl=fetch}) {
     } else {
       const url=['google','google-mail','google-search-console'].includes(tx.name) ? 'https://openidconnect.googleapis.com/v1/userinfo' : 'https://api.github.com/user';
       const response=await fetchImpl(url,{headers:{authorization:'Bearer '+t.access_token,accept:'application/json','user-agent':'Hambaft-Agents'},redirect:'error',signal:AbortSignal.timeout(20000)});
-      if (!response.ok) throw new Problem(401,'provider_reconnect');
+      if (!response.ok) {
+        const error=new Problem(401,'provider_reconnect');
+        throw tx.name==='google-search-console' ? markGoogleOAuthFailure(error,'identity_http_'+response.status) : error;
+      }
       const me=await response.json();
       if (tx.name==='google-mail' && (!me.email || me.email_verified!==true || !t.refresh_token || !String(t.scope ?? '').split(/\s+/).includes('https://www.googleapis.com/auth/gmail.modify'))) throw new Problem(403,'provider_reconnect');
       if (tx.name==='google-search-console') {
-        if (!me.sub || !me.email || me.email_verified!==true || !t.refresh_token ||
-            !String(t.scope ?? '').split(/\s+/).includes('https://www.googleapis.com/auth/webmasters.readonly'))
-          throw new Problem(403,'provider_reconnect');
+        if (!me.sub || !me.email) throw markGoogleOAuthFailure(new Problem(403,'provider_reconnect'),'incomplete_identity');
+        if (me.email_verified!==true) throw markGoogleOAuthFailure(new Problem(403,'provider_reconnect'),'unverified_email');
+        if (!t.refresh_token) throw markGoogleOAuthFailure(new Problem(403,'provider_reconnect'),'missing_refresh_token');
+        if (!String(t.scope ?? '').split(/\s+/).includes('https://www.googleapis.com/auth/webmasters.readonly'))
+          throw markGoogleOAuthFailure(new Problem(403,'provider_reconnect'),'missing_search_console_scope');
         subject=me.sub;
       }
       label=me.email ?? me.login ?? me.sub;
@@ -124,6 +160,8 @@ export function makeOAuth({store,pool,vault,env,fetchImpl=fetch}) {
     } catch (error) {
       // Only a browser that proved possession of the transaction cookie can
       // receive the workspace redirect.
+      if (tx.name==='google-search-console' && !error.oauthFailure)
+        markGoogleOAuthFailure(error,typeof error.code==='string' ? error.code : 'provider_error');
       error.oauthWorkspace=tx.p.workspace;
       error.oauthProvider=tx.name;
       throw error;
@@ -149,7 +187,7 @@ export function makeOAuth({store,pool,vault,env,fetchImpl=fetch}) {
         if (data.provider==='chatgpt' && t.clientId) {
           config={...providers.chatgpt,clientId:t.clientId};
         } else config=providerConfig(data.provider,env);
-        const next=await tokenRequest(config,{grant_type:'refresh_token',refresh_token:t.refresh_token});
+        const next=await tokenRequest(config,{grant_type:'refresh_token',refresh_token:t.refresh_token},data.provider);
         if (data.provider==='chatgpt' && next.scope && !String(next.scope).split(/\s+/).includes('chatgpt.tokens.use.direct')) throw new Problem(403,'plan_not_authorized');
         t={...t,...next,refresh_token:next.refresh_token ?? t.refresh_token,expiresAt:Date.now()+Number(next.expires_in ?? 3600)*1000};
         data.secret=vault.seal(t,context);

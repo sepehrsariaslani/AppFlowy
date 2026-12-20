@@ -93,7 +93,8 @@ test('private agent, approval, execution, persistence and revoked session', {ski
     throw new Error('Unexpected request');
   };
   const activation=randomBytes(32).toString('base64url'),host='urn:uuid:'+randomUUID();
-  const app=createAgentServer({pool,env:{AGENTS_VAULT_KEY:key,AGENTS_PUBLIC_ORIGIN:'https://example.test',APPFLOWY_GOTRUE_JWT_SECRET:secret,APPFLOWY_CLOUD_BASE_URL:'http://cloud',AGENTS_GITHUB_CLIENT_ID:'test-client',AGENTS_GITHUB_CLIENT_SECRET:'test-secret',AGENTS_CHATGPT_HOSTED_APPROVED:'true',AGENTS_CHATGPT_CLIENT_ID:'test-client',AGENTS_CHATGPT_SELF_HOSTED_VM:'true',AGENTS_CHATGPT_HOST_ID:host,AGENTS_CHATGPT_ENROLLMENT_HASH:hash(activation)},fetchImpl});
+  const oauthLogs=[];
+  const app=createAgentServer({pool,env:{AGENTS_VAULT_KEY:key,AGENTS_PUBLIC_ORIGIN:'https://example.test',APPFLOWY_GOTRUE_JWT_SECRET:secret,APPFLOWY_CLOUD_BASE_URL:'http://cloud',AGENTS_GITHUB_CLIENT_ID:'test-client',AGENTS_GITHUB_CLIENT_SECRET:'test-secret',AGENTS_GOOGLE_CLIENT_ID:'google-test-client',AGENTS_GOOGLE_CLIENT_SECRET:'google-test-secret',AGENTS_CHATGPT_HOSTED_APPROVED:'true',AGENTS_CHATGPT_CLIENT_ID:'test-client',AGENTS_CHATGPT_SELF_HOSTED_VM:'true',AGENTS_CHATGPT_HOST_ID:host,AGENTS_CHATGPT_ENROLLMENT_HASH:hash(activation)},fetchImpl,logger:{warn:(...args)=>oauthLogs.push(args)}});
   await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve));
   app.startWorker();
   const base='http://127.0.0.1:'+app.server.address().port+'/agent-api/w/'+workspace+'/';
@@ -180,6 +181,15 @@ test('private agent, approval, execution, persistence and revoked session', {ski
     const deniedResponse=await fetch('http://127.0.0.1:'+app.server.address().port+'/agent-api/oauth/callback?state='+deniedState+'&error=access_denied',
       {headers:{cookie:denied.headers.get('set-cookie').split(';')[0]},redirect:'manual'});
     assert.match(deniedResponse.headers.get('location'),/connectionError=1$/);
+    const googleBegin=await req('oauth/google-search-console','POST',{});
+    const googleState=new URL((await googleBegin.json()).url).searchParams.get('state');
+    const googleDenied=await fetch('http://127.0.0.1:'+app.server.address().port+'/agent-api/oauth/callback?state='+googleState+'&error=access_denied',
+      {headers:{cookie:googleBegin.headers.get('set-cookie').split(';')[0]},redirect:'manual'});
+    const googleHtml=await googleDenied.text();
+    assert.equal(googleDenied.status,200);
+    assert.match(googleHtml,/"error":"google_oauth_cancelled"/);
+    assert.deepEqual(oauthLogs.at(-1),['Google Search Console OAuth callback failed',
+      {failure:'google_oauth_cancelled',detail:'access_denied'}]);
     const connections=await api('objects/connection');
     assert.equal(connections.find(c=>c.data.provider==='github').data.secret,undefined);
     await api('chatgpt/select','POST',{id:connection});

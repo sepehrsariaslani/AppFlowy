@@ -25,6 +25,8 @@ type Result = { start: string; end: string; next: number | null; rows: { keys: s
 const kinds: Kind[] = ['query', 'page', 'pair'];
 
 type SearchConsoleKey = keyof typeof translations.settings.searchConsole;
+const oauthErrorKeys = ['google_oauth_cancelled', 'google_oauth_config', 'google_oauth_code', 'google_oauth_scope',
+  'google_oauth_refresh', 'google_oauth_email', 'google_oauth_failed'];
 const textFields = ['title', 'property', 'start', 'end', 'searchType', 'sourceKey', 'status'];
 const numberFields = ['clicks', 'impressions', 'ctr', 'position'];
 const allFields = [...textFields, ...numberFields];
@@ -118,7 +120,13 @@ export function SearchConsolePanel({ workspaceId }: { workspaceId: string }) {
       if (event.origin !== window.location.origin || event.source !== popup.current ||
           event.data?.type !== 'hambaft:search-console-oauth') return;
       clearInterval(popupTimer.current); popup.current = null; setBusy(false);
-      if (!event.data.ok) setError('provider_reconnect');
+      if (!event.data.ok) {
+        const code = typeof event.data.error === 'string' && oauthErrorKeys.includes(event.data.error)
+          ? event.data.error : 'provider_reconnect';
+
+        setError(code);
+      }
+
       void reload().catch(showError);
     };
 
@@ -264,7 +272,7 @@ export function SearchConsolePanel({ workspaceId }: { workspaceId: string }) {
   const labelClass = 'flex min-w-0 flex-col gap-1 text-sm text-text-secondary';
   const number = (n: number) => new Intl.NumberFormat(i18n.resolvedLanguage).format(n);
   const percent = (n: number) => new Intl.NumberFormat(i18n.resolvedLanguage, { style: 'percent', maximumFractionDigits: 2 }).format(n);
-  const errorKeys = ['session_expired', 'provider_reconnect', 'search_console_access', 'search_console_quota', 'search_console_no_final_data',
+  const errorKeys = ['session_expired', 'provider_reconnect', ...oauthErrorKeys, 'search_console_access', 'search_console_quota', 'search_console_no_final_data',
     'search_console_row_changed', 'search_console_uncertain', 'search_console_limit', 'search_console_provision', 'invalid_mapping',
     'invalid_date_range', 'shared_confirmation_required', 'popup_blocked', 'access_denied', 'sync_running',
     'provision_failed', 'provisioning', 'user_paused', 'connection_missing', 'search_console_unstable', 'search_console_unavailable',

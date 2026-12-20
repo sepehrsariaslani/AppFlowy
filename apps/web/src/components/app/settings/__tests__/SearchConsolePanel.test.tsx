@@ -20,6 +20,7 @@ jest.mock('@/components/ui/calendar', () => ({ Calendar: () => null }));
 const api = jest.mocked(agentApi);
 const account = '12345678-1234-4234-8234-123456789abc';
 let mockJobs: unknown[] = [];
+
 configure({ asyncUtilTimeout: 15000 });
 jest.setTimeout(60000);
 
@@ -54,7 +55,7 @@ it('shows a report and only creates a sync after confirmation', async () => {
   await screen.findByText('sc-domain:example.test');
   fireEvent.click(screen.getByRole('button', { name: 'Show report' }));
   expect(await screen.findByText('shoes')).toBeTruthy();
-  const create = screen.getByRole('button', { name: 'Create and run sync' }) as HTMLButtonElement;
+  const create = screen.getByRole('button', { name: 'Create and run sync' });
 
   expect(create.disabled).toBe(true);
   fireEvent.click(screen.getByLabelText('I confirm sending this property’s data to the selected tables.'));
@@ -75,6 +76,30 @@ it('reports a blocked OAuth popup without requesting authorization', async () =>
   fireEvent.click(button);
   expect((await screen.findByRole('alert')).textContent).toBe('Your browser blocked the connection window.');
   expect(api).not.toHaveBeenCalledWith('workspace', 'oauth/google-search-console', 'POST', expect.anything());
+  open.mockRestore();
+});
+
+it('shows the specific safe reason returned by the Google OAuth callback', async () => {
+  const popup = { closed: false, location: { href: '' }, close: jest.fn() } as unknown as Window;
+  const open = jest.spyOn(window, 'open').mockReturnValue(popup);
+
+  api.mockImplementation(async (_workspace, path) => {
+    if (path === 'oauth/google-search-console') return { url: 'https://accounts.google.test/authorize' };
+    if (path === 'search-console/connections') return { available: true, connections: [] };
+    if (path === 'search-console/jobs') return [];
+    throw new Error('Unexpected request');
+  });
+
+  render(<SearchConsolePanel workspaceId='workspace' />);
+  const connect = await screen.findByRole('button', { name: 'Connect Google account' });
+
+  await waitFor(() => expect((connect as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(connect);
+  await waitFor(() => expect(api).toHaveBeenCalledWith('workspace', 'oauth/google-search-console', 'POST', { reconnectId: undefined }));
+  fireEvent(window, new MessageEvent('message', { origin: window.location.origin, source: popup,
+    data: { type: 'hambaft:search-console-oauth', ok: false, error: 'google_oauth_config' } }));
+
+  expect((await screen.findByRole('alert')).textContent).toMatch(/OAuth client settings do not match Google/);
   open.mockRestore();
 });
 
