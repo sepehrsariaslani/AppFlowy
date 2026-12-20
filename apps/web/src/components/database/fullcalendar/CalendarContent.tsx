@@ -1,6 +1,6 @@
 // Remove Atlaskit drag and drop - using FullCalendar's native external dragging instead
 import dayGridPlugin from '@fullcalendar/daygrid';
-import interactionPlugin, { EventReceiveArg } from '@fullcalendar/interaction';
+import interactionPlugin, { DateClickArg, EventReceiveArg } from '@fullcalendar/interaction';
 import FullCalendar from '@fullcalendar/react';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import { debounce } from 'lodash-es';
@@ -234,6 +234,15 @@ export function CalendarContent({ initialDate, onAnchorChange, onDataChange, nor
     },
     [isAddButtonEnabled, startDraft]
   );
+
+  // Touch has no hover button. A tap opens the same draft as the add button.
+  const handleDateClick = useCallback((info: DateClickArg) => {
+    if (bulkActive || info.jsEvent.type !== 'touchend' || !isAddButtonEnabled(info.date)) return;
+    if (!info.allDay && !permissions.selectable) return;
+    // The synthetic click after touchend would otherwise dismiss the new popover.
+    if (info.jsEvent.cancelable) info.jsEvent.preventDefault();
+    startDraft({ start: info.date, allDay: info.allDay });
+  }, [bulkActive, isAddButtonEnabled, permissions.selectable, startDraft]);
 
   // Create debounced version of the select handler to prevent double-click issues
   const debouncedSelectHandler = useMemo(
@@ -594,6 +603,7 @@ export function CalendarContent({ initialDate, onAnchorChange, onDataChange, nor
             eventDrop={handleEventDrop}
             eventResize={handleEventResize}
             eventReceive={handleEventReceive}
+            dateClick={handleDateClick}
             select={handleSelect}
             fixedMirrorParent={document.body}
             dragScroll={true}

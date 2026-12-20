@@ -18,6 +18,7 @@ let mockViewport: {
   navigateToRow?: jest.Mock;
 } = {};
 let mockAccount: string | undefined;
+let mockMobile = false;
 
 jest.mock('@/components/main/app.hooks', () => ({
   ...jest.requireActual('@/components/main/app.hooks'),
@@ -31,8 +32,7 @@ jest.mock('@/components/database/components/cell/Cell', () => ({ Cell: () => nul
 jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({
   useNativeViewExtra: (enabled: boolean) => ({ extra: enabled ? mockNativeExtra : null }),
 }));
-jest.mock('@/utils/platform', () => ({ getPlatform: () => ({ isMobile: false }) }));
-jest.mock('../CalendarUnsupportedPage', () => ({ CalendarUnsupportedPage: () => null }));
+jest.mock('@/utils/platform', () => ({ getPlatform: () => ({ isMobile: mockMobile }) }));
 jest.mock('../StickyCalendarToolbar', () => ({ StickyCalendarToolbar: () => null }));
 jest.mock('../StickyWeekHeader', () => ({ StickyWeekHeader: () => null }));
 jest.mock('../CalendarContent', () => ({
@@ -71,7 +71,21 @@ afterEach(() => {
   mockViewport = {};
   mockNativeExtra = null;
   mockAccount = undefined;
+  mockMobile = false;
   window.localStorage.clear();
+});
+
+it('renders the calendar and honors its opening settings on a phone', () => {
+  mockMobile = true;
+  const navigateToRow = jest.fn();
+
+  mockViewport = { activeViewId: 'calendar', navigateToRow };
+  mockNativeExtra = { appflowy_calendar_view_settings: { open_mode: 'fullPage' } };
+  render(<Calendar />);
+
+  expect(screen.getByTestId('blank-calendar-cell')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Open event page' }));
+  expect(navigateToRow).toHaveBeenLastCalledWith('event-id', undefined, { openPagesIn: 'full_page' });
 });
 
 it.each(['textbox', 'dialog'] as const)('focuses a calendar inside a containing %s without scrolling', (role) => {

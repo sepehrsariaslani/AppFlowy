@@ -10,12 +10,10 @@ import { useAuthenticatedUserIdOptional, useIsAuthenticatedOptional } from '@/co
 import DatabaseStickyTopOverlay from '@/components/database/components/sticky-overlay/DatabaseStickyTopOverlay';
 import { shouldUseFixedDatabaseViewport } from '@/components/database/layout';
 import { Log } from '@/utils/log';
-import { getPlatform } from '@/utils/platform';
 
 import { calendarAnchorKey, readCalendarAnchor, rememberCalendarAnchor } from './calendarAnchor';
 import { CalendarContent } from './CalendarContent';
 import { CalendarEventPropertyProvider } from './event/CalendarEventPropertyPreview';
-import { CalendarUnsupportedPage } from './CalendarUnsupportedPage';
 import { StickyCalendarToolbar } from './StickyCalendarToolbar';
 import { StickyWeekHeader } from './StickyWeekHeader';
 import { CalendarViewType } from './types';
@@ -83,11 +81,9 @@ function CalendarSurface({ anchorKey }: { anchorKey?: string }) {
     setDraggingRowId(null);
   }, []);
 
-  // Mobile detection
-  const [isMobile, setIsMobile] = useState(false);
   const databaseContext = useDatabaseContext();
   const { onRendered, embeddedHeight, isDocumentBlock, variant, isDashboardWidget, dataSource } = databaseContext;
-  const useNativeSettings = !isMobile && !isDocumentBlock && !isDashboardWidget &&
+  const useNativeSettings = !isDocumentBlock && !isDashboardWidget &&
     variant !== UIVariant.Publish && dataSource?.type !== 'history';
   const { extra } = useNativeViewExtra(useNativeSettings);
   const scopedDatabaseContext = useNativeRowOpeningContext(databaseContext, useNativeSettings ? extra : null, 'calendar');
@@ -95,13 +91,6 @@ function CalendarSurface({ anchorKey }: { anchorKey?: string }) {
     [extra, useNativeSettings]);
   const fixedViewport = shouldUseFixedDatabaseViewport({ embeddedHeight, isDocumentBlock, variant });
   const appLocale = useAppLocale();
-
-  // Check for mobile device on component mount
-  useEffect(() => {
-    const { isMobile } = getPlatform();
-
-    setIsMobile(isMobile);
-  }, []);
 
   // Notify parent when calendar data is ready (rendered)
   useEffect(() => {
@@ -137,11 +126,6 @@ function CalendarSurface({ anchorKey }: { anchorKey?: string }) {
 
     setCalendarData(data);
   }, [appLocale]);
-
-  // Return unsupported page for mobile devices
-  if (isMobile) {
-    return <CalendarUnsupportedPage />;
-  }
 
   const content = (
     <div

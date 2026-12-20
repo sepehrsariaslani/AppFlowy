@@ -51,9 +51,14 @@ export function getViewReadOnlyStatus(
   fallbackView?: View | null,
   permission?: ViewObjectCapabilities
 ) {
-  const isMobile = getPlatform().isMobile;
+  // Calendar and timeline can edit on mobile after the server confirms write access.
+  // Other mobile layouts remain read-only, and the lock checks below still apply.
+  if (getPlatform().isMobile) {
+    const view = fallbackView?.view_id === viewId ? fallbackView : outline && findView(outline, viewId);
+    const editableLayout = view?.layout === ViewLayout.Calendar || view?.layout === ViewLayout.Timeline;
 
-  if (isMobile) return true; // Mobile has highest priority - always readonly
+    if (!editableLayout || !permission?.can_read || !permission.can_write) return true;
+  }
 
   // Lock check uses the resolved view first, falling back to the outline so
   // direct-URL loads (before outline arrives) still honor the lock.

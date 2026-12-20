@@ -49,10 +49,23 @@ describe('getViewReadOnlyStatus (lock + access)', () => {
     expect(getViewReadOnlyStatus('view-id', undefined)).toBe(false);
   });
 
-  it('always returns true on mobile, regardless of lock/access', () => {
+  it('keeps mobile views read-only when the layout and write access are unknown', () => {
     mockGetPlatform.mockReturnValue({ isMobile: true } as ReturnType<typeof getPlatform>);
 
     expect(getViewReadOnlyStatus('view-id', [])).toBe(true);
+  });
+
+  it.each([ViewLayout.Calendar, ViewLayout.Timeline])('allows mobile layout %s only with confirmed write access', (layout) => {
+    mockGetPlatform.mockReturnValue({ isMobile: true } as ReturnType<typeof getPlatform>);
+    const view = createView({ layout });
+    const permission = { can_read: true, can_write: true, can_comment: true, can_share: false };
+
+    expect(getViewReadOnlyStatus('view-id', [view], undefined, permission)).toBe(false);
+    expect(getViewReadOnlyStatus('view-id', [], view, permission)).toBe(false);
+    expect(getViewReadOnlyStatus('view-id', [], view)).toBe(true);
+    expect(getViewReadOnlyStatus('view-id', [], view, { ...permission, can_write: false })).toBe(true);
+    expect(getViewReadOnlyStatus('view-id', [], { ...view, is_locked: true }, permission)).toBe(true);
+    expect(getViewReadOnlyStatus('view-id', [], { ...view, layout: ViewLayout.Document }, permission)).toBe(true);
   });
 
   it('returns true for a locked view in the workspace outline', () => {
