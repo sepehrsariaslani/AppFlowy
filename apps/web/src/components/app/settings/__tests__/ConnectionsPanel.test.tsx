@@ -11,6 +11,9 @@ import { ConnectionsPanel } from '../ConnectionsPanel';
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: mockTranslator }),
 }));
+jest.mock('@/components/app/settings/SearchConsolePanel', () => ({
+  SearchConsolePanel: () => null,
+}));
 jest.mock('sonner', () => ({ toast: { error: jest.fn() } }));
 jest.mock('@/application/services/domains/integration', () => ({
   getConfiguredProviders: jest.fn(),
@@ -130,7 +133,7 @@ describe('Connections settings', () => {
     render(<ConnectionsPanel workspaceId='workspace' />);
     fireEvent.click(await screen.findByTestId('connect-google-drive'));
     expect((await screen.findByRole('alert')).textContent).toBe(
-      'Allow pop-ups for AppFlowy, then try connecting again.'
+      translations.settings.connections.popupBlocked
     );
 
     const popup = { close: jest.fn() } as unknown as Window;

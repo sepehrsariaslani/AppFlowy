@@ -25,6 +25,20 @@ function fixture() {
   let locked = false;
   let writable = true;
   let numberOffset = 0;
+  let nextRow = 999;
+  const nativeRows = new Map();
+  const nativeDatabases = new Map();
+  function nativeCells(id) {
+    const doc = new Y.Doc();
+    Y.applyUpdate(doc, nativeRows.get(id));
+    const cells = doc.getMap('data').get('data').get('cells');
+    const result = Object.fromEntries([...cells.entries()].map(([key, cell]) => {
+      const value = cell.get('data');
+      return [key, value instanceof Y.Array ? value.toArray() : value];
+    }));
+    doc.destroy();
+    return result;
+  }
   const states = new Map();
   for (const id of [db, target]) {
     const doc = new Y.Doc(), database = new Y.Map(), nativeFields = new Y.Map();
@@ -44,32 +58,66 @@ function fixture() {
   const cloud = async (path, token, options = {}) => {
     calls.push({ path, method: options.method ?? 'GET', body: options.body });
     const url = new URL(path, 'http://cloud');
+    if (url.pathname === '/api/user/profile') return { uuid: user, uid_string: '42' };
     if (url.pathname === '/api/workspace') return [{ workspace_id: ws, role: 'Owner' }];
     if (url.pathname.endsWith('/permission')) {
       const id = url.pathname.split('/').at(-2);
-      return { object_id: id, collab_type: 1, governing_view_id: page, can_read: true, can_write: writable };
+      return { object_id: id, collab_type: Number(url.searchParams.get('collab_type')), governing_view_id: page, can_read: true, can_write: writable };
     }
     if (url.pathname.endsWith('/folder')) return { view_id: url.searchParams.get('root_view_id'), access_level: writable ? 50 : 10, is_locked: locked };
     if (url.pathname.endsWith('/page-view/' + page)) return { view: { view_id: page, name: 'صفحه' } };
     if (url.pathname === base + '/database') return [{ id: db, views: [{ view_id: page }] }];
     if (url.pathname.endsWith('/fields')) return fields;
+    const rowCollab = url.pathname.match(/\/v1\/[^/]+\/collab\/([^/]+)(\/web-update)?$/);
+    if (rowCollab && nativeRows.has(rowCollab[1])) {
+      const id = rowCollab[1];
+      if (rowCollab[2] && options.method === 'POST') {
+        const doc = new Y.Doc();
+        Y.applyUpdate(doc, nativeRows.get(id));
+        Y.applyUpdate(doc, Uint8Array.from(options.body.doc_state));
+        nativeRows.set(id, Y.encodeStateAsUpdate(doc));
+        doc.destroy();
+        return null;
+      }
+      return { object_id: id, version: 0, doc_state: Array.from(nativeRows.get(id)) };
+    }
     const collab = url.pathname.match(/\/collab\/([^/]+)$/);
     if (collab && url.searchParams.get('collab_type') === '1' && states.has(collab[1])) {
       return { object_id: collab[1], version: 0, doc_state: states.get(collab[1]) };
     }
-    if (url.pathname.endsWith('/row') && options.method === 'POST') return row(999);
-    if (url.pathname.endsWith('/row')) return Array.from({ length: 215 }, (_, i) => ({ id: row(i + 1) }));
+    if (url.pathname.endsWith('/row') && options.method === 'POST') {
+      const id = row(nextRow++), databaseId = url.pathname.split('/').at(-2);
+      const doc = new Y.Doc(), data = new Y.Map();
+      doc.getMap('data').set('data', data);
+      data.set('id', id); data.set('database_id', databaseId); data.set('cells', new Y.Map());
+      nativeRows.set(id, Y.encodeStateAsUpdate(doc));
+      nativeDatabases.set(id, databaseId);
+      doc.destroy();
+      return id;
+    }
+    if (url.pathname.endsWith('/row')) return [
+      ...Array.from({ length: 215 }, (_, i) => ({ id: row(i + 1) })),
+      ...[...nativeRows.keys()].filter(id => nativeDatabases.get(id) === url.pathname.split('/').at(-2)).map(id => ({ id })),
+    ];
     if (url.pathname.endsWith('/row/detail')) return url.searchParams.get('ids').split(',').map((id) => {
       const n = Number(id.slice(-12));
       return { id, cells: { 'نام': n % 2 ? 'کالا' : 'کالا جدید', 'تعداد': n + numberOffset } };
     });
-    if (url.pathname.endsWith('/json')) return { collab: { data: {
+    if (url.pathname.endsWith('/json')) {
+      const id = url.pathname.split('/').at(-2);
+      if (nativeRows.has(id)) {
+        const values = nativeCells(id);
+        return { collab: { data: { database_id: nativeDatabases.get(id),
+          cells: values.rel ? { rel: { field_type: 10, data: values.rel } } : {} } } };
+      }
+      return { collab: { data: {
       database_id: db, cells: { rel: { field_type: 10, data: [row(1)] } },
-    } } };
+      } } };
+    }
     if (options.method === 'POST') return null;
     throw new Error('Unexpected fixture path: ' + path);
   };
-  return { cloud, calls, setLocked: (v) => { locked = v; }, setWritable: (v) => { writable = v; }, change: () => { numberOffset++; } };
+  return { cloud, calls, nativeCells, setLocked: (v) => { locked = v; }, setWritable: (v) => { writable = v; }, change: () => { numberOffset++; } };
 }
 
 async function makeContext(t, f) {
@@ -103,7 +151,7 @@ test('creates mapped project and task rows and summarizes linked completion', as
   const f = fixture(), ctx = await makeContext(t, f), writes = [];
   const cloud = async (path, token, options = {}) => {
     const url = new URL(path, 'http://cloud');
-    if (url.pathname.endsWith('/row') && options.method === 'POST') { writes.push(options.body); return row(999); }
+    if (url.pathname.endsWith('/row') && options.method === 'POST') writes.push(options.body);
     if (url.pathname.endsWith('/fields')) return [...fields, { id: 'done', name: 'انجام شد', field_type: 'Checkbox' }];
     if (url.pathname.endsWith('/row/detail')) return url.searchParams.get('ids').split(',').map((id) => ({
       id, cells: { 'نام': 'تسک', 'انجام شد': Number(id.slice(-12)) % 2 === 1 },
@@ -117,17 +165,19 @@ test('creates mapped project and task rows and summarizes linked completion', as
   const task = { database_id: db, title_field_id: 'name', title: 'تسک', project_database_id: target,
     project_row_id: row(1), project_relation_field_id: 'rel', idempotency_key: 'task-create-001' };
   await executeExtended('create_task', task, context);
-  assert.deepEqual(writes[1].cells, { name: 'تسک', rel: { row_ids: [row(1)] } });
+  assert.deepEqual(writes[1].cells, { name: 'تسک' });
+  assert.deepEqual(f.nativeCells(row(1000)).rel, [row(1)]);
   await executeExtended('create_subtask', { database_id: target, title_field_id: 'name', title: 'زیرتسک',
     parent_row_id: row(1), parent_relation_field_id: 'rel', idempotency_key: 'subtask-create-001' }, context);
-  assert.deepEqual(writes[2].cells, { name: 'زیرتسک', rel: { row_ids: [row(1)] } });
+  assert.deepEqual(writes[2].cells, { name: 'زیرتسک' });
+  assert.deepEqual(f.nativeCells(row(1001)).rel, [row(1)]);
   await assert.rejects(executeExtended('create_task', { ...task, project_database_id: db }, context),
     (e) => e.code === 'INVALID_FIELD_TYPE');
   assert.equal(writes.length, 3);
   const summary = await executeExtended('get_project_summary', { project_database_id: target, project_row_id: row(1),
     task_database_id: db, project_relation_field_id: 'rel', completed_field_id: 'done' }, context);
-  assert.equal(summary.total_tasks, 215); assert.equal(summary.completed_tasks, 108);
-  assert.equal(summary.progress_percent, 50.23);
+  assert.equal(summary.total_tasks, 216); assert.equal(summary.completed_tasks, 108);
+  assert.equal(summary.progress_percent, 50);
 });
 
 test('searches visible titles and authorized database views with bound cursors', async (t) => {
@@ -358,7 +408,8 @@ test('reads relation cells through authorized collabs and validates relation wri
     database_id: db, cells: { name: 'آزمایش', number: 2, rel: [row(1)] }, idempotency_key: 'create-row-1',
   }, ctx);
   assert.equal(created.row_id, row(999));
-  assert.deepEqual(f.calls.find((c) => c.method === 'POST' && c.path.endsWith('/row')).body.cells.rel, { row_ids: [row(1)] });
+  assert.equal(f.calls.find((c) => c.method === 'POST' && c.path.endsWith('/row')).body.cells.rel, undefined);
+  assert.deepEqual(f.nativeCells(row(999)).rel, [row(1)]);
   await assert.rejects(executeExtended('create_database_row', {
     database_id: db, cells: { rel: [target] }, idempotency_key: 'create-row-2',
   }, ctx), (e) => e.code === 'RESOURCE_NOT_FOUND');
@@ -502,4 +553,42 @@ test('destructive previews are user-bound, single-use and recoverable', async (t
 test('rejects unexpected arguments and unsafe types', () => {
   assert.throws(() => validateSchema({ type: 'object', additionalProperties: false, properties: {} }, { extra: true }), ToolError);
   assert.throws(() => validateSchema({ type: 'string', format: 'uuid' }, 'not-a-uuid'), ToolError);
+});
+
+test('Search Console tools use the scoped internal service and preserve read/write boundaries', async () => {
+  const calls = [];
+  const context = {
+    cloud: async (path) => path.startsWith('/api/workspace?') ? [{ workspace_id: ws, role: 'Owner' }] : null,
+    token: 'user-token', workspaceId: ws, userId: user, agentsUrl: 'http://hambaft_agents:8030',
+    agentsFetch: async (url, options) => { calls.push({ url: String(url), options }); return Response.json({ ok: true }); },
+  };
+  assert.deepEqual(await executeExtended('search_console_list_connections', {}, context), { ok: true });
+  assert.equal(calls[0].url, 'http://hambaft_agents:8030/agent-api/w/' + ws + '/search-console/connections');
+  assert.equal(calls[0].options.headers.authorization, 'Bearer user-token');
+  await executeExtended('search_console_sync_now', { syncId: db, confirm: true, idempotency_key: 'sync-test-001' }, context);
+  assert.deepEqual(JSON.parse(calls[1].options.body), { confirm: true, run: true });
+  await assert.rejects(executeExtended('search_console_list_connections', {}, { ...context, agentsUrl: 'http://example.test:8030' }),
+    (error) => error.code === 'UNSUPPORTED_CAPABILITY');
+});
+
+test('Search Console replay checks that the current user can still read the sync', async (t) => {
+  const f = fixture();
+  const ctx = await makeContext(t, f);
+  let visible = true;
+  let writes = 0;
+  const context = {
+    ...ctx,
+    agentsUrl: 'http://hambaft_agents:8030',
+    agentsFetch: async () => Response.json(visible ? [{ id: db, enabled: true }] : []),
+  };
+  const args = { syncId: db, confirm: true, idempotency_key: 'gsc-replay-001' };
+  const execute = async () => { writes++; return { id: db, enabled: true }; };
+  await runAudited('search_console_sync_now', args, context, execute);
+  const replay = await runAudited('search_console_sync_now', args, context, execute);
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.data.id, db);
+  visible = false;
+  await assert.rejects(runAudited('search_console_sync_now', args, context, execute),
+    (error) => error.code === 'RESOURCE_NOT_FOUND');
+  assert.equal(writes, 1);
 });

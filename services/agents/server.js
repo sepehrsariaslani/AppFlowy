@@ -11,12 +11,13 @@ import { makeRuntime } from './runtime.js';
 import { makeScheduler } from './scheduler.js';
 import { makeWorker } from './worker.js';
 import { makeEventHub } from './event-hub.js';
-import { Problem, vault, requireId, textValue } from './security.js';
+import { Problem, vault, requireId, textValue, random } from './security.js';
 import { toolCatalog } from './tools.js';
 import { chatgptVmAccess, enrollChatgptVm, importChatgpt, selfHostedChatgpt } from './chatgpt.js';
 import { makeCodex } from './codex.js';
 import { validateAttachments } from './attachments.js';
 import { executeBlockAction } from './block-actions.js';
+import { makeSearchConsole } from './search-console.js';
 
 const kinds=['agent','skill','chat','connection','trigger','settings'];
 const terminal=['completed','failed','cancelled','uncertain','approval'];
@@ -77,6 +78,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
   const origin=new URL(env.AGENTS_PUBLIC_ORIGIN).origin;
   const store=new Store(pool), auth=makeAuth({pool,secret:env.APPFLOWY_GOTRUE_JWT_SECRET,cloudUrl:env.APPFLOWY_CLOUD_BASE_URL,fetchImpl});
   const oauth=makeOAuth({store,pool,vault:box,env,fetchImpl});
+  const searchConsole=makeSearchConsole({pool,auth,oauth,env,fetchImpl});
   const codex=makeCodex({pool,store,vault:box,env});
   const integrations=makeIntegrations({pool,store,vault:box,oauth,env,fetchImpl});
   const mailbox=makeMailbox({oauth,fetchImpl});
@@ -112,12 +114,45 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
           if (!error.oauthWorkspace) throw error;
           ws=error.oauthWorkspace; provider=error.oauthProvider; failed=true;
         }
+        if (provider==='google-search-console') {
+          const nonce=random();
+          res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store',
+            'referrer-policy':'no-referrer','x-content-type-options':'nosniff',
+            'set-cookie':cookieName+'=; Max-Age=0'+cookieFlags,
+            'content-security-policy':"default-src 'none'; script-src 'nonce-"+nonce+"'; frame-ancestors 'none'"});
+          res.end('<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><title>اتصال Google</title>'+
+            '<p>پنجره را ببندید و به تنظیمات اتصالات بازگردید.</p><script nonce="'+nonce+'">'+
+            'if(window.opener){window.opener.postMessage('+JSON.stringify({type:'hambaft:search-console-oauth',ok:!failed})+','+
+            JSON.stringify(origin)+');window.close();}</script></html>');
+          return;
+        }
         res.writeHead(303,{'location':origin+'/app/'+ws+'?agents='+(provider==='google-mail' ? 'mail' : 'connections')+(failed ? '&connectionError=1' : ''),'cache-control':'no-store','referrer-policy':'no-referrer','set-cookie':cookieName+'=; Max-Age=0'+cookieFlags});
         res.end(); return;
       }
       if (parts[0]!=='agent-api' || parts[1]!=='w' || !parts[2]) throw new Problem(404,'not_found');
       const p=await auth.authenticate(req.headers.authorization,parts[2]);
       const [, , ,resource, id, action] = parts;
+      if (resource==='search-console') {
+        const route=parts.slice(4);
+        if (route[0]==='connections' && route.length===1 && req.method==='GET')
+          return json(res,200,await searchConsole.connections(p));
+        if (route[0]==='connections' && route[1] && route.length===3 && route[2]==='sites' && req.method==='GET')
+          return json(res,200,await searchConsole.sites(p,requireId(route[1])));
+        if (route[0]==='connections' && route[1] && route.length===3 && route[2]==='report' && req.method==='POST')
+          return json(res,200,await searchConsole.preview(p,requireId(route[1]),await body(req)));
+        if (route[0]==='databases' && route.length===1 && req.method==='GET')
+          return json(res,200,await searchConsole.databases(p));
+        if (route[0]==='databases' && route[1] && route.length===2 && req.method==='GET')
+          return json(res,200,await searchConsole.getSchema(p,requireId(route[1])));
+        if (route[0]==='jobs' && route.length===1 && req.method==='GET')
+          return json(res,200,await searchConsole.listJobs(p));
+        if (route[0]==='jobs' && route.length===1 && req.method==='POST')
+          return json(res,201,await searchConsole.createJob(p,await body(req)));
+        if (route[0]==='jobs' && route[1] && route.length===2 && req.method==='POST')
+          return json(res,200,await searchConsole.changeJob(p,requireId(route[1]),await body(req)));
+        if (route[0]==='jobs' && route[1] && route.length===2 && req.method==='DELETE')
+          return json(res,200,await searchConsole.deleteJob(p,requireId(route[1]),await body(req)));
+      }
       if (resource==='block-actions' && !id && req.method==='POST') {
         return json(res,200,await executeBlockAction(await body(req),p,{auth,store,messaging,integrations}));
       }
@@ -211,7 +246,8 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
         return json(res,200,rows);
       }
       if (resource==='oauth' && id && req.method==='POST') {
-        const {url:location,browser}=await oauth.begin(id,p);
+        const input=await body(req);
+        const {url:location,browser}=await oauth.begin(id,p,input.reconnectId ? requireId(input.reconnectId) : undefined);
         return json(res,200,{url:location},{'set-cookie':cookieName+'='+browser+cookieFlags+'; Max-Age=600'});
       }
       if (resource==='mcp' && req.method==='POST') {
@@ -382,10 +418,14 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
       throw new Problem(404,'not_found');
     } catch (e) {
       if (res.headersSent) { res.end(); return; }
-      json(res,e instanceof Problem ? e.status : 500,{error:e instanceof Problem ? e.code : 'internal_error'});
+      const toolErrors={PERMISSION_DENIED:[403,'access_denied'],RESOURCE_NOT_FOUND:[404,'resource_missing'],
+        VERSION_CONFLICT:[409,'version_conflict'],VALIDATION_ERROR:[400,'invalid_mapping'],PARTIAL_FAILURE:[409,'search_console_provision']};
+      const mapped=toolErrors[e?.code];
+      json(res,e instanceof Problem ? e.status : mapped?.[0] ?? 500,{error:e instanceof Problem ? e.code : mapped?.[1] ?? 'internal_error'});
     }
   });
-  return {server,startWorker:worker.start,stopWorker:worker.stop,closeCodex:()=>codex.close()};
+  return {server,startWorker:()=>{ worker.start(); searchConsole.start(); },
+    stopWorker:async()=>{ await Promise.all([worker.stop(),searchConsole.stop()]); },closeCodex:()=>codex.close()};
 }
 if (process.argv[1] && new URL(import.meta.url).pathname===process.argv[1]) {
   const env=process.env;

@@ -11,6 +11,7 @@ services:
     environment:
       APPFLOWY_MCP_ISSUER: https://app.hambaft.ir
       APPFLOWY_CLOUD_BASE_URL: http://appflowy_cloud:8000
+      APPFLOWY_AGENTS_INTERNAL_URL: ${APPFLOWY_AGENTS_INTERNAL_URL:-http://hambaft_agents:8030}
       APPFLOWY_GOTRUE_JWT_SECRET: ${GOTRUE_JWT_SECRET:?}
       HAMBAFT_MCP_STORE_PATH: /data/store.json
     volumes:

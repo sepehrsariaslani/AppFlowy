@@ -50,6 +50,40 @@ function define(name, description, inputSchema, scope = 'read', destructive = fa
 
 define('get_capabilities', 'امکانات واقعی این اتصال و محدودیت‌های آن را برمی‌گرداند.', object({}));
 
+const searchReport=object({
+  type:{type:'string',enum:['web','image','video','news']},country:string(3),
+  device:{type:'string',enum:['DESKTOP','MOBILE','TABLET']},window:{type:'string',enum:['rolling','fixed']},
+  start:string(10),end:string(10),
+});
+const searchFields=['title','property','clicks','impressions','ctr','position','start','end','searchType','sourceKey','status'];
+const searchTable=(pair=false)=>{
+  const keys=[...searchFields,...(pair ? ['queryRelation','pageRelation'] : [])];
+  return object({databaseId:uuid,fields:object(Object.fromEntries(keys.map(k=>[k,fieldId])),keys)},['databaseId','fields']);
+};
+define('search_console_list_connections','حساب‌های شخصی Google Search Console را فهرست می‌کند.',object({}));
+define('search_console_list_sites','ویژگی‌های قابل دسترسی حساب Google را می‌خواند.',object({connectionId:uuid},['connectionId']));
+define('search_console_query','گزارش نهایی عبارت‌ها، صفحه‌ها یا ارتباط آن‌ها را می‌خواند.',object({
+  connectionId:uuid,property:string(2048),report:searchReport,kind:{type:'string',enum:['query','page','pair']},
+  offset:integer(0,1000000),
+},['connectionId','property']));
+define('search_console_list_databases','جدول‌های قابل ویرایش برای همگام‌سازی را فهرست می‌کند.',object({}));
+define('search_console_get_database','فیلدها و ارتباط‌های جدول مقصد را می‌خواند.',object({databaseId:uuid},['databaseId']));
+define('search_console_list_syncs','همگام‌سازی‌های شخصی و آخرین نتیجه آن‌ها را می‌خواند.',object({}));
+define('search_console_configure_sync','پس از تأیید، جدول‌های خصوصی می‌سازد یا داده را به جدول‌های مشخص می‌فرستد.',write({
+  connectionId:uuid,property:string(2048),report:searchReport,confirm:{type:'boolean'},sharedConfirmed:{type:'boolean'},
+  daily:{type:'boolean'},locale:{type:'string',enum:['fa','en']},destination:object({mode:{type:'string',enum:['new','existing']},
+    tables:object({query:searchTable(),page:searchTable(),pair:searchTable(true)},['query','page','pair'])},['mode']),
+},['connectionId','property','confirm','destination']),'write');
+define('search_console_sync_now','با تأیید کاربر یک همگام‌سازی را در صف قرار می‌دهد.',write({
+  syncId:uuid,confirm:{type:'boolean'},
+},['syncId','confirm']),'write');
+define('search_console_set_sync_enabled','برنامه روزانه را با تأیید کاربر فعال یا متوقف می‌کند.',write({
+  syncId:uuid,enabled:{type:'boolean'},confirm:{type:'boolean'},
+},['syncId','enabled','confirm']),'write');
+define('search_console_remove_sync','پس از تأیید، تنظیم همگام‌سازی را حذف می‌کند. جدول‌ها باقی می‌مانند.',write({
+  syncId:uuid,confirm:{type:'boolean'},
+},['syncId','confirm']),'delete',true);
+
 define('list_skills', 'مهارت‌های پیش‌فرض قابل استفاده را فهرست می‌کند.', object({}));
 define('search_skills', 'مهارت‌های پیش‌فرض را با نام و کاربرد جست‌وجو می‌کند.', object({ query: string(200) }, ['query']));
 for (const name of ['get_skill', 'get_skill_requirements', 'validate_skill', 'check_skill_capabilities']) define(name,
@@ -1215,15 +1249,26 @@ export async function databaseAccess(cloud, token, base, id, write = false) {
   }
   if (write) {
     if (!isUuid(permission.governing_view_id)) throw new ToolError('PERMISSION_DENIED', 'نمای مجاز پایگاه داده مشخص نیست.');
-    await assertPageWritable(cloud, token, base, permission.governing_view_id);
+    const view = await cloud(base + '/folder?' + new URLSearchParams({ root_view_id: permission.governing_view_id, depth: '1' }), token);
+    if (view?.view_id !== permission.governing_view_id || view.is_locked === true)
+      throw new ToolError('PERMISSION_DENIED', 'پایگاه داده قفل است یا نمای آن تأیید نشد.');
   }
 }
 
 async function assertPageWritable(cloud, token, base, id) {
   const view = await cloud(base + '/folder?' + new URLSearchParams({ root_view_id: id, depth: '1' }), token);
-  if (view?.view_id !== id || view.is_locked === true || ![30, 50].includes(view.access_level)) {
+  if (view?.view_id !== id || view.is_locked === true)
     throw new ToolError('PERMISSION_DENIED', 'صفحه قفل است یا مجوز ویرایش آن تأیید نشد.');
+  if (view.access_level !== undefined) {
+    if (![30, 50].includes(view.access_level)) throw new ToolError('PERMISSION_DENIED', 'مجوز ویرایش صفحه تأیید نشد.');
+    return view;
   }
+  const permission = view.is_space === true
+    ? await cloud(base + '/spaces/' + id + '/permission', token)
+    : await cloud(base + '/collab/' + id + '/permission?collab_type=0', token);
+  if (view.is_space === true ? permission?.space_id !== id || permission.can_edit_sidebar !== true
+    : permission?.object_id !== id || permission.collab_type !== 0 || permission.can_write !== true)
+    throw new ToolError('PERMISSION_DENIED', 'مجوز ویرایش صفحه تأیید نشد.');
   return view;
 }
 
@@ -1551,6 +1596,14 @@ async function prepareRowCreations(context, databaseId, rows) {
       postCells[field.id] = cells[field.id];
       delete initial[field.id];
       needsPostUpdate = true;
+    }
+    // Native relation cells use a Y.Array in the editor. Cloud's row creation
+    // writes a plain JSON array, so apply relations through the native writer.
+    for (const field of fields.filter((f) => String(f.field_type).toLowerCase()==='relation' &&
+      !f.type_option?.is_two_way && Object.hasOwn(cells,f.id))) {
+      postCells[field.id]=cells[field.id].row_ids;
+      delete initial[field.id];
+      needsPostUpdate=true;
     }
     const relation = relations[0];
     if (!relation) { plans.push({ initial, postCells }); continue; }
@@ -2747,6 +2800,48 @@ export async function executeExtended(name, args, context) {
   const base = '/api/workspace/' + workspaceId;
   const workspace = await workspaceInfo(cloud, token, workspaceId);
   const request = (path, method, body) => cloud(path, token, { method, ...(body === undefined ? {} : { body }) });
+  if (name.startsWith('search_console_')) {
+    if (!context.agentsUrl) throw new ToolError('UNSUPPORTED_CAPABILITY', 'سرویس Google Search Console پیکربندی نشده است.');
+    const origin=new URL(context.agentsUrl);
+    if (origin.protocol!=='http:' || !['hambaft_agents','localhost','127.0.0.1'].includes(origin.hostname) ||
+        origin.username || origin.password || origin.pathname!=='/' || origin.search || origin.hash)
+      throw new ToolError('UNSUPPORTED_CAPABILITY', 'نشانی سرویس اتصال معتبر نیست.');
+    const routes={
+      search_console_list_connections:['connections','GET'],
+      search_console_list_sites:['connections/'+args.connectionId+'/sites','GET'],
+      search_console_query:['connections/'+args.connectionId+'/report','POST',args],
+      search_console_list_databases:['databases','GET'],
+      search_console_get_database:['databases/'+args.databaseId,'GET'],
+      search_console_list_syncs:['jobs','GET'],
+      search_console_configure_sync:['jobs','POST',{...args,requestId:(()=>{
+        const hex=createHash('sha256').update(JSON.stringify([workspaceId,userId,args.idempotency_key])).digest('hex').split('');
+        hex[12]='4'; hex[16]='8';
+        const s=hex.join('').slice(0,32);
+        return [s.slice(0,8),s.slice(8,12),s.slice(12,16),s.slice(16,20),s.slice(20)].join('-');
+      })()}],
+      search_console_sync_now:['jobs/'+args.syncId,'POST',{confirm:args.confirm,run:true}],
+      search_console_set_sync_enabled:['jobs/'+args.syncId,'POST',{confirm:args.confirm,enabled:args.enabled}],
+      search_console_remove_sync:['jobs/'+args.syncId,'DELETE',{confirm:args.confirm}],
+    };
+    const route=routes[name];
+    if (!route) throw new ToolError('UNSUPPORTED_CAPABILITY', 'عملیات اتصال پشتیبانی نمی‌شود.');
+    let response;
+    try {
+      response=await (context.agentsFetch ?? fetch)(new URL('/agent-api/w/'+workspaceId+'/search-console/'+route[0],origin),{
+        method:route[1],redirect:'error',signal:AbortSignal.timeout(180000),
+        headers:{authorization:'Bearer '+token,accept:'application/json','content-type':'application/json'},
+        ...(route[2] ? {body:JSON.stringify(route[2])} : {})
+      });
+    } catch { throw new ToolError('UPSTREAM_ERROR', 'پاسخ سرویس اتصال دریافت نشد. وضعیت عملیات را بررسی کنید.', true); }
+    const result=await response.json().catch(()=>null);
+    if (!response.ok) {
+      const code=response.status===401 || response.status===403 ? 'PERMISSION_DENIED' :
+        response.status===409 ? 'VERSION_CONFLICT' : response.status===404 ? 'RESOURCE_NOT_FOUND' : 'UPSTREAM_ERROR';
+      throw new ToolError(code, 'عملیات اتصال انجام نشد.',response.status>=500,
+        {reason:typeof result?.error==='string' && /^[a-z_]{1,64}$/.test(result.error) ? result.error : 'unavailable'});
+    }
+    return result;
+  }
   if (rowTemplateNames.has(name)) {
     if (name === 'delete_database_row_template' && args.confirm !== true) throw new ToolError('VALIDATION_ERROR', 'تأیید حذف قالب لازم است.');
     if (name === 'update_database_row_template' && !args.name && !args.source_row_id && !args.blocks) {
@@ -6557,6 +6652,12 @@ export async function runAudited(name, args, context, execute) {
     const base = '/api/workspace/' + workspaceId;
     const { cloud, token } = context;
     const workspace = await workspaceInfo(cloud, token, workspaceId);
+    if (['search_console_configure_sync', 'search_console_sync_now', 'search_console_set_sync_enabled'].includes(name)) {
+      const jobs = await executeExtended('search_console_list_syncs', {}, context);
+      const current = jobs.find((job) => job.id === previous.result?.id);
+      if (!current) throw new ToolError('RESOURCE_NOT_FOUND', 'همگام‌سازی دیگر در دسترس نیست.');
+      return { data: current, operationId, replayed: true };
+    }
     if (['update_workspace_settings', 'invite_member', 'promote_guest_to_member', 'remove_workspace_member', 'update_member_role'].includes(name) &&
         !['Owner', 'owner', 1].includes(workspace.role)) {
       throw new ToolError('PERMISSION_DENIED', 'مجوز فعلی برای بازخوانی عملیات کافی نیست.');

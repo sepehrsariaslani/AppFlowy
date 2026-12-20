@@ -519,7 +519,7 @@ function sendToolList(res, profile, definitions, id) {
   });
   res.write(prefix);
   res.end(cached.suffix);
-  console.info(JSON.stringify({ event: 'mcp_tools_list', profile, count: cached.count, version: '1.71.0' }));
+  console.info(JSON.stringify({ event: 'mcp_tools_list', profile, count: cached.count, version: '1.72.0' }));
 }
 
 export function toolFailure(error) {
@@ -1109,7 +1109,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
                 ? body.params.protocolVersion : PROTOCOL_VERSIONS[0],
               capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } },
               serverInfo: { name: compact ? 'hambaft-agent-mcp' : management ? 'hambaft-management-mcp' : 'hambaft-local-mcp',
-                title: compact ? 'عامل هم‌بافت' : management ? 'مدیریت ساختار هم‌بافت' : 'هم‌بافت', version: '1.71.0' },
+                title: compact ? 'عامل هم‌بافت' : management ? 'مدیریت ساختار هم‌بافت' : 'هم‌بافت', version: '1.72.0' },
               instructions: 'برای ساخت پایگاه از create_database، صفحه از create_page و داشبورد از create_dashboard استفاده کنید. ساختار و نسخه را با get_database_schema و include_revision بخوانید. راهنمای زیرجدول و آیکون را با get_skill یا prompts/get دریافت کنید. برای آیکون صفحه و پایگاه، list_page_icons را به کار ببرید و به‌طور پیش‌فرض آیکون کتابخانه را انتخاب کنید. نوشتن به idempotency_key نیاز دارد.',
             },
           });
@@ -1176,7 +1176,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
             const token = mintCloudUserToken(session, config.jwtSecret);
             await requireWorkspace(cloudApi, token, session.workspace_id);
             const context = { cloud: cloudApi, token, workspaceId: session.workspace_id, userId: session.user_id, scope: session.scope, store,
-              origin: config.origin, sessionId: session.family_id, toolNames: management ? MANAGEMENT_TOOLS : undefined };
+              origin: config.origin, agentsUrl:config.agentsUrl, sessionId: session.family_id, toolNames: management ? MANAGEMENT_TOOLS : undefined };
             const result = extendedSpec(operationName)
               ? await runAudited(operationName, args, context, () => executeExtended(operationName, args, context))
               : { data: await executeTool(operationName, validateToolArgs(operationName, args), session, config, cloudApi) };
@@ -1232,7 +1232,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
     const token = mintCloudUserToken(session, config.jwtSecret);
     await requireWorkspace(cloudApi, token, session.workspace_id);
     return { cloud: cloudApi, token, workspaceId: session.workspace_id, userId: session.user_id,
-      scope: session.scope, sessionId: session.family_id, store, origin: config.origin, session };
+      scope: session.scope, sessionId: session.family_id, store, origin: config.origin, agentsUrl:config.agentsUrl, session };
   };
   const tick = async () => {
     if (ticking || stopping) return;
@@ -1338,6 +1338,7 @@ function parseConfig(env = process.env) {
     origin,
     jwtSecret: env.APPFLOWY_GOTRUE_JWT_SECRET,
     cloudBaseUrl,
+    agentsUrl: env.APPFLOWY_AGENTS_INTERNAL_URL,
     host: env.HAMBAFT_MCP_HOST ?? '0.0.0.0',
     port: Number(env.HAMBAFT_MCP_PORT ?? '8002'),
     storePath: env.HAMBAFT_MCP_STORE_PATH ?? '/data/store.json',

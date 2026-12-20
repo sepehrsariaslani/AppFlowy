@@ -24,12 +24,16 @@
 - Keep custom themes, accessibility, mobile tap targets and text scaling working.
 - Never bypass permission checks, locks, storage or sync. Public forms, agents, integrations and hosted/cloud features require explicit backend support, scoped authorization and failure handling.
 - Do not add fake features or remove working behavior to mimic appearance. For unavailable services, report the gap rather than presenting mocks as working.
-- A phase is verified only after the acceptance criteria in the execution plan pass. If local Flutter/Rust or platform builds are unavailable, leave verification open and document exact commands.
+- A phase is verified only after the acceptance criteria in the execution plan pass. Record any web verification blockers and the exact checks still needed.
+
+## Web-only scope
+- Work on the browser-facing web application and its JavaScript services and MCP integrations. Do not modify Rust, Flutter, or native clients.
+- Treat Rust and native code as read-only. If an existing Cloud API lacks a required capability, keep the web integration fail-closed and document the limitation.
 
 ## Admin console direction — web only
 - The canonical Hambaft management console is the existing server-rendered web UI in `services/cloud-legacy/admin_frontend`. Use this monorepo source for the local `/console` preview instead of the separately published Next.js Super Admin image.
 - The console is Persian-first and RTL, using its local Peyda font assets. Keep every page, message, form and error in the Persian/RTL shell; preserve English only where it is a user-provided identifier or provider name.
-- Scope remains the browser-facing web console. Rust changes are in scope only when they implement or serve this selected web UI; do not change Flutter/native clients.
+- Scope remains the browser-facing web console. Do not change Rust or Flutter/native clients.
 - Preserve existing Cloud authorization and API behavior. Keep the existing working admin console and its deployment; do not remove it or swap production until local web acceptance and an explicit deployment task.
 - Do not patch compiled Docker bundles. Build the local preview from `services/cloud-legacy/admin_frontend` and keep this direction and any operational blocker reflected in the execution plan and parity roadmap.
 

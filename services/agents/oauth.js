@@ -18,6 +18,11 @@ const providers = {
     revoke:'https://oauth2.googleapis.com/revoke',
     scope:'openid email https://www.googleapis.com/auth/gmail.modify'
   },
+  'google-search-console': {
+    authorize:'https://accounts.google.com/o/oauth2/v2/auth', token:'https://oauth2.googleapis.com/token',
+    revoke:'https://oauth2.googleapis.com/revoke',
+    scope:'openid email https://www.googleapis.com/auth/webmasters.readonly'
+  },
   github: {
     authorize:'https://github.com/login/oauth/authorize', token:'https://github.com/login/oauth/access_token',
     revoke:null, scope:'read:user user:email repo'
@@ -25,7 +30,7 @@ const providers = {
 };
 const jwks=createRemoteJWKSet(new URL('https://auth.openai.com/.well-known/jwks.json'));
 export function providerConfig(name,env) {
-  const base=providers[name], prefix='AGENTS_'+(name==='google-mail' ? 'GOOGLE' : name.toUpperCase());
+  const base=providers[name], prefix='AGENTS_'+(['google-mail','google-search-console'].includes(name) ? 'GOOGLE' : name.toUpperCase());
   if (!base || (name==='chatgpt' && env.AGENTS_CHATGPT_HOSTED_APPROVED!=='true') || !env[prefix+'_CLIENT_ID']) throw new Problem(503,'provider_unavailable');
   if (name!=='chatgpt' && !env[prefix+'_CLIENT_SECRET']) throw new Problem(503,'provider_unavailable');
   const origin=new URL(env.AGENTS_PUBLIC_ORIGIN);
@@ -33,13 +38,17 @@ export function providerConfig(name,env) {
   return {...base,clientId:env[prefix+'_CLIENT_ID'],secret:env[prefix+'_CLIENT_SECRET'],redirect:origin.origin+'/agent-api/oauth/callback'};
 }
 export function makeOAuth({store,pool,vault,env,fetchImpl=fetch}) {
-  async function begin(name,p) {
+  async function begin(name,p,reconnectId) {
+    if (reconnectId) {
+      if (name!=='google-search-console' || (await store.get(p,'connection',reconnectId)).data.provider!==name)
+        throw new Problem(403,'invalid_connection');
+    }
     const config=providerConfig(name,env), state=random(), verifier=random(), nonce=random(), browser=random();
     const params=new URLSearchParams({response_type:'code',client_id:config.clientId,redirect_uri:config.redirect,
       scope:config.scope,state,code_challenge:Buffer.from(hash(verifier),'hex').toString('base64url'),code_challenge_method:'S256'});
     if (name==='chatgpt') { params.set('nonce',nonce); params.set('resource',config.resource); }
-    if (name==='google' || name==='google-mail') { params.set('access_type','offline'); params.set('prompt','consent select_account'); params.set('nonce',nonce); }
-    const data={name,p,verifier,nonce,browser:hash(browser)};
+    if (['google','google-mail','google-search-console'].includes(name)) { params.set('access_type','offline'); params.set('prompt','consent select_account'); params.set('nonce',nonce); }
+    const data={name,p,verifier,nonce,browser:hash(browser),reconnectId};
     await store.oauthPut(hash(state),vault.seal(data,'oauth:'+hash(state)));
     return {url:config.authorize+'?'+params,browser};
   }
@@ -63,7 +72,7 @@ export function makeOAuth({store,pool,vault,env,fetchImpl=fetch}) {
     await auth.workspace(tx.p);
     const config=providerConfig(tx.name,env);
     const t=await tokenRequest(config,{grant_type:'authorization_code',code,code_verifier:tx.verifier,redirect_uri:config.redirect});
-    let label;
+    let label, subject;
     if (tx.name==='chatgpt') {
       if (!String(t.scope ?? '').split(/\s+/).includes('chatgpt.tokens.use.direct') || !t.id_token) throw new Problem(403,'plan_not_authorized');
       let claims;
@@ -73,17 +82,29 @@ export function makeOAuth({store,pool,vault,env,fetchImpl=fetch}) {
       if (!claims.sub || !equal(claims.nonce,tx.nonce)) throw new Problem(401,'invalid_oauth');
       label=typeof claims.email==='string' ? claims.email : claims.sub;
     } else {
-      const url=['google','google-mail'].includes(tx.name) ? 'https://openidconnect.googleapis.com/v1/userinfo' : 'https://api.github.com/user';
+      const url=['google','google-mail','google-search-console'].includes(tx.name) ? 'https://openidconnect.googleapis.com/v1/userinfo' : 'https://api.github.com/user';
       const response=await fetchImpl(url,{headers:{authorization:'Bearer '+t.access_token,accept:'application/json','user-agent':'Hambaft-Agents'},redirect:'error',signal:AbortSignal.timeout(20000)});
       if (!response.ok) throw new Problem(401,'provider_reconnect');
       const me=await response.json();
       if (tx.name==='google-mail' && (!me.email || me.email_verified!==true || !t.refresh_token || !String(t.scope ?? '').split(/\s+/).includes('https://www.googleapis.com/auth/gmail.modify'))) throw new Problem(403,'provider_reconnect');
+      if (tx.name==='google-search-console') {
+        if (!me.sub || !me.email || me.email_verified!==true || !t.refresh_token ||
+            !String(t.scope ?? '').split(/\s+/).includes('https://www.googleapis.com/auth/webmasters.readonly'))
+          throw new Problem(403,'provider_reconnect');
+        subject=me.sub;
+      }
       label=me.email ?? me.login ?? me.sub;
     }
     const {randomUUID}=await import('node:crypto');
-    const id=randomUUID(), context=tx.p.workspace+':'+tx.p.user+':'+id;
-    const data={name:String(label ?? tx.name).slice(0,160),provider:tx.name,secret:vault.seal({...t,expiresAt:Date.now()+Number(t.expires_in ?? (tx.name==='github' ? 3153600000 : 3600))*1000},context)};
-    await pool.query("INSERT INTO hambaft_agents.objects(id,workspace_id,owner_id,kind,data) VALUES($1,$2,$3,'connection',$4)",[id,tx.p.workspace,tx.p.user,data]);
+    const id=tx.reconnectId ?? randomUUID(), context=tx.p.workspace+':'+tx.p.user+':'+id;
+    const data={name:String(label ?? tx.name).slice(0,160),provider:tx.name,...(subject ? {subject} : {}),secret:vault.seal({...t,expiresAt:Date.now()+Number(t.expires_in ?? (tx.name==='github' ? 3153600000 : 3600))*1000},context)};
+    if (tx.reconnectId) {
+      const existing=await store.get(tx.p,'connection',id);
+      if (existing.data.provider!==tx.name || existing.data.subject!==subject) throw new Problem(403,'invalid_connection');
+      const updated=await pool.query("UPDATE hambaft_agents.objects SET data=$1,version=version+1,updated_at=now() WHERE id=$2 AND workspace_id=$3 AND owner_id=$4 AND kind='connection' AND version=$5",
+        [data,id,tx.p.workspace,tx.p.user,existing.version]);
+      if (!updated.rowCount) throw new Problem(409,'version_conflict');
+    } else await pool.query("INSERT INTO hambaft_agents.objects(id,workspace_id,owner_id,kind,data) VALUES($1,$2,$3,'connection',$4)",[id,tx.p.workspace,tx.p.user,data]);
       return {workspace:tx.p.workspace,provider:tx.name};
     } catch (error) {
       // Only a browser that proved possession of the transaction cookie can
@@ -128,8 +149,21 @@ export function makeOAuth({store,pool,vault,env,fetchImpl=fetch}) {
     try {
       await client.query('BEGIN');
       const row=(await client.query("DELETE FROM hambaft_agents.objects WHERE id=$1 AND workspace_id=$2 AND owner_id=$3 AND kind='connection' RETURNING data",[id,p.workspace,p.user])).rows[0];
+      let sharedGoogleGrant=false;
+      if (row?.data.provider==='google-search-console') {
+        await client.query("UPDATE hambaft_agents.search_console_jobs SET enabled=false,requested=false,paused_reason='connection_missing',updated_at=now() WHERE connection_id=$1 AND workspace_id=$2 AND owner_id=$3",
+          [id,p.workspace,p.user]);
+      }
+      if (['google','google-mail','google-search-console'].includes(row?.data.provider)) {
+        const other=await client.query(`SELECT 1 FROM hambaft_agents.objects WHERE kind='connection'
+          AND data->>'provider' IN ('google','google-mail','google-search-console')
+          AND lower(data->>'name')=lower($1) LIMIT 1`,[row.data.name]);
+        sharedGoogleGrant=other.rowCount>0;
+      }
       await client.query('COMMIT');
       if (!row) throw new Problem(404,'connection_missing');
+      // Google revocation can remove the app's entire grant for this account.
+      if (sharedGoogleGrant) return {revoked:false,sharedGrant:true};
       if (row.data.provider==='chatgpt' && row.data.secret) {
         const t=vault.open(row.data.secret,p.workspace+':'+p.user+':'+id);
         if (t.clientId && t.refresh_token) {

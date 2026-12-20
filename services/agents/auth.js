@@ -14,6 +14,7 @@ export function makeAuth({pool,secret,cloudUrl,fetchImpl=fetch}) {
       });
     } catch { throw new Problem(502,'cloud_unavailable'); }
     if (response.status === 401) throw new Problem(401,'session_expired');
+    if (response.status === 404 && options.notFoundCode) throw new Problem(501,options.notFoundCode);
     if ([403,404].includes(response.status)) throw new Problem(403,'access_denied');
     if (!response.ok) throw new Problem(502,'cloud_unavailable');
     const result = await response.json();

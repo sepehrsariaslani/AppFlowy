@@ -1,6 +1,9 @@
 // The management endpoint has its own OAuth audience and a stable, focused
 // tool inventory. Keep the full endpoint available for existing clients.
 export const MANAGEMENT_TOOLS = [
+  'search_console_list_connections', 'search_console_list_sites', 'search_console_query',
+  'search_console_list_databases', 'search_console_get_database', 'search_console_list_syncs',
+  'search_console_configure_sync', 'search_console_sync_now', 'search_console_set_sync_enabled', 'search_console_remove_sync',
   'list_skills', 'search_skills', 'get_skill', 'get_skill_requirements', 'validate_skill', 'list_skill_templates', 'get_skill_template', 'check_skill_capabilities',
   'get_supported_cell_formats', 'validate_database_row', 'preview_create_database_row', 'validate_cell_value',
   'get_operation_status', 'get_operation_result', 'list_failed_operations', 'reconcile_operation', 'resume_operation',

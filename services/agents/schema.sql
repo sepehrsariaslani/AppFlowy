@@ -186,3 +186,43 @@ CREATE INDEX IF NOT EXISTS message_attachment_message
   ON hambaft_agents.message_attachments(workspace_id,conversation_id,message_id);
 CREATE INDEX IF NOT EXISTS message_attachment_orphans
   ON hambaft_agents.message_attachments(created_at) WHERE message_id IS NULL;
+
+-- Personal Search Console connections and their workspace database syncs.
+CREATE TABLE IF NOT EXISTS hambaft_agents.search_console_jobs (
+  id uuid PRIMARY KEY,
+  workspace_id uuid NOT NULL,
+  owner_id uuid NOT NULL,
+  connection_id uuid NOT NULL,
+  principal jsonb NOT NULL,
+  config jsonb NOT NULL,
+  enabled boolean NOT NULL DEFAULT false,
+  requested boolean NOT NULL DEFAULT false,
+  next_at timestamptz,
+  paused_reason text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS search_console_due ON hambaft_agents.search_console_jobs(next_at)
+  WHERE enabled OR requested;
+CREATE INDEX IF NOT EXISTS search_console_owner ON hambaft_agents.search_console_jobs(workspace_id,owner_id);
+CREATE TABLE IF NOT EXISTS hambaft_agents.search_console_runs (
+  id uuid PRIMARY KEY,
+  job_id uuid NOT NULL REFERENCES hambaft_agents.search_console_jobs(id) ON DELETE CASCADE,
+  status text NOT NULL,
+  error text,
+  counts jsonb NOT NULL DEFAULT '{}',
+  started_at timestamptz NOT NULL DEFAULT now(),
+  finished_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS search_console_run_history ON hambaft_agents.search_console_runs(job_id,started_at DESC);
+CREATE TABLE IF NOT EXISTS hambaft_agents.search_console_rows (
+  job_id uuid NOT NULL REFERENCES hambaft_agents.search_console_jobs(id) ON DELETE CASCADE,
+  kind text NOT NULL CHECK (kind IN ('query','page','pair')),
+  source_key text NOT NULL,
+  row_id uuid,
+  revision text,
+  value_hash text,
+  pending_fields text[],
+  PRIMARY KEY(job_id,kind,source_key)
+);
+ALTER TABLE hambaft_agents.search_console_rows ADD COLUMN IF NOT EXISTS pending_fields text[];

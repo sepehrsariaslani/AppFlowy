@@ -8,13 +8,13 @@ RUN mkdir -p /app/services/local-mcp && ln -s /app/services/agents/node_modules 
 COPY services/agents/auth.js services/agents/integrations.js services/agents/migrate.js \
      services/agents/gmail-reply.js services/agents/mailbox.js \
      services/agents/chatgpt.js services/agents/chatgpt-connect.mjs services/agents/codex.js \
-     services/agents/oauth.js services/agents/runtime.js services/agents/scheduler.js services/agents/event-hub.js \
+     services/agents/oauth.js services/agents/search-console.js services/agents/runtime.js services/agents/scheduler.js services/agents/event-hub.js \
      services/agents/security.js services/agents/attachments.js services/agents/messaging.js services/agents/block-actions.js services/agents/server.js services/agents/store.js \
      services/agents/tools.js services/agents/worker.js services/agents/schema.sql ./
 COPY services/local-mcp/*.js /app/services/local-mcp/
 COPY services/local-mcp/page-icons.json /app/services/local-mcp/page-icons.json
 COPY services/local-mcp/skills /app/services/local-mcp/skills
-RUN node --input-type=module -e "await import('./tools.js')"
+RUN node --input-type=module -e "await import('./tools.js'); await import('./search-console.js')"
 USER node
 EXPOSE 8030
 CMD ["node", "server.js"]
