@@ -758,36 +758,34 @@ function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, a
 
         event.target.value=''; onAddFiles(files);
       }} />
-    <div className='flex flex-wrap items-center justify-between gap-2 px-3 pb-3'>
-      <div className='flex min-w-0 flex-wrap items-center gap-2'>
-        <Button type='button' variant='ghost' size='icon-xl' className='min-h-11 min-w-11 rounded-full'
-          disabled={readingFiles || busy} aria-label={t('agentStudio.addAttachment')} title={t('agentStudio.attachmentHelp')}
-          onClick={() => fileInput.current?.click()}><Paperclip size={19} aria-hidden='true' /></Button>
-        {connected && models?.length ? <ChatGPTModelSelector ref={modelPickerRef}
-          modelName={selectedModel?.name ?? (agentChat ? t('agentStudio.agentDefaultModel') : '')}
-          modelOptions={modelOptions} effortOptions={effortOptions} selectedModel={effectiveModel} selectedEffort={selectedEffort}
-          labels={{
-            model:t('agentStudio.model'), effort:t('agentStudio.effort'),
-            dialog:t('agentStudio.model') + ' · ' + t('agentStudio.effort'),
-            speed:t('agentStudio.speed'), speedUnavailable:t('agentStudio.speedUnavailable'),
-            advanced:t('agentStudio.advanced'), faster:t('agentStudio.faster'), smarter:t('agentStudio.smarter'),
-            usageWarning:t('agentStudio.usageWarning'), modelIntelligence:t('agentStudio.modelIntelligence'),
-            sliderDescription:t('agentStudio.sliderDescription'),
-          }}
-          disabled={busy || active} dir={i18n.dir()} onModelChange={onModelChange} onEffortChange={onEffortChange} />
-          : connected && <span role='status' className='max-w-36 truncate text-xs text-text-secondary'>
-          {t(models ? 'agentStudio.noChatModels' : 'agentStudio.loadingModels')}
-        </span>}
-      </div>
-      <div className='flex shrink-0 items-center gap-1'>
+    <div data-testid='chat-composer-toolbar' className='flex w-full min-w-0 flex-nowrap items-center gap-1 px-2 pb-2'>
+      <Button type='button' variant='ghost' size='icon' className='h-10 min-h-10 w-10 min-w-10 shrink-0 rounded-full'
+        disabled={readingFiles || busy} aria-label={t('agentStudio.addAttachment')} title={t('agentStudio.attachmentHelp')}
+        onClick={() => fileInput.current?.click()}><Paperclip size={16} aria-hidden='true' /></Button>
+      {connected && models?.length ? <ChatGPTModelSelector ref={modelPickerRef}
+        modelName={selectedModel?.name ?? (agentChat ? t('agentStudio.agentDefaultModel') : '')}
+        modelOptions={modelOptions} effortOptions={effortOptions} selectedModel={effectiveModel} selectedEffort={selectedEffort}
+        labels={{
+          model:t('agentStudio.model'), effort:t('agentStudio.effort'),
+          dialog:t('agentStudio.model') + ' · ' + t('agentStudio.effort'),
+          speed:t('agentStudio.speed'), speedUnavailable:t('agentStudio.speedUnavailable'),
+          advanced:t('agentStudio.advanced'), faster:t('agentStudio.faster'), smarter:t('agentStudio.smarter'),
+          usageWarning:t('agentStudio.usageWarning'), modelIntelligence:t('agentStudio.modelIntelligence'),
+          sliderDescription:t('agentStudio.sliderDescription'), backToSettings:t('agentStudio.backToSettings'),
+        }}
+        disabled={busy || active} dir={i18n.dir()} onModelChange={onModelChange} onEffortChange={onEffortChange} />
+        : connected && <span role='status' className='min-w-0 flex-1 truncate text-xs text-text-secondary'>
+        {t(models ? 'agentStudio.noChatModels' : 'agentStudio.loadingModels')}
+      </span>}
+      <div className='flex shrink-0 items-center gap-0.5'>
         <LocalModelDictation onTranscript={onDictationText} disabled={busy || active || readingFiles}
-          size='icon-xl' className='min-h-11 min-w-11 rounded-full' />
-        {active ? <Button type='button' size='icon-xl' className='min-h-11 min-w-11 rounded-full'
+          size='icon' className='h-10 min-h-10 w-10 min-w-10 rounded-full' />
+        {active ? <Button type='button' size='icon' className='h-10 min-h-10 w-10 min-w-10 rounded-full'
           disabled={stopping} aria-label={t('agentStudio.stop')} title={t('agentStudio.stop')} onClick={onStop}>
-          <Square size={16} aria-hidden='true' />
-        </Button> : <ComposerPrimitive.Send asChild><Button type='button' size='icon-xl' className='min-h-11 min-w-11 rounded-full'
+          <Square size={15} aria-hidden='true' />
+        </Button> : <ComposerPrimitive.Send asChild><Button type='button' size='icon' className='h-10 min-h-10 w-10 min-w-10 rounded-full'
           disabled={!connected || !selectedModel || busy || readingFiles} aria-label={t('agentStudio.send')} title={t('agentStudio.send')}>
-          <ArrowUp size={19} aria-hidden='true' />
+          <ArrowUp size={17} aria-hidden='true' />
         </Button></ComposerPrimitive.Send>}
       </div>
     </div>

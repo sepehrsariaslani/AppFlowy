@@ -15,6 +15,7 @@ export type ChatGPTSelectorLabels = {
   usageWarning: string;
   modelIntelligence: string;
   sliderDescription: string;
+  backToSettings: string;
 };
 export type ChatGPTModelSelectorHandle = {
   openModelPicker: () => void;
@@ -28,7 +29,7 @@ type SelectorElement = HTMLElement & {
   selectedEffort: string;
   labels: ChatGPTSelectorLabels;
   disabled: boolean;
-  openSelection: (type: 'model' | 'effort') => void;
+  openSelection: (type: 'model' | 'effort', returnView?: 'menu' | 'advanced') => void;
 };
 
 type ChatGPTModelSelectorProps = {
@@ -111,5 +112,5 @@ export const ChatGPTModelSelector = forwardRef<ChatGPTModelSelectorHandle, ChatG
     node.disabled = disabled;
   }, [modelName, modelOptions, effortOptions, selectedModel, selectedEffort, labels, disabled, dir]);
 
-  return <span ref={hostRef} className='max-w-full align-middle' />;
+  return <span ref={hostRef} className='min-w-0 max-w-full flex-1 align-middle' />;
 });

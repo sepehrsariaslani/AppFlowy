@@ -97,6 +97,13 @@ it('uses the configured model dictation control and docks the composer below the
   expect(dock.className.includes('shrink-0')).toBe(true);
   expect(dock.parentElement?.className.includes('flex-col')).toBe(true);
   expect(dock.parentElement?.lastElementChild).toBe(dock);
+  const toolbar = await screen.findByTestId('chat-composer-toolbar');
+
+  expect(toolbar.className).toContain('flex-nowrap');
+  expect(screen.getByRole('button', { name:'agentStudio.addAttachment' })).toBeTruthy();
+  expect(screen.getByRole('button', { name:'localDictation.start' })).toBeTruthy();
+  expect(screen.getByRole('button', { name:'localDictation.settings' })).toBeTruthy();
+  expect(screen.getByRole('button', { name:'agentStudio.send' })).toBeTruthy();
 });
 
 beforeEach(() => {
@@ -485,9 +492,10 @@ it('sends the effort supported by the selected model and resets it when changing
 it('restores the full reference selector and maps Advanced slider stops to supported efforts', async () => {
   mockApi.mockImplementation((_workspace: string, path: string) => {
     if (path === 'status') return Promise.resolve({ ...status, activeChatgptId:'account' });
-    if (path === 'models') return Promise.resolve([{
-      id:'model-1', name:'Model 1', supportedEfforts:['low','medium','high','xhigh','max','ultra'],
-    }]);
+    if (path === 'models') return Promise.resolve([
+      { id:'model-1', name:'Model 1', supportedEfforts:['low','medium','high','xhigh','max','ultra'] },
+      { id:'model-2', name:'Model 2', supportedEfforts:['low','medium','high','xhigh','max','ultra'] },
+    ]);
     return Promise.resolve({});
   });
   render(<AgentStudio />);
@@ -502,6 +510,21 @@ it('restores the full reference selector and maps Advanced slider stops to suppo
   expect(speedRow?.querySelector('.speed-v')?.textContent).toBe('agentStudio.speedUnavailable');
   expect(advanced?.disabled).toBe(false);
   fireEvent.click(advanced!);
+  const advancedModel = shadow.querySelector<HTMLButtonElement>('.advanced-model-picker');
+
+  expect(advancedModel?.textContent).toContain('Model 1');
+  fireEvent.click(advancedModel!);
+  expect(shadow.querySelector('.view-selection')?.classList.contains('is-hidden')).toBe(false);
+  fireEvent.click(shadow.querySelector('.selection-back')!);
+  expect(shadow.querySelector('.view-advanced')?.classList.contains('is-hidden')).toBe(false);
+  fireEvent.click(advancedModel!);
+  const model2 = Array.from(shadow.querySelectorAll<HTMLButtonElement>('.selection-option'))
+    .find(button => button.dataset.value === 'model-2');
+
+  expect(model2).toBeTruthy();
+  fireEvent.click(model2!);
+  await waitFor(() => expect(shadow.querySelector('.advanced-model-name')?.textContent).toBe('Model 2'));
+  expect(shadow.querySelector('.view-advanced')?.classList.contains('is-hidden')).toBe(false);
 
   const slider = shadow.querySelector<HTMLElement>('.slider');
 
@@ -517,7 +540,7 @@ it('restores the full reference selector and maps Advanced slider stops to suppo
   fireEvent.change(input, { target:{ value:'Choose a supported effort' } });
   fireEvent.keyDown(input, { key:'Enter' });
   await waitFor(() => expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST',
-    { prompt:'Choose a supported effort', model:'model-1', effort:'max' }));
+    { prompt:'Choose a supported effort', model:'model-2', effort:'max' }));
 });
 
 it('shows existing messages and streams an answer through the conversation', async () => {

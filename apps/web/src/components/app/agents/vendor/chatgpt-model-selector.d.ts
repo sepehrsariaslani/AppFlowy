@@ -19,9 +19,10 @@ declare global {
         usageWarning: string;
         modelIntelligence: string;
         sliderDescription: string;
+        backToSettings: string;
       };
       disabled: boolean;
-      openSelection: (type: 'model' | 'effort') => void;
+      openSelection: (type: 'model' | 'effort', returnView?: 'menu' | 'advanced') => void;
     };
   }
 }
