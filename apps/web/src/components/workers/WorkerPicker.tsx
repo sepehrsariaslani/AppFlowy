@@ -17,6 +17,19 @@ type Definition = {
 };
 const defaultPlacement = { customBlock:'block',customView:'view',customPage:'page' } as const;
 
+function pickerErrorKey(error: unknown) {
+  const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+
+  if (['worker_denied','access_denied','PERMISSION_DENIED'].includes(code)) return 'workerPlatform.permissionUnavailable';
+  if (['worker_missing','RESOURCE_NOT_FOUND'].includes(code)) return 'workerPlatform.componentUnavailable';
+  if (['invalid_id'].includes(code)) return 'workerPlatform.resourceUnavailable';
+  if (code === 'invalid_worker') return 'workerPlatform.invalidComponent';
+  if (code === 'worker_runner_unavailable') return 'workerPlatform.runnerUnavailable';
+  if (code === 'worker_conflict') return 'workerPlatform.versionConflict';
+  if (code === 'session_expired') return 'workerPlatform.sessionExpired';
+  return 'workerPlatform.unavailable';
+}
+
 export function WorkerPicker({ open, onClose, workspaceId, kind, placement = defaultPlacement[kind], targetType, targetId, onCreated }: {
   open: boolean; onClose: () => void; workspaceId: string; kind: WorkerKind;
   placement?: WorkerPlacement;
@@ -31,13 +44,14 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   const [busy, setBusy] = useState(false);
   const [loadingDefinitions,setLoadingDefinitions] = useState(false);
   const [definitionsError,setDefinitionsError] = useState(false);
-  const [submitError,setSubmitError] = useState(false);
+  const [submitError,setSubmitError] = useState<string | null>(null);
   const generation = useRef(0);
   const item = definitions.find(d => d.id === selected);
 
   const loadDefinitions = useCallback(async (current: number, isCurrent = () => current === generation.current) => {
     setLoadingDefinitions(true);
     setDefinitionsError(false);
+    setSubmitError(null);
     try {
       const rows = await agentApi<Definition[]>(workspaceId, 'workers/definitions');
 
@@ -55,10 +69,16 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     let active = true;
 
     if (!open) return;
-    setDefinitions([]); setSelected(''); setBindings({}); setPages({}); setProperties({}); setSubmitError(false); setBusy(false);
+    setDefinitions([]); setSelected(''); setBindings({}); setPages({}); setProperties({}); setSubmitError(null); setBusy(false);
     void loadDefinitions(current,() => active && current === generation.current);
     return () => { active = false; };
   }, [open, loadDefinitions]);
+
+  useEffect(() => {
+    if (selected && !definitions.some(definition => definition.id === selected)) {
+      setSelected(''); setBindings({}); setPages({}); setProperties({}); setSubmitError(null);
+    }
+  }, [definitions,selected]);
 
   const retryDefinitions = () => {
     const current = ++generation.current;
@@ -97,7 +117,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     const def = definitions.find(d => d.id === id);
     const names = Object.keys(def?.manifest.databases ?? {});
 
-    setSelected(id); setSubmitError(false);
+    setSelected(id); setSubmitError(null);
     setBindings(Object.fromEntries(names.map(name => [name, targetType === 'database' && names.length === 1 ? targetId : ''])));
     setPages(Object.fromEntries(Object.keys(def?.manifest.pages ?? {}).map(name => [name,''])));
     setProperties(Object.fromEntries(Object.keys(def?.manifest.properties ?? {}).map(name => [name,{}])));
@@ -111,7 +131,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     if (!item || busy) return;
     const current = generation.current;
 
-    setBusy(true); setSubmitError(false);
+    setBusy(true); setSubmitError(null);
     try {
       const result = await agentApi<{ id: string }>(workspaceId, 'workers/instances', 'POST', {
         workerId: item.id, version: item.current_version, targetType, targetId, placement, bindings,
@@ -121,7 +141,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
       if (current !== generation.current) return;
       await onCreated(result.id, item.name);
       if (current === generation.current) onClose();
-    } catch { if (current === generation.current) setSubmitError(true); }
+    } catch (error) { if (current === generation.current) setSubmitError(pickerErrorKey(error)); }
     finally { if (current === generation.current) setBusy(false); }
   };
 
@@ -162,7 +182,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
         <WorkerResourcePicker workspaceId={workspaceId} type='page' value={pages[name] ?? ''} disabled={busy}
           onChange={value => setPages(previous => ({ ...previous,[name]:value }))} />
       </div>)}
-      {submitError && <p role='alert' className='text-sm text-text-error'>{t('workerPlatform.unavailable')}</p>}
+      {submitError && <p role='alert' className='text-sm text-text-error'>{t(submitError)}</p>}
       <div className='flex justify-end gap-2'>
         <Button type='button' variant='ghost' disabled={busy} onClick={onClose}>{t('workerPlatform.cancel')}</Button>
         <Button type='button' disabled={!ready || busy} onClick={() => void submit()}>

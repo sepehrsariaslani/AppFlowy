@@ -69,3 +69,42 @@ it('opens Worker Studio from the empty state and reloads definitions when the ta
     opened.mockRestore();
   }
 });
+
+it('shows the permission reason returned by the placement service', async () => {
+  api.mockResolvedValueOnce([definition]).mockRejectedValueOnce(Object.assign(new Error('worker_denied'), {
+    code: 'worker_denied',
+  }));
+
+  render(<WorkerPicker open onClose={jest.fn()} workspaceId='workspace' kind='customBlock'
+    targetType='page' targetId='page-id' onCreated={jest.fn()} />);
+
+  fireEvent.change(await screen.findByRole('combobox', { name: 'workerPlatform.component' }), {
+    target: { value: definition.id },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'workerPlatform.add' }));
+
+  expect((await screen.findByRole('alert')).textContent).toContain('workerPlatform.permissionUnavailable');
+});
+
+it('clears a revoked component selection and its stale error after refreshing the list', async () => {
+  api.mockResolvedValueOnce([definition]).mockRejectedValueOnce(Object.assign(new Error('worker_denied'), {
+    code: 'worker_denied',
+  })).mockResolvedValueOnce([]);
+
+  render(<WorkerPicker open onClose={jest.fn()} workspaceId='workspace' kind='customBlock'
+    targetType='page' targetId='page-id' onCreated={jest.fn()} />);
+
+  const select = await screen.findByRole('combobox', { name: 'workerPlatform.component' });
+
+  fireEvent.change(select, { target: { value: definition.id } });
+  fireEvent.click(screen.getByRole('button', { name: 'workerPlatform.add' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('workerPlatform.permissionUnavailable');
+
+  fireEvent(window, new Event('focus'));
+  await waitFor(() => {
+    expect(api).toHaveBeenCalledTimes(3);
+    expect((select as HTMLSelectElement).value).toBe('');
+  });
+  expect(screen.queryByRole('option', { name: 'Team dashboard' })).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
