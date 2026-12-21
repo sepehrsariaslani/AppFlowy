@@ -10,6 +10,7 @@ import { makeWorkerOAuth } from './worker-oauth.js';
 import { makeWorkerSync } from './worker-sync.js';
 import { makeWorkerManaged } from './worker-managed.js';
 import { makeWorkerPacer } from './worker-pacer.js';
+import { makeWorkerAdmin } from './worker-admin.js';
 import { redactWorkerValue, workerRowCells } from './worker-values.js';
 
 const jsonSize = value => Buffer.byteLength(JSON.stringify(value ?? null));
@@ -48,6 +49,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
   const sync = makeWorkerSync({ pool, auth });
   const managed = makeWorkerManaged({ pool, auth });
   const pacer = makeWorkerPacer({ pool });
+  const admin = makeWorkerAdmin({ pool, auth });
   // Placement routes verify the host and each bound resource through Cloud permissions.
   const access = p => p.placementOnly ? auth.token(p) : auth.workspace(p);
   async function secretValues(p,def) {
@@ -522,6 +524,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
   }
   async function handle(p,route,method,input={}) {
     const [resource,id,action] = route;
+    if (resource === 'workspace-admin') return admin.handle(p,route.slice(1),method,input);
     if (resource === 'page-drafts' && id && action === 'versions' && method === 'GET') {
       await target(p,'page',id,true);
       if (route.length === 3) return (await pool.query(`SELECT revision,created_at FROM hambaft_workers.page_draft_versions
@@ -660,7 +663,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     }
     if (resource === 'jobs' && !id && method === 'POST') return createJob(p,input);
     if (resource === 'jobs' && !id && method === 'GET')
-      return (await pool.query(`SELECT id,worker_id,version,kind,interval_seconds,next_at,enabled,last_error
+      return (await pool.query(`SELECT id,worker_id,version,kind,interval_seconds,next_at,enabled,last_error,admin_paused
         FROM hambaft_workers.jobs WHERE workspace_id=$1 AND user_id=$2 ORDER BY created_at DESC LIMIT 100`,
         [p.workspace,p.user])).rows;
     if (resource === 'jobs' && id && !action && method === 'POST') {
@@ -668,9 +671,15 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
       if (typeof input.enabled !== 'boolean' || input.enabled && input.consent !== true) invalid();
       await access(p);
       const result = await pool.query(`UPDATE hambaft_workers.jobs SET enabled=$4,principal=$5,lease_until=NULL,
-        last_error=NULL,next_at=now() WHERE id=$1 AND workspace_id=$2 AND user_id=$3 RETURNING id`,
+        last_error=NULL,next_at=now() WHERE id=$1 AND workspace_id=$2 AND user_id=$3
+        AND (NOT $4 OR NOT admin_paused) RETURNING id`,
         [id,p.workspace,p.user,input.enabled,p]);
-      if (!result.rowCount) missing();
+      if (!result.rowCount) {
+        if (input.enabled && (await pool.query(`SELECT admin_paused FROM hambaft_workers.jobs
+          WHERE id=$1 AND workspace_id=$2 AND user_id=$3`, [id,p.workspace,p.user])).rows[0]?.admin_paused)
+          throw new Problem(403,'worker_admin_paused');
+        missing();
+      }
       return { ok:true };
     }
     if (resource === 'runs' && !id && method === 'GET')

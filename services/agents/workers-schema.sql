@@ -73,6 +73,7 @@ CREATE INDEX IF NOT EXISTS worker_jobs_due ON hambaft_workers.jobs(next_at) WHER
 ALTER TABLE hambaft_workers.jobs ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'schedule';
 ALTER TABLE hambaft_workers.jobs ADD COLUMN IF NOT EXISTS hook_hash text;
 ALTER TABLE hambaft_workers.jobs ADD COLUMN IF NOT EXISTS last_error text;
+ALTER TABLE hambaft_workers.jobs ADD COLUMN IF NOT EXISTS admin_paused boolean NOT NULL DEFAULT false;
 CREATE TABLE IF NOT EXISTS hambaft_workers.oauth_states (
   state_hash text PRIMARY KEY, workspace_id uuid NOT NULL, user_id uuid NOT NULL,
   provider text NOT NULL, principal jsonb NOT NULL, verifier text NOT NULL, browser_hash text NOT NULL, expires_at timestamptz NOT NULL

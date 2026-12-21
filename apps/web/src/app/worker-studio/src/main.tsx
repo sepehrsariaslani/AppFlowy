@@ -8,6 +8,7 @@ import '@astryxdesign/core/astryx.css';
 import '@astryxdesign/theme-neutral/theme.css';
 import './styles.css';
 import { Studio, type StudioInit } from './studio';
+import { WorkspaceAdmin } from './workspace-admin';
 import { explorerThemeTokens } from '../../file-explorer/src/theme';
 import type { CSSProperties } from 'react';
 
@@ -28,6 +29,8 @@ function App() {
     return () => removeEventListener('message',receive);
   }, []);
   if (!init) return null;
-  return <Theme theme={neutralTheme} mode={init.mode}><div style={explorerThemeTokens({}) as CSSProperties}><Studio init={init} /></div></Theme>;
+  return <Theme theme={neutralTheme} mode={init.mode}><div style={explorerThemeTokens({}) as CSSProperties}>
+    {init.workspaceAdmin ? <WorkspaceAdmin init={init} /> : <Studio init={init} />}
+  </div></Theme>;
 }
 createRoot(document.getElementById('root')!).render(<App />);

@@ -19,7 +19,12 @@ const labels = [
   'shareSource','shareSourceNotice','shareComponentNotice','aiConnectionRequired','aiReconnectRequired','aiModelsEmpty',
   'aiModelsUnavailable','aiModelsLoading','manageAIAccount','aiBudgetExhausted','usingAIAccount','retry',
 ] as const;
-const modelErrorCodes = ['chatgpt_disconnected','provider_reconnect','model_unavailable','budget_exhausted'] as const;
+const studioErrorCodes = ['chatgpt_disconnected','provider_reconnect','model_unavailable','budget_exhausted','access_denied'] as const;
+const adminLabels = [
+  'title','description','definitions','runs','calls','byType','byStatus','shared','jobs','privateWorker','webhook','schedule',
+  'nextRun','blocked','release','noJobs','previous','next','pauseTitle','pauseNotice','releaseTitle','releaseNotice',
+  'confirm','actionError','loadError','accessDenied',
+] as const;
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const id = (value: unknown) => {
   if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) throw new Error();
@@ -98,6 +103,12 @@ async function studioRequest(workspace: string, operation: string, value: unknow
     case 'jobs': return call('jobs');
     case 'jobCreate': return call('jobs','POST',v);
     case 'jobToggle': return call('jobs/' + id(v.id),'POST',{ enabled:v.enabled,consent:v.consent });
+    case 'adminSummary': return call('workspace-admin');
+    case 'adminJobs': return call('workspace-admin/jobs' + (v.before === undefined ? '' : '?before=' + id(v.before)));
+    case 'adminChange': {
+      if (v.action !== 'pause' && v.action !== 'release') throw new Error();
+      return call('workspace-admin/jobs/' + id(v.id) + '/' + v.action,'POST',{ confirm:true });
+    }
     case 'secretSet': return call('secrets/' + name(v.name),'PUT',{ value:v.value });
     case 'managedStatus': return call('managed/' + id(v.id) + '/status');
     case 'provision': return call('managed/' + id(v.id) + '/provision','POST',v.data);
@@ -122,6 +133,7 @@ export function WorkerStudioDialog({ workspaceId, onManageAI }: { workspaceId: s
   const requestedWorker = searchParams.get('workerId');
   const workerId = requestedWorker && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedWorker)
     ? requestedWorker : undefined;
+  const workspaceAdmin = searchParams.get('workerAdmin') === '1';
   const [open,setOpen] = useState(false);
   const [preview,setPreview] = useState<{ id: string; targetId: string; placement: WorkerPlacement; kind: WorkerKind; rowId?: string }>();
   const [mobile,setMobile] = useState(false);
@@ -136,9 +148,14 @@ export function WorkerStudioDialog({ workspaceId, onManageAI }: { workspaceId: s
     let active = true;
     const init = () => frame.current?.contentWindow?.postMessage({
       type:'worker-studio-init', language:latest.current.language.startsWith('fa') ? 'fa' : 'en',
-      workerId,
+      workerId, workspaceAdmin,
       mode:document.documentElement.getAttribute('data-dark-mode') === 'true' ? 'dark' : 'light',
       labels:Object.fromEntries(labels.map(key => [key,latest.current.t('workerPlatform.' + key)])),
+      adminLabels:{
+        ...Object.fromEntries(adminLabels.map(key => [key, latest.current.t('workerAdmin.' + key)])),
+        ...Object.fromEntries(['running','completed','uncertain','unknown'].map(key => [key, latest.current.t('workerHistory.' + key)])),
+        ...Object.fromEntries(['active','paused','jobError'].map(key => [key, latest.current.t('workerSettings.' + key)])),
+      },
     },location.origin);
     const receive = (event: MessageEvent<unknown>) => {
       if (event.source !== frame.current?.contentWindow || event.origin !== location.origin || !record(event.data)) return;
@@ -174,7 +191,7 @@ export function WorkerStudioDialog({ workspaceId, onManageAI }: { workspaceId: s
         },
         error => {
           if (!active) return;
-          const code = error instanceof AgentError && modelErrorCodes.includes(error.code as typeof modelErrorCodes[number])
+          const code = error instanceof AgentError && studioErrorCodes.includes(error.code as typeof studioErrorCodes[number])
             ? error.code : 'unavailable';
 
           target?.postMessage({ type:'worker-studio-response',id:data.id,error:code },location.origin);
@@ -185,7 +202,7 @@ export function WorkerStudioDialog({ workspaceId, onManageAI }: { workspaceId: s
     addEventListener('message',receive);
     init();
     return () => { active = false; removeEventListener('message',receive); };
-  }, [open,workspaceId,workerId]);
+  }, [open,workspaceId,workerId,workspaceAdmin]);
 
   return <>
     <Button type='button' variant='outline' size='sm' onClick={() => setOpen(true)}>{t('workerPlatform.studio')}</Button>

@@ -14,7 +14,7 @@ interface WorkerSettingsPanelProps {
 }
 
 type Worker = { id: string; name: string; kind: string; current_version: number; shared: boolean; can_manage: boolean };
-type Job = { id: string; worker_id: string; enabled: boolean; kind: string; last_error: string | null };
+type Job = { id: string; worker_id: string; enabled: boolean; kind: string; last_error: string | null; admin_paused: boolean };
 
 export function WorkerSettingsPanel({ workspaceId, onManageAIAccount }: WorkerSettingsPanelProps) {
   const { t } = useTranslation();
@@ -26,6 +26,8 @@ export function WorkerSettingsPanel({ workspaceId, onManageAIAccount }: WorkerSe
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [pending, setPending] = useState('');
   const [query, setQuery] = useState('');
+  const [adminAccess, setAdminAccess] = useState<'loading' | 'allowed' | 'denied' | 'error'>('loading');
+  const [adminRevision, setAdminRevision] = useState(0);
   const refresh = useCallback(async (signal?: AbortSignal) => {
     setState('loading');
     try {
@@ -45,8 +47,20 @@ export function WorkerSettingsPanel({ workspaceId, onManageAIAccount }: WorkerSe
     const controller = new AbortController();
 
     void refresh(controller.signal);
-    return () => controller.abort();
+    const onFocus = () => void refresh(controller.signal);
+    window.addEventListener('focus', onFocus);
+    return () => { controller.abort(); window.removeEventListener('focus', onFocus); };
   }, [refresh]);
+  useEffect(() => {
+    const controller = new AbortController();
+    setAdminAccess('loading');
+    void agentApi(workspaceId, 'workers/workspace-admin/access', 'GET', undefined, controller.signal)
+      .then(() => { if (!controller.signal.aborted) setAdminAccess('allowed'); })
+      .catch(error => {
+        if (!controller.signal.aborted) setAdminAccess(error instanceof Error && error.message === 'access_denied' ? 'denied' : 'error');
+      });
+    return () => controller.abort();
+  }, [workspaceId, adminRevision]);
   const toggleJob = async (job: Job) => {
     if (pending || (!job.enabled && !window.confirm(t('workerPlatform.jobConsent')))) return;
     setPending(job.id);
@@ -103,8 +117,8 @@ export function WorkerSettingsPanel({ workspaceId, onManageAIAccount }: WorkerSe
           {jobs.map(job => <div key={job.id} className='flex flex-wrap items-center justify-between gap-3 p-3'>
             <div className='min-w-0 text-sm'><div className='font-medium text-text-primary'>
               <bdi>{workers.find(worker => worker.id === job.worker_id)?.name ?? job.worker_id}</bdi>
-            </div><div className='text-text-secondary'>{t(job.last_error ? 'workerSettings.jobError' : job.enabled ? 'workerSettings.active' : 'workerSettings.paused')}</div></div>
-            <Button variant='outline' disabled={!!pending} onClick={() => void toggleJob(job)}>
+            </div><div className='text-text-secondary'>{t(job.admin_paused ? 'workerAdmin.blocked' : job.last_error ? 'workerSettings.jobError' : job.enabled ? 'workerSettings.active' : 'workerSettings.paused')}</div></div>
+            <Button variant='outline' disabled={!!pending || job.admin_paused} onClick={() => void toggleJob(job)}>
               {t(job.enabled ? 'workerPlatform.pause' : 'workerPlatform.resume')}
             </Button>
           </div>)}
@@ -112,6 +126,18 @@ export function WorkerSettingsPanel({ workspaceId, onManageAIAccount }: WorkerSe
       </SettingsSection>}
       <WorkerRunHistory key={workspaceId} workspaceId={workspaceId}
         workers={resolvedWorkspace === workspaceId ? workers : []} />
+      {adminAccess === 'allowed' && <SettingsSection title={t('workerAdmin.title')}>
+        <p className='text-sm text-text-secondary'>{t('workerAdmin.description')}</p>
+        <div><Button asChild variant='outline'>
+          <a href={`/app/${encodeURIComponent(workspaceId)}?${new URLSearchParams({ agents: 'agents', workerStudio: '1', workerAdmin: '1' })}`}
+            target='_blank' rel='noopener noreferrer'>
+            {t('workerAdmin.title')} <ArrowUpRight aria-hidden='true' className='h-4 w-4' />
+          </a>
+        </Button></div>
+      </SettingsSection>}
+      {adminAccess === 'error' && <div role='alert' className='flex items-center gap-3 text-sm text-text-secondary'>
+        {t('workerAdmin.loadError')} <Button variant='outline' onClick={() => setAdminRevision(n => n + 1)}>{t('workerPlatform.retry')}</Button>
+      </div>}
       <div className='border-t border-border-primary' />
       <SettingsSection title={t('workerSettings.studioTitle')}>
         <p className='max-w-2xl text-sm leading-6 text-text-secondary'>{t('workerSettings.studioDescription')}</p>

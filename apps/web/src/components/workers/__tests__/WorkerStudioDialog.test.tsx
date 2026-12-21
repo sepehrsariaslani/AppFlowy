@@ -58,6 +58,33 @@ it('passes a requested worker to the studio after the frame is ready', async () 
   postMessage.mockRestore();
 });
 
+it('opens workspace administration and forwards only validated job actions', async () => {
+  const jobId = '12345678-1234-4234-8234-123456789abc';
+  mockedAgentApi.mockResolvedValue({ ok:true } as never);
+  render(<MemoryRouter initialEntries={['/app/workspace?workerStudio=1&workerAdmin=1']}>
+    <WorkerStudioDialog workspaceId='workspace' onManageAI={jest.fn()} />
+  </MemoryRouter>);
+  const frame = await screen.findByTitle('workerPlatform.studio');
+  const postMessage = jest.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => undefined);
+  const send = (action: string) => window.dispatchEvent(new MessageEvent('message', {
+    source: frame.contentWindow, origin: window.location.origin,
+    data: { type:'worker-studio-request', id:'admin-request', operation:'adminChange', value:{ id:jobId, action } },
+  }));
+  act(() => window.dispatchEvent(new MessageEvent('message', {
+    source: frame.contentWindow, origin: window.location.origin, data: { type:'worker-studio-ready' },
+  })));
+  expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ workspaceAdmin:true }), window.location.origin);
+  act(() => { send('pause'); });
+  await waitFor(() => expect(mockedAgentApi).toHaveBeenCalledWith('workspace',
+    `workers/workspace-admin/jobs/${jobId}/pause`, 'POST', { confirm:true }));
+  mockedAgentApi.mockClear();
+  act(() => { send('delete'); });
+  await waitFor(() => expect(postMessage).toHaveBeenCalledWith({
+    type:'worker-studio-response', id:'admin-request', error:'unavailable',
+  }, window.location.origin));
+  expect(mockedAgentApi).not.toHaveBeenCalled();
+});
+
 it('returns models after the parent rerenders while the account request is in flight', async () => {
   let resolveModels!: (models: { id: string; name: string }[]) => void;
 

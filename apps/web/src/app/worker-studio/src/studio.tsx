@@ -14,12 +14,13 @@ import { ChatGPTModelSelector, type ChatGPTSelectorStatus } from '../../../compo
 export type StudioInit = {
   type: 'worker-studio-init'; language: 'fa' | 'en'; mode: 'light' | 'dark'; labels: Record<string,string>;
   workerId?: string;
+  workspaceAdmin?: boolean; adminLabels?: Record<string,string>;
 };
 type Definition = { id: string; name: string; kind: string; current_version: number; shared: boolean;
   source_shared: boolean; can_manage: boolean };
 type Request = (operation: string, value?: unknown) => Promise<unknown>;
 
-function request(operation: string, value?: unknown): Promise<unknown> {
+export function request(operation: string, value?: unknown): Promise<unknown> {
   const id = crypto.randomUUID();
   return new Promise((resolve,reject) => {
     const timer = setTimeout(() => { removeEventListener('message',receive); reject(new Error('timeout')); },65000);
