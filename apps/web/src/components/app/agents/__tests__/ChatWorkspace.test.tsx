@@ -471,13 +471,53 @@ it('sends the effort supported by the selected model and resets it when changing
   pick('effort','medium');
   pick('model','two');
   expect(shadow.querySelector('.effort-v')?.textContent).toBe('agentStudio.defaultEffort');
+  expect(shadow.querySelector<HTMLButtonElement>('.adv-chip')?.disabled).toBe(true);
   pick('effort','high');
+  expect(shadow.querySelector('.slider')?.getAttribute('aria-valuetext')).toBe('agentStudio.effortLevels.high');
   const input = screen.getByRole('textbox', { name:'agentStudio.message' });
 
   fireEvent.change(input, { target:{ value:'Hello' } });
   fireEvent.keyDown(input, { key:'Enter' });
   await waitFor(() => expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST',
     { prompt:'Hello', model:'two', effort:'high' }));
+});
+
+it('restores the full reference selector and maps Advanced slider stops to supported efforts', async () => {
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path === 'status') return Promise.resolve({ ...status, activeChatgptId:'account' });
+    if (path === 'models') return Promise.resolve([{
+      id:'model-1', name:'Model 1', supportedEfforts:['low','medium','high','xhigh','max','ultra'],
+    }]);
+    return Promise.resolve({});
+  });
+  render(<AgentStudio />);
+
+  const selector = await waitForModelSelector('Model 1');
+  const shadow = selector.shadowRoot!;
+  const speedRow = shadow.querySelector('.speed-row');
+  const advanced = shadow.querySelector<HTMLButtonElement>('.adv-chip');
+
+  expect(shadow.querySelectorAll('.view-menu [data-row]')).toHaveLength(3);
+  expect(speedRow?.getAttribute('aria-disabled')).toBe('true');
+  expect(speedRow?.querySelector('.speed-v')?.textContent).toBe('agentStudio.speedUnavailable');
+  expect(advanced?.disabled).toBe(false);
+  fireEvent.click(advanced!);
+
+  const slider = shadow.querySelector<HTMLElement>('.slider');
+
+  expect(slider).toBeTruthy();
+  fireEvent.keyDown(slider!, { key:'ArrowRight' });
+  await waitFor(() => expect(shadow.querySelector('.effort-v')?.textContent).toBe('agentStudio.effortLevels.max'));
+  fireEvent.click(shadow.querySelector('.back-btn')!);
+  expect(shadow.querySelector('.view-menu')?.classList.contains('is-hidden')).toBe(false);
+  expect(shadow.activeElement).toBe(advanced);
+
+  const input = screen.getByRole('textbox', { name:'agentStudio.message' });
+
+  fireEvent.change(input, { target:{ value:'Choose a supported effort' } });
+  fireEvent.keyDown(input, { key:'Enter' });
+  await waitFor(() => expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST',
+    { prompt:'Choose a supported effort', model:'model-1', effort:'max' }));
 });
 
 it('shows existing messages and streams an answer through the conversation', async () => {

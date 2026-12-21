@@ -3,7 +3,19 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import './vendor/chatgpt-model-selector.js';
 
 export type ChatGPTSelectorOption = { value: string; label: string };
-export type ChatGPTSelectorLabels = { model: string; effort: string; dialog: string };
+export type ChatGPTSelectorLabels = {
+  model: string;
+  effort: string;
+  dialog: string;
+  speed: string;
+  speedUnavailable: string;
+  advanced: string;
+  faster: string;
+  smarter: string;
+  usageWarning: string;
+  modelIntelligence: string;
+  sliderDescription: string;
+};
 export type ChatGPTModelSelectorHandle = {
   openModelPicker: () => void;
   openEffortPicker: () => void;

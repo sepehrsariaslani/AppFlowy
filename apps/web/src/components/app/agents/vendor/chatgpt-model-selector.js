@@ -21,7 +21,12 @@ class ChatGPTModelSelector extends HTMLElement {
   #modelName = 'GPT-5.4';
   #selectedEffortLabel = 'Medium';
   #disabled = false;
-  #labels = { model: 'Model', effort: 'Effort', dialog: 'Model and effort settings' };
+  #labels = {
+    model: 'Model', effort: 'Effort', dialog: 'Model and effort settings', speed: 'Speed',
+    speedUnavailable: 'Unavailable', advanced: 'Advanced', faster: 'Faster', smarter: 'Smarter',
+    usageWarning: 'Consumes usage limits faster', modelIntelligence: 'Model intelligence',
+    sliderDescription: 'Left for faster responses, right for smarter responses.',
+  };
   #dragging = false;
   #activePointer = null;
   #dragGeom = null;    // cached track geometry for the active gesture
@@ -162,7 +167,7 @@ class ChatGPTModelSelector extends HTMLElement {
         transition: rotate 200ms var(--ease-out);
       }
       .pill[aria-expanded="true"] .chev { rotate: 180deg; }
-      :host([dir="rtl"]) .row .c, :host([dir="rtl"]) .selection-back .c { transform: scaleX(-1); }
+      :host([dir="rtl"]) .row .c, :host([dir="rtl"]) .selection-back .c, :host([dir="rtl"]) .back-btn .c { transform: scaleX(-1); }
 
       /* ============ Popover ============ */
       .popover {
@@ -244,7 +249,9 @@ class ChatGPTModelSelector extends HTMLElement {
       }
       .menu-stagger .row:nth-child(2) { animation-delay: 30ms; }
       .menu-stagger .row:nth-child(3) { animation-delay: 60ms; }
-      .menu-stagger .adv-chip-wrap { animation: row-in 260ms var(--ease-out) 90ms backwards; }
+      .menu-stagger .adv-chip-wrap { animation: row-in 260ms var(--ease-out) 120ms backwards; }
+      .speed-row { cursor: default; }
+      .speed-row:hover { background: transparent !important; }
       .view-selection { padding: 7px; }
       .selection-back {
         display: flex;
@@ -300,6 +307,7 @@ class ChatGPTModelSelector extends HTMLElement {
       }
       .adv-chip:hover { background: var(--pill-bg); color: var(--ink-2, #5F6368); }
       .adv-chip:active { background: var(--pill-bg-hover); }
+      .adv-chip:disabled { cursor: default; opacity: .68; }
       .adv-chip svg { translate: 0 1px; }
 
       /* ---- advanced view ---- */
@@ -492,6 +500,21 @@ class ChatGPTModelSelector extends HTMLElement {
             <path d="M4.25 2.5 7.75 6l-3.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </button>
+        <div class="row speed-row" data-row="speed" aria-disabled="true">
+          <span class="k">Speed</span><span class="v speed-v">Unavailable</span>
+          <svg class="c" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <path d="M4.25 2.5 7.75 6l-3.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div class="divider" role="separator"></div>
+        <div class="adv-chip-wrap">
+          <button class="adv-chip" type="button">
+            <span class="advanced-menu-label">Advanced</span>
+            <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2.5 7.75 6 4.25l3.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
       </div>
       <div class="view view-selection is-hidden" inert>
         <button class="selection-back" type="button">
@@ -507,7 +530,7 @@ class ChatGPTModelSelector extends HTMLElement {
         <div class="adv-header">
           <div class="hdr-layer hdr-adv is-active">
             <button class="back-btn">
-              Advanced
+              <span class="advanced-label">Advanced</span>
               <svg class="c" width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
                 <path d="M4.25 2.5 7.75 6l-3.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
               </svg>
@@ -517,10 +540,10 @@ class ChatGPTModelSelector extends HTMLElement {
             </svg>
           </div>
           <div class="hdr-layer hdr-labels">
-            <span>Faster</span><span>Smarter</span>
+            <span class="faster-label">Faster</span><span class="smarter-label">Smarter</span>
           </div>
           <div class="hdr-layer hdr-warning">
-            <span>Consumes usage limits faster</span>
+            <span class="usage-warning-label">Consumes usage limits faster</span>
           </div>
         </div>
 
@@ -529,7 +552,7 @@ class ChatGPTModelSelector extends HTMLElement {
              aria-label="Model intelligence"
              aria-describedby="slider-desc"
              aria-valuemin="0" aria-valuemax="4">
-          <span class="visually-hidden" id="slider-desc">Left for faster responses, right for smarter responses.</span>
+          <span class="visually-hidden slider-description" id="slider-desc">Left for faster responses, right for smarter responses.</span>
           <div class="track">
             <div class="ticks"></div>
             <div class="fill">
@@ -556,6 +579,7 @@ class ChatGPTModelSelector extends HTMLElement {
     this.$selection = $('.view-selection');
     this.$modelRow = $('.model-row');
     this.$effortRow = $('.effort-row');
+    this.$speedV = $('.speed-v');
     this.$selectionBack = $('.selection-back');
     this.$selectionTitle = $('.selection-title');
     this.$selectionList = $('.selection-list');
@@ -573,6 +597,12 @@ class ChatGPTModelSelector extends HTMLElement {
     this.$canvas = $('.sparkles');
     this.$confetti = $('.confetti');
     this.$effortV = $('.effort-v');
+    this.$advancedLabel = $('.advanced-label');
+    this.$fasterLabel = $('.faster-label');
+    this.$smarterLabel = $('.smarter-label');
+    this.$usageWarningLabel = $('.usage-warning-label');
+    this.$sliderDescription = $('.slider-description');
+    this.$advancedMenuLabel = $('.advanced-menu-label');
 
     if (this.hasAttribute('value')) {
       this.#index = this.#clampIndex(parseInt(this.getAttribute('value'), 10));
@@ -581,6 +611,8 @@ class ChatGPTModelSelector extends HTMLElement {
       const name = this.getAttribute('model-name');
       this.#modelName = name;
     }
+
+    this.labels = this.#labels;
 
     if (!this.#bound) {
       this.#bound = true;
@@ -646,7 +678,11 @@ class ChatGPTModelSelector extends HTMLElement {
 
   get value() { return this.#index; }
   set value(v) { this.setAttribute('value', String(this.#clampIndex(v))); }
-  get tier() { return this.#tiers[this.#index].key; }
+  get tier() {
+    return this.#effortOptions.find(option => option.value === this.#selectedEffort)?.label
+      ?? this.#effortOptions.find(option => option.value === '')?.label
+      ?? this.#selectedEffortLabel;
+  }
 
   set modelOptions(options) {
     this.#modelOptions = Array.isArray(options) ? options.filter(option => option && typeof option.value === 'string') : [];
@@ -657,7 +693,6 @@ class ChatGPTModelSelector extends HTMLElement {
   set effortOptions(options) {
     this.#effortOptions = Array.isArray(options) ? options.filter(option => option && typeof option.value === 'string') : [];
     this.#updateSummary();
-    this.$effortRow && (this.$effortRow.disabled = this.#disabled || this.#effortOptions.length === 0);
     if (this.#open && this.#selectionType === 'effort') this.#renderSelectionOptions();
   }
 
@@ -676,6 +711,15 @@ class ChatGPTModelSelector extends HTMLElement {
       this.#labels = { ...this.#labels, ...value };
       this.$modelRow?.querySelector('.k') && (this.$modelRow.querySelector('.k').textContent = this.#labels.model);
       this.$effortRow?.querySelector('.k') && (this.$effortRow.querySelector('.k').textContent = this.#labels.effort);
+      this.$menu?.querySelector('.speed-row .k') && (this.$menu.querySelector('.speed-row .k').textContent = this.#labels.speed);
+      this.$speedV && (this.$speedV.textContent = this.#labels.speedUnavailable);
+      this.$advancedMenuLabel && (this.$advancedMenuLabel.textContent = this.#labels.advanced);
+      this.$advancedLabel && (this.$advancedLabel.textContent = this.#labels.advanced);
+      this.$fasterLabel && (this.$fasterLabel.textContent = this.#labels.faster);
+      this.$smarterLabel && (this.$smarterLabel.textContent = this.#labels.smarter);
+      this.$usageWarningLabel && (this.$usageWarningLabel.textContent = this.#labels.usageWarning);
+      this.$slider?.setAttribute('aria-label', this.#labels.modelIntelligence);
+      this.$sliderDescription && (this.$sliderDescription.textContent = this.#labels.sliderDescription);
       this.$popover?.setAttribute('aria-label', this.#labels.dialog || `${this.#labels.model} / ${this.#labels.effort}`);
       this.$pill?.setAttribute('aria-label', this.#labels.dialog || `${this.#labels.model} / ${this.#labels.effort}`);
       if (this.#open && this.#view === 'selection') this.#renderSelectionOptions();
@@ -686,11 +730,12 @@ class ChatGPTModelSelector extends HTMLElement {
     this.#disabled = Boolean(value);
     if (this.$pill) this.$pill.disabled = this.#disabled;
     if (this.$modelRow) this.$modelRow.disabled = this.#disabled || this.#modelOptions.length === 0;
-    if (this.$effortRow) this.$effortRow.disabled = this.#disabled || this.#effortOptions.length === 0;
+    if (this.$effortRow) this.$effortRow.disabled = this.#disabled || !this.#hasEffortChoices();
+    if (this.$advChip) this.$advChip.disabled = this.#disabled || !this.#hasAdvancedStops();
   }
 
   openSelection(type) {
-    if (this.#disabled || (type === 'effort' && this.#effortOptions.length === 0)) return;
+    if (this.#disabled || (type === 'effort' && !this.#hasEffortChoices())) return;
     if (!this.#open) this.#openPopover();
     this.#switchView(type === 'effort' ? 'effort' : 'model');
   }
@@ -699,14 +744,52 @@ class ChatGPTModelSelector extends HTMLElement {
     if (!this.$pill) return;
     const model = this.#modelOptions.find(option => option.value === this.#selectedModel);
     const effort = this.#effortOptions.find(option => option.value === this.#selectedEffort);
+    const defaultEffort = this.#effortOptions.find(option => option.value === '');
     const modelName = model?.label ?? this.#modelName;
-    const effortName = effort?.label ?? this.#selectedEffortLabel;
+    const effortName = effort?.label ?? defaultEffort?.label ?? this.#selectedEffortLabel;
     this.$modelName.textContent = modelName;
     this.$modelRow.querySelector('.v').textContent = modelName;
     this.$tier.textContent = effortName;
     this.$effortV.textContent = effortName;
     this.$modelRow.disabled = this.#disabled || this.#modelOptions.length === 0;
-    this.$effortRow.disabled = this.#disabled || this.#effortOptions.length === 0;
+    this.$effortRow.disabled = this.#disabled || !this.#hasEffortChoices();
+    this.$advChip.disabled = this.#disabled || !this.#hasAdvancedStops();
+    this.$slider.setAttribute('aria-disabled', String(this.$advChip.disabled));
+    if (this.#selectedEffort) this.#index = this.#indexForEffort(this.#selectedEffort);
+    else this.#index = 2;
+    this.#selectedEffortLabel = effortName;
+    this.#renderState({ animateTier: false });
+  }
+
+  #hasEffortChoices() { return this.#effortOptions.some(option => option.value !== ''); }
+
+  #hasAdvancedStops() {
+    return new Set(this.#effortOptions.filter(option => option.value !== '').map(option => option.value)).size > 1;
+  }
+
+  #sliderOptions() {
+    const options = this.#effortOptions.filter(option => option.value !== '');
+    if (!this.#hasAdvancedStops()) return [];
+    return Array.from({ length: 5 }, (_, index) => options[Math.round(index * (options.length - 1) / 4)]);
+  }
+
+  #indexForEffort(value) {
+    const options = this.#effortOptions.filter(option => option.value !== '');
+    const optionIndex = options.findIndex(option => option.value === value);
+    if (optionIndex < 0 || options.length < 2) return 2;
+    const stops = this.#sliderOptions();
+    let bestIndex = this.#index;
+    let bestDistance = Infinity;
+    stops.forEach((option, index) => {
+      const stopIndex = options.findIndex(candidate => candidate.value === option.value);
+      const distance = Math.abs(stopIndex - optionIndex);
+      const positionDistance = Math.abs(index - this.#index);
+      if (distance < bestDistance || (distance === bestDistance && positionDistance < Math.abs(bestIndex - this.#index))) {
+        bestDistance = distance;
+        bestIndex = index;
+      }
+    });
+    return bestIndex;
   }
 
   #renderSelectionOptions() {
@@ -756,6 +839,8 @@ class ChatGPTModelSelector extends HTMLElement {
     this.$pill.addEventListener('click', () => this.#open ? this.#close() : this.#openPopover());
     this.$modelRow.addEventListener('click', () => this.#switchView('model'));
     this.$effortRow.addEventListener('click', () => this.#switchView('effort'));
+    this.$advChip.addEventListener('click', () => this.#switchView('advanced'));
+    this.$backBtn.addEventListener('click', () => this.#switchView('menu'));
     this.$selectionBack.addEventListener('click', () => this.#switchView('menu'));
     this.$selectionList.addEventListener('click', event => {
       const target = event.target instanceof Element ? event.target.closest('button[data-value]') : null;
@@ -882,7 +967,7 @@ class ChatGPTModelSelector extends HTMLElement {
     this.#layoutSlider();
     this.#sizeCanvas();
     // sparkle loop starts when the advanced view is shown, not while the menu hides it
-    this.$modelRow.focus({ preventScroll: true });
+    (this.$advChip.disabled ? this.$modelRow : this.$advChip).focus({ preventScroll: true });
   }
 
   #close() {
@@ -916,6 +1001,7 @@ class ChatGPTModelSelector extends HTMLElement {
     const targetView = view === 'model' || view === 'effort' ? 'selection' : view;
     if (view === 'model' || view === 'effort') this.#selectionType = view;
     if (this.#view === targetView && targetView !== 'selection') return;
+    const previousView = this.#view;
     this.#view = targetView;
     this.$menu.classList.remove('menu-stagger');
     if (targetView === 'selection') this.#renderSelectionOptions();
@@ -939,7 +1025,8 @@ class ChatGPTModelSelector extends HTMLElement {
     } else {
       cancelAnimationFrame(this.#raf); // canvas is hidden behind the menu view
       this.#raf = 0;
-      this.$modelRow.focus({ preventScroll: true });
+      const returnFocus = previousView === 'advanced' && !this.$advChip.disabled ? this.$advChip : this.$modelRow;
+      returnFocus.focus({ preventScroll: true });
     }
     this.#syncHeader();
   }
@@ -1059,8 +1146,10 @@ class ChatGPTModelSelector extends HTMLElement {
   }
 
   #renderState({ position = true, animateTier = true, snap = false } = {}) {
-    const t = this.#tiers[this.#index];
-    const isUltra = this.#index === 4;
+    const selected = this.#effortOptions.find(option => option.value === this.#selectedEffort);
+    const defaultEffort = this.#effortOptions.find(option => option.value === '');
+    const effortName = selected?.label ?? defaultEffort?.label ?? this.#selectedEffortLabel;
+    const isUltra = this.#index === 4 && this.#hasAdvancedStops();
 
     if (position) {
       if (snap) this.#beginSnap();
@@ -1068,14 +1157,14 @@ class ChatGPTModelSelector extends HTMLElement {
     }
     this.$slider.classList.toggle('is-ultra', isUltra);
     this.$slider.setAttribute('aria-valuenow', String(this.#index));
-    this.$slider.setAttribute('aria-valuetext', t.valuetext);
+    this.$slider.setAttribute('aria-valuetext', effortName);
 
     // pill tier label crossfade
-    if (this.$tier.textContent !== t.key) {
-      this.#swapText(this.$tier, t.key, animateTier);
+    if (this.$tier.textContent !== effortName) {
+      this.#swapText(this.$tier, effortName, animateTier);
     }
     this.$tier.classList.toggle('is-ultra', isUltra);
-    this.$effortV.textContent = t.key;
+    this.$effortV.textContent = effortName;
 
     this.#syncHeader();
   }
@@ -1093,7 +1182,7 @@ class ChatGPTModelSelector extends HTMLElement {
   }
 
   #syncHeader() {
-    const isUltra = this.#index === 4;
+    const isUltra = this.#index === 4 && this.#hasAdvancedStops();
     const showLabels = !isUltra && (this.#hoveringSlider || this.#dragging);
     const states = [
       [this.$hdrWarning, isUltra],
@@ -1109,9 +1198,15 @@ class ChatGPTModelSelector extends HTMLElement {
   }
 
   #emit() {
-    this.dispatchEvent(new CustomEvent('change', {
+    const option = this.#sliderOptions()[this.#index];
+    if (!option || option.value === this.#selectedEffort) return;
+    this.#selectedEffort = option.value;
+    this.#selectedEffortLabel = option.label;
+    this.#updateSummary();
+    this.dispatchEvent(new CustomEvent('effort-change', {
       bubbles: true,
-      detail: { index: this.#index, tier: this.tier, model: this.$modelName.textContent },
+      composed: true,
+      detail: { value: option.value, label: option.label },
     }));
   }
 

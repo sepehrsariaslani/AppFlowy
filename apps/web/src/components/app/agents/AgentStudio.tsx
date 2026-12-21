@@ -766,7 +766,14 @@ function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, a
         {connected && models?.length ? <ChatGPTModelSelector ref={modelPickerRef}
           modelName={selectedModel?.name ?? (agentChat ? t('agentStudio.agentDefaultModel') : '')}
           modelOptions={modelOptions} effortOptions={effortOptions} selectedModel={effectiveModel} selectedEffort={selectedEffort}
-          labels={{ model:t('agentStudio.model'), effort:t('agentStudio.effort'), dialog:t('agentStudio.model') + ' · ' + t('agentStudio.effort') }}
+          labels={{
+            model:t('agentStudio.model'), effort:t('agentStudio.effort'),
+            dialog:t('agentStudio.model') + ' · ' + t('agentStudio.effort'),
+            speed:t('agentStudio.speed'), speedUnavailable:t('agentStudio.speedUnavailable'),
+            advanced:t('agentStudio.advanced'), faster:t('agentStudio.faster'), smarter:t('agentStudio.smarter'),
+            usageWarning:t('agentStudio.usageWarning'), modelIntelligence:t('agentStudio.modelIntelligence'),
+            sliderDescription:t('agentStudio.sliderDescription'),
+          }}
           disabled={busy || active} dir={i18n.dir()} onModelChange={onModelChange} onEffortChange={onEffortChange} />
           : connected && <span role='status' className='max-w-36 truncate text-xs text-text-secondary'>
           {t(models ? 'agentStudio.noChatModels' : 'agentStudio.loadingModels')}
