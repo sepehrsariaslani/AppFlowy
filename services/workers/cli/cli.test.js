@@ -85,6 +85,57 @@ test('hambaft api sends a workspace-scoped request with the current bearer token
   } finally { server.close(); }
 });
 
+for (const [route,method] of [
+  ['/api/search/12345678-1234-4234-8234-123456789abc','GET'],
+  ['/api/file_storage/12345678-1234-4234-8234-123456789abc/v1/blob/page/file','GET'],
+  ['/api/hambaft-file-explorer/12345678-1234-4234-8234-123456789abc/items','GET'],
+]) test('hambaft api accepts authenticated Cloud family route ' + route,async()=>{
+  const id='12345678-1234-4234-8234-123456789abc';
+  let received;
+  const server=createServer((req,res)=>{
+    received={method:req.method,url:req.url,authorization:req.headers.authorization};
+    res.setHeader('content-type','application/json'); res.end(JSON.stringify({ok:true}));
+  });
+  try {
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    const result=await promisify(execFile)(process.execPath,[cli,'api',method,route,'--json'],{env:{...process.env,
+      HAMBAFT_URL:'http://127.0.0.1:'+server.address().port,HAMBAFT_WORKSPACE_ID:id,HAMBAFT_ACCESS_TOKEN:'test'}});
+    assert.deepEqual(received,{method,url:route,authorization:'Bearer test'});
+    assert.deepEqual(JSON.parse(result.stdout),{ok:true});
+  } finally { server.close(); }
+});
+
+test('hambaft api reads JSON bodies from a file',async()=>{
+  const tmp=await mkdtemp(path.join(tmpdir(),'hambaft-workers-test-'));
+  const id='12345678-1234-4234-8234-123456789abc', bodyFile=path.join(tmp,'body.json');
+  let received;
+  const server=createServer(async(req,res)=>{
+    let raw=''; for await (const chunk of req) raw+=chunk;
+    received={method:req.method,url:req.url,body:raw ? JSON.parse(raw) : undefined};
+    res.setHeader('content-type','application/json'); res.end(JSON.stringify({ok:true}));
+  });
+  try {
+    await writeFile(bodyFile,JSON.stringify({name:'نمونه'}));
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    await promisify(execFile)(process.execPath,[cli,'api','POST','/api/workspace/'+id+'/page-view','--body-file',bodyFile,'--json'],{
+      env:{...process.env,HAMBAFT_URL:'http://127.0.0.1:'+server.address().port,HAMBAFT_WORKSPACE_ID:id,HAMBAFT_ACCESS_TOKEN:'test'},
+    });
+    assert.deepEqual(received,{method:'POST',url:'/api/workspace/'+id+'/page-view',body:{name:'نمونه'}});
+  } finally { server.close(); await rm(tmp,{recursive:true,force:true}); }
+});
+
+test('hambaft api rejects unscoped families and a second JSON body source',()=>{
+  const id='12345678-1234-4234-8234-123456789abc', env={...process.env,HAMBAFT_URL:'http://127.0.0.1:8003',
+    HAMBAFT_WORKSPACE_ID:id,HAMBAFT_ACCESS_TOKEN:'test'};
+  const outside=spawnSync(process.execPath,[cli,'api','GET','/api/admin/hambaft-commerce/overview','--json'],{encoding:'utf8',env});
+  assert.notEqual(outside.status,0);
+  assert.deepEqual(JSON.parse(outside.stderr),{error:'apiPath',message:cliText('apiPath','en')});
+  const bodyConflict=spawnSync(process.execPath,[cli,'api','POST','/api/workspace/'+id+'/page-view',
+    '--body','{}','--body-file','unused.json','--json'],{encoding:'utf8',env});
+  assert.notEqual(bodyConflict.status,0);
+  assert.deepEqual(JSON.parse(bodyConflict.stderr),{error:'apiBodySource',message:cliText('apiBodySource','en')});
+});
+
 test('hambaft api rejects paths outside the active workspace before making a request',()=>{
   const id='12345678-1234-4234-8234-123456789abc', other='12345678-1234-4234-8234-123456789abd';
   const result=spawnSync(process.execPath,[cli,'api','GET','/api/workspace/'+other+'/page','--json'],{encoding:'utf8',env:{

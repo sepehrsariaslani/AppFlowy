@@ -12,7 +12,7 @@ const { values, positionals } = parseArgs({ allowPositionals:true, options:{
   kind:{type:'string',default:'tool'}, example:{type:'string'}, id:{type:'string'}, version:{type:'string'},
   'target-type':{type:'string'}, 'target-id':{type:'string'}, placement:{type:'string'}, 'row-id':{type:'string'}, port:{type:'string',default:'8041'},
   shared:{type:'boolean'}, private:{type:'boolean'}, bundle:{type:'boolean'}, json:{type:'boolean'}, from:{type:'string'}, to:{type:'string'},
-  input:{type:'string'}, body:{type:'string'}, workspace:{type:'string'}, url:{type:'string'},
+  input:{type:'string'}, body:{type:'string'}, 'body-file':{type:'string'}, workspace:{type:'string'}, url:{type:'string'},
 } });
 const [command,location='.',target] = positionals;
 const dir = path.resolve(location);
@@ -147,13 +147,28 @@ async function main() {
     if (!['GET','POST','PUT','PATCH','DELETE'].includes(method)) throw cliError('apiMethod');
     if (typeof target!=='string' || !target.startsWith('/') || target.startsWith('//') || target.includes('#')) throw cliError('apiPath');
     const requested=new URL(target,'https://hambaft.invalid');
-    const allowed='/api/workspace/' + api.workspace;
-    if (requested.origin!=='https://hambaft.invalid' ||
-        requested.pathname!==allowed && !requested.pathname.startsWith(allowed + '/') ||
+    const allowedRoots=[
+      '/api/workspace/' + api.workspace,
+      '/api/search/' + api.workspace,
+      '/api/file_storage/' + api.workspace,
+      '/api/hambaft-file-explorer/' + api.workspace,
+    ];
+    const scoped=allowedRoots.some(root => requested.pathname===root || requested.pathname.startsWith(root + '/'));
+    if (requested.origin!=='https://hambaft.invalid' || !scoped ||
         /%(?:2f|5c|2e)/i.test(requested.pathname)) throw cliError('apiPath');
     let body;
-    if (values.body!==undefined) {
-      try { body=JSON.parse(values.body); } catch { throw cliError('apiBody'); }
+    if (values.body!==undefined && values['body-file']!==undefined) throw cliError('apiBodySource');
+    if (values.body!==undefined || values['body-file']!==undefined) {
+      let raw=values.body;
+      if (values['body-file']!==undefined) {
+        try {
+          if (values['body-file']==='-') {
+            raw='';
+            for await (const chunk of process.stdin) raw+=chunk;
+          } else raw=await readFile(path.resolve(values['body-file']),'utf8');
+        } catch { throw cliError('apiBodySource'); }
+      }
+      try { body=JSON.parse(raw); } catch { throw cliError('apiBody'); }
     }
     return print(await api.cloud(requested.pathname + requested.search,method,body));
   }

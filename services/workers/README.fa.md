@@ -40,7 +40,14 @@ node services/workers/cli/index.js skills analytics --from 2026-12-01 --to 2026-
 
 بستهٔ CLI فرمان `hambaft` و نام قدیمی `hambaft-workers` را ارائه می‌کند. `hambaft skills analytics` گزارش مصرف نسخه‌های مهارت سفارشی و داخلی را از دادهٔ اجراهای همان فضای کاری می‌خواند؛ فقط مالک فضای کاری مجاز است. بازهٔ تاریخ فراگیر و حداکثر ۳۶۶ روز است. گزینهٔ `--json` خروجی فشردهٔ ماشین‌خوان و برای خطا نیز یک شیء JSON روی stderr تولید می‌کند. این گزارش دادهٔ تاریخیِ ثبت‌شده در اجراها را می‌شمارد و برای اجراهایی که نسخهٔ مهارت در آن‌ها ثبت نشده، مصرفی نمی‌سازد.
 
-برای فراخوانی API بومی هم‌بافت، از `hambaft api METHOD /api/workspace/<workspace-id>/... [--body JSON] [--json]` استفاده کنید. روش‌های GET، POST، PUT، PATCH و DELETE در دسترس‌اند. CLI فقط مسیر فضای کاری تنظیم‌شده در `HAMBAFT_WORKSPACE_ID` را می‌پذیرد؛ Cloud همچنان مجوز نهایی هر عملیات را بررسی می‌کند. توکن نشست از `HAMBAFT_ACCESS_TOKEN` خوانده می‌شود و در فایل پروژه ذخیره نمی‌شود.
+برای فراخوانی API بومی هم‌بافت از `hambaft api METHOD /api/... [--body JSON | --body-file PATH|-] [--json]` استفاده کنید. روش‌های GET، POST، PUT، PATCH و DELETE پشتیبانی می‌شوند. مسیر فقط وقتی پذیرفته می‌شود که شناسهٔ فضای کاری تنظیم‌شده را در یکی از خانواده‌های `/api/workspace/<id>`، `/api/search/<id>`، `/api/file_storage/<id>` یا `/api/hambaft-file-explorer/<id>` داشته باشد. این پوشش مسیرهای واقعی Cloud هامبافت است و قرارداد Notion را پیاده نمی‌کند. Cloud مجوز هر درخواست را دوباره بررسی می‌کند؛ پذیرش مسیر به‌تنهایی مجوز ایجاد نمی‌کند. مسیرهای مدیر، کاربر، مدل هوش مصنوعی و فضای کاری دیگر از این فرمان پذیرفته نمی‌شوند. توکن نشست فقط از `HAMBAFT_ACCESS_TOKEN` خوانده می‌شود و در فایل پروژه ذخیره نمی‌شود.
+
+برای بدنهٔ طولانی یا داده‌ای که نمی‌خواهید در سابقهٔ shell بماند، JSON را از فایل یا ورودی استاندارد بخوانید:
+
+```bash
+hambaft api POST "/api/workspace/$HAMBAFT_WORKSPACE_ID/page-view" --body-file ./request.json --json
+cat ./request.json | hambaft api POST "/api/workspace/$HAMBAFT_WORKSPACE_ID/page-view" --body-file - --json
+```
 
 برای پروژهٔ دارای رابط، `bindings.json` را با شناسهٔ پایگاه‌های واقعی و `configuration.json` را با اتصال صفحه‌ها و ویژگی‌ها پر کنید. برای پیش‌نمایش نما از `--target-type database` و شناسهٔ پایگاه استفاده کنید. برای بخش ردیف، `--placement row --row-id "$ROW_ID"` نیز لازم است. پیش‌نمایش CLI روی پورت ۸۰۴۱ اجرا می‌شود و تغییرها را روی دادهٔ واقعی اعمال می‌کند. پیش‌نمایش استودیو فقط‌خواندنی است و اندازهٔ موبایل و رایانه دارد.
 
