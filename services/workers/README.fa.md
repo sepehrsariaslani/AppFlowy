@@ -91,6 +91,8 @@ AGENTS_DATABASE_URL="$MIGRATION_DATABASE_URL" npm run migrate --prefix services/
 
 نقش اجرای ایجنت به `USAGE` روی `hambaft_workers` و مجوزهای `SELECT, INSERT, UPDATE, DELETE` روی جدول‌های آن نیاز دارد. مجوزهای `hambaft_agents` و تابع بررسی نشست طبق راهنمای ایجنت حفظ شوند. پیکربندی اختیاری محیط در `services/agents/compose-service.yml` آمده است.
 
+ذخیرهٔ پیش‌نویس و نسخه‌های صفحه به جدول‌های `page_drafts` و `page_draft_versions` نیاز دارد. هنگام آماده‌سازی سرور، مهاجرت سرویس ایجنت را اجرا و دسترسی نقش اجرای ایجنت به هر دو جدول جدید را نیز برقرار کنید. بازگردانی نسخه ابتدا آن را به ویرایشگر می‌آورد؛ ذخیرهٔ آن یک نسخهٔ تازه می‌سازد و در صورت تغییر هم‌زمان با تعارض متوقف می‌شود.
+
 ۴. برای OAuth، `WORKER_OAUTH_CALLBACK_URL` باید دقیقاً `AGENTS_PUBLIC_ORIGIN/agent-api/worker-oauth/callback` باشد. مقدار `WORKER_OAUTH_PROVIDERS` یک شیء JSON با کلید نام ارائه‌دهنده و فیلدهای `clientId`، `clientSecret`، `authorizationUrl`، `tokenUrl`، `scopes` و `resourceOrigins` است. رازها را فقط در محیط امن قرار دهید. مبدأهای لازم باید در manifest ورکر نیز اعلام شوند.
 
 ۵. وب را با `pnpm --dir apps/web run build` بسازید. استودیو به‌صورت بستهٔ جداگانه با React 19 و Astryx ساخته می‌شود. در توسعه `pnpm --dir apps/web dev` پیش‌نمایش را روی پورت ۸۰۰۳ اجرا می‌کند. مسیر `/agent-api` باید به ایجنت سازگار وصل شود.

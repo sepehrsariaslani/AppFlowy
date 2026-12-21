@@ -98,7 +98,7 @@ export class Store {
     const result = await this.pool.query('DELETE FROM hambaft_agents.objects WHERE id=$1 AND workspace_id=$2 AND owner_id=$3 AND kind=$4', [id,p.workspace,p.user,kind]);
     if (!result.rowCount) throw new Problem(404,'not_found');
   }
-  async createRun(p, { chatId, agentId, prompt, model, effort, mode='default', skillIds=[], attachments=[], triggerId, occurrence, autoTitle, workspaceAccess, approvalMode }) {
+  async createRun(p, { chatId, agentId, prompt, model, effort, mode='default', skillIds=[], attachments=[], triggerId, occurrence, autoTitle, workspaceAccess, approvalMode, workerDraft }) {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
@@ -111,7 +111,8 @@ export class Store {
       const data = { principal: p, prompt, model, mode, ...(effort ? { effort } : {}), ...(skillIds.length ? {skillIds} : {}), ...(attachments.length ? {attachments} : {}), history: [], steps: 0,
         ...(workspaceAccess===undefined ? {} : {workspaceAccess:workspaceAccess===true}),
         ...(approvalMode ? {approvalMode:['ask','run','always'].includes(approvalMode) ? approvalMode : 'ask'} : {}),
-        triggerId: triggerId ?? null, autoTitle: autoTitle ?? (!triggerId && !priorRuns.rowCount) };
+        triggerId: triggerId ?? null, autoTitle: autoTitle ?? (!triggerId && !priorRuns.rowCount),
+        ...(workerDraft ? {workerDraft} : {}) };
       await client.query("INSERT INTO hambaft_agents.runs(id,workspace_id,owner_id,chat_id,agent_id,status,data) VALUES($1,$2,$3,$4,$5,'queued',$6)", [id,p.workspace,p.user,chatId,agentId ?? null,data]);
       await client.query('INSERT INTO hambaft_agents.events(run_id,data) VALUES($1,$2)', [id,{type:'user',text:prompt}]);
       await client.query('COMMIT');
@@ -214,7 +215,7 @@ export class Store {
       throw new Problem(409,'retry_unavailable');
     return this.createRun(p,{chatId:original.chat_id,agentId:original.agent_id,prompt:original.data.prompt,
       model,effort,mode:mode ?? original.data.mode ?? 'default',skillIds:skillIds ?? original.data.skillIds ?? [],attachments:original.data.attachments ?? [],
-      workspaceAccess,approvalMode,autoTitle:original.data.autoTitle===true});
+      workspaceAccess,approvalMode,autoTitle:original.data.autoTitle===true,workerDraft:original.data.workerDraft});
   }
   async eventPage(p,id,after) {
     requireId(id);

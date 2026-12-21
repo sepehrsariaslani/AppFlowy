@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeRuntime } from './runtime.js';
+import { Problem } from './security.js';
 
 const principal={workspace:'00000000-0000-4000-8000-000000000001',user:'00000000-0000-4000-8000-000000000002'};
 const prompt='برای سفر سه‌روزه به شیراز برنامه‌ریزی کن';
@@ -110,6 +111,43 @@ test('OAuth Responses requests expose workspace tools as callable functions and 
   assert.ok(events.some(event=>event.type==='tool_result' && event.name==='list_databases'));
   assert.ok(requests[1].input.some(item=>item.type==='function_call_output' && item.call_id==='function-call-id'));
   assert.ok(events.some(event=>event.type==='completed' && event.text===answer));
+});
+
+test('custom page agent runs recheck page access and expose no action tools',async()=>{
+  const pool=makePool(),events=[],turns=[];
+  const agent={id:'agent-id',version:1,data:{name:'Author',instructions:'Help the user',model:'selected-model',
+    skills:[],connections:[],tools:['create_database'],sources:[],workspaceAccess:true,autoSkills:false,memoryEnabled:false}};
+  const store={async get(){return agent;},async list(){return [];},async active(){return true;},
+    async event(_id,event){events.push(event);},async transition(_id,_from,status){events.push({type:'transition',status});return true;}};
+  let authorized=0;
+  const runtime=makeRuntime({pool,store,auth:{async workspace(){}},oauth:{},
+    authorizeWorkerDraft:async(_p,page)=>{assert.equal(page,'page-id');authorized++;},
+    integrations:{async catalog(){return []; }},codex:{async isActive(){return true;},
+      async turn(_principal,input){turns.push(input);return {text:answer};}}});
+  await runtime.run({id:'run-id',chat_id:'chat-id',agent_id:'agent-id',created_at:'2026-12-17T10:00:00Z',data:{
+    principal,prompt:'Revise this',model:'selected-model',history:[],steps:0,
+    workerDraft:{pageId:'page-id',package:{manifest:{name:'Previous'},files:{}}},
+  }});
+  assert.equal(authorized,1);
+  assert.deepEqual(turns[0].tools,[]);
+  assert.match(turns[0].instructions,/manifest\.kind must be exactly customPage/);
+  assert.match(turns[0].history.at(-1).content,/Previous/);
+  assert.ok(events.some(event=>event.type==='completed'));
+});
+
+test('a queued page draft run stops when page access has been revoked',async()=>{
+  const events=[];
+  let called=false;
+  const store={async event(_id,event){events.push(event);},async active(){return true;},
+    async transition(_id,_from,status){events.push({type:'transition',status});return true;}};
+  const runtime=makeRuntime({pool:makePool(),store,auth:{async workspace(){}},oauth:{},integrations:{},
+    authorizeWorkerDraft:async()=>{throw new Problem(403,'worker_denied');},
+    codex:{async isActive(){called=true;return true;}}});
+  await runtime.run({id:'run-id',chat_id:'chat-id',agent_id:'agent-id',created_at:'2026-12-17T10:00:00Z',data:{
+    principal,prompt:'Draft',model:'selected-model',history:[],steps:0,workerDraft:{pageId:'page-id',package:null},
+  }});
+  assert.equal(called,false);
+  assert.ok(events.some(event=>event.type==='error' && event.code==='worker_denied'));
 });
 
 test('title generation failures never discard the completed assistant answer',async()=>{

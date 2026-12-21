@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { v4 as uuidv4 } from 'uuid';
 
-import { agentApi } from '@/components/app/agents/api';
+import { agentApi, streamRun, type Agent, type Run } from '@/components/app/agents/api';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { TextareaAutosize } from '@/components/ui/textarea-autosize';
@@ -21,7 +21,9 @@ type Definition = {
 type WorkerPackage = { manifest: Definition['manifest'] & { name: string; kind: WorkerKind; entry: string }; files: Record<string,string> };
 type Model = { id: string; isDefault?: boolean; hidden?: boolean };
 type SavedPageDraft = { revision: number; data: { source: string; prompt: string;
-  bindings: Record<string,string>; pages: Record<string,string>; properties: Record<string,Record<string,string>> } };
+  bindings: Record<string,string>; pages: Record<string,string>; properties: Record<string,Record<string,string>>;
+  agentId?: string; chatId?: string; model?: string } };
+type DraftVersion = { revision: number; created_at?: string };
 const defaultPlacement = { customBlock:'block',customView:'view',customPage:'page' } as const;
 
 function pickerErrorKey(error: unknown) {
@@ -118,6 +120,16 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   const [previewSize,setPreviewSize] = useState<'desktop' | 'mobile'>('desktop');
   const [draftStorageBusy,setDraftStorageBusy] = useState(false);
   const [draftStorageMessage,setDraftStorageMessage] = useState<string | null>(null);
+  const [draftVersions,setDraftVersions] = useState<DraftVersion[]>([]);
+  const [reviewedVersion,setReviewedVersion] = useState<SavedPageDraft>();
+  const [agents,setAgents] = useState<Agent[]>([]);
+  const [agentModels,setAgentModels] = useState<Model[]>([]);
+  const [agentId,setAgentId] = useState('');
+  const [agentModel,setAgentModel] = useState('');
+  const [agentChatId,setAgentChatId] = useState('');
+  const [agentPrompt,setAgentPrompt] = useState('');
+  const [agentRuns,setAgentRuns] = useState<Run[]>([]);
+  const [agentPanel,setAgentPanel] = useState(false);
   const draftRevision = useRef<number | null>(null);
   const restoredMappings = useRef(false);
   const generation = useRef(0);
@@ -169,13 +181,15 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     operationKeys.current = {};
     draftRevision.current = null; restoredMappings.current = false;
     setDraftStorageBusy(false); setDraftStorageMessage(null);
+    setDraftVersions([]); setReviewedVersion(undefined);
+    setAgents([]); setAgentModels([]); setAgentId(''); setAgentModel(''); setAgentChatId(''); setAgentPrompt(''); setAgentRuns([]); setAgentPanel(false);
     setDefinitions([]); setSelected(''); setBindings({}); setPages({}); setProperties({}); setSubmitError(null); setBusy(false);
     setBuildPrompt(''); setGenerating(false); setGenerationError(null); setDraftSource(''); setPublishedDraft(undefined); setPendingInstance(undefined);
     setPreviewItem(undefined); setPreviewing(false); setPreviewError(null); setPreviewSize('desktop');
     previewRequest.current++;
     void loadDefinitions(current,() => active && current === generation.current);
     return () => { active = false; if (generationRef.current === current) generationRef.current++; };
-  }, [open, loadDefinitions]);
+  }, [open, loadDefinitions,targetId,targetType,kind]);
 
   useEffect(() => {
     if (selected && !definitions.some(definition => definition.id === selected)) {
@@ -351,13 +365,15 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
       if (draftRevision.current === null) {
         const existing = await agentApi<SavedPageDraft | null>(workspaceId,'workers/page-drafts/' + targetId);
 
+        if (current !== generation.current) return;
         if (existing) throw Object.assign(new Error('worker_conflict'),{ code:'worker_conflict' });
         draftRevision.current = 0;
       }
 
       const saved = await agentApi<SavedPageDraft>(workspaceId,'workers/page-drafts/' + targetId,'PUT',{
         expectedRevision:draftRevision.current,
-        data:{ source:draftSource,prompt:buildPrompt,bindings,pages,properties },
+        data:{ source:draftSource,prompt:buildPrompt,bindings,pages,properties,
+          ...(agentId ? {agentId,chatId:agentChatId,model:agentModel} : {}) },
       });
 
       if (current === generation.current) { draftRevision.current = saved.revision; setDraftStorageMessage('workerPlatform.draftSaved'); }
@@ -368,34 +384,164 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     } finally { if (current === generation.current) { setBusy(false); setDraftStorageBusy(false); } }
   };
 
-  const restoreDraft = async () => {
-    if (draftStorageBusy || (draftSource && !window.confirm(t('workerPlatform.restoreDraftNotice')))) return;
+  const restoreDraft = async (revision?: number, automatic = false) => {
+    if (draftStorageBusy || (!automatic && draftSource && !window.confirm(t('workerPlatform.restoreDraftNotice')))) return;
     const current = generation.current;
 
     setBusy(true); setDraftStorageBusy(true); setDraftStorageMessage(null);
     try {
-      const saved = await agentApi<SavedPageDraft | null>(workspaceId,'workers/page-drafts/' + targetId);
+      const latest = await agentApi<SavedPageDraft | null>(workspaceId,'workers/page-drafts/' + targetId);
 
-      if (!saved) { if (current === generation.current) setDraftStorageMessage('workerPlatform.noSavedDraft'); return; }
+      if (!latest) { if (!automatic && current === generation.current) setDraftStorageMessage('workerPlatform.noSavedDraft'); return; }
+
+      const saved = revision === undefined ? latest : await agentApi<SavedPageDraft>(workspaceId,
+        'workers/page-drafts/' + targetId + '/versions/' + revision);
 
       const data = saved.data;
 
       if (!data || typeof data.source !== 'string' || typeof data.prompt !== 'string' ||
-          !generatedPackage(safeJsonParse(data.source),kind,placement) ||
+          (data.source && !generatedPackage(safeJsonParse(data.source),kind,placement)) ||
           !stringMap(data.bindings) || !stringMap(data.pages) || !data.properties ||
           typeof data.properties !== 'object' || Array.isArray(data.properties) ||
           !Object.values(data.properties).every(stringMap)) throw new Error('invalid draft');
       if (current !== generation.current) return;
-      restoredMappings.current = data.source !== draftSource;
+      restoredMappings.current = Boolean(data.source) && data.source !== draftSource;
       if (restoredMappings.current) previousMappingSignature.current = '';
-      draftRevision.current = saved.revision;
+      draftRevision.current = latest.revision;
       setDraftSource(data.source); setBuildPrompt(data.prompt); setBindings(data.bindings); setPages(data.pages);
       setProperties(data.properties); setSelected(''); setPublishedDraft(undefined); setPendingInstance(undefined);
+      setAgentId(typeof data.agentId === 'string' ? data.agentId : '');
+      setAgentChatId(typeof data.chatId === 'string' ? data.chatId : '');
+      setAgentModel(typeof data.model === 'string' ? data.model : '');
       operationKeys.current = {}; setPreviewItem(undefined); setPreviewError(null);
       setDraftStorageMessage('workerPlatform.draftRestored');
     } catch (error) {
       if (current === generation.current) setDraftStorageMessage(pickerErrorKey(error));
     } finally { if (current === generation.current) { setBusy(false); setDraftStorageBusy(false); } }
+  };
+
+  const autoRestore = useRef(restoreDraft);
+
+  autoRestore.current = restoreDraft;
+  useEffect(() => {
+    if (open && kind === 'customPage' && targetType === 'page') void autoRestore.current(undefined,true);
+  },[open,kind,targetType,targetId,workspaceId]);
+
+  const reviewDraftVersions = async () => {
+    const current = generation.current;
+
+    setBusy(true); setDraftStorageMessage(null);
+    try {
+      const versions = await agentApi<DraftVersion[]>(workspaceId,'workers/page-drafts/' + targetId + '/versions');
+
+      if (current === generation.current) { setDraftVersions(versions); setReviewedVersion(undefined); }
+    } catch (error) { if (current === generation.current) setDraftStorageMessage(pickerErrorKey(error)); }
+    finally { if (current === generation.current) setBusy(false); }
+  };
+
+  const reviewDraftVersion = async (revision: number) => {
+    const current = generation.current;
+
+    setBusy(true); setDraftStorageMessage(null);
+    try {
+      const version = await agentApi<SavedPageDraft>(workspaceId,'workers/page-drafts/' + targetId + '/versions/' + revision);
+
+      if (typeof version.data?.source !== 'string') throw new Error('invalid draft');
+      if (current === generation.current) setReviewedVersion(version);
+    } catch (error) { if (current === generation.current) setDraftStorageMessage(pickerErrorKey(error)); }
+    finally { if (current === generation.current) setBusy(false); }
+  };
+
+  const openAgentPanel = async () => {
+    const current = generation.current;
+
+    setBusy(true); setGenerationError(null);
+    try {
+      const [availableAgents,models,runs] = await Promise.all([
+        agentApi<Agent[]>(workspaceId,'objects/agent'), agentApi<Model[]>(workspaceId,'models'),
+        agentChatId ? agentApi<Run[]>(workspaceId,'runs?chatId=' + encodeURIComponent(agentChatId)) : Promise.resolve([]),
+      ]);
+
+      if (current !== generation.current) return;
+      setAgents(availableAgents); setAgentModels(models.filter(model => !model.hidden)); setAgentRuns(runs);
+      setAgentPanel(true);
+    } catch (error) { if (current === generation.current) setGenerationError(aiErrorKey(error)); }
+    finally { if (current === generation.current) setBusy(false); }
+  };
+
+  const runDraftAgent = async () => {
+    if (!agentId || !agentModel || !agentPrompt.trim() || busy) return;
+    const current = generation.current;
+
+    setBusy(true); setGenerating(true); setGenerationError(null);
+    try {
+      if (draftRevision.current === null) {
+        const existing = await agentApi<SavedPageDraft | null>(workspaceId,'workers/page-drafts/' + targetId);
+
+        if (current !== generation.current) return;
+        if (existing) throw Object.assign(new Error('worker_conflict'),{code:'worker_conflict'});
+        draftRevision.current = 0;
+      }
+
+      let chatId = agentChatId;
+
+      if (!chatId) {
+        const chat = await agentApi<{id:string}>(workspaceId,'objects/chat','POST',{
+          name:t('workerPlatform.customPage'),agentId,
+        });
+
+        chatId = chat.id;
+        if (current !== generation.current) return;
+        setAgentChatId(chatId);
+      }
+
+      const snapshot = { source:draftSource,prompt:buildPrompt,bindings,pages,properties,agentId,chatId,model:agentModel };
+      const saved = await agentApi<SavedPageDraft>(workspaceId,'workers/page-drafts/' + targetId,'PUT',{
+        expectedRevision:draftRevision.current,data:snapshot,
+      });
+
+      if (current !== generation.current) return;
+      draftRevision.current = saved.revision;
+      const run = await agentApi<{id:string}>(workspaceId,'chats/' + chatId + '/worker-draft','POST',{
+        pageId:targetId,agentId,model:agentModel,prompt:agentPrompt.trim(),...(draft ? {package:draft} : {}),
+      });
+      let completed = false;
+
+      await withTimeout(120000,signal => streamRun(workspaceId,run.id,signal,event => {
+        if (event.type === 'completed') completed = true;
+      }));
+      if (!completed) throw new Error('agent run failed');
+      const value = await agentApi<unknown>(workspaceId,'runs/' + run.id + '/worker-draft');
+      const pkg = generatedPackage(value,'customPage','page');
+
+      if (!pkg) throw new Error('invalid draft');
+      const source = JSON.stringify(value,null,2);
+      const nextBindings = Object.fromEntries(Object.keys(pkg.manifest.databases ?? {}).map(name => [name,bindings[name] ?? '']));
+      const nextPages = Object.fromEntries(Object.keys(pkg.manifest.pages ?? {}).map(name => [name,pages[name] ?? '']));
+      const nextProperties = Object.fromEntries(Object.entries(pkg.manifest.properties ?? {}).map(([name,fields]) => [name,
+        Object.fromEntries(Object.entries(fields).map(([key,field]) => [key,
+          draft?.manifest.properties?.[name]?.[key]?.type === field.type ? properties[name]?.[key] ?? '' : '']))]));
+
+      if (current !== generation.current) return;
+      restoredMappings.current = source !== draftSource;
+      if (restoredMappings.current) previousMappingSignature.current = '';
+      setDraftSource(source); setPublishedDraft(undefined); setPendingInstance(undefined); setPreviewItem(undefined);
+      setBindings(nextBindings); setPages(nextPages); setProperties(nextProperties);
+      setAgentPrompt('');
+      const updated = await agentApi<SavedPageDraft>(workspaceId,'workers/page-drafts/' + targetId,'PUT',{
+        expectedRevision:draftRevision.current,data:{...snapshot,source,bindings:nextBindings,pages:nextPages,properties:nextProperties},
+      });
+
+      if (current !== generation.current) return;
+      draftRevision.current = updated.revision;
+      const runs = await agentApi<Run[]>(workspaceId,'runs?chatId=' + encodeURIComponent(chatId));
+
+      if (current === generation.current) setAgentRuns(runs);
+    } catch (error) {
+      if (current === generation.current) setGenerationError(
+        error && typeof error === 'object' && 'code' in error && error.code === 'worker_conflict'
+          ? 'workerPlatform.draftConflict' : aiErrorKey(error));
+    } finally { if (current === generation.current) { setBusy(false); setGenerating(false); } }
   };
 
   return <Dialog open={open} onOpenChange={value => { if (!value && !busy && !generating && !previewing) onClose(); }}>
@@ -407,7 +553,57 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
           onClick={() => void storeDraft()}>{t('workerPlatform.saveDraft')}</Button>
         <Button type='button' variant='outline' disabled={busy || generating || previewing || draftStorageBusy}
           onClick={() => void restoreDraft()}>{t('workerPlatform.loadDraft')}</Button>
+        <Button type='button' variant='outline' disabled={busy || generating || previewing || draftStorageBusy}
+          onClick={() => void reviewDraftVersions()}>{t('workerPlatform.draftVersions')}</Button>
+        <Button type='button' variant='outline' disabled={busy || generating || previewing || draftStorageBusy}
+          onClick={() => void openAgentPanel()}>{t('workerPlatform.useAgent')}</Button>
         {draftStorageMessage && <p role='status' className='text-sm text-text-secondary'>{t(draftStorageMessage)}</p>}
+      </div>}
+      {kind === 'customPage' && agentPanel && <section className='flex flex-col gap-2 rounded-md border border-border-primary p-3'>
+        <label className='flex flex-col gap-1 text-sm'>{t('workerPlatform.selectAgent')}
+          <select value={agentId} disabled={busy} className='min-h-10 rounded-md border border-border-primary bg-surface-primary px-2 text-text-primary'
+            onChange={event => { setAgentId(event.target.value); setAgentChatId(''); setAgentRuns([]); }}>
+            <option value=''>{t('workerPlatform.select')}</option>
+            {agents.map(agent => <option key={agent.id} value={agent.id}>{agent.data.name}</option>)}
+          </select>
+        </label>
+        <label className='flex flex-col gap-1 text-sm'>{t('workerPlatform.selectModel')}
+          <select value={agentModel} disabled={busy} className='min-h-10 rounded-md border border-border-primary bg-surface-primary px-2 text-text-primary'
+            onChange={event => setAgentModel(event.target.value)}>
+            <option value=''>{t('workerPlatform.select')}</option>
+            {agentModels.map(model => <option key={model.id} value={model.id}>{model.id}</option>)}
+          </select>
+        </label>
+        {agentRuns.length > 0 && <ol className='max-h-32 overflow-auto text-sm'>
+          {agentRuns.slice().reverse().map(run => <li key={run.id}>{run.prompt}</li>)}
+        </ol>}
+        <label className='flex flex-col gap-1 text-sm'>{t('workerPlatform.agentRequest')}
+          <TextareaAutosize value={agentPrompt} onChange={event => setAgentPrompt(event.target.value)}
+            disabled={busy} maxLength={4000} minRows={2} maxRows={5} />
+        </label>
+        <Button type='button' variant='outline' disabled={busy || !agentId || !agentModel || !agentPrompt.trim()}
+          onClick={() => void runDraftAgent()}>{t('workerPlatform.askAgent')}</Button>
+      </section>}
+      {kind === 'customPage' && draftVersions.length > 0 && <div className='flex flex-col gap-2'>
+        <label className='flex flex-col gap-1 text-sm'>{t('workerPlatform.draftVersions')}
+          <select className='min-h-10 rounded-md border border-border-primary bg-surface-primary px-2 text-text-primary'
+            value={reviewedVersion?.revision ?? ''} disabled={busy} onChange={event => {
+              if (event.target.value) void reviewDraftVersion(Number(event.target.value));
+            }}>
+            <option value=''>{t('workerPlatform.select')}</option>
+            {draftVersions.map(version => <option key={version.revision} value={version.revision}>{version.revision}</option>)}
+          </select>
+        </label>
+        {reviewedVersion && <><div className='grid gap-2 md:grid-cols-2'>
+          <label className='text-sm'>{t('workerPlatform.currentDraftCode')}
+            <TextareaAutosize value={draftSource} readOnly minRows={6} maxRows={12} dir='ltr' />
+          </label>
+          <label className='text-sm'>{t('workerPlatform.selectedDraftCode')}
+            <TextareaAutosize value={reviewedVersion.data.source} readOnly minRows={6} maxRows={12} dir='ltr' />
+          </label>
+        </div><Button type='button' variant='outline' disabled={busy} onClick={() => void restoreDraft(reviewedVersion.revision)}>
+          {t('workerPlatform.restoreDraftVersion')}
+        </Button></>}
       </div>}
       <section className='flex flex-col gap-2 rounded-md border border-border-primary bg-background-primary p-3' aria-label={t('workerPlatform.createWithAI')}>
         <h3 className='text-sm font-semibold text-text-primary'>{t('workerPlatform.createWithAI')}</h3>

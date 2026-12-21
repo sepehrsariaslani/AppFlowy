@@ -20,6 +20,7 @@ import { executeBlockAction } from './block-actions.js';
 import { makeSearchConsole } from './search-console.js';
 import { makeWorkers } from './workers.js';
 import { parseWorkerDraft, workerDraftInstructions } from './worker-generation.js';
+import { validatePackage } from '../workers/sdk/contract.js';
 import { makeSkillsAnalytics } from './skills-analytics.js';
 
 const kinds=['agent','skill','chat','connection','trigger','settings'];
@@ -89,7 +90,8 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
   const integrations=makeIntegrations({pool,store,vault:box,oauth,env,fetchImpl});
   const mailbox=makeMailbox({oauth,fetchImpl});
   const messaging=makeMessaging({pool,auth});
-  const runtime=makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl});
+  const runtime=makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl,
+    authorizeWorkerDraft:(principal,pageId)=>workers.handle(principal,['page-drafts',pageId],'GET')});
   const scheduler=makeScheduler({pool,store,auth,runtime});
   const events=makeEventHub();
   const worker=makeWorker({store,runtime,scheduler,events});
@@ -361,6 +363,26 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
           return json(res,200,row ?? {enabled:false});
         }
       }
+      if (resource==='chats' && id && action==='worker-draft' && req.method==='POST') {
+        const chat=await store.get(p,'chat',id), input=await body(req);
+        const prompt=textValue(input.prompt,4000), model=textValue(input.model,100), pageId=requireId(input.pageId);
+        const selectedAgent=requireId(input.agentId);
+        if (!prompt || !model || chat.data.agentId !== selectedAgent) throw new Problem(400,'invalid_text');
+        const agent=await store.get(p,'agent',chat.data.agentId);
+        await workers.handle(p,['page-drafts',pageId],'GET');
+        await runtime.ensureChatAccount(p);
+        if (!(await runtime.models(p)).some(item=>item.id===model)) throw new Problem(400,'model_required');
+        let pkg;
+        if (input.package !== undefined && input.package !== null) {
+          try { pkg=validatePackage(input.package); } catch { throw new Problem(400,'invalid_worker'); }
+          if (pkg.manifest.kind!=='customPage' || !pkg.manifest.placements.includes('page'))
+            throw new Problem(400,'invalid_worker');
+        }
+        const result=await store.createRun(p,{chatId:id,agentId:agent.id,prompt,model,autoTitle:false,
+          workspaceAccess:false,approvalMode:'ask',workerDraft:{pageId,package:pkg ?? null}});
+        worker.wake();
+        return json(res,201,result);
+      }
       if (resource==='chats' && id && ['run','fork'].includes(action) && req.method==='POST') {
         const chat=await store.get(p,'chat',id), input=await body(req,9*1024*1024);
         const prompt=textValue(input.prompt,20000);
@@ -390,9 +412,15 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
       if (resource==='runs') {
         if (!id && req.method==='GET') return json(res,200,await store.runs(p,url.searchParams.get('chatId')));
         const run=action==='events' && req.method==='GET' ? null : await store.run(p,id);
+        if (action==='worker-draft' && req.method==='GET') {
+          if (!run.data.workerDraft || run.status!=='completed') throw new Problem(409,'worker_draft_not_ready');
+          await workers.handle(p,['page-drafts',run.data.workerDraft.pageId],'GET');
+          return json(res,200,parseWorkerDraft(run.data.result ?? '',{kind:'customPage',placement:'page'}));
+        }
         if (!action && req.method==='GET') return json(res,200,{id:run.id,status:run.status,chatId:run.chat_id});
         if (action==='retry' && req.method==='POST') {
           if (!['failed','cancelled'].includes(run.status)) throw new Problem(409,'retry_unavailable');
+          if (run.data.workerDraft) await workers.handle(p,['page-drafts',run.data.workerDraft.pageId],'GET');
           const input=await body(req);
           await store.get(p,'chat',run.chat_id);
           const agent=run.agent_id ? await store.get(p,'agent',run.agent_id) : null;

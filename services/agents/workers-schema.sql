@@ -17,6 +17,16 @@ CREATE TABLE IF NOT EXISTS hambaft_workers.page_drafts (
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY(workspace_id,owner_id,page_id)
 );
+CREATE TABLE IF NOT EXISTS hambaft_workers.page_draft_versions (
+  workspace_id uuid NOT NULL, owner_id uuid NOT NULL, page_id uuid NOT NULL,
+  revision integer NOT NULL, data jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(workspace_id,owner_id,page_id,revision),
+  FOREIGN KEY(workspace_id,owner_id,page_id)
+    REFERENCES hambaft_workers.page_drafts(workspace_id,owner_id,page_id) ON DELETE CASCADE
+);
+INSERT INTO hambaft_workers.page_draft_versions(workspace_id,owner_id,page_id,revision,data,created_at)
+  SELECT workspace_id,owner_id,page_id,revision,data,updated_at FROM hambaft_workers.page_drafts
+  ON CONFLICT DO NOTHING;
 CREATE TABLE IF NOT EXISTS hambaft_workers.versions (
   worker_id uuid NOT NULL REFERENCES hambaft_workers.definitions(id) ON DELETE CASCADE,
   version integer NOT NULL, manifest jsonb NOT NULL, files jsonb NOT NULL,

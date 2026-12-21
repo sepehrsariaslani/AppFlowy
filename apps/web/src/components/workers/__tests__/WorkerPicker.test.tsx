@@ -1,11 +1,11 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-import { agentApi } from '@/components/app/agents/api';
+import { agentApi, streamRun } from '@/components/app/agents/api';
 
 import { WorkerPicker } from '../WorkerPicker';
 
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-jest.mock('@/components/app/agents/api', () => ({ agentApi: jest.fn() }));
+jest.mock('@/components/app/agents/api', () => ({ agentApi: jest.fn(), streamRun: jest.fn() }));
 jest.mock('../WorkerFrame', () => {
   const React = jest.requireActual('react') as typeof import('react');
 
@@ -14,12 +14,82 @@ jest.mock('../WorkerFrame', () => {
 });
 
 const api = jest.mocked(agentApi);
+const stream = jest.mocked(streamRun);
 const definition = {
   id: 'component-id', name: 'Team dashboard', kind: 'customBlock', current_version: 2,
   manifest: { databases: {}, placements: ['block'] },
 };
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => { api.mockReset(); stream.mockReset(); });
+
+it('uses a selected agent for two draft revisions in the same chat', async () => {
+  const pkg={manifest:{name:'Customers',kind:'customPage',entry:'index.tsx',databases:{},pages:{},properties:{}},
+    files:{'index.tsx':'export default function Customers() {}'}};
+  const revised={...pkg,manifest:{...pkg.manifest,name:'Customers revised'}};
+
+  api.mockResolvedValueOnce([]).mockResolvedValueOnce(null).mockResolvedValueOnce([{id:'agent-id',data:{name:'Agent'}}])
+    .mockResolvedValueOnce([{id:'model-id'}]).mockResolvedValueOnce(null).mockResolvedValueOnce({id:'chat-id'})
+    .mockResolvedValueOnce({revision:1}).mockResolvedValueOnce({id:'run-1'}).mockResolvedValueOnce(pkg)
+    .mockResolvedValueOnce({revision:2}).mockResolvedValueOnce([{id:'run-1',prompt:'First'}])
+    .mockResolvedValueOnce({revision:3}).mockResolvedValueOnce({id:'run-2'}).mockResolvedValueOnce(revised)
+    .mockResolvedValueOnce({revision:4}).mockResolvedValueOnce([{id:'run-2',prompt:'Change'}]);
+  stream.mockImplementation(async (_workspace,_id,_signal,receive) => { receive({type:'completed'}); });
+  render(<WorkerPicker open onClose={jest.fn()} workspaceId='workspace' kind='customPage'
+    targetType='page' targetId='page-id' onCreated={jest.fn()} />);
+  await screen.findByText('workerPlatform.noDefinitions');
+  fireEvent.click(screen.getByRole('button',{name:'workerPlatform.useAgent'}));
+  fireEvent.change(await screen.findByRole('combobox',{name:'workerPlatform.selectAgent'}),{target:{value:'agent-id'}});
+  fireEvent.change(screen.getByRole('combobox',{name:'workerPlatform.selectModel'}),{target:{value:'model-id'}});
+  fireEvent.change(screen.getByRole('textbox',{name:'workerPlatform.agentRequest'}),{target:{value:'First'}});
+  fireEvent.click(screen.getByRole('button',{name:'workerPlatform.askAgent'}));
+  await screen.findByText('First');
+  fireEvent.change(screen.getByRole('textbox',{name:'workerPlatform.agentRequest'}),{target:{value:'Change'}});
+  fireEvent.click(screen.getByRole('button',{name:'workerPlatform.askAgent'}));
+  await screen.findByText('Change');
+  const calls=api.mock.calls.filter(call => call[1] === 'chats/chat-id/worker-draft');
+
+  expect(calls).toHaveLength(2);
+  expect(calls[1][3]).toMatchObject({prompt:'Change',package:pkg});
+  expect(api.mock.calls.filter(call => call[1] === 'objects/chat')).toHaveLength(1);
+});
+
+it('restores the selected agent, model and conversation for a saved page draft', async () => {
+  const source=JSON.stringify({manifest:{name:'Customers',kind:'customPage',entry:'index.tsx',databases:{},pages:{},properties:{}},
+    files:{'index.tsx':'export default function Page() {}'}});
+  const data={source,prompt:'Customers',bindings:{},pages:{},properties:{},agentId:'agent-id',chatId:'chat-id',model:'model-id'};
+
+  api.mockResolvedValueOnce([]).mockResolvedValueOnce({revision:2,data})
+    .mockResolvedValueOnce([{id:'agent-id',data:{name:'Agent'}}]).mockResolvedValueOnce([{id:'model-id'}])
+    .mockResolvedValueOnce([{id:'run-id',prompt:'Previous request'}]);
+  render(<WorkerPicker open onClose={jest.fn()} workspaceId='workspace' kind='customPage'
+    targetType='page' targetId='page-id' onCreated={jest.fn()} />);
+  await screen.findByText('workerPlatform.draftRestored');
+  fireEvent.click(screen.getByRole('button',{name:'workerPlatform.useAgent'}));
+  expect(await screen.findByText('Previous request')).toBeTruthy();
+  expect(screen.getByRole('combobox',{name:'workerPlatform.selectAgent'}).value).toBe('agent-id');
+  expect(screen.getByRole('combobox',{name:'workerPlatform.selectModel'}).value).toBe('model-id');
+});
+
+it('reviews an older draft and saves its restoration against the latest revision', async () => {
+  const source = (name: string) => JSON.stringify({manifest:{name,kind:'customPage',entry:'index.tsx',databases:{},pages:{},properties:{}},
+    files:{'index.tsx':'export default function Page() {}'}});
+  const old={revision:1,data:{source:source('Old'),prompt:'Old',bindings:{},pages:{},properties:{}}};
+  const latest={revision:2,data:{...old.data,source:source('New'),prompt:'New'}};
+
+  api.mockResolvedValueOnce([]).mockResolvedValueOnce(null).mockResolvedValueOnce([{revision:2},{revision:1}])
+    .mockResolvedValueOnce(old).mockResolvedValueOnce(latest).mockResolvedValueOnce(old)
+    .mockResolvedValueOnce({revision:3,data:old.data});
+  render(<WorkerPicker open onClose={jest.fn()} workspaceId='workspace' kind='customPage'
+    targetType='page' targetId='page-id' onCreated={jest.fn()} />);
+  await screen.findByText('workerPlatform.noDefinitions');
+  fireEvent.click(screen.getByRole('button',{name:'workerPlatform.draftVersions'}));
+  fireEvent.change(await screen.findByRole('combobox',{name:'workerPlatform.draftVersions'}),{target:{value:'1'}});
+  fireEvent.click(await screen.findByRole('button',{name:'workerPlatform.restoreDraftVersion'}));
+  await screen.findByText('workerPlatform.draftRestored');
+  fireEvent.click(screen.getByRole('button',{name:'workerPlatform.saveDraft'}));
+  await screen.findByText('workerPlatform.draftSaved');
+  expect(api.mock.calls[6][3]).toEqual({expectedRevision:2,data:old.data});
+});
 
 it('restores and saves a versioned custom page draft', async () => {
   const source = JSON.stringify({ manifest:{name:'Customers',kind:'customPage',entry:'index.tsx',databases:{},pages:{},properties:{}},
@@ -29,8 +99,6 @@ it('restores and saves a versioned custom page draft', async () => {
   api.mockResolvedValueOnce([]).mockResolvedValueOnce({ revision:3,data }).mockResolvedValueOnce({ revision:4,data });
   render(<WorkerPicker open onClose={jest.fn()} workspaceId='workspace' kind='customPage'
     targetType='page' targetId='page-id' onCreated={jest.fn()} />);
-  await screen.findByText('workerPlatform.noDefinitions');
-  fireEvent.click(screen.getByRole('button', {name:'workerPlatform.loadDraft'}));
   expect(await screen.findByText('workerPlatform.draftRestored')).toBeTruthy();
   expect(screen.getByRole('textbox', {name:'workerPlatform.reviewGeneratedCode'}).value).toBe(source);
   fireEvent.click(screen.getByRole('button', {name:'workerPlatform.saveDraft'}));
@@ -43,7 +111,7 @@ it('does not overwrite an existing draft that was not loaded', async () => {
   const pkg = { manifest:{name:'Customers',kind:'customPage',entry:'index.tsx',databases:{},pages:{},properties:{}},
     files:{'index.tsx':'export default function Customers() {}'} };
 
-  api.mockResolvedValueOnce([]).mockResolvedValueOnce([{id:'model'}]).mockResolvedValueOnce(pkg)
+  api.mockResolvedValueOnce([]).mockResolvedValueOnce(null).mockResolvedValueOnce([{id:'model'}]).mockResolvedValueOnce(pkg)
     .mockResolvedValueOnce({revision:1,data:{source:'existing'}});
   render(<WorkerPicker open onClose={jest.fn()} workspaceId='workspace' kind='customPage'
     targetType='page' targetId='page-id' onCreated={jest.fn()} />);
@@ -213,8 +281,9 @@ it.each([
     files:{ 'index.tsx':'export default function CurrentPlacement() { return null; }' },
   };
 
-  api.mockResolvedValueOnce([])
-    .mockResolvedValueOnce([{ id:'model' }])
+  api.mockResolvedValueOnce([]);
+  if (kind === 'customPage') api.mockResolvedValueOnce(null);
+  api.mockResolvedValueOnce([{ id:'model' }])
     .mockResolvedValueOnce(pkg)
     .mockResolvedValueOnce({ id:'preview-id' });
 
@@ -229,8 +298,8 @@ it.each([
   fireEvent.click(screen.getByRole('button', { name:'workerPlatform.previewDraft' }));
   await waitFor(() => expect(screen.getByRole('button', { name:'workerPlatform.publishAndAdd' }).disabled).toBe(false));
 
-  expect(api.mock.calls[2][3]).toMatchObject({ kind,placement });
-  expect(api.mock.calls[3][3]).toMatchObject({ targetType,targetId,placement });
+  expect(api.mock.calls.find(call => call[1] === 'worker-generation')?.[3]).toMatchObject({ kind,placement });
+  expect(api.mock.calls.find(call => call[1] === 'workers/previews')?.[3]).toMatchObject({ targetType,targetId,placement });
   expect(screen.getByTestId('worker-frame').getAttribute('data-placement')).toBe(placement);
   expect(screen.getByTestId('worker-frame').getAttribute('data-row-id')).toBe(rowId ?? null);
 });
