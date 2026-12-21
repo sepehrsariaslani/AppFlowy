@@ -198,7 +198,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   }, [definitions,selected]);
 
   useEffect(() => {
-    if (!draft) { previousMappingSignature.current = ''; return; }
+    if (!draft) { if (!draftSource) previousMappingSignature.current = ''; return; }
 
     if (previousMappingSignature.current === mappingSignature) return;
     previousMappingSignature.current = mappingSignature;
@@ -212,7 +212,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
       targetType === 'page' && pagesToBind.length === 1 ? targetId : ''])));
     setProperties(Object.fromEntries(Object.entries(draft.manifest.properties ?? {}).map(([name,fields]) => [name,
       Object.fromEntries(Object.keys(fields).map(key => [key,'']))])));
-  }, [draft,mappingSignature,targetId,targetType]);
+  }, [draft,draftSource,mappingSignature,targetId,targetType]);
 
   const retryDefinitions = () => {
     const current = generation.current;
@@ -628,8 +628,8 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
         </div>
         {generating && <p role='status' className='text-sm text-text-secondary'>{t('workerPlatform.aiWorking')}</p>}
         {generationError && <p role='alert' className='text-sm text-text-error'>{t(generationError)}</p>}
-        {draft && <div className='flex flex-col gap-2 rounded-md border border-border-primary bg-fill-content p-3'>
-          <p className='text-sm font-medium text-text-primary'>{t('workerPlatform.generatedDraftReady', { name:draft.manifest.name })}</p>
+        {draftSource && <div className='flex flex-col gap-2 rounded-md border border-border-primary bg-fill-content p-3'>
+          {draft && <p className='text-sm font-medium text-text-primary'>{t('workerPlatform.generatedDraftReady', { name:draft.manifest.name })}</p>}
           <p className='text-xs text-text-secondary'>{t('workerPlatform.generationNotice')}</p>
           <details>
             <summary className='cursor-pointer text-sm text-text-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-theme-thick'>

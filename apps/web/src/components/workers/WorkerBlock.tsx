@@ -32,17 +32,22 @@ const WorkerBlock = forwardRef<HTMLDivElement, EditorElementProps<BlockNode>>(({
 
   const save = (id: string) => {
     const entry = findSlateEntryByBlockId(editor, node.blockId);
-    if (!entry || !canEditInteractiveBlock(editor, node.blockId, BlockType.HtmlEmbedBlock) ||
-        (entry[0].data as Data)?.hambaftWorkerBlock?.instanceId !== instanceId) throw new Error('changed');
+
+    if (!entry || !canEditInteractiveBlock(editor, node.blockId, BlockType.HtmlEmbedBlock)) throw new Error('changed');
+    const current = (entry[0].data as Data)?.hambaftWorkerBlock?.instanceId;
+
+    if (current === id) return;
+    if (current !== instanceId) throw new Error('changed');
     CustomEditor.setBlockData(editor, node.blockId, { hambaftWorkerBlock: { version:1, instanceId:id } });
   };
+
   return <div {...attributes} ref={ref} className='relative w-full'>
     <div contentEditable={false} className='my-2 rounded-lg border border-border-primary p-3 text-text-primary'>
       {instanceId ? <WorkerFrame workspaceId={workspaceId} instanceId={instanceId} kind='customBlock'
         targetId={viewId} placement='block' readOnly={readOnly} /> :
         <p className='text-sm text-text-secondary'>{t('workerPlatform.emptyBlock')}</p>}
       {!readOnly && <Button type='button' variant='ghost' size='sm' onClick={() => setOpen(true)}>
-        {t(instanceId ? 'workerPlatform.replace' : 'workerPlatform.add')}
+        {t(instanceId ? 'workerPlatform.replace' : 'workerPlatform.createCustomBlock')}
       </Button>}
       {open && <WorkerPicker open={open} onClose={() => setOpen(false)} workspaceId={workspaceId}
         kind='customBlock' targetType='page' targetId={viewId} onCreated={save} />}

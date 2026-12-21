@@ -6,6 +6,7 @@ import { WorkerPicker } from '../WorkerPicker';
 
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 jest.mock('@/components/app/agents/api', () => ({ agentApi: jest.fn(), streamRun: jest.fn() }));
+jest.mock('../WorkerResourcePicker', () => ({ WorkerResourcePicker: () => null }));
 jest.mock('../WorkerFrame', () => {
   const React = jest.requireActual('react') as typeof import('react');
 
@@ -253,6 +254,11 @@ it('generates a block with the connected account model in place, then publishes 
   });
   expect(screen.getByTestId('worker-frame').getAttribute('data-placement')).toBe('block');
 
+  fireEvent.change(screen.getByRole('textbox', { name:'workerPlatform.reviewGeneratedCode' }), {
+    target:{ value:'{invalid' },
+  });
+  expect(screen.getByText('workerPlatform.generatedCodeInvalid')).toBeTruthy();
+  expect(screen.getByRole('textbox', { name:'workerPlatform.reviewGeneratedCode' })).toBeTruthy();
   fireEvent.change(screen.getByRole('textbox', { name:'workerPlatform.reviewGeneratedCode' }), {
     target:{ value:JSON.stringify(pkg,null,2) + '\n' },
   });
