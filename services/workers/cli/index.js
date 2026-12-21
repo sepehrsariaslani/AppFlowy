@@ -11,12 +11,14 @@ import { cliText, cliError, formatCliError } from './messages.js';
 const { values, positionals } = parseArgs({ allowPositionals:true, options:{
   kind:{type:'string',default:'tool'}, example:{type:'string'}, id:{type:'string'}, version:{type:'string'},
   'target-type':{type:'string'}, 'target-id':{type:'string'}, placement:{type:'string'}, 'row-id':{type:'string'}, port:{type:'string',default:'8041'},
-  shared:{type:'boolean'}, private:{type:'boolean'}, bundle:{type:'boolean'},
+  shared:{type:'boolean'}, private:{type:'boolean'}, bundle:{type:'boolean'}, json:{type:'boolean'}, from:{type:'string'}, to:{type:'string'},
   input:{type:'string'}, workspace:{type:'string'}, url:{type:'string'},
 } });
 const [command,location='.'] = positionals;
 const dir = path.resolve(location);
 const pretty = value => JSON.stringify(value,null,2);
+const print = value => console.log(values.json ? JSON.stringify(value) : pretty(value));
+const event = (name, data={}) => values.json ? print({ event:name, ...data }) : console.log(cliText(name) + (data.url ? ' ' + data.url : ''));
 const read = async file => JSON.parse(await readFile(path.join(dir,file),'utf8'));
 const validId = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 function configuration() {
@@ -26,8 +28,8 @@ function configuration() {
   if (!validId(workspace) || !token || url.username || url.password || url.search || url.hash || url.pathname !== '/' ||
       url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost','127.0.0.1'].includes(url.hostname)))
     throw cliError('configuration');
-  return async (route,method='GET',body) => {
-    const response=await fetch(url.origin + '/agent-api/w/' + workspace + '/workers/' + route,{
+  const request = async (route,method='GET',body) => {
+    const response=await fetch(url.origin + route,{
       method,redirect:'error',headers:{ authorization:'Bearer ' + token,'content-type':'application/json' },
       ...(body === undefined ? {} : {body:JSON.stringify(body)}),signal:AbortSignal.timeout(60000),
     });
@@ -35,6 +37,9 @@ function configuration() {
     if (!response.ok) throw new Error(data.error ?? 'worker_request_failed');
     return data;
   };
+  const api = (route,method='GET',body) => request('/agent-api/w/' + workspace + '/workers/' + route,method,body);
+  api.native = (route,method='GET',body) => request('/agent-api/w/' + workspace + '/' + route,method,body);
+  return api;
 }
 async function project() {
   const manifest=await read('manifest.json'), files={};
@@ -59,7 +64,7 @@ async function init() {
     if (!['habit-tracker','org-chart','whiteboard','task-planning','sync','movie-carousel','diary-book','image-map'].includes(values.example))
       throw cliError('example');
     await cp(new URL('../examples/' + values.example + '/',import.meta.url),dir,{recursive:true,errorOnExist:true,force:false});
-    return console.log(dir);
+    return values.json ? print({ directory:dir }) : console.log(dir);
   }
   const kind=values.kind;
   const browser=['customBlock','customView','customPage'].includes(kind);
@@ -84,7 +89,8 @@ async function init() {
   await writeFile(path.join(dir,'types/workers.d.ts'),"declare module '@hambaft/workers' {\n" + types + '\n}\n',{flag:'wx'});
   await writeFile(path.join(dir,'tsconfig.json'),pretty({compilerOptions:{target:'ES2022',module:'ESNext',
     moduleResolution:'Bundler',strict:true,lib:['ES2022','DOM']},include:['src','types']}) + '\n',{flag:'wx'});
-  console.log(dir);
+  if (values.json) print({ directory:dir });
+  else console.log(dir);
 }
 async function metadata() { try { return await read('.hambaft.json'); } catch (e) { if (e.code==='ENOENT') return {}; throw e; } }
 async function dev(api) {
@@ -105,16 +111,19 @@ async function dev(api) {
           placement:values.placement,bindings,configuration});
         const asset=await api('previews/' + result.id);
         host.update(result.id,asset.kind,asset.bundle,asset.context,values['row-id']);
-        console.log(cliText('previewUpdated'));
+        event('previewUpdated');
       } else {
-        await api('build','POST',pkg); console.log(cliText('buildVerified'));
+        await api('build','POST',pkg); event('buildVerified');
       }
-    } catch (e) { console.error(formatCliError(e)); }
+    } catch (e) {
+      if (values.json) console.error(JSON.stringify({ error:e?.cliKey ?? e?.code ?? e?.message ?? 'unavailable', message:formatCliError(e) }));
+      else console.error(formatCliError(e));
+    }
     finally { active=false; if (again) { again=false; void refresh(); } }
   }
   const pkg=await project();
   if (['customBlock','customView','customPage'].includes(pkg.manifest.kind)) {
-    await host.listen(); console.log(cliText('preview') + ' http://127.0.0.1:' + values.port);
+    await host.listen(); event('preview',{ url:'http://127.0.0.1:' + values.port });
   }
   await refresh();
   const watcher=watch(dir,{recursive:true},(_,file) => {
@@ -126,27 +135,34 @@ async function dev(api) {
 }
 async function main() {
   if (command==='init') return init();
-  if (!['dev','deploy','list','run','logs','share','rollback'].includes(command))
+  if (!['dev','deploy','list','run','logs','share','rollback','skills'].includes(command))
     throw cliError('usage');
   const api=configuration();
+  if (command==='skills') {
+    if (location!=='analytics') throw cliError('usage');
+    const query=new URLSearchParams();
+    if (values.from) query.set('from',values.from);
+    if (values.to) query.set('to',values.to);
+    return print(await api.native('skills/analytics' + (query.size ? '?' + query.toString() : '')));
+  }
   if (command==='dev') return dev(api);
-  if (command==='list') return console.log(pretty(await api('definitions')));
-  if (command==='logs') return console.log(pretty(await api('runs')));
+  if (command==='list') return print(await api('definitions'));
+  if (command==='logs') return print(await api('runs'));
   const meta=await metadata(), id=values.id ?? meta.id, version=Number(values.version ?? meta.version);
   if (command==='deploy') {
     const pkg=await project();
     const result=await api('definitions' + (id ? '/' + id : ''),id ? 'PUT' : 'POST',
       {...pkg,...(id ? {expectedVersion:version} : {})});
     await writeFile(path.join(dir,'.hambaft.json'),pretty(result) + '\n');
-    return console.log(pretty(result));
+    return print(result);
   }
   if (!validId(id)) throw cliError('workerId');
-  if (command==='run') return console.log(pretty(await api('run/' + id,'POST',{
+  if (command==='run') return print(await api('run/' + id,'POST',{
     version:version || undefined,bindings:await read('bindings.json'),input:values.input ? JSON.parse(values.input) : {},
-  })));
+  }));
   if (command==='share') {
     if (Boolean(values.shared)===Boolean(values.private)) throw cliError('sharing');
-    return console.log(pretty(await api('definitions/' + id + '/share','POST',{shared:Boolean(values.shared)})));
+    return print(await api('definitions/' + id + '/share','POST',{shared:Boolean(values.shared)}));
   }
   if (command==='rollback') {
     const currentVersion=meta.id===id ? meta.version : (await api('definitions/' + id)).version;
@@ -154,7 +170,11 @@ async function main() {
       version:Number(values.version),expectedVersion:currentVersion,
     });
     if (meta.id===id) await writeFile(path.join(dir,'.hambaft.json'),pretty(result) + '\n');
-    return console.log(pretty(result));
+    return print(result);
   }
 }
-main().catch(error=>{console.error(formatCliError(error));process.exitCode=1;});
+main().catch(error=>{
+  if (values.json) console.error(JSON.stringify({ error:error?.cliKey ?? error?.code ?? error?.message ?? 'unavailable', message:formatCliError(error) }));
+  else console.error(formatCliError(error));
+  process.exitCode=1;
+});

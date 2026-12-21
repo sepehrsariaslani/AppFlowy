@@ -20,6 +20,7 @@ import { executeBlockAction } from './block-actions.js';
 import { makeSearchConsole } from './search-console.js';
 import { makeWorkers } from './workers.js';
 import { parseWorkerDraft, workerInstructions } from './worker-generation.js';
+import { makeSkillsAnalytics } from './skills-analytics.js';
 
 const kinds=['agent','skill','chat','connection','trigger','settings'];
 const terminal=['completed','failed','cancelled','uncertain','approval'];
@@ -81,6 +82,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
   const store=new Store(pool), auth=makeAuth({pool,secret:env.APPFLOWY_GOTRUE_JWT_SECRET,cloudUrl:env.APPFLOWY_CLOUD_BASE_URL,fetchImpl});
   const oauth=makeOAuth({store,pool,vault:box,env,fetchImpl});
   const searchConsole=makeSearchConsole({pool,auth,oauth,env,fetchImpl});
+  const skillsAnalytics=makeSkillsAnalytics({pool,auth});
   const workers=makeWorkers({pool,auth,vault:box,env,fetchImpl});
   let workerTimer, workerTick;
   const codex=makeCodex({pool,store,vault:box,env});
@@ -301,6 +303,9 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
       if (resource==='usage' && req.method==='GET') {
         const rows=(await pool.query("SELECT day,requests,tokens FROM hambaft_agents.usage_days WHERE workspace_id=$1 AND owner_id=$2 ORDER BY day DESC LIMIT 90",[p.workspace,p.user])).rows;
         return json(res,200,rows);
+      }
+      if (resource==='skills' && id==='analytics' && req.method==='GET') {
+        return json(res,200,await skillsAnalytics.report(p,Object.fromEntries(url.searchParams)));
       }
       if (resource==='oauth' && id && req.method==='POST') {
         const input=await body(req);

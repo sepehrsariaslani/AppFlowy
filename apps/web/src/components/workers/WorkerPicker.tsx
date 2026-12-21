@@ -66,6 +66,33 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     void loadDefinitions(current);
   };
 
+  useEffect(() => {
+    if (!open) return;
+    const refresh = () => {
+      if (document.visibilityState === 'hidden') return;
+      const current = ++generation.current;
+
+      void loadDefinitions(current);
+    };
+
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [loadDefinitions, open]);
+
+  const openStudio = () => {
+    const url = new URL('/app/' + encodeURIComponent(workspaceId), window.location.origin);
+
+    url.searchParams.set('agents', 'agents');
+    url.searchParams.set('workerStudio', '1');
+    const studio = window.open(url.toString(), '_blank', 'noopener,noreferrer');
+
+    if (!studio) window.location.assign(url.toString());
+  };
+
   const choose = (id: string) => {
     const def = definitions.find(d => d.id === id);
     const names = Object.keys(def?.manifest.databases ?? {});
@@ -107,8 +134,10 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
         <p className='text-sm text-text-error'>{t('workerPlatform.definitionsUnavailable')}</p>
         <Button type='button' size='sm' variant='ghost' onClick={retryDefinitions}>{t('workerPlatform.retry')}</Button>
       </div>}
-      {!loadingDefinitions && !definitionsError && definitions.length === 0 &&
-        <p className='text-sm text-text-secondary'>{t('workerPlatform.noDefinitions')}</p>}
+      {!loadingDefinitions && !definitionsError && definitions.length === 0 && <div className='flex flex-col items-start gap-2'>
+        <p className='text-sm text-text-secondary'>{t('workerPlatform.noDefinitions')}</p>
+        <Button type='button' size='sm' variant='outline' onClick={openStudio}>{t('workerPlatform.openStudio')}</Button>
+      </div>}
       <label className='flex flex-col gap-1 text-sm'>
         {t('workerPlatform.component')}
         <select value={selected} onChange={e => choose(e.target.value)} disabled={busy || loadingDefinitions || definitionsError || definitions.length === 0}

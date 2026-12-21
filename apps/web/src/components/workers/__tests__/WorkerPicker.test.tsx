@@ -44,3 +44,28 @@ it('shows the empty state only after a successful empty response', async () => {
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.getByRole('combobox', { name: 'workerPlatform.component' }).disabled).toBe(true);
 });
+
+it('opens Worker Studio from the empty state and reloads definitions when the tab regains focus', async () => {
+  api.mockResolvedValueOnce([]).mockResolvedValueOnce([definition]);
+  const opened = jest.spyOn(window, 'open').mockReturnValue({} as Window);
+
+  try {
+    render(<WorkerPicker open onClose={jest.fn()} workspaceId='workspace' kind='customBlock'
+      targetType='page' targetId='page-id' onCreated={jest.fn()} />);
+
+    const openButton = await screen.findByRole('button', { name: 'workerPlatform.openStudio' });
+
+    fireEvent.click(openButton);
+    expect(opened).toHaveBeenCalledWith(
+      expect.stringMatching(/\/app\/workspace\?agents=agents&workerStudio=1$/),
+      '_blank',
+      'noopener,noreferrer'
+    );
+
+    fireEvent(window, new Event('focus'));
+    expect(await screen.findByRole('option', { name: 'Team dashboard' })).toBeTruthy();
+    expect(api).toHaveBeenCalledTimes(2);
+  } finally {
+    opened.mockRestore();
+  }
+});

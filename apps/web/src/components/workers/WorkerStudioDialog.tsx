@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
 
 import { AgentError, agentApi } from '@/components/app/agents/api';
 import { Button } from '@/components/ui/button';
@@ -84,10 +85,15 @@ async function studioRequest(workspace: string, operation: string, value: unknow
 
 export function WorkerStudioDialog({ workspaceId, onManageAI }: { workspaceId: string; onManageAI: () => void }) {
   const { t, i18n } = useTranslation();
+  const [searchParams] = useSearchParams();
   const [open,setOpen] = useState(false);
   const [preview,setPreview] = useState<{ id: string; targetId: string; placement: WorkerPlacement; kind: WorkerKind; rowId?: string }>();
   const [mobile,setMobile] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
+
+  useEffect(() => {
+    if (searchParams.get('workerStudio') === '1') setOpen(true);
+  }, [searchParams]);
 
   useEffect(() => {
     if (!open) return;

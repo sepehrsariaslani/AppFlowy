@@ -47,3 +47,22 @@ test('rollback updates the local version for the next deployment',async()=>{
     assert.deepEqual(JSON.parse(await readFile(path.join(tmp,'.hambaft.json'),'utf8')),{id,version:1});
   } finally { server.close(); await rm(tmp,{recursive:true,force:true}); }
 });
+
+test('hambaft skills analytics uses the native workspace API and returns machine-readable JSON',async()=>{
+  const id='12345678-1234-4234-8234-123456789abc';
+  const report={scope:'workspace',range:{from:'2026-12-01',to:'2026-12-21'},totals:{skills:0,uses:0,completed:0,failed:0},skills:[]};
+  let received;
+  const server=createServer((req,res)=>{
+    received={url:req.url,authorization:req.headers.authorization};
+    res.setHeader('content-type','application/json'); res.end(JSON.stringify(report));
+  });
+  try {
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    const result=await promisify(execFile)(process.execPath,[cli,'skills','analytics','--from','2026-12-01','--to','2026-12-21','--json'],{
+      env:{...process.env,HAMBAFT_URL:'http://127.0.0.1:'+server.address().port,HAMBAFT_WORKSPACE_ID:id,HAMBAFT_ACCESS_TOKEN:'test'},
+    });
+    assert.deepEqual(received,{url:'/agent-api/w/'+id+'/skills/analytics?from=2026-12-01&to=2026-12-21',authorization:'Bearer test'});
+    assert.deepEqual(JSON.parse(result.stdout),report);
+    assert.equal(result.stdout.trim(),JSON.stringify(report));
+  } finally { server.close(); }
+});
