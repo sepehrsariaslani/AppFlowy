@@ -12,6 +12,7 @@ it('opens the studio when launched from the custom component picker', async () =
   </MemoryRouter>);
 
   expect(await screen.findByTitle('workerPlatform.studio')).toBeTruthy();
+  expect(screen.getByText('workerPlatform.studioNotice')).toBeTruthy();
 });
 
 it('keeps the studio closed when the launch query is absent', () => {

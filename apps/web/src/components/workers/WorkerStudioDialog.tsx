@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 
 import { AgentError, agentApi } from '@/components/app/agents/api';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 
 import { WorkerFrame, type WorkerKind, type WorkerPlacement } from './WorkerFrame';
 
@@ -154,6 +154,7 @@ export function WorkerStudioDialog({ workspaceId, onManageAI }: { workspaceId: s
     <Dialog open={open} onOpenChange={value => { setOpen(value); if (!value) setPreview(undefined); }}>
       <DialogContent className='max-h-[94dvh] max-w-[min(96vw,72rem)] overflow-y-auto p-3'>
         <DialogTitle>{t('workerPlatform.studio')}</DialogTitle>
+        <DialogDescription className='sr-only'>{t('workerPlatform.studioNotice')}</DialogDescription>
         {open && <iframe ref={frame} title={t('workerPlatform.studio')} src='/worker-studio/index.html'
           className={preview ? 'h-[38dvh] w-full border-0' : 'h-[75dvh] w-full border-0'} />}
         {open && preview && <section className='flex flex-col gap-2 rounded-md border border-border-primary p-2'>
