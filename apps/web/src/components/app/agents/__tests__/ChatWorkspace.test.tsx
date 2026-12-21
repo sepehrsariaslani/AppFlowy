@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { mockResizeObserver } from '@/__mocks__/resizeObserver';
 import { createSpeechSynthesisAdapter } from '@/components/chat/assistant-ui-adapters';
 
-import { AgentStudio } from '../AgentStudio';
+import { AgentChatDrawer, AgentStudio } from '../AgentStudio';
 
 const mockApi = jest.fn();
 const mockSave = jest.fn();
@@ -610,4 +610,52 @@ it('stops the active run from the composer', async () => {
   render(<AgentStudio />);
   fireEvent.click(await screen.findByRole('button', { name:'agentStudio.stop' }));
   await waitFor(() => expect(mockApi).toHaveBeenCalledWith('workspace','runs/run-1/cancel','POST',{}));
+});
+
+it('opens recent chats from the side panel and can return to a new chat', async () => {
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path === 'status') return Promise.resolve({ ...status, activeChatgptId:'account' });
+    if (path === 'models') return Promise.resolve([{ id:'one', name:'One' }]);
+    if (path === 'objects/chat') return Promise.resolve([{ id:'chat-1', data:{ name:'گفتگوی پروژه' } }]);
+    if (path === 'objects/chat/chat-1') return Promise.resolve({ id:'chat-1', data:{ name:'گفتگوی پروژه' } });
+    if (path === 'runs?chatId=chat-1') return Promise.resolve([]);
+    return Promise.resolve({});
+  });
+  const onChatIdChange = jest.fn();
+  const onClose = jest.fn();
+
+  render(<AgentChatDrawer chatId='chat-1' onChatIdChange={onChatIdChange} onClose={onClose} />);
+
+  expect(await screen.findByTestId('agent-chat-side-panel')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name:'agentStudio.chatHistory' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name:'گفتگوی پروژه' }));
+  expect(onChatIdChange).toHaveBeenCalledWith('chat-1');
+
+  fireEvent.click(screen.getByRole('button', { name:'agentStudio.newChat' }));
+  expect(onChatIdChange).toHaveBeenLastCalledWith(undefined);
+  fireEvent.click(screen.getByRole('button', { name:'agentStudio.closeAssistantPanel' }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it('sends through the connected ChatGPT chat service without changing the app route', async () => {
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path === 'status') return Promise.resolve({ ...status, activeChatgptId:'account' });
+    if (path === 'models') return Promise.resolve([{ id:'one', name:'One' }]);
+    if (path === 'objects/chat') return Promise.resolve([]);
+    return Promise.resolve({});
+  });
+  const onChatIdChange = jest.fn();
+
+  render(<AgentChatDrawer onChatIdChange={onChatIdChange} onClose={jest.fn()} />);
+
+  await screen.findByRole('option', { name:'One' });
+  const input = screen.getByRole('textbox', { name:'agentStudio.message' });
+
+  fireEvent.change(input, { target:{ value:'از روی این صفحه خلاصه بساز' } });
+  fireEvent.click(screen.getByRole('button', { name:'agentStudio.send' }));
+
+  await waitFor(() => expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST',
+    { prompt:'از روی این صفحه خلاصه بساز', model:'one', effort:'' }));
+  expect(onChatIdChange).toHaveBeenCalledWith('new-chat');
+  expect(mockGo).not.toHaveBeenCalled();
 });

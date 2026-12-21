@@ -1,7 +1,9 @@
-import { IconButton } from '@mui/material';
+import { IconButton, Tooltip } from '@mui/material';
 import { lazy, memo, Suspense, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { UIVariant } from '@/application/types';
+import { ReactComponent as AIChatMark } from '@/assets/icons/ai_chat.svg';
 import { ReactComponent as DoubleArrowRight } from '@/assets/icons/double_arrow_right.svg';
 import { Breadcrumb } from '@/components/_shared/breadcrumb';
 import { useOutlinePopover } from '@/components/_shared/outline/outline.hooks';
@@ -18,11 +20,14 @@ interface AppHeaderProps {
   drawerWidth: number;
   openDrawer: boolean;
   onCloseDrawer: () => void;
+  assistantPanelOpen: boolean;
+  onToggleAssistantPanel: () => void;
 }
 
 const HEADER_HEIGHT = 48;
 
-export function AppHeader({ onOpenDrawer, openDrawer, onCloseDrawer }: AppHeaderProps) {
+export function AppHeader({ onOpenDrawer, openDrawer, onCloseDrawer, assistantPanelOpen, onToggleAssistantPanel }: AppHeaderProps) {
+  const { t } = useTranslation();
   const { openPopover, debounceClosePopover, handleOpenPopover, debounceOpenPopover, handleClosePopover } =
     useOutlinePopover({
       onOpenDrawer,
@@ -87,6 +92,17 @@ export function AppHeader({ onOpenDrawer, openDrawer, onCloseDrawer }: AppHeader
           )}
         </div>
         <LockedBadge />
+        <Tooltip title={t(assistantPanelOpen ? 'agentStudio.closeAssistantPanel' : 'agentStudio.openAssistantPanel')}>
+          <IconButton
+            size={'small'}
+            aria-label={t(assistantPanelOpen ? 'agentStudio.closeAssistantPanel' : 'agentStudio.openAssistantPanel')}
+            aria-pressed={assistantPanelOpen}
+            onClick={onToggleAssistantPanel}
+            className={'!h-9 !w-9 !shrink-0 !rounded-full !border !border-border-primary'}
+          >
+            <AIChatMark className={'h-5 w-5 text-text-primary'} />
+          </IconButton>
+        </Tooltip>
         {rendered && (
           <Suspense fallback={null}>
             <RightMenu />

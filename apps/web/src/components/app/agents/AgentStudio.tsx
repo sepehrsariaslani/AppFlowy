@@ -1,8 +1,9 @@
-import { WorkerStudioDialog } from '@/components/workers/WorkerStudioDialog';
 import { ActionBarMorePrimitive, ActionBarPrimitive, AssistantRuntimeProvider, ComposerPrimitive, ThreadPrimitive, useExternalStoreRuntime, type AssistantRuntime, type ThreadMessageLike } from '@assistant-ui/react';
-import { ArrowDown, ArrowUp, Check as CheckIcon, Copy, Download, ExternalLink, Link2, Loader2, Mic, MicOff, MoreHorizontal, Paperclip, Pencil, RotateCcw, Share2, Sparkles, Square, ThumbsDown, ThumbsUp, Volume2, X } from 'lucide-react';
+import Drawer from '@mui/material/Drawer';
+import { ArrowDown, ArrowUp, Check as CheckIcon, ChevronDown, Copy, Download, ExternalLink, Link2, Loader2, Mic, MicOff, MoreHorizontal, Paperclip, Pencil, Plus, RotateCcw, Share2, Sparkles, Square, ThumbsDown, ThumbsUp, Volume2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 
+import { ReactComponent as AIChatMark } from '@/assets/icons/ai_chat.svg';
 import { useAppOutline } from '@/components/app/app.hooks';
 import { canUseWebSpeechDictation, createAssistantSpeechAdapters } from '@/components/chat/assistant-ui-adapters';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
@@ -11,12 +12,13 @@ import { LocalModelDictation } from '@/components/shared/LocalModelDictation';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { WorkerStudioDialog } from '@/components/workers/WorkerStudioDialog';
 
 import { AgentError, agentApi, type Agent, type AgentData, type AttachmentInfo, type ChatAttachment, type Connection, type Item, type Named, type Run, type RunEvent, type Status, type Trigger, notifyAgentsChanged, saveItem, streamRun } from './api';
 import { readChatAttachment } from './attachments';
 import { useAgentTranslation as useTranslation } from './i18n';
 import { MessageMarkdown } from './MessageMarkdown';
-import { useAgentNav } from './navigation';
+import { useAgentNav, type Area } from './navigation';
 import { appendRunEvents } from './utils/run-events';
 
 type Model = { id: string; name: string; hidden?: boolean; supportedEfforts?: string[]; defaultEffort?: string };
@@ -84,6 +86,116 @@ export function AgentStudio() {
   const userId = user?.uuid ?? user?.uid ?? '';
 
   return <ScopedAgentStudio key={workspace + ':' + userId} userId={userId} />;
+}
+
+export function AgentChatDrawer({ chatId, onChatIdChange, onClose }: {
+  chatId?: string;
+  onChatIdChange: (id?: string) => void;
+  onClose: () => void;
+}) {
+  const { workspace, go } = useAgentNav();
+  const user = useCurrentUserOptional();
+  const userId = user?.uuid ?? user?.uid ?? '';
+  const { t, i18n } = useTranslation();
+  const [chats, setChats] = useState<Named[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState(false);
+
+  const loadChats = useCallback(async () => {
+    if (!workspace) return;
+    setHistoryLoading(true);
+    setHistoryError(false);
+    try {
+      setChats(await agentApi<Named[]>(workspace, 'objects/chat'));
+    } catch {
+      setHistoryError(true);
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [workspace]);
+
+  useEffect(() => {
+    void loadChats();
+    const handleChanged = (event: Event) => {
+      if ((event as CustomEvent<string>).detail === workspace) void loadChats();
+    };
+
+    window.addEventListener('hambaft-agents-changed', handleChanged);
+    return () => window.removeEventListener('hambaft-agents-changed', handleChanged);
+  }, [loadChats, workspace]);
+
+  const selectedChat = chats.find((chat) => chat.id === chatId);
+  const title = selectedChat?.data.name || (chatId ? t('agentStudio.loadingChat') : t('agentStudio.assistantPanelNewChat'));
+  const handleNavigate = useCallback((area?: Area, id?: string) => {
+    if (area === 'chats') {
+      onChatIdChange(id && id !== 'new' ? id : undefined);
+      setHistoryOpen(false);
+      void loadChats();
+      return;
+    }
+
+    go(area, id);
+    onClose();
+  }, [go, loadChats, onChatIdChange, onClose]);
+
+  return <Drawer
+    anchor='right'
+    variant='persistent'
+    open
+    PaperProps={{
+      className: 'flex h-full flex-col overflow-hidden border-l border-border-primary bg-background-primary text-text-primary',
+      sx: { width: 'min(520px, 100vw)' },
+    }}
+  >
+    <aside data-testid='agent-chat-side-panel' dir={i18n.dir()} aria-label={t('agentStudio.assistantPanelTitle')} className='flex h-full min-h-0 flex-col'>
+      <header className='relative z-20 flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-border-primary px-3'>
+        <div className='flex min-w-0 items-center gap-2'>
+          <div aria-hidden='true' className='flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border-primary bg-background-primary shadow-sm'>
+            <AIChatMark className='h-5 w-5 text-text-primary' />
+          </div>
+          <button type='button' aria-haspopup='menu' aria-expanded={historyOpen} aria-label={t('agentStudio.chatHistory')}
+            onClick={() => { setHistoryOpen((open) => !open); if (!historyOpen) void loadChats(); }}
+            className='flex min-w-0 min-h-10 items-center gap-2 rounded-lg px-2 text-start text-base font-medium text-text-primary hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-theme-thick'>
+            <span dir='auto' className='truncate'>{title}</span><ChevronDown size={18} className='shrink-0 text-text-secondary' aria-hidden='true' />
+          </button>
+        </div>
+        <div className='flex shrink-0 items-center gap-1'>
+          <button type='button' aria-label={t('agentStudio.newChat')} title={t('agentStudio.newChat')}
+            onClick={() => { onChatIdChange(undefined); setHistoryOpen(false); }}
+            className='flex h-10 w-10 items-center justify-center rounded-full text-icon-primary hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-theme-thick'>
+            <Plus size={21} aria-hidden='true' />
+          </button>
+          <button type='button' aria-label={t('agentStudio.openFullChatWorkspace')} title={t('agentStudio.openFullChatWorkspace')}
+            onClick={() => handleNavigate('chats', chatId || 'new')}
+            className='flex h-10 w-10 items-center justify-center rounded-full text-icon-primary hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-theme-thick'>
+            <ExternalLink size={18} aria-hidden='true' />
+          </button>
+          <button type='button' aria-label={t('agentStudio.closeAssistantPanel')} title={t('agentStudio.closeAssistantPanel')}
+            onClick={onClose}
+            className='flex h-10 w-10 items-center justify-center rounded-full text-icon-primary hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-theme-thick'>
+            <X size={20} aria-hidden='true' />
+          </button>
+        </div>
+        {historyOpen && <div role='menu' aria-label={t('agentStudio.chatHistory')} className='absolute start-3 top-[calc(100%-2px)] z-30 max-h-[60vh] w-[calc(100%-24px)] overflow-y-auto rounded-xl border border-border-primary bg-background-primary p-2 shadow-lg'>
+          <div className='flex min-h-9 items-center justify-between gap-2 px-2'>
+            <h2 className='text-xs font-medium text-text-secondary'>{t('agentStudio.chatHistory')}</h2>
+            {historyLoading && <span role='status' className='text-xs text-text-tertiary'>{t('agentStudio.loading')}</span>}
+          </div>
+          {historyError && <p role='alert' className='px-2 py-2 text-sm text-text-error'>{t('agentStudio.chatHistoryFailed')}</p>}
+          {!historyLoading && !historyError && chats.length === 0 && <p className='px-2 py-3 text-sm text-text-secondary'>{t('agentStudio.noRecentChats')}</p>}
+          {chats.map((chat) => <button key={chat.id} type='button' role='menuitem' dir='auto'
+            onClick={() => { onChatIdChange(chat.id); setHistoryOpen(false); }}
+            className={`flex min-h-10 w-full items-center rounded-lg px-2 text-start text-sm text-text-primary hover:bg-fill-content-hover ${chat.id === chatId ? 'bg-fill-content-hover' : ''}`}>
+            <span className='truncate'>{chat.data.name || t('agentStudio.newChat')}</span>
+          </button>)}
+        </div>}
+      </header>
+      <div className='min-h-0 flex-1'>
+        <ChatPanel key={workspace + ':' + (chatId || 'new')} workspace={workspace} userId={userId} id={chatId} compact onNavigate={handleNavigate} />
+      </div>
+    </aside>
+  </Drawer>;
 }
 
 function ScopedAgentStudio({ userId }: { userId: string }) {
@@ -783,9 +895,16 @@ function ToolActivity({ event, result, completed }: { event: RunEvent; result?: 
   </details>;
 }
 
-function ChatPanel({ workspace, userId, id }: { workspace: string; userId: string; id?: string }) {
+function ChatPanel({ workspace, userId, id, compact = false, onNavigate }: {
+  workspace: string;
+  userId: string;
+  id?: string;
+  compact?: boolean;
+  onNavigate?: (area?: Area, id?: string) => void;
+}) {
   const { t, i18n } = useTranslation();
   const { go } = useAgentNav();
+  const navigate = onNavigate ?? go;
   const [revision,setRevision] = useState(0);
   const [connectionRevision,setConnectionRevision] = useState(0);
   const chat = useLoad<Named>(workspace,id ? 'objects/chat/' + id : '',revision);
@@ -918,7 +1037,8 @@ function ChatPanel({ workspace, userId, id }: { workspace: string; userId: strin
       }
 
       setAttachments([]); setFileError(false);
-      if (!id) go('chats',chatId);
+      notifyAgentsChanged(workspace);
+      if (!id) navigate('chats',chatId);
       else setRevision(x => x+1);
       return true;
     } catch (e) { setError(e instanceof AgentError ? e.code : 'unavailable'); return false; } finally { setBusy(false); }
@@ -940,7 +1060,7 @@ function ChatPanel({ workspace, userId, id }: { workspace: string; userId: strin
         if (selectedSkillIds.length) window.localStorage.setItem('hambaft-agent-chat-skills:v1:' + workspace + ':' + userId + ':' + result.id,JSON.stringify(selectedSkillIds));
       } catch { /* The fork run already contains its mode and skill references. */ }
 
-      notifyAgentsChanged(workspace); go('chats',result.id);
+      notifyAgentsChanged(workspace); navigate('chats',result.id);
       return true;
     } catch (e) { setError(e instanceof AgentError ? e.code : 'unavailable'); return false; }
     finally { setBusy(false); }
@@ -1059,7 +1179,7 @@ function ChatPanel({ workspace, userId, id }: { workspace: string; userId: strin
       },current);
 
       setAccessOpen(false);
-      if (!id) { setCreatedId(result.id); go('chats',result.id); }
+      if (!id) { setCreatedId(result.id); navigate('chats',result.id); }
       else setRevision(value => value+1);
     } catch (e) { setError(e instanceof AgentError ? e.code : 'unavailable'); }
     finally { setAccessBusy(false); }
@@ -1085,7 +1205,7 @@ function ChatPanel({ workspace, userId, id }: { workspace: string; userId: strin
 
   const remove = async () => {
     if (!id || !window.confirm(t('agentStudio.confirmDelete'))) return;
-    try { await agentApi(workspace,'objects/chat/' + id,'DELETE'); notifyAgentsChanged(workspace); go('chats'); }
+    try { await agentApi(workspace,'objects/chat/' + id,'DELETE'); notifyAgentsChanged(workspace); navigate('chats'); }
     catch (e) { setError(e instanceof AgentError ? e.code : 'unavailable'); }
   };
 
@@ -1106,10 +1226,10 @@ function ChatPanel({ workspace, userId, id }: { workspace: string; userId: strin
     onStop:() => void stop(),
   };
 
-  return <AssistantRuntimeProvider runtime={runtime}><ThreadPrimitive.Root dir={i18n.dir()} className='flex h-[calc(100dvh-7rem)] min-h-[20rem] flex-col bg-background-primary text-text-primary'>
-    <header className='flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border-primary px-4 py-3 md:px-6'>
-      <h1 className='min-w-0 flex-1 truncate text-base font-semibold text-text-primary' dir='auto'>{chat.value?.data.name || t('agentStudio.newChat')}</h1>
-      {!agentChat && <Dialog open={accessOpen} onOpenChange={setAccessOpen}>
+  return <AssistantRuntimeProvider runtime={runtime}><ThreadPrimitive.Root dir={i18n.dir()} className={`flex ${compact ? 'h-full' : 'h-[calc(100dvh-7rem)]'} min-h-[20rem] flex-col bg-background-primary text-text-primary`}>
+    <header className={`flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border-primary ${compact ? 'px-3 py-2' : 'px-4 py-3 md:px-6'}`}>
+      {!compact && <h1 className='min-w-0 flex-1 truncate text-base font-semibold text-text-primary' dir='auto'>{chat.value?.data.name || t('agentStudio.newChat')}</h1>}
+      {!compact && !agentChat && <Dialog open={accessOpen} onOpenChange={setAccessOpen}>
         <Button variant='outline' size='sm' disabled={Boolean(id && !chat.value)} onClick={openAccessSettings}>{t('agentStudio.chatAccess')}</Button>
         <DialogContent dir={i18n.dir()}>
           <DialogHeader>
@@ -1132,7 +1252,7 @@ function ChatPanel({ workspace, userId, id }: { workspace: string; userId: strin
       </Dialog>}
       <ChatGptControls workspace={workspace} connected={connected} onChanged={() => { setModel(''); setEffort(''); setError(''); setConnectionRevision(x => x+1); }} />
     </header>
-    {id && <div className='flex shrink-0 flex-wrap justify-end gap-1 px-4 pt-2 md:px-6'>
+    {id && !compact && <div className='flex shrink-0 flex-wrap justify-end gap-1 px-4 pt-2 md:px-6'>
       <Button variant='ghost' size='sm' onClick={() => void rename()}>{t('agentStudio.rename')}</Button>
       <Button variant='ghost' size='sm' onClick={() => void remove()}>{t('agentStudio.delete')}</Button>
       {chat.value?.data.agentId && <Button variant='ghost' size='sm' onClick={() => go('agents',chat.value?.data.agentId)}>{t('agentStudio.editAgent')}</Button>}
@@ -1175,7 +1295,12 @@ function ChatPanel({ workspace, userId, id }: { workspace: string; userId: strin
       <Loader2 className='animate-spin' size={18} aria-hidden='true' />{t('agentStudio.loadingChat')}
     </div> : <div className='flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-4 py-8'>
       <div ref={composerRoot} className='mx-auto flex w-full max-w-3xl flex-col items-center'>
-        <h2 className='mb-3 text-center text-2xl font-semibold text-text-primary md:text-3xl'>{t('agentStudio.chatWelcome')}</h2>
+        {compact && <div aria-hidden='true' className='mb-6 flex h-20 w-20 items-center justify-center rounded-full border border-border-primary bg-background-primary shadow-md'>
+          <AIChatMark className='h-10 w-10 text-text-primary' />
+        </div>}
+        <h2 className='mb-3 text-center text-2xl font-semibold text-text-primary md:text-3xl'>
+          {t(compact ? 'agentStudio.assistantPanelWelcome' : 'agentStudio.chatWelcome')}
+        </h2>
         <p className='mb-5 max-w-md text-center text-sm leading-6 text-text-secondary'>{t(connected ? 'agentStudio.chatReady' : 'agentStudio.chatConnectHelp')}</p>
         {(error || runs.error || chat.error || agent.error || status.error || models.error) && <div className='mb-3 flex w-full items-center justify-between gap-2'>
           <ErrorMessage code={error || (models.error ? 'model_unavailable' : undefined)} />

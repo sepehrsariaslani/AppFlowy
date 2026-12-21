@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { ErrorBoundary } from 'react-error-boundary';
 import { useTranslation } from 'react-i18next';
 
@@ -22,14 +22,32 @@ import { INLINE_COMMENT_DRAWER_WIDTH, useInlineCommentPanel } from '@/components
 import { InlineCommentSidebar } from '@/components/inline-comment/InlineCommentSidebar';
 import { getTextDirection } from '@/i18n/document-locale';
 
+const AgentChatDrawer = lazy(() => import('@/components/app/agents/AgentStudio').then((module) => ({ default: module.AgentChatDrawer })));
+const AGENT_CHAT_DRAWER_MAX_WIDTH = 520;
+
 function MainLayoutContent() {
   const { drawerOpened, drawerWidth, setDrawerWidth, toggleOpenDrawer } = useOutlineDrawer();
   const aiChatContext = useAIChatContextOptional();
   const chatViewDrawerOpen = aiChatContext?.drawerOpen ?? false;
   const openViewDrawerWidth = aiChatContext?.drawerWidth ?? 0;
+  const [assistantChatOpen, setAssistantChatOpen] = useState(false);
+  const [assistantChatId, setAssistantChatId] = useState<string>();
+  const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
+  const assistantChatDrawerWidth = assistantChatOpen ? Math.min(viewportWidth, AGENT_CHAT_DRAWER_MAX_WIDTH) : 0;
   // Panel-only subscription: comment/anchor/mutation updates must not re-render
   // the header and outline sidebar.
   const { isPanelOpen } = useInlineCommentPanel();
+
+  useEffect(() => {
+    const updateViewportWidth = () => setViewportWidth(window.innerWidth);
+
+    window.addEventListener('resize', updateViewportWidth);
+    return () => window.removeEventListener('resize', updateViewportWidth);
+  }, []);
+
+  useEffect(() => {
+    if (chatViewDrawerOpen) setAssistantChatOpen(false);
+  }, [chatViewDrawerOpen]);
 
   const openPageModalViewId = useOpenModalViewId();
   const viewId = useAppViewId();
@@ -60,19 +78,21 @@ function MainLayoutContent() {
       diff += openViewDrawerWidth;
     }
 
+    diff += assistantChatDrawerWidth;
+
     if (isPanelOpen) {
       diff += INLINE_COMMENT_DRAWER_WIDTH;
     }
 
     return diff;
-  }, [chatViewDrawerOpen, drawerOpened, drawerWidth, isPanelOpen, openViewDrawerWidth]);
+  }, [assistantChatDrawerWidth, chatViewDrawerOpen, drawerOpened, drawerWidth, isPanelOpen, openViewDrawerWidth]);
 
   return (
     <div className={'h-screen w-screen'}>
       <GoogleCalendarIntegration />
       <RowPeekLayout
         leftOffset={(drawerOpened && direction === 'ltr' ? drawerWidth : 0) + (isPanelOpen && direction === 'rtl' ? INLINE_COMMENT_DRAWER_WIDTH : 0)}
-        rightOffset={(drawerOpened && direction === 'rtl' ? drawerWidth : 0) + (chatViewDrawerOpen ? openViewDrawerWidth : 0) + (isPanelOpen && direction === 'ltr' ? INLINE_COMMENT_DRAWER_WIDTH : 0)}
+        rightOffset={(drawerOpened && direction === 'rtl' ? drawerWidth : 0) + (chatViewDrawerOpen ? openViewDrawerWidth : 0) + assistantChatDrawerWidth + (isPanelOpen && direction === 'ltr' ? INLINE_COMMENT_DRAWER_WIDTH : 0)}
         disabled={!!openPageModalViewId}
       >
         <AFScroller
@@ -94,6 +114,11 @@ function MainLayoutContent() {
               toggleOpenDrawer(false);
             }}
             openDrawer={drawerOpened}
+            assistantPanelOpen={assistantChatOpen}
+            onToggleAssistantPanel={() => {
+              if (!assistantChatOpen) aiChatContext?.setDrawerOpen(false);
+              setAssistantChatOpen((open) => !open);
+            }}
           />
           <ConnectBanner />
           <ClientCompatibilityBanner />
@@ -126,9 +151,16 @@ function MainLayoutContent() {
           // The page modal is a MUI dialog: the panel has to sit above it to stay
           // usable while commenting on a page opened in the modal.
           elevated={!!openPageModalViewId}
-          rightOffset={chatViewDrawerOpen ? openViewDrawerWidth : 0}
+          rightOffset={chatViewDrawerOpen ? openViewDrawerWidth : assistantChatDrawerWidth}
           direction={direction}
         />
+        {assistantChatOpen && <Suspense fallback={null}>
+          <AgentChatDrawer
+            chatId={assistantChatId}
+            onChatIdChange={(id) => setAssistantChatId(id)}
+            onClose={() => setAssistantChatOpen(false)}
+          />
+        </Suspense>}
       </RowPeekLayout>
     </div>
   );
