@@ -13,6 +13,7 @@ import { useMcpPendingRequestCount } from '@/components/app/settings/mcp/pending
 import { MembersPanel } from '@/components/app/settings/MembersPanel';
 import { ProfilePanel } from '@/components/app/settings/ProfilePanel';
 import SettingMenu from '@/components/app/settings/SettingMenu';
+import { WorkerSettingsPanel } from '@/components/app/settings/WorkerSettingsPanel';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
 import { useMcpConfiguration } from '@/components/mcp/useMcpConfiguration';
 import { Progress } from '@/components/ui/progress';
@@ -126,6 +127,12 @@ export function SettingsDialog({ open, onClose, onRequestOpen }: SettingsDialogP
         {selectedItem === SettingMenuItem.PROFILE && <ProfilePanel />}
         {selectedItem === SettingMenuItem.MEMBERS && <MembersPanel />}
         {selectedItem === SettingMenuItem.MANAGE_DATA && <ManageDataPanel onImport={handleImport} />}
+        {open && selectedItem === SettingMenuItem.WORKERS && workspaceId && (
+          <WorkerSettingsPanel
+            workspaceId={workspaceId}
+            onManageAIAccount={() => setSelectedItem(SettingMenuItem.CONNECTIONS)}
+          />
+        )}
         {open && selectedItem === SettingMenuItem.CONNECTIONS && workspaceId && (
           <Suspense
             fallback={

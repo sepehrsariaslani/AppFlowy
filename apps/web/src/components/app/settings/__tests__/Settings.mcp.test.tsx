@@ -32,6 +32,7 @@ jest.mock('@/utils/runtime-config', () => {
     getConfigValue: (key: string, fallback: string) => config[key] ?? fallback,
     isDevelopmentOrTestEnvironment: () => true,
     isLocalDevelopment: () => false,
+    isLocalOnlyMode: () => false,
   };
 });
 // Inside the app the auth layer refreshes server-info; Settings only reads the snapshot.
@@ -67,7 +68,6 @@ const { mockRuntimeConfig: mockConfig } = jest.requireMock<{
   mockRuntimeConfig: Record<string, string>;
 }>('@/utils/runtime-config');
 
-// Without APPFLOWY_BASE_URL in the config, the snapshot belongs to the default Cloud URL.
 const CLOUD = 'https://test.appflowy.cloud';
 const MCP_ORIGIN = 'https://mcp.example.com';
 
@@ -91,6 +91,7 @@ describe('Settings AI apps entry', () => {
   beforeEach(() => {
     mockWorkspaceId = 'workspace-1';
     Object.keys(mockConfig).forEach((key) => delete mockConfig[key]);
+    mockConfig.APPFLOWY_BASE_URL = CLOUD;
     resetMcpConfigurationForTests();
     updateServerInfo(CLOUD, SERVER_INFO_LOADING);
   });
@@ -102,7 +103,32 @@ describe('Settings AI apps entry', () => {
     const items = screen.getAllByTestId(/^settings-menu-/).map((item) => item.getAttribute('data-testid'));
 
     expect(screen.getByTestId('settings-menu-ai_apps').textContent).toBe('settings.mcp.menuLabel');
-    expect(items.indexOf('settings-menu-ai_apps')).toBe(items.indexOf('settings-menu-connections') + 1);
+    expect(screen.getByTestId('settings-menu-workers').textContent).toBe('workerSettings.menuLabel');
+    expect(items.indexOf('settings-menu-workers')).toBe(items.indexOf('settings-menu-connections') + 1);
+    expect(items.indexOf('settings-menu-ai_apps')).toBe(items.indexOf('settings-menu-workers') + 1);
+  });
+
+  it('opens the current workspace Worker Studio from Settings', () => {
+    setServerInfo(serverInfo('disabled'));
+    renderSettings();
+
+    fireEvent.click(screen.getByTestId('settings-menu-workers'));
+
+    expect(screen.getByTestId('worker-settings-panel')).toBeTruthy();
+
+    const studioLink = screen.getByRole('link', { name: 'workerSettings.openStudio' });
+
+    expect(studioLink.getAttribute('href')).toBe('/app/workspace-1?agents=agents&workerStudio=1');
+    expect(studioLink.getAttribute('target')).toBe('_blank');
+    expect(studioLink.getAttribute('rel')).toBe('noopener noreferrer');
+  });
+
+  it('supports a direct Settings link to Worker Studio management', () => {
+    setServerInfo(serverInfo('disabled'));
+    renderSettings({ search: '?setting=WORKERS' });
+
+    expect(screen.getByTestId('worker-settings-panel')).toBeTruthy();
+    expect(screen.getByTestId('settings-menu-workers').className).toContain('bg-fill-content-hover');
   });
 
   it('waits for server-info to enable MCP when the Web provides the origin', async () => {
@@ -286,6 +312,7 @@ describe('Settings AI apps badge', () => {
     jest.clearAllMocks();
     mockWorkspaceId = 'workspace-1';
     Object.keys(mockConfig).forEach((key) => delete mockConfig[key]);
+    mockConfig.APPFLOWY_BASE_URL = CLOUD;
     resetMcpConfigurationForTests();
     resetMcpPendingRequestCountsForTests();
     updateServerInfo(CLOUD, SERVER_INFO_LOADING);
