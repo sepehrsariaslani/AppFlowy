@@ -2,7 +2,7 @@ import react from '@vitejs/plugin-react';
 import type { IncomingMessage, ServerResponse } from 'http';
 import path from 'path';
 import { visualizer } from 'rollup-plugin-visualizer';
-import { defineConfig, loadEnv, type ViteDevServer } from 'vite';
+import { defineConfig, loadEnv, type Plugin, type ViteDevServer } from 'vite';
 import istanbul from 'vite-plugin-istanbul';
 import svgr from 'vite-plugin-svgr';
 import { totalBundleSize } from 'vite-plugin-total-bundle-size';
@@ -11,6 +11,7 @@ import { VITE_DEDUPED_DEPENDENCIES, VITE_OPTIMIZED_DEPENDENCIES } from './vite.d
 import { getViteCacheDir } from './vite.cache';
 import compatibilityPolicy from './src/application/compatibility/web-server-compatibility.json';
 import { fileExplorerDevPlugin } from './vite.file-explorer';
+import { cachedSvgr } from './vite.cached-svgr';
 import { lowMemoryMinification } from './vite.low-memory-minify';
 import { optimizedVendorImports } from './vite.optimized-imports';
 import { precompressAssets } from './vite.precompress-assets';
@@ -19,8 +20,20 @@ const resourcesPath = path.resolve(__dirname, '../resources');
 const isDev = process.env.NODE_ENV ? process.env.NODE_ENV === 'development' : true;
 const isProd = process.env.NODE_ENV === 'production';
 const lowMemoryBuild = isProd && process.env.APPFLOWY_LOW_MEMORY_BUILD === 'true';
+const rolldownBuild = isProd && process.env.APPFLOWY_VITE_ROLLDOWN === 'true';
 const isTest = process.env.NODE_ENV === 'test' || process.env.COVERAGE === 'true';
 const webClientVersion = process.env.APPFLOWY_WEB_VERSION || compatibilityPolicy.reviewed_through_client_version;
+
+/** Avoid generating per-module maps when the production output does not use them. */
+function omitUnusedBuildMaps(): Plugin {
+  return {
+    name: 'omit-unused-build-maps',
+    apply: 'build',
+    config(config) {
+      if (!config.build?.sourcemap && config.esbuild !== false) return { esbuild: { sourcemap: false } };
+    },
+  };
+}
 
 // Namespace redirect plugin for dev mode - mirrors deploy/server.ts behavior
 function namespaceRedirectPlugin() {
@@ -217,6 +230,8 @@ export default defineConfig(async ({ command, mode }) => {
   const localDevProxy = command === 'serve' && mode !== 'test' ? await localDevProxyConfig() : {};
 
   return {
+    // Match the existing TypeScript import elision when using the production compiler.
+    ...(rolldownBuild ? { oxc: { typescript: { onlyRemoveTypeImports: false } } } : {}),
     // Worktrees may share node_modules. Vite's default cache then mixes
     // optimized modules built from different source paths, creating two React
     // dispatchers when a lazy view is opened. Keep one cache per real root.
@@ -225,6 +240,7 @@ export default defineConfig(async ({ command, mode }) => {
       __APPFLOWY_WEB_VERSION__: JSON.stringify(webClientVersion),
     },
     plugins: [
+      !rolldownBuild ? omitUnusedBuildMaps() : undefined,
       isProd ? optimizedVendorImports(__dirname) : undefined,
       lowMemoryBuild ? lowMemoryMinification() : undefined,
       isProd ? precompressAssets() : undefined,
@@ -235,42 +251,45 @@ export default defineConfig(async ({ command, mode }) => {
       isDev ? fileExplorerDevPlugin(__dirname) : undefined,
       isDev ? namespaceRedirectPlugin() : undefined,
       isDev ? linkPreviewApiPlugin() : undefined,
-      svgr({
-        svgrOptions: {
-          prettier: false,
-          plugins: ['@svgr/plugin-svgo', '@svgr/plugin-jsx'],
-          icon: true,
-          svgoConfig: {
-            multipass: true,
-            plugins: [
-              {
-                name: 'preset-default',
-                params: {
-                  overrides: {
-                    removeViewBox: false,
+      cachedSvgr(
+        svgr({
+          svgrOptions: {
+            prettier: false,
+            plugins: ['@svgr/plugin-svgo', '@svgr/plugin-jsx'],
+            icon: true,
+            svgoConfig: {
+              multipass: true,
+              plugins: [
+                {
+                  name: 'preset-default',
+                  params: {
+                    overrides: {
+                      removeViewBox: false,
+                    },
                   },
                 },
-              },
-              {
-                name: 'prefixIds',
-                params: {
-                  prefix: (node, { path }) => {
-                    const fileName = path?.split('/')?.pop()?.split('.')?.[0];
-                    return `${fileName}-`;
+                {
+                  name: 'prefixIds',
+                  params: {
+                    prefix: (node, { path }) => {
+                      const fileName = path?.split('/')?.pop()?.split('.')?.[0];
+                      return `${fileName}-`;
+                    },
                   },
                 },
-              },
-            ],
+              ],
+            },
+            svgProps: {
+              role: 'img',
+            },
+            replaceAttrValues: {
+              '#333': 'currentColor',
+              black: 'currentColor',
+            },
           },
-          svgProps: {
-            role: 'img',
-          },
-          replaceAttrValues: {
-            '#333': 'currentColor',
-            black: 'currentColor',
-          },
-        },
-      }),
+        }),
+        __dirname
+      ),
       // Enable istanbul for code coverage (active if isTest is true)
       isTest
         ? istanbul({
@@ -331,7 +350,8 @@ export default defineConfig(async ({ command, mode }) => {
     },
     build: {
       target: `esnext`,
-      ...(lowMemoryBuild ? { minify: false as const } : {}),
+      ...(lowMemoryBuild ? { minify: false as const } : rolldownBuild ? { minify: 'esbuild' as const } : {}),
+      ...(rolldownBuild ? { cssMinify: 'esbuild' as const } : {}),
       // Avoid retaining gzip measurements for thousands of async chunks in
       // constrained self-hosted build environments. ANALYZE_MODE still enables
       // the detailed bundle-size report when it is explicitly requested.

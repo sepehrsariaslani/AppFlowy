@@ -73,7 +73,7 @@ import {
   ToggleListBlockData,
   YjsEditorKey,
 } from '@/application/types';
-import { EditorInlineAttributes } from '@/slate-editor';
+import type { EditorInlineAttributes } from '@/slate-editor';
 import { Log } from '@/utils/log';
 import { renderDateInAppLocale } from '@/utils/time';
 

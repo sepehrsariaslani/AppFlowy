@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Build stage
-FROM node:20.12.0-alpine AS builder
+FROM node:24-alpine AS builder
 
 ARG VERSION
 
@@ -14,7 +14,7 @@ COPY package.json pnpm-lock.yaml ./
 
 # Enable corepack and install dependencies
 RUN corepack enable && \
-    pnpm install --frozen-lockfile
+    pnpm install --frozen-lockfile --prod=false
 
 # Copy source code
 COPY . .

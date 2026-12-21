@@ -7,8 +7,9 @@
     "dev": "node scripts/build-worker-studio.mjs && pnpm run build:astryx-print-editor && pnpm --dir src/app/file-explorer install --frozen-lockfile && vite",
     "dev:coverage": "node scripts/build-worker-studio.mjs && pnpm run build:astryx-print-editor && pnpm --dir src/app/file-explorer install --frozen-lockfile && cross-env COVERAGE=true vite",
     "dev:server": "bun deploy/server.ts",
-    "build": "node scripts/build-worker-studio.mjs && pnpm run build:astryx-print-editor && pnpm run build:astryx-file-explorer && node scripts/build-web.mjs",
-    "build:astryx-print-editor": "pnpm --dir src/app/canvas-editor install --frozen-lockfile && pnpm --dir src/app/canvas-editor build",
+    "build": "node scripts/build-worker-studio.mjs && node scripts/build.mjs",
+    "test:build-cache": "node --test scripts/cached-svgr.test.mjs scripts/build-snapshot.test.mjs scripts/build-dependencies.test.mjs scripts/precompress-assets.test.mjs",
+    "build:astryx-print-editor": "node scripts/build-isolated.mjs canvas-editor",
     "clean": "rm -rf dist storybook-static coverage .nyc_output node_modules/.vite node_modules/.cache",
     "type-check": "tsc --noEmit --project tsconfig.web.json",
     "type-check:watch": "tsc --build --watch",
@@ -73,7 +74,7 @@
     "test:e2e:google-drive": "playwright test -c playwright.google-drive.config.ts",
     "test:interop:desktop": "playwright test -c playwright.interop.config.ts",
     "test:interop:bootstrap": "jest playwright/interop/bootstrap.integration.test.ts --no-coverage --maxWorkers=1 --testPathIgnorePatterns=/node_modules/",
-    "build:astryx-file-explorer": "pnpm --dir src/app/file-explorer install --frozen-lockfile && pnpm --dir src/app/file-explorer build",
+    "build:astryx-file-explorer": "node scripts/build-isolated.mjs file-explorer",
     "test:e2e:file-explorer": "playwright test -c playwright.file-explorer.config.ts"
   },
   "dependencies": {
@@ -372,7 +373,7 @@
     }
   },
   "engines": {
-    "node": ">=20.0.0",
+    "node": "^20.19.0 || >=22.12.0",
     "npm": ">=8.0.0",
     "pnpm": "^10.9.0"
   },

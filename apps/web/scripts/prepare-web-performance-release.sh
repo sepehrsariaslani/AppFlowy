@@ -36,7 +36,8 @@ apply_change 2a7b8139e7843534e57b54ed394629df4962868d \
 
 # Use committed build tooling from this checkout for the reviewed snapshot.
 tools_revision=$(git -C "$repo" rev-parse HEAD)
-for tool in apps/web/vite.optimized-imports.ts apps/web/scripts/build-web.mjs; do
+for tool in apps/web/vite.optimized-imports.ts apps/web/scripts/build-web.mjs \
+  apps/web/scripts/build-command.mjs apps/web/scripts/build-dependencies.mjs; do
   mkdir -p "$source_dir/$(dirname "$tool")"
   git -C "$repo" show "$tools_revision:$tool" > "$source_dir/$tool"
 done
@@ -59,7 +60,7 @@ package = path.with_name('package.json')
 source = package.read_text()
 anchor = '&& vite build"'
 assert source.count(anchor) == 1
-package.write_text(source.replace(anchor, '&& node scripts/build-web.mjs"'))
+package.write_text(source.replace(anchor, '&& APPFLOWY_BUILD_ENGINE=rollup node scripts/build-web.mjs"'))
 PY
 
 echo "Prepared $source_dir with build tools from $tools_revision"

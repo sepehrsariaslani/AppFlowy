@@ -10,6 +10,7 @@ const compress = promisify(gzip);
 /** Create gzip sidecars for immutable web assets without changing the originals. */
 export async function precompressWebAssets(directory: string) {
   const result = { files: 0, originalBytes: 0, compressedBytes: 0 };
+  const assets: { file: string; existing: boolean }[] = [];
 
   async function visit(current: string): Promise<void> {
     const entries = await readdir(current, { withFileTypes: true });
@@ -20,27 +21,36 @@ export async function precompressWebAssets(directory: string) {
       if (entry.isDirectory()) {
         await visit(file);
       } else if (entry.isFile() && /\.(js|css|svg)$/i.test(entry.name)) {
-        const source = await readFile(file);
-        const existing = names.has(entry.name + '.gz');
-        if (source.length < 1024 && !existing) continue;
-        const compressed = await compress(source, { level: 6 });
-        if (compressed.length >= source.length && !existing) continue;
-        const temporary = file + '.gz.tmp-' + randomUUID();
-        await writeFile(temporary, compressed, { flag: 'wx' });
-        try {
-          await rename(temporary, file + '.gz');
-        } catch (error) {
-          await unlink(temporary).catch(() => undefined);
-          throw error;
-        }
-        result.files++;
-        result.originalBytes += source.length;
-        result.compressedBytes += compressed.length;
+        assets.push({ file, existing: names.has(entry.name + '.gz') });
       }
     }
   }
 
   await visit(directory);
+  // Node's zlib workers can compress independent assets concurrently. Bound
+  // concurrency to keep large production builds within a predictable memory budget.
+  let next = 0;
+  async function worker() {
+    while (next < assets.length) {
+      const { file, existing } = assets[next++];
+      const source = await readFile(file);
+      if (source.length < 1024 && !existing) continue;
+      const compressed = await compress(source, { level: 6 });
+      if (compressed.length >= source.length && !existing) continue;
+      const temporary = file + '.gz.tmp-' + randomUUID();
+      try {
+        await writeFile(temporary, compressed, { flag: 'wx' });
+        await rename(temporary, file + '.gz');
+      } catch (error) {
+        await unlink(temporary).catch(() => undefined);
+        throw error;
+      }
+      result.files++;
+      result.originalBytes += source.length;
+      result.compressedBytes += compressed.length;
+    }
+  }
+  await Promise.all(Array.from({ length: 4 }, worker));
   return result;
 }
 

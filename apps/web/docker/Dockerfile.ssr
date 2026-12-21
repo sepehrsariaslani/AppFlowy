@@ -13,7 +13,7 @@ COPY package.json pnpm-lock.yaml ./
 
 # Install dependencies
 RUN corepack enable && \
-    pnpm install --frozen-lockfile
+    pnpm install --frozen-lockfile --prod=false
 
 # Copy source code
 COPY . .

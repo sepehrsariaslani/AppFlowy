@@ -1,6 +1,7 @@
-import { spawn } from 'node:child_process';
-import { constants, getPriority, setPriority } from 'node:os';
+import { getPriority, setPriority } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { runBuildCommand } from './build-command.mjs';
+import { ensureBuildDependencies, supportsVite8 } from './build-dependencies.mjs';
 
 // Let live services preempt memory-constrained production builds on Linux.
 // Set priority before spawning Vite so its workers inherit it as well.
@@ -12,18 +13,34 @@ if (process.platform === 'linux' && process.env.APPFLOWY_LOW_MEMORY_BUILD === 't
   }
 }
 
-const vite = fileURLToPath(new URL('../node_modules/vite/bin/vite.js', import.meta.url));
-const child = spawn(process.execPath, [vite, 'build', ...process.argv.slice(2)], { stdio: 'inherit' });
-const signals = ['SIGINT', 'SIGTERM'];
-const forward = (signal) => child.kill(signal);
-const handlers = signals.map((signal) => {
-  const handler = () => forward(signal);
-  process.on(signal, handler);
-  return handler;
-});
+const root = fileURLToPath(new URL('../', import.meta.url));
+const supportsRolldown = supportsVite8();
+const requestedEngine = process.env.APPFLOWY_BUILD_ENGINE;
+if (requestedEngine && !['rolldown', 'rollup'].includes(requestedEngine)) {
+  console.error('APPFLOWY_BUILD_ENGINE must be rolldown or rollup.');
+  process.exitCode = 1;
+} else if (requestedEngine === 'rolldown' && !supportsRolldown) {
+  console.error('The Rolldown build requires Node 20.19+ or 22.12+.');
+  process.exitCode = 1;
+} else {
+  const useRolldown = requestedEngine !== 'rollup' && supportsRolldown;
+  const run = (command, args, options) => runBuildCommand(command, args, { cwd: root, ...options });
 
-child.on('error', (error) => console.error('Could not start Vite:', error.message));
-child.on('close', (code, signal) => {
-  signals.forEach((name, index) => process.removeListener(name, handlers[index]));
-  process.exitCode = code !== null && code >= 0 ? code : 128 + (constants.signals[signal] ?? 1);
-});
+  if (useRolldown) {
+    // Keep the production compiler isolated from the Vite version used by the dev server.
+    const installed = await ensureBuildDependencies(root, 'tools/web-compiler', run);
+    if (installed) process.exitCode = installed;
+  }
+  if (!process.exitCode) {
+    const vite = fileURLToPath(
+      new URL(
+        useRolldown ? '../tools/web-compiler/node_modules/vite/bin/vite.js' : '../node_modules/vite/bin/vite.js',
+        import.meta.url
+      )
+    );
+    if (!useRolldown && !requestedEngine) console.warn('Using the Rollup build with this Node version.');
+    process.exitCode = await run(process.execPath, [vite, 'build', ...process.argv.slice(2)], {
+      env: { ...process.env, APPFLOWY_VITE_ROLLDOWN: useRolldown ? 'true' : 'false' },
+    });
+  }
+}
