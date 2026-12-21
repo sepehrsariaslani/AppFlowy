@@ -168,6 +168,7 @@ export async function prepareTailwindContent(directory) {
   const contentDigest = digest(content);
   return {
     file: candidateFile,
+    configDigest: configBefore,
     patterns,
     prefix: extractorConfig.prefix,
     separator: extractorConfig.separator,

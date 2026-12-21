@@ -50,6 +50,7 @@ if (requestedEngine && !['rolldown', 'rollup'].includes(requestedEngine)) {
         if (prepared) {
           env._APPFLOWY_TAILWIND_CANDIDATES = JSON.stringify({
             file: prepared.file,
+            configDigest: prepared.configDigest,
             patterns: prepared.patterns,
             prefix: prepared.prefix,
             separator: prepared.separator,

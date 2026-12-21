@@ -3,9 +3,10 @@ const autoprefixer = require('autoprefixer');
 
 const scopeScrollbarHover = require('./postcss/scope-scrollbar-hover.cjs');
 const unwrapSiblingIs = require('./postcss/unwrap-sibling-is.cjs');
+const cachedStyles = require('./postcss/cache-postcss.cjs');
 
 module.exports = {
-  plugins: [
+  plugins: cachedStyles([
     tailwindcss(),
     // After tailwindcss: un-nests the `#body :is(... ~ ...)` rules that the
     // `important: '#body'` option emits (see the plugin's header).
@@ -14,5 +15,5 @@ module.exports = {
     // scroll containers (see the plugin's header).
     scopeScrollbarHover(),
     autoprefixer(),
-  ],
+  ]),
 };
