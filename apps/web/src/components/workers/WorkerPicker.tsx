@@ -104,6 +104,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   const [publishedDraft,setPublishedDraft] = useState<{ id: string; version: number }>();
   const [pendingInstance,setPendingInstance] = useState<{ id: string; signature: string }>();
   const generation = useRef(0);
+  const definitionsRequest = useRef(0);
   const operationKeys = useRef<{ publish?: { signature: string; key: string }; instance?: { signature: string; key: string } }>({});
   const item = definitions.find(d => d.id === selected);
   const draft = useMemo(() => generatedPackage(draftSource ? safeJsonParse(draftSource) : undefined,kind,placement),
@@ -118,18 +119,20 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
 
 
   const loadDefinitions = useCallback(async (current: number, isCurrent = () => current === generation.current) => {
+    const request = ++definitionsRequest.current;
+    const canUpdate = () => isCurrent() && request === definitionsRequest.current;
     setLoadingDefinitions(true);
     setDefinitionsError(false);
     setSubmitError(null);
     try {
       const rows = await agentApi<Definition[]>(workspaceId, 'workers/definitions');
 
-      if (isCurrent()) setDefinitions(rows.filter(d => d.manifest.placements
+      if (canUpdate()) setDefinitions(rows.filter(d => d.manifest.placements
         ? d.manifest.placements.includes(placement) : defaultPlacement[d.kind as WorkerKind] === placement));
     } catch {
-      if (isCurrent()) setDefinitionsError(true);
+      if (canUpdate()) setDefinitionsError(true);
     } finally {
-      if (isCurrent()) setLoadingDefinitions(false);
+      if (canUpdate()) setLoadingDefinitions(false);
     }
   },[placement,workspaceId]);
 
@@ -142,7 +145,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     setDefinitions([]); setSelected(''); setBindings({}); setPages({}); setProperties({}); setSubmitError(null); setBusy(false);
     setBuildPrompt(''); setGenerating(false); setGenerationError(null); setDraftSource(''); setPublishedDraft(undefined); setPendingInstance(undefined);
     void loadDefinitions(current,() => active && current === generation.current);
-    return () => { active = false; };
+    return () => { active = false; if (generation.current === current) generation.current++; };
   }, [open, loadDefinitions]);
 
   useEffect(() => {
@@ -166,7 +169,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   }, [draft,mappingSignature,targetId,targetType]);
 
   const retryDefinitions = () => {
-    const current = ++generation.current;
+    const current = generation.current;
 
     void loadDefinitions(current);
   };
@@ -175,7 +178,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     if (!open) return;
     const refresh = () => {
       if (document.visibilityState === 'hidden') return;
-      const current = ++generation.current;
+      const current = generation.current;
 
       void loadDefinitions(current);
     };

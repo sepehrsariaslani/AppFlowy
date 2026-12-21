@@ -170,3 +170,20 @@ it('reuses the installation operation key after a lost response', async () => {
   expect(calls[0][3].idempotencyKey).toBeTruthy();
   expect(calls[1][3].idempotencyKey).toBe(calls[0][3].idempotencyKey);
 });
+
+it('finishes installation if the window regains focus during the request', async () => {
+  let finish!: (value: { id: string }) => void;
+  const pending = new Promise<{ id: string }>(resolve => { finish = resolve; });
+  api.mockResolvedValueOnce([definition]).mockReturnValueOnce(pending).mockResolvedValueOnce([definition]);
+  const onCreated = jest.fn();
+  const onClose = jest.fn();
+  render(<WorkerPicker open onClose={onClose} workspaceId='workspace' kind='customBlock'
+    targetType='page' targetId='page-id' onCreated={onCreated} />);
+  fireEvent.change(await screen.findByRole('combobox', { name:'workerPlatform.component' }),
+    { target:{ value:'component-id' } });
+  fireEvent.click(screen.getByRole('button', { name:'workerPlatform.add' }));
+  fireEvent.focus(window);
+  finish({ id:'instance-id' });
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(onCreated).toHaveBeenCalledWith('instance-id','Team dashboard');
+});
