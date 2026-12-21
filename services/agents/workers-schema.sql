@@ -5,6 +5,12 @@ CREATE TABLE IF NOT EXISTS hambaft_workers.definitions (
   current_version integer NOT NULL DEFAULT 0, created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS worker_definitions_workspace ON hambaft_workers.definitions(workspace_id,owner_id);
+CREATE TABLE IF NOT EXISTS hambaft_workers.idempotency (
+  workspace_id uuid NOT NULL, owner_id uuid NOT NULL, operation text NOT NULL,
+  operation_key uuid NOT NULL, request_hash text NOT NULL, result jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(workspace_id,owner_id,operation,operation_key)
+);
 CREATE TABLE IF NOT EXISTS hambaft_workers.versions (
   worker_id uuid NOT NULL REFERENCES hambaft_workers.definitions(id) ON DELETE CASCADE,
   version integer NOT NULL, manifest jsonb NOT NULL, files jsonb NOT NULL,

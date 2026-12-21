@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { v4 as uuidv4 } from 'uuid';
 
 import { agentApi } from '@/components/app/agents/api';
 import { Button } from '@/components/ui/button';
@@ -103,6 +104,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   const [publishedDraft,setPublishedDraft] = useState<{ id: string; version: number }>();
   const [pendingInstance,setPendingInstance] = useState<{ id: string; signature: string }>();
   const generation = useRef(0);
+  const operationKeys = useRef<{ publish?: { signature: string; key: string }; instance?: { signature: string; key: string } }>({});
   const item = definitions.find(d => d.id === selected);
   const draft = useMemo(() => generatedPackage(draftSource ? safeJsonParse(draftSource) : undefined,kind,placement),
     [draftSource,kind,placement]);
@@ -136,6 +138,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     let active = true;
 
     if (!open) return;
+    operationKeys.current = {};
     setDefinitions([]); setSelected(''); setBindings({}); setPages({}); setProperties({}); setSubmitError(null); setBusy(false);
     setBuildPrompt(''); setGenerating(false); setGenerationError(null); setDraftSource(''); setPublishedDraft(undefined); setPendingInstance(undefined);
     void loadDefinitions(current,() => active && current === generation.current);
@@ -243,8 +246,13 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
 
     setBusy(true); setSubmitError(null);
     try {
+      const publishSignature = JSON.stringify(draft);
+      if (draft && operationKeys.current.publish?.signature !== publishSignature)
+        operationKeys.current.publish = { signature:publishSignature,key:uuidv4() };
       const published = draft
-        ? publishedDraft ?? await agentApi<{ id: string; version: number }>(workspaceId,'workers/definitions','POST',draft)
+        ? publishedDraft ?? await agentApi<{ id: string; version: number }>(workspaceId,'workers/definitions','POST',{
+          ...draft,idempotencyKey:operationKeys.current.publish!.key,
+        })
         : { id:activeDefinition!.id,version:activeDefinition!.current_version };
 
       if (draft && !publishedDraft && current === generation.current) setPublishedDraft(published);
@@ -253,8 +261,12 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
         configuration:{ pages,properties },
       };
       const signature = JSON.stringify(instanceInput);
+      if (operationKeys.current.instance?.signature !== signature)
+        operationKeys.current.instance = { signature,key:uuidv4() };
       const result = pendingInstance?.signature === signature ? pendingInstance :
-        await agentApi<{ id: string }>(workspaceId, 'workers/instances', 'POST', instanceInput);
+        await agentApi<{ id: string }>(workspaceId, 'workers/instances', 'POST', {
+          ...instanceInput,idempotencyKey:operationKeys.current.instance.key,
+        });
 
       if (current !== generation.current) return;
       setPendingInstance({ id:result.id,signature });

@@ -120,15 +120,36 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
       }
     } else invalid();
   }
+  async function priorOperation(client,p,operation,key,request) {
+    if (key === undefined) return null;
+    requireId(key);
+    const digest = hash(JSON.stringify(request));
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',
+      [[p.workspace,p.user,operation,key].join(':')]);
+    const row = (await client.query(`SELECT request_hash,result FROM hambaft_workers.idempotency
+      WHERE workspace_id=$1 AND owner_id=$2 AND operation=$3 AND operation_key=$4`,
+    [p.workspace,p.user,operation,key])).rows[0];
+    if (row && row.request_hash !== digest) conflict();
+    return { digest,result:row?.result };
+  }
+  async function rememberOperation(client,p,operation,key,prior,result) {
+    if (!prior) return;
+    await client.query(`INSERT INTO hambaft_workers.idempotency
+      (workspace_id,owner_id,operation,operation_key,request_hash,result) VALUES($1,$2,$3,$4,$5,$6)`,
+    [p.workspace,p.user,operation,key,prior.digest,result]);
+  }
   async function publish(p,input,id) {
     const pkg = packageValue(input);
     if (id) await definition(p,id,true);
-    const compiled = await runner('/build',pkg);
-    if (typeof compiled.bundle !== 'string' || Buffer.byteLength(compiled.bundle) > 2 * 1024 * 1024)
-      throw new Problem(502,'worker_build_failed');
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      const prior = await priorOperation(client,p,'publish',input.idempotencyKey,
+        { id:id ?? null,expectedVersion:input.expectedVersion ?? null,package:pkg });
+      if (prior?.result) { await client.query('COMMIT'); return prior.result; }
+      const compiled = await runner('/build',pkg);
+      if (typeof compiled.bundle !== 'string' || Buffer.byteLength(compiled.bundle) > 2 * 1024 * 1024)
+        throw new Problem(502,'worker_build_failed');
       let workerId = id, version = 1;
       if (id) {
         const locked = (await client.query('SELECT * FROM hambaft_workers.definitions WHERE id=$1 AND workspace_id=$2 AND owner_id=$3 FOR UPDATE',
@@ -148,8 +169,10 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
       const digest = hash(JSON.stringify(pkg));
       await client.query(`INSERT INTO hambaft_workers.versions(worker_id,version,manifest,files,bundle,digest)
         VALUES($1,$2,$3,$4,$5,$6)`,[workerId,version,pkg.manifest,pkg.files,compiled.bundle,digest]);
+      const result = { id:workerId, version, digest };
+      await rememberOperation(client,p,'publish',input.idempotencyKey,prior,result);
       await client.query('COMMIT');
-      return { id:workerId, version, digest };
+      return result;
     } catch (e) { await client.query('ROLLBACK'); throw e; }
     finally { client.release(); }
   }
@@ -622,13 +645,24 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
       const bindings = await authorizeBindings(p,def.manifest,input.bindings);
       const configuration = await authorizeConfiguration(p,def.manifest,bindings,input.configuration);
       const scope = placementScope(def.manifest,placement,bindings,configuration);
+      const client = await pool.connect();
+      try {
+      await client.query('BEGIN');
+      const prior = await priorOperation(client,p,'instance',input.idempotencyKey,
+        { workerId:def.id,version:def.version,targetType:input.targetType,targetId:input.targetId,placement,bindings,configuration });
+      if (prior?.result) { await client.query('COMMIT'); return prior.result; }
       const instanceId = randomUUID();
-      await pool.query(`WITH instance AS (
+      await client.query(`WITH instance AS (
         INSERT INTO hambaft_workers.instances(id,workspace_id,owner_id,worker_id,version,target_type,target_id,bindings,placement,configuration,follow_latest)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,true) RETURNING id
       ) INSERT INTO hambaft_workers.instance_grants(instance_id,user_id,scope_hash) SELECT id,$3,$11 FROM instance`,
       [instanceId,p.workspace,p.user,def.id,def.version,input.targetType,input.targetId,bindings,placement,configuration,scope]);
-      return { id:instanceId };
+      const result = { id:instanceId };
+      await rememberOperation(client,p,'instance',input.idempotencyKey,prior,result);
+      await client.query('COMMIT');
+      return result;
+      } catch (error) { await client.query('ROLLBACK'); throw error; }
+      finally { client.release(); }
     }
     if (resource === 'instances' && id && action === 'version-policy' && method === 'POST') {
       if (input.confirm !== true || typeof input.followLatest !== 'boolean') invalid();

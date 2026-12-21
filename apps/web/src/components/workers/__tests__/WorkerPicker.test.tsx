@@ -152,3 +152,21 @@ it('reuses the created instance when saving the placement fails', async () => {
   expect(onCreated).toHaveBeenLastCalledWith('instance-id','Team dashboard');
   expect(api.mock.calls.filter(call => call[1] === 'workers/instances')).toHaveLength(1);
 });
+
+it('reuses the installation operation key after a lost response', async () => {
+  api.mockResolvedValueOnce([definition]).mockRejectedValueOnce(new Error('connection lost'))
+    .mockResolvedValueOnce({ id:'instance-id' });
+  const onCreated = jest.fn();
+  render(<WorkerPicker open onClose={jest.fn()} workspaceId='workspace' kind='customBlock'
+    targetType='page' targetId='page-id' onCreated={onCreated} />);
+  fireEvent.change(await screen.findByRole('combobox', { name:'workerPlatform.component' }),
+    { target:{ value:'component-id' } });
+  fireEvent.click(screen.getByRole('button', { name:'workerPlatform.add' }));
+  await screen.findByRole('alert');
+  fireEvent.click(screen.getByRole('button', { name:'workerPlatform.add' }));
+  await waitFor(() => expect(onCreated).toHaveBeenCalled());
+  const calls = api.mock.calls.filter(call => call[1] === 'workers/instances');
+  expect(calls).toHaveLength(2);
+  expect(calls[0][3].idempotencyKey).toBeTruthy();
+  expect(calls[1][3].idempotencyKey).toBe(calls[0][3].idempotencyKey);
+});
