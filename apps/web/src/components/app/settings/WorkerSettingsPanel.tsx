@@ -1,6 +1,8 @@
 import { ArrowUpRight, Blocks, Sparkles } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { agentApi } from '@/components/app/agents/api';
 import { Button } from '@/components/ui/button';
 
 import { SettingsPanelShell, SettingsSection } from './billing/SettingsPanelShell';
@@ -10,13 +12,95 @@ interface WorkerSettingsPanelProps {
   onManageAIAccount: () => void;
 }
 
+type Worker = { id: string; name: string; kind: string; current_version: number; shared: boolean; can_manage: boolean };
+type Job = { id: string; worker_id: string; enabled: boolean; kind: string; last_error: string | null };
+
 export function WorkerSettingsPanel({ workspaceId, onManageAIAccount }: WorkerSettingsPanelProps) {
   const { t } = useTranslation();
   const studioSearch = new URLSearchParams({ agents: 'agents', workerStudio: '1' });
   const studioUrl = `/app/${encodeURIComponent(workspaceId)}?${studioSearch.toString()}`;
+  const [workers, setWorkers] = useState<Worker[]>([]);
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [pending, setPending] = useState('');
+  const [query, setQuery] = useState('');
+  const refresh = useCallback(async (signal?: AbortSignal) => {
+    setState('loading');
+    try {
+      const [definitions, scheduled] = await Promise.all([
+        agentApi<Worker[]>(workspaceId, 'workers/definitions', 'GET', undefined, signal),
+        agentApi<Job[]>(workspaceId, 'workers/jobs', 'GET', undefined, signal),
+      ]);
+
+      if (signal?.aborted) return;
+      setWorkers(definitions); setJobs(scheduled); setState('ready');
+    } catch {
+      if (!signal?.aborted) setState('error');
+    }
+  }, [workspaceId]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    void refresh(controller.signal);
+    return () => controller.abort();
+  }, [refresh]);
+  const toggleJob = async (job: Job) => {
+    if (pending || (!job.enabled && !window.confirm(t('workerPlatform.jobConsent')))) return;
+    setPending(job.id);
+    try {
+      await agentApi(workspaceId, `workers/jobs/${encodeURIComponent(job.id)}`, 'POST', {
+        enabled: !job.enabled, ...(!job.enabled ? { consent: true } : {}),
+      });
+      await refresh();
+    } catch { setState('error'); } finally { setPending(''); }
+  };
+
+  const visibleWorkers = workers.filter(worker => worker.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
 
   return (
     <SettingsPanelShell title={t('workerSettings.title')} testId='worker-settings-panel'>
+      <SettingsSection title={t('workerSettings.myWorkers')}>
+        <p className='text-sm text-text-secondary'>{t('workerSettings.listDescription')}</p>
+        <input aria-label={t('workerSettings.search')} value={query} onChange={event => setQuery(event.target.value)}
+          placeholder={t('workerSettings.search')} className='w-full max-w-sm rounded-md border border-border-primary bg-background-primary px-3 py-2 text-sm text-text-primary' />
+        {state === 'loading' && <p role='status' className='text-sm text-text-secondary'>{t('workerSettings.loading')}</p>}
+        {state === 'error' && <div role='alert' className='flex flex-wrap items-center gap-3 text-sm text-text-secondary'>
+          {t('workerSettings.loadError')} <Button variant='outline' onClick={() => void refresh()}>{t('workerPlatform.retry')}</Button>
+        </div>}
+        {state === 'ready' && (visibleWorkers.length ? <div className='overflow-x-auto rounded-md border border-border-primary'>
+          <table className='w-full text-start text-sm'>
+            <thead className='border-b border-border-primary text-text-secondary'><tr>
+              <th className='px-3 py-2 text-start font-medium'>{t('workerSettings.name')}</th>
+              <th className='px-3 py-2 text-start font-medium'>{t('workerSettings.type')}</th>
+              <th className='px-3 py-2 text-start font-medium'>{t('workerSettings.version')}</th>
+              <th className='px-3 py-2 text-start font-medium'>{t('workerSettings.access')}</th>
+            </tr></thead>
+            <tbody>{visibleWorkers.map(worker => <tr key={worker.id} className='border-b border-border-primary last:border-0'>
+              <td className='px-3 py-3 font-medium text-text-primary'><bdi>{worker.name}</bdi></td>
+              <td className='px-3 py-3 text-text-secondary'>{t(`workerPlatform.${worker.kind}`)}</td>
+              <td className='px-3 py-3 text-text-secondary'>{worker.current_version}</td>
+              <td className='px-3 py-3 text-text-secondary'>{t(worker.can_manage ? 'workerSettings.owner' : 'workerSettings.sharedWithYou')}</td>
+            </tr>)}</tbody>
+          </table>
+        </div> : <p className='rounded-md border border-border-primary p-4 text-sm text-text-secondary'>
+          {t(query.trim() ? 'workerSettings.noMatches' : 'workerSettings.empty')}
+        </p>)}
+      </SettingsSection>
+      {state === 'ready' && jobs.length > 0 && <SettingsSection title={t('workerSettings.scheduledJobs')}>
+        <p className='text-sm text-text-secondary'>{t('workerSettings.jobsDescription')}</p>
+        <div className='divide-y divide-border-primary rounded-md border border-border-primary'>
+          {jobs.map(job => <div key={job.id} className='flex flex-wrap items-center justify-between gap-3 p-3'>
+            <div className='min-w-0 text-sm'><div className='font-medium text-text-primary'>
+              <bdi>{workers.find(worker => worker.id === job.worker_id)?.name ?? job.worker_id}</bdi>
+            </div><div className='text-text-secondary'>{t(job.last_error ? 'workerSettings.jobError' : job.enabled ? 'workerSettings.active' : 'workerSettings.paused')}</div></div>
+            <Button variant='outline' disabled={!!pending} onClick={() => void toggleJob(job)}>
+              {t(job.enabled ? 'workerPlatform.pause' : 'workerPlatform.resume')}
+            </Button>
+          </div>)}
+        </div>
+      </SettingsSection>}
+      <div className='border-t border-border-primary' />
       <SettingsSection title={t('workerSettings.studioTitle')}>
         <p className='max-w-2xl text-sm leading-6 text-text-secondary'>{t('workerSettings.studioDescription')}</p>
         <div>

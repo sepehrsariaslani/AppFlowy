@@ -98,7 +98,10 @@ export function useAddDatabaseViewMenu({
 
   const handleAddView = async (layout: DatabaseViewLayout, name: string, instanceId?: string) => {
     if (layout === DatabaseViewLayout.Dashboard && !canCreateDashboard) return;
-    if (!checkCreation(DATABASE_VIEW_LAYOUT_TO_VIEW_LAYOUT[layout], () => setMenuOpen(false))) return;
+    if (!checkCreation(DATABASE_VIEW_LAYOUT_TO_VIEW_LAYOUT[layout], () => setMenuOpen(false))) {
+      if (instanceId) throw new Error('view_creation_unavailable');
+      return;
+    }
     const actionScopeRevision = actionScopeRevisionRef.current;
     const isCurrentActionScope = () => mountedRef.current && actionScopeRevisionRef.current === actionScopeRevision;
 
@@ -108,7 +111,7 @@ export function useAddDatabaseViewMenu({
     const MIN_LOADING_TIME = 300; // Minimum time to show spinner for smooth UX
 
     try {
-      const viewId = await onAddView(layout, name, instanceId ? { workerInstanceId: instanceId } : undefined);
+      const viewId = instanceId ? await onAddView(layout, name, { workerInstanceId: instanceId }) : await onAddView(layout, name);
 
       if (isCurrentActionScope()) completionCallbacksRef.current.onViewAdded(viewId);
     } catch (e: unknown) {

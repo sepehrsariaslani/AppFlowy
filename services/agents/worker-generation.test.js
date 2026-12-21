@@ -25,3 +25,14 @@ test('generated drafts are reviewed as data and invalid output is rejected',()=>
   for (const text of ['<script>', '{}', '{"manifest":{"kind":"tool"},"files":{}}'])
     assert.throws(()=>parseWorkerDraft(text),{code:'invalid_output'});
 });
+
+test('custom view generation rejects a different kind or placement',async()=>{
+  const example=await workerExample('movie-carousel');
+  const view={...example,manifest:{...example.manifest,kind:'customView',placements:['view']}};
+  const block={...view,manifest:{...view.manifest,kind:'customBlock',placements:['block']}};
+
+  assert.doesNotThrow(()=>parseWorkerDraft(JSON.stringify(view),{kind:'customView',placement:'view'}));
+  assert.throws(()=>parseWorkerDraft(JSON.stringify(block),{kind:'customView',placement:'view'}),{code:'invalid_output'});
+  assert.throws(()=>parseWorkerDraft(JSON.stringify(view),{kind:'customView',placement:'row'}),{code:'invalid_output'});
+  assert.match(workerDraftInstructions('customView','view'),/manifest\.kind must be exactly customView/);
+});

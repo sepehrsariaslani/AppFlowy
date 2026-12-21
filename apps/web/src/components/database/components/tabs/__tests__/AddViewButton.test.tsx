@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { toast } from 'sonner';
 import * as Y from 'yjs';
@@ -6,19 +6,20 @@ import * as Y from 'yjs';
 import { AtomicCreationPendingError } from '@/application/atomic-creation/journal';
 import { AtomicCreationRecord } from '@/application/atomic-creation/types';
 import { DatabaseViewLayout, YDatabase, YDatabaseView, YDatabaseViews, YDoc, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
-import { AddViewButton } from '@/components/database/components/tabs/AddViewButton';
+import { AddViewButton, useAddDatabaseViewMenu } from '@/components/database/components/tabs/AddViewButton';
 import { getConfigValue } from '@/utils/runtime-config';
 import { updateServerInfo } from '@/utils/server-info';
 
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 
 const mockAddView = jest.fn();
+const mockCheckCreation = jest.fn(() => true);
 let mockDatabaseDoc: YDoc | undefined;
 
 jest.mock('@/components/app/hooks/useDatabaseViewCreation', () => ({
   useDatabaseViewCreation: () => ({
     getAction: () => ({ type: 'create' }),
-    checkCreation: () => true,
+    checkCreation: mockCheckCreation,
   }),
 }));
 
@@ -28,6 +29,7 @@ jest.mock('@/application/database-yjs/dispatch', () => ({
 
 jest.mock('@/application/database-yjs/context', () => ({
   useDatabaseContext: () => ({ workspaceId: 'workspace-id', databaseDoc: mockDatabaseDoc }),
+  useDatabase: () => mockDatabaseDoc?.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database),
 }));
 
 jest.mock('sonner', () => ({
@@ -75,6 +77,7 @@ jest.mock('@/components/ui/tooltip', () => ({
 describe('AddViewButton', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockCheckCreation.mockReturnValue(true);
     updateServerInfo(getConfigValue('APPFLOWY_BASE_URL', 'https://test.appflowy.cloud'), {
       status: 'available',
       info: { enable_page_history: true, self_hosted: false },
@@ -86,6 +89,15 @@ describe('AddViewButton', () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
+  });
+
+  it('rejects custom-view installation if the creation gate blocks it', async () => {
+    mockCheckCreation.mockReturnValue(false);
+    const {result} = renderHook(() => useAddDatabaseViewMenu({databasePageId:'database-page',onViewAdded:jest.fn()}),
+      {wrapper:({children}) => <MemoryRouter>{children}</MemoryRouter>});
+
+    await expect(result.current.addView(DatabaseViewLayout.Grid,'Custom','instance-id')).rejects.toThrow('view_creation_unavailable');
+    expect(mockAddView).not.toHaveBeenCalled();
   });
 
   it('allows view creation beyond the legacy dashboard presentation hint', async () => {

@@ -1,0 +1,52 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+
+import { WorkerGrid } from '../WorkerGrid';
+
+const mockLoadViewMeta = jest.fn();
+const mockDatabase = { get: jest.fn(() => 'database-id') };
+jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+jest.mock('@/application/database-yjs', () => ({
+  useDatabase: () => mockDatabase,
+  useDatabaseContext: () => ({workspaceId:'workspace',readOnly:true,loadViewMeta:mockLoadViewMeta}),
+}));
+jest.mock('@/components/database/grid', () => ({ Grid: () => <div>native grid</div> }));
+jest.mock('../WorkerFrame', () => ({ WorkerFrame: ({instanceId,readOnly}: {instanceId:string;readOnly:boolean}) =>
+  <div data-testid='custom-view' data-instance={instanceId} data-readonly={String(readOnly)} /> }));
+
+beforeEach(() => { mockLoadViewMeta.mockReset(); mockDatabase.get.mockReturnValue('database-id'); });
+
+it('shows an error on metadata failure and retries the custom view', async () => {
+  mockLoadViewMeta.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({
+    view_id:'view-id',extra:{hambaft_worker_view_v1:{instanceId:'instance-id'}},
+  });
+  render(<WorkerGrid viewId='view-id' />);
+  expect(await screen.findByRole('alert')).toBeTruthy();
+  expect(screen.queryByText('native grid')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'workerPlatform.retry'}));
+  const view = await screen.findByTestId('custom-view');
+
+  expect(view.getAttribute('data-instance')).toBe('instance-id');
+  expect(view.getAttribute('data-readonly')).toBe('true');
+});
+
+it('renders an ordinary grid when metadata confirms a normal view', async () => {
+  mockLoadViewMeta.mockResolvedValueOnce({view_id:'view-id',extra:{}});
+  render(<WorkerGrid viewId='view-id' />);
+  expect(await screen.findByText('native grid')).toBeTruthy();
+});
+
+it('does not silently display a grid for another view’s metadata', async () => {
+  mockLoadViewMeta.mockResolvedValueOnce({view_id:'other-view',extra:{}});
+  render(<WorkerGrid viewId='view-id' />);
+  expect(await screen.findByRole('alert')).toBeTruthy();
+  expect(screen.queryByText('native grid')).toBeNull();
+});
+
+it('keeps loading rather than showing a native grid when the database is not ready', async () => {
+  mockDatabase.get.mockReturnValue(undefined as never);
+  mockLoadViewMeta.mockResolvedValueOnce({view_id:'view-id',extra:{hambaft_worker_view_v1:{instanceId:'instance-id'}}});
+  render(<WorkerGrid viewId='view-id' />);
+  await act(async () => {});
+  expect(await screen.findByRole('status')).toBeTruthy();
+  expect(screen.queryByText('native grid')).toBeNull();
+});
