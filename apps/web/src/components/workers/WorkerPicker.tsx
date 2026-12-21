@@ -101,6 +101,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   const [generationError,setGenerationError] = useState<string | null>(null);
   const [draftSource,setDraftSource] = useState('');
   const [publishedDraft,setPublishedDraft] = useState<{ id: string; version: number }>();
+  const [pendingInstance,setPendingInstance] = useState<{ id: string; signature: string }>();
   const generation = useRef(0);
   const item = definitions.find(d => d.id === selected);
   const draft = useMemo(() => generatedPackage(draftSource ? safeJsonParse(draftSource) : undefined,kind,placement),
@@ -136,7 +137,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
 
     if (!open) return;
     setDefinitions([]); setSelected(''); setBindings({}); setPages({}); setProperties({}); setSubmitError(null); setBusy(false);
-    setBuildPrompt(''); setGenerating(false); setGenerationError(null); setDraftSource(''); setPublishedDraft(undefined);
+    setBuildPrompt(''); setGenerating(false); setGenerationError(null); setDraftSource(''); setPublishedDraft(undefined); setPendingInstance(undefined);
     void loadDefinitions(current,() => active && current === generation.current);
     return () => { active = false; };
   }, [open, loadDefinitions]);
@@ -247,12 +248,16 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
         : { id:activeDefinition!.id,version:activeDefinition!.current_version };
 
       if (draft && !publishedDraft && current === generation.current) setPublishedDraft(published);
-      const result = await agentApi<{ id: string }>(workspaceId, 'workers/instances', 'POST', {
+      const instanceInput = {
         workerId: published.id, version: published.version, targetType, targetId, placement, bindings,
         configuration:{ pages,properties },
-      });
+      };
+      const signature = JSON.stringify(instanceInput);
+      const result = pendingInstance?.signature === signature ? pendingInstance :
+        await agentApi<{ id: string }>(workspaceId, 'workers/instances', 'POST', instanceInput);
 
       if (current !== generation.current) return;
+      setPendingInstance({ id:result.id,signature });
       await onCreated(result.id,name);
       if (current === generation.current) onClose();
     } catch (error) { if (current === generation.current) setSubmitError(pickerErrorKey(error)); }

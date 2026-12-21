@@ -134,3 +134,21 @@ it('clears a revoked component selection and its stale error after refreshing th
   expect(screen.queryByRole('option', { name: 'Team dashboard' })).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
 });
+
+it('reuses the created instance when saving the placement fails', async () => {
+  api.mockResolvedValueOnce([definition]).mockResolvedValueOnce({ id:'instance-id' });
+  const onCreated = jest.fn().mockRejectedValueOnce(new Error('save failed')).mockResolvedValueOnce(undefined);
+  const onClose = jest.fn();
+
+  render(<WorkerPicker open onClose={onClose} workspaceId='workspace' kind='customBlock'
+    targetType='page' targetId='page-id' onCreated={onCreated} />);
+  fireEvent.change(await screen.findByRole('combobox', { name:'workerPlatform.component' }),
+    { target:{ value:'component-id' } });
+  fireEvent.click(screen.getByRole('button', { name:'workerPlatform.add' }));
+  await screen.findByRole('alert');
+  fireEvent.click(screen.getByRole('button', { name:'workerPlatform.add' }));
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(onCreated).toHaveBeenCalledTimes(2);
+  expect(onCreated).toHaveBeenLastCalledWith('instance-id','Team dashboard');
+  expect(api.mock.calls.filter(call => call[1] === 'workers/instances')).toHaveLength(1);
+});

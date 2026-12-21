@@ -27,8 +27,11 @@ export function WorkerPageSurface({ workspaceId, viewId, initialInstanceId, read
     setSaving(true);
     try {
       const current = await loadViewMeta(viewId,undefined,{ authoritative:true });
-      if (!current || current.view_id !== viewId || current.is_locked ||
-          current.extra?.hambaft_worker_page_v1?.instanceId !== instanceId) throw new Error('changed');
+      if (!current || current.view_id !== viewId || current.is_locked) throw new Error('changed');
+      const storedInstanceId = current.extra?.hambaft_worker_page_v1?.instanceId;
+      // A previous request may have committed even if its response was lost.
+      if (storedInstanceId === next) { setInstanceId(next); return; }
+      if (storedInstanceId !== instanceId) throw new Error('changed');
       const expected = { ...(current.extra ?? {}) };
       const extra = { ...expected };
       if (next) extra.hambaft_worker_page_v1 = { instanceId:next };
