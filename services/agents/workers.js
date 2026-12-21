@@ -13,6 +13,9 @@ import { makeWorkerPacer } from './worker-pacer.js';
 import { redactWorkerValue, workerRowCells } from './worker-values.js';
 
 const jsonSize = value => Buffer.byteLength(JSON.stringify(value ?? null));
+const canonicalJson = value => JSON.stringify(value,(_key,item) =>
+  item && typeof item === 'object' && !Array.isArray(item)
+    ? Object.fromEntries(Object.keys(item).sort().map(key => [key,item[key]])) : item);
 const invalid = () => { throw new Problem(400,'invalid_worker'); };
 const denied = () => { throw new Problem(403,'worker_denied'); };
 const missing = () => { throw new Problem(404,'worker_missing'); };
@@ -123,13 +126,14 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
   async function priorOperation(client,p,operation,key,request) {
     if (key === undefined) return null;
     requireId(key);
-    const digest = hash(JSON.stringify(request));
+    const digest = hash(canonicalJson(request));
     await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',
       [[p.workspace,p.user,operation,key].join(':')]);
     const row = (await client.query(`SELECT request_hash,result FROM hambaft_workers.idempotency
       WHERE workspace_id=$1 AND owner_id=$2 AND operation=$3 AND operation_key=$4`,
     [p.workspace,p.user,operation,key])).rows[0];
-    if (row && row.request_hash !== digest) conflict();
+    // Preserve retries recorded before canonical ordering was introduced.
+    if (row && row.request_hash !== digest && row.request_hash !== hash(JSON.stringify(request))) conflict();
     return { digest,result:row?.result };
   }
   async function rememberOperation(client,p,operation,key,prior,result) {

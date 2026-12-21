@@ -5,7 +5,7 @@ import { makeWorkers } from './workers.js';
 const principal={workspace:'11111111-1111-4111-8111-111111111111',user:'22222222-2222-4222-8222-222222222222'};
 const key='33333333-3333-4333-8333-333333333333';
 const pkg={manifest:{name:'Page',kind:'customPage',entry:'index.tsx',databases:{}},
-  files:{'index.tsx':'export default function Page() {}'}};
+  files:{'index.tsx':'export default function Page() {}','style.css':'body {}'}};
 
 test('publishing reuses the committed result and rejects reuse with another package',async()=>{
   let saved,builds=0,inserts=0,locks=0;
@@ -22,7 +22,9 @@ test('publishing reuses the committed result and rejects reuse with another pack
     env:{WORKER_RUNNER_URL:'https://runner.example',WORKER_RUNNER_SECRET:'s'.repeat(40)},
     fetchImpl:async()=>{builds++;return new Response(JSON.stringify({bundle:'bundle'}),{status:200});}});
   const first=await service.handle(principal,['definitions'],'POST',{...pkg,idempotencyKey:key});
-  assert.deepEqual(await service.handle(principal,['definitions'],'POST',{...pkg,idempotencyKey:key}),first);
+  assert.deepEqual(await service.handle(principal,['definitions'],'POST',{
+    ...pkg,files:{'style.css':'body {}','index.tsx':'export default function Page() {}'},idempotencyKey:key,
+  }),first);
   await assert.rejects(service.handle(principal,['definitions'],'POST',{
     ...pkg,manifest:{...pkg.manifest,name:'Changed'},idempotencyKey:key,
   }),{code:'worker_conflict'});
