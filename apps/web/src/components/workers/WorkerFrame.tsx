@@ -69,9 +69,10 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
 
     setAsset(undefined); setGrant(undefined); setError(false); setHeight(200);
     if (preview) {
-      void agentApi<{ bundle: string; name: string; context: WorkerContext }>(workspaceId, 'workers/previews/' + instanceId).then(item => {
+      void agentApi<{ bundle: string; name: string; kind: WorkerKind; context: WorkerContext }>(workspaceId, 'workers/previews/' + instanceId).then(item => {
         if (!active || current !== generation.current) return;
-        if (item.context.target.id !== targetId || item.context.placement !== placement) throw new Error('placement_changed');
+        if (item.kind !== kind || item.context.target.id !== targetId || item.context.placement !== placement)
+          throw new Error('placement_changed');
         setAsset({ id:instanceId,...item });
       }).catch(() => { if (active && current === generation.current) setError(true); });
       return () => { active = false; channel.current?.close(); channel.current = undefined; };
@@ -88,7 +89,7 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
       if (active && current === generation.current) setAsset({ id:instanceId,...item });
     }).catch(() => { if (active && current === generation.current) setError(true); });
     return () => { active = false; channel.current?.close(); channel.current = undefined; };
-  }, [workspaceId, instanceId,reload,targetId,placement,preview]);
+  }, [workspaceId, instanceId,reload,targetId,placement,preview,kind]);
 
   useEffect(() => {
     if (preview || !grant?.approved) return;
@@ -155,7 +156,7 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
 
       if (now - windowStart >= 60000) { windowStart = now; calls = 0; }
 
-      if (++calls > 200 || inFlight >= 8 || readOnly &&
+      if (++calls > 200 || inFlight >= 8 || (preview || readOnly) &&
           ['database.create', 'database.update', 'page.rename', 'page.updateBlock', 'row.update'].includes(message.method)) {
         port.postMessage({ id: message.id, error: true }); return;
       }

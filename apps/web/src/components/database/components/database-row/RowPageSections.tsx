@@ -698,12 +698,14 @@ export function RowPageSections({
     if (!databaseId || !ownerViewId || !loadViewMeta || readOnly || canWrite !== true || dataSource?.type === 'history')
       throw new Error('unavailable');
     const view = await loadViewMeta(ownerViewId,undefined,{ authoritative:true });
+
     if (!view || view.view_id !== ownerViewId || view.is_locked ||
         (view.workspace_id && view.workspace_id !== workspaceId) ||
         (view.access_level !== undefined && view.access_level < AccessLevel.ReadAndWrite) ||
         view.extra?.hambaft_worker_row_v1?.instanceId !== rowWorker) throw new Error('changed');
     const expected = isRecord(view.extra) ? view.extra : {};
     const extra = { ...expected };
+
     if (instanceId) extra.hambaft_worker_row_v1 = { instanceId };
     else delete extra.hambaft_worker_row_v1;
     await executeAPIVoidRequest(() => getAxios()?.post<APIResponse>(
@@ -900,7 +902,7 @@ export function RowPageSections({
           targetId={databaseId} rowId={rowId} readOnly={readOnly || canWrite !== true} />
       </div>}
       {workerPicker && databaseId && <WorkerPicker open onClose={() => setWorkerPicker(false)} workspaceId={workspaceId}
-        kind='customView' placement='row' targetType='database' targetId={databaseId} onCreated={saveRowWorker} />}
+        kind='customView' placement='row' targetType='database' targetId={databaseId} rowId={rowId} onCreated={saveRowWorker} />}
       {saveError && !editing && <p role='alert' className='text-sm text-text-error'>{saveError}</p>}
       {loadingError && (
         <p key="row-layout-unavailable" role="status" className="px-[var(--row-page-inset,96px)] text-xs text-text-tertiary max-sm:px-6">

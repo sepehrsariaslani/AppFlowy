@@ -20,6 +20,9 @@ const invalid = () => { throw new Problem(400,'invalid_worker'); };
 const denied = () => { throw new Problem(403,'worker_denied'); };
 const missing = () => { throw new Problem(404,'worker_missing'); };
 const conflict = () => { throw new Problem(409,'worker_conflict'); };
+const previewMethods = new Set([
+  'database.schema','database.query','database.get','page.get','page.content','row.get','navigation.open',
+]);
 function packageValue(value) { try { return validatePackage(value); } catch { return invalid(); } }
 function bindingsValue(manifest,value) { try { return validateBindings(manifest,value); } catch { return invalid(); } }
 function safeJson(value, limit=256*1024) {
@@ -78,10 +81,11 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     if (!row) missing();
     return row;
   }
-  async function authorizeBindings(p,manifest,value) {
+  async function authorizeBindings(p,manifest,value,checkWrite=true) {
     const bindings = bindingsValue(manifest,value), token = await access(p);
     for (const [name,id] of Object.entries(bindings))
-      await databaseAccess(auth.cloud,token,'/api/workspace/' + p.workspace,id,manifest.databases[name] === 'write');
+      await databaseAccess(auth.cloud,token,'/api/workspace/' + p.workspace,id,
+        checkWrite && manifest.databases[name] === 'write');
     return bindings;
   }
   function placementValue(manifest,requested,targetType) {
@@ -182,6 +186,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
   }
   async function rpc(p,def,bindings,method,args={},runId,placementContext) {
     if (!args || typeof args !== 'object' || Array.isArray(args)) invalid();
+    if (placementContext?.readOnly && !previewMethods.has(method)) denied();
     const manifest = def.manifest;
     if (method.startsWith('database.')) {
       const name = keyValue(args.binding), db = bindings[name], level = manifest.databases[name];
@@ -395,9 +400,11 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     const pkg = packageValue(input.package);
     if (!['customBlock','customView','customPage'].includes(pkg.manifest.kind)) denied();
     const placement = placementValue(pkg.manifest,input.placement,input.targetType);
-    await target(p,input.targetType,input.targetId,true);
-    const bindings = await authorizeBindings(p,pkg.manifest,input.bindings);
-    const configuration = await authorizeConfiguration(p,pkg.manifest,bindings,input.configuration);
+    // Draft previews run with the viewer's read access only. Publishing and installing
+    // the component are the explicit actions that can grant write capabilities.
+    await target(p,input.targetType,input.targetId);
+    const bindings = await authorizeBindings(p,pkg.manifest,input.bindings,false);
+    const configuration = await authorizeConfiguration(p,pkg.manifest,bindings,input.configuration,false);
     const compiled = await runner('/build',pkg);
     if (typeof compiled.bundle !== 'string' || Buffer.byteLength(compiled.bundle)>2*1024*1024) invalid();
     const id = randomUUID();
@@ -568,12 +575,10 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     }
     if (resource === 'previews' && id && action === 'call' && method === 'POST') {
       const row = await previewRow(p,id);
-      if (!['database.schema','database.query','database.get','database.create','database.update','page.get','page.content','page.rename','page.updateBlock',
-        'row.get','row.update','navigation.open'].includes(input.method)) denied();
-      if (['database.create','database.update','row.update','page.rename','page.updateBlock'].includes(input.method)) await target(p,row.target_type,row.target_id,true);
+      if (!previewMethods.has(input.method)) denied();
       return rpc(p,{ manifest:row.manifest },row.bindings,input.method,input.args,undefined,{
         configuration:row.configuration ?? { pages:{},properties:{} }, placement:row.placement,
-        targetId:row.target_id,rowId:input.rowId,
+        targetId:row.target_id,rowId:input.rowId,readOnly:true,
       });
     }
     if (resource === 'definitions' && !id && method === 'GET') {

@@ -114,6 +114,51 @@ test('each viewer must approve an instance before its bundle or calls are availa
     {code:'worker_grant_required'});
 });
 
+test('draft previews accept read-only access and deny database, page, and row mutations',async()=>{
+  const preview='77777777-7777-4777-8777-777777777777';
+  const page='88888888-8888-4888-8888-888888888888';
+  const database='99999999-9999-4999-8999-999999999999';
+  const pkg={manifest:{name:'Draft',kind:'customBlock',entry:'index.tsx',placements:['block'],
+    databases:{tasks:'write'},pages:{brief:'write'},properties:{}},files:{'index.tsx':'export default function Draft(){return null;}'}};
+  const previewRow={id:preview,workspace_id:p.workspace,owner_id:p.user,manifest:pkg.manifest,bundle:'bundle',
+    target_type:'page',target_id:page,bindings:{tasks:database},placement:'block',
+    configuration:{pages:{brief:page},properties:{}},expires_at:new Date(Date.now()+60000)};
+  let savedPreview;
+  const pool={async query(sql,params) {
+    if (sql.includes('DELETE FROM hambaft_workers.previews')) return {rowCount:0,rows:[]};
+    if (sql.includes('INSERT INTO hambaft_workers.previews')) {
+      savedPreview={...previewRow,id:params[0]};
+      return {rowCount:1,rows:[]};
+    }
+    if (sql.includes('SELECT * FROM hambaft_workers.previews')) return {rows:[savedPreview]};
+    throw new Error('Unexpected query: ' + sql);
+  }};
+  const permissionCalls=[];
+  const auth={workspace:async()=> 'cloud-token',cloud:async(path) => {
+    permissionCalls.push(path);
+    if (path.includes('/permission?collab_type=0')) return {object_id:page,collab_type:0,can_read:true,can_write:false};
+    if (path.includes('/permission?collab_type=1')) return {object_id:database,collab_type:1,can_read:true,can_write:false};
+    throw new Error('Unexpected cloud request: ' + path);
+  }};
+  let builds=0;
+  const service=makeWorkers({pool,auth,vault:{},env:{WORKER_RUNNER_URL:'https://runner.example',WORKER_RUNNER_SECRET:'s'.repeat(40)},
+    fetchImpl:async()=>{builds++;return new Response(JSON.stringify({bundle:'bundle'}),{status:200});}});
+
+  const created=await service.handle(p,['previews'],'POST',{package:pkg,targetType:'page',targetId:page,placement:'block',
+    bindings:{tasks:database},configuration:{pages:{brief:page},properties:{}}});
+  assert.notEqual(created.id,preview);
+  assert.equal((await service.handle(p,['previews',created.id],'GET')).kind,'customBlock');
+  assert.equal(builds,1);
+  assert.ok(permissionCalls.length >= 2);
+  assert.ok(permissionCalls.every(path=>path.includes('/permission?collab_type=')));
+
+  for (const method of ['database.create','database.update','page.rename','page.updateBlock','row.update']) {
+    await assert.rejects(service.handle(p,['previews',created.id,'call'],'POST',{
+      method,args:{binding:'tasks',cells:{},rowId:page,revision:'1',title:'Changed',text:'Changed',blockId:'block'},
+    }),{code:'worker_denied'});
+  }
+});
+
 test('outbound pacers reject concurrent reservations and undeclared names',async()=>{
   const {makeWorkerPacer}=await import('./worker-pacer.js');
   let reserved=false;
