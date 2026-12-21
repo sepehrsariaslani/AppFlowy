@@ -66,3 +66,30 @@ test('hambaft skills analytics uses the native workspace API and returns machine
     assert.equal(result.stdout.trim(),JSON.stringify(report));
   } finally { server.close(); }
 });
+
+test('hambaft api sends a workspace-scoped request with the current bearer token',async()=>{
+  const id='12345678-1234-4234-8234-123456789abc', page='12345678-1234-4234-8234-123456789abd';
+  let received;
+  const server=createServer(async(req,res)=>{
+    let raw=''; for await (const chunk of req) raw+=chunk;
+    received={method:req.method,url:req.url,authorization:req.headers.authorization,body:raw ? JSON.parse(raw) : undefined};
+    res.setHeader('content-type','application/json'); res.end(JSON.stringify({code:0,data:{view_id:page}}));
+  });
+  try {
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    const result=await promisify(execFile)(process.execPath,[cli,'api','POST','/api/workspace/'+id+'/page-view','--body','{"name":"نمونه"}','--json'],{
+      env:{...process.env,HAMBAFT_URL:'http://127.0.0.1:'+server.address().port,HAMBAFT_WORKSPACE_ID:id,HAMBAFT_ACCESS_TOKEN:'test'},
+    });
+    assert.deepEqual(received,{method:'POST',url:'/api/workspace/'+id+'/page-view',authorization:'Bearer test',body:{name:'نمونه'}});
+    assert.deepEqual(JSON.parse(result.stdout),{code:0,data:{view_id:page}});
+  } finally { server.close(); }
+});
+
+test('hambaft api rejects paths outside the active workspace before making a request',()=>{
+  const id='12345678-1234-4234-8234-123456789abc', other='12345678-1234-4234-8234-123456789abd';
+  const result=spawnSync(process.execPath,[cli,'api','GET','/api/workspace/'+other+'/page','--json'],{encoding:'utf8',env:{
+    ...process.env,HAMBAFT_URL:'http://127.0.0.1:8003',HAMBAFT_WORKSPACE_ID:id,HAMBAFT_ACCESS_TOKEN:'test',
+  }});
+  assert.notEqual(result.status,0);
+  assert.deepEqual(JSON.parse(result.stderr),{error:'apiPath',message:cliText('apiPath','en')});
+});

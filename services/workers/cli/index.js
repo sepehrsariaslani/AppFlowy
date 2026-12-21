@@ -12,9 +12,9 @@ const { values, positionals } = parseArgs({ allowPositionals:true, options:{
   kind:{type:'string',default:'tool'}, example:{type:'string'}, id:{type:'string'}, version:{type:'string'},
   'target-type':{type:'string'}, 'target-id':{type:'string'}, placement:{type:'string'}, 'row-id':{type:'string'}, port:{type:'string',default:'8041'},
   shared:{type:'boolean'}, private:{type:'boolean'}, bundle:{type:'boolean'}, json:{type:'boolean'}, from:{type:'string'}, to:{type:'string'},
-  input:{type:'string'}, workspace:{type:'string'}, url:{type:'string'},
+  input:{type:'string'}, body:{type:'string'}, workspace:{type:'string'}, url:{type:'string'},
 } });
-const [command,location='.'] = positionals;
+const [command,location='.',target] = positionals;
 const dir = path.resolve(location);
 const pretty = value => JSON.stringify(value,null,2);
 const print = value => console.log(values.json ? JSON.stringify(value) : pretty(value));
@@ -33,12 +33,16 @@ function configuration() {
       method,redirect:'error',headers:{ authorization:'Bearer ' + token,'content-type':'application/json' },
       ...(body === undefined ? {} : {body:JSON.stringify(body)}),signal:AbortSignal.timeout(60000),
     });
-    const data=await response.json();
+    let data;
+    try { data=response.status===204 ? {ok:true} : await response.json(); }
+    catch { data={ error:'invalid_response' }; }
     if (!response.ok) throw new Error(data.error ?? 'worker_request_failed');
     return data;
   };
   const api = (route,method='GET',body) => request('/agent-api/w/' + workspace + '/workers/' + route,method,body);
   api.native = (route,method='GET',body) => request('/agent-api/w/' + workspace + '/' + route,method,body);
+  api.cloud = (route,method='GET',body) => request(route,method,body);
+  api.workspace = workspace;
   return api;
 }
 async function project() {
@@ -135,9 +139,24 @@ async function dev(api) {
 }
 async function main() {
   if (command==='init') return init();
-  if (!['dev','deploy','list','run','logs','share','rollback','skills'].includes(command))
+  if (!['dev','deploy','list','run','logs','share','rollback','skills','api'].includes(command))
     throw cliError('usage');
   const api=configuration();
+  if (command==='api') {
+    const method=location.toUpperCase();
+    if (!['GET','POST','PUT','PATCH','DELETE'].includes(method)) throw cliError('apiMethod');
+    if (typeof target!=='string' || !target.startsWith('/') || target.startsWith('//') || target.includes('#')) throw cliError('apiPath');
+    const requested=new URL(target,'https://hambaft.invalid');
+    const allowed='/api/workspace/' + api.workspace;
+    if (requested.origin!=='https://hambaft.invalid' ||
+        requested.pathname!==allowed && !requested.pathname.startsWith(allowed + '/') ||
+        /%(?:2f|5c|2e)/i.test(requested.pathname)) throw cliError('apiPath');
+    let body;
+    if (values.body!==undefined) {
+      try { body=JSON.parse(values.body); } catch { throw cliError('apiBody'); }
+    }
+    return print(await api.cloud(requested.pathname + requested.search,method,body));
+  }
   if (command==='skills') {
     if (location!=='analytics') throw cliError('usage');
     const query=new URLSearchParams();
