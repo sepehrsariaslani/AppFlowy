@@ -56,3 +56,36 @@ test('model-list rate limits use the usage-limit message',async()=>{
   const api=runtime(async()=>new Response('',{status:429}));
   await assert.rejects(api.models(principal),{code:'budget_exhausted',status:429});
 });
+
+test('worker draft generation uses the active AI account and sends its model and instructions',async()=>{
+  const requests=[];
+  const account={token:'connected-account-token'};
+  const pool={
+    async connect(){
+      return {async query(sql){
+        if(sql.includes('sum(requests)')) return {rows:[{n:0}]};
+        if(sql.includes('INSERT INTO hambaft_agents.usage_days')) return {rowCount:1};
+        return {rows:[]};
+      },release(){}};
+    },
+    async query(){return {rows:[],rowCount:1};},
+  };
+  const api=makeRuntime({pool,store:{async activeChatgpt(){return 'connected-account';},async list(){return []; }},
+    oauth:{async credentials(_principal,id){assert.equal(id,'connected-account');return account;}},
+    auth:{async workspace(){return 'authorized-workspace';}},
+    fetchImpl:async(url,init={})=>{
+      requests.push({url,init});
+      if(url.endsWith('/models')) return Response.json({data:[{id:'gpt-4.1'}]});
+      return Response.json({status:'completed',output_text:'{"manifest":{},"files":{}}',usage:{total_tokens:12}});
+    }});
+
+  const result=await api.generateContent(principal,{model:'gpt-4.1',prompt:'یک بلوک فارسی بساز',
+    instructions:'فقط بستهٔ معتبر برگردان',signal:new AbortController().signal});
+  assert.equal(result,'{"manifest":{},"files":{}}');
+  const request=JSON.parse(requests[1].init.body);
+  assert.equal(requests[1].init.headers.authorization,'Bearer connected-account-token');
+  assert.equal(request.model,'gpt-4.1');
+  assert.equal(request.store,false);
+  assert.equal(request.instructions,'فقط بستهٔ معتبر برگردان');
+  assert.equal(request.input[0].content[0].text,'یک بلوک فارسی بساز');
+});

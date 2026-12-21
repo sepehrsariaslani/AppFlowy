@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { agentApi } from '@/components/app/agents/api';
+import { AgentError, agentApi } from '@/components/app/agents/api';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+
 import { WorkerFrame, type WorkerKind, type WorkerPlacement } from './WorkerFrame';
 
 const labels = [
@@ -14,13 +15,16 @@ const labels = [
   'preview','previewTarget','previewSize','desktop','mobile','generate','generationPrompt','model','generationNotice',
   'placement','block','view','page','row','database','searchResource','configuration','select','noResources',
   'examples','loadExample','movieCarousel','diaryBook','imageMap','replaceDraftNotice',
-  'shareSource','shareSourceNotice','shareComponentNotice',
+  'shareSource','shareSourceNotice','shareComponentNotice','aiConnectionRequired','aiReconnectRequired','aiModelsEmpty',
+  'aiModelsUnavailable','aiModelsLoading','manageAIAccount','aiBudgetExhausted','usingAIAccount',
 ] as const;
+const modelErrorCodes = ['chatgpt_disconnected','provider_reconnect','model_unavailable','budget_exhausted'] as const;
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const id = (value: unknown) => {
   if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) throw new Error();
   return value;
 };
+
 const name = (value: unknown) => {
   if (typeof value !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(value)) throw new Error();
   return value;
@@ -29,14 +33,24 @@ const name = (value: unknown) => {
 async function studioRequest(workspace: string, operation: string, value: unknown) {
   const v = record(value) ? value : {};
   const call = (path: string, method='GET', body?: unknown) => agentApi(workspace, 'workers/' + path, method, body);
+
   switch (operation) {
     case 'list': return call('definitions');
-    case 'models': return agentApi(workspace,'models');
+    case 'models': {
+      const status = await agentApi<{activeChatgptId:string|null;connections:Array<{id:string;data:{name:string}}> }>(workspace,'status')
+        .catch(() => undefined);
+      const models = await agentApi<Resource[]>(workspace,'models');
+      const accountName = status?.connections.find(item => item.id === status.activeChatgptId)?.data.name;
+
+      return { models, accountName };
+    }
+
     case 'examples': return call('examples');
     case 'example': {
       if (typeof v.name !== 'string' || !['movie-carousel','diary-book','image-map'].includes(v.name)) throw new Error();
       return call('examples/' + v.name);
     }
+
     case 'generate': return agentApi(workspace,'worker-generation','POST',{model:v.model,prompt:v.prompt});
     case 'catalog': return call('catalog','POST',{type:v.type,query:v.query});
     case 'catalogRows': return call('catalog/rows','POST',{databaseId:v.databaseId,query:v.query});
@@ -68,7 +82,7 @@ async function studioRequest(workspace: string, operation: string, value: unknow
   }
 }
 
-export function WorkerStudioDialog({ workspaceId }: { workspaceId: string }) {
+export function WorkerStudioDialog({ workspaceId, onManageAI }: { workspaceId: string; onManageAI: () => void }) {
   const { t, i18n } = useTranslation();
   const [open,setOpen] = useState(false);
   const [preview,setPreview] = useState<{ id: string; targetId: string; placement: WorkerPlacement; kind: WorkerKind; rowId?: string }>();
@@ -86,14 +100,24 @@ export function WorkerStudioDialog({ workspaceId }: { workspaceId: string }) {
     const receive = (event: MessageEvent<unknown>) => {
       if (event.source !== frame.current?.contentWindow || event.origin !== location.origin || !record(event.data)) return;
       const data = event.data;
+
       if (data.type === 'worker-studio-ready') { init(); return; }
+
       if (data.type !== 'worker-studio-request' || typeof data.id !== 'string' || typeof data.operation !== 'string') return;
       const target = frame.current?.contentWindow;
+
+      if (data.operation === 'manageAI') {
+        target?.postMessage({ type:'worker-studio-response',id:data.id,result:true },location.origin);
+        queueMicrotask(onManageAI);
+        return;
+      }
+
       void studioRequest(workspaceId,data.operation,data.value).then(
         result => {
           if (!active) return;
           if (data.operation === 'preview' && record(data.value) && record(result)) {
             const v = data.value;
+
             if (typeof result.id === 'string' && typeof v.targetId === 'string' &&
                 ['block','view','page','row'].includes(String(v.placement)) &&
                 record(v.package) && record(v.package.manifest) &&
@@ -102,14 +126,22 @@ export function WorkerStudioDialog({ workspaceId }: { workspaceId: string }) {
                 kind:v.package.manifest.kind as WorkerKind,rowId:typeof v.rowId === 'string' ? v.rowId : undefined });
             }
           }
+
           target?.postMessage({ type:'worker-studio-response',id:data.id,result },location.origin);
         },
-        () => { if (active) target?.postMessage({ type:'worker-studio-response',id:data.id,error:true },location.origin); }
+        error => {
+          if (!active) return;
+          const code = error instanceof AgentError && modelErrorCodes.includes(error.code as typeof modelErrorCodes[number])
+            ? error.code : 'unavailable';
+
+          target?.postMessage({ type:'worker-studio-response',id:data.id,error:code },location.origin);
+        }
       );
     };
+
     addEventListener('message',receive);
     return () => { active = false; removeEventListener('message',receive); };
-  }, [open,workspaceId,i18n.language,t]);
+  }, [open,workspaceId,i18n.language,t,onManageAI]);
 
   return <>
     <Button type='button' variant='outline' size='sm' onClick={() => setOpen(true)}>{t('workerPlatform.studio')}</Button>

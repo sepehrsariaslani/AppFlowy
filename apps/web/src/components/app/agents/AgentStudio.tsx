@@ -96,7 +96,7 @@ function ScopedAgentStudio({ userId }: { userId: string }) {
     {area !== 'chats' && <div className='mb-6 flex flex-wrap items-center justify-between gap-2'>
       <h1 className='text-2xl font-semibold text-text-primary'>{t('agentStudio.' + (area || 'agents'))}</h1>
       <div className='flex flex-wrap gap-1'>
-        {area === 'agents' && <WorkerStudioDialog workspaceId={workspace} />}
+        {area === 'agents' && <WorkerStudioDialog workspaceId={workspace} onManageAI={() => go('connections')} />}
         {(['chats','agents','skills','connections','triggers'] as const).map(x =>
           <Button key={x} size='sm' variant={area === x ? 'outline' : 'ghost'} onClick={() => go(x)}>{t('agentStudio.' + x)}</Button>)}
       </div>

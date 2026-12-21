@@ -24,7 +24,8 @@ function request(operation: string, value?: unknown): Promise<unknown> {
       if (event.source !== parent || event.origin !== location.origin ||
           event.data?.type !== 'worker-studio-response' || event.data.id !== id) return;
       clearTimeout(timer); removeEventListener('message',receive);
-      event.data.error ? reject(new Error('unavailable')) : resolve(event.data.result);
+      event.data.error ? reject(new Error(typeof event.data.error === 'string' ? event.data.error : 'unavailable'))
+        : resolve(event.data.result);
     }
     addEventListener('message',receive);
     parent.postMessage({ type:'worker-studio-request',id,operation,value },location.origin);
@@ -118,6 +119,8 @@ export function Studio({ init }: { init: StudioInit }) {
   const [jobId,setJobId] = useState('');
   const [maintenance,setMaintenance] = useState('{}');
   const [models,setModels] = useState<Resource[]>([]);
+  const [modelAccount,setModelAccount] = useState('');
+  const [modelStatus,setModelStatus] = useState<'loading'|'ready'|'disconnected'|'reconnect'|'empty'|'budget'|'unavailable'>('loading');
   const [examples,setExamples] = useState<string[]>([]);
   const [example,setExample] = useState('');
   const [model,setModel] = useState('');
@@ -146,8 +149,20 @@ export function Studio({ init }: { init: StudioInit }) {
     let active = true;
     void rpc('examples').then(result => { if (active) setExamples(result as string[]); },() => {});
     void rpc('models').then(result => {
-      if (active) { const list = result as Resource[]; setModels(list); setModel(list[0]?.id ?? ''); }
-    },() => {});
+      if (active) {
+        const response = result as {models:Resource[];accountName?:string};
+        const list = response.models;
+
+        setModels(list); setModelAccount(response.accountName ?? ''); setModel(list[0]?.id ?? '');
+        setModelStatus(list.length ? 'ready' : 'empty');
+      }
+    },error => {
+      if (!active) return;
+      const code = error instanceof Error ? error.message : '';
+
+      setModelStatus(code === 'chatgpt_disconnected' ? 'disconnected' : code === 'provider_reconnect' ? 'reconnect'
+        : code === 'budget_exhausted' ? 'budget' : 'unavailable');
+    });
     return () => { active = false; };
   },[]);
   const owner = useRef(0);
@@ -195,8 +210,16 @@ export function Studio({ init }: { init: StudioInit }) {
       <Card><VStack gap={2}>
         <Heading level={2}>{l('generate')}</Heading>
         <Text>{l('generationNotice')}</Text>
+        {modelStatus === 'ready' && modelAccount && <Text>{l('usingAIAccount')} · <bdi dir='auto'>{modelAccount}</bdi></Text>}
         <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')} label={l('model')} value={model} onChange={v => setModel(v ?? '')}
           options={models.map(item => ({value:item.id,label:item.name}))} isDisabled={busy} />
+        {modelStatus !== 'ready' && <Banner title={l(modelStatus === 'loading' ? 'aiModelsLoading'
+          : modelStatus === 'disconnected' ? 'aiConnectionRequired' : modelStatus === 'reconnect' ? 'aiReconnectRequired'
+            : modelStatus === 'empty' ? 'aiModelsEmpty' : modelStatus === 'budget' ? 'aiBudgetExhausted' : 'aiModelsUnavailable')}
+          status={modelStatus === 'loading' ? 'info' : 'error'}
+          role={['loading','empty'].includes(modelStatus) ? 'status' : 'alert'} />}
+        {['disconnected','reconnect','empty','unavailable'].includes(modelStatus) && <Button label={l('manageAIAccount')}
+          variant='secondary' onClick={() => void rpc('manageAI').catch(() => undefined)} />}
         <TextArea label={l('generationPrompt')} value={prompt} onChange={setPrompt} rows={3} />
         <Button label={l('generate')} isDisabled={busy || !model || !prompt.trim()} onClick={() => void run(async () => {
           const draft = await rpc('generate',{model,prompt}) as { manifest: BrowserManifest };
