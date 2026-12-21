@@ -9,6 +9,11 @@ import { CustomEditor } from '@/application/slate-yjs/command';
 import { findSlateEntryByBlockId } from '@/application/slate-yjs/utils/editor';
 import { BlockType } from '@/application/types';
 import { agentApi } from '@/components/app/agents/api';
+import {
+  ChatGPTModelSelector,
+  getChatGPTModelSelectorLabels,
+  type ChatGPTSelectorStatus,
+} from '@/components/app/agents/ChatGPTModelSelector';
 import { BlockNode, EditorElementProps } from '@/components/editor/editor.type';
 import { useEditorContext } from '@/components/editor/EditorContext';
 import { Button } from '@/components/ui/button';
@@ -27,7 +32,7 @@ type Preset = typeof presets[number][0];
 
 export const HtmlEmbed = memo(forwardRef<HTMLDivElement, EditorElementProps<BlockNode>>(
   ({ node, children, ...attributes }, ref) => {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
     const editor = useSlateStatic() as YjsEditor;
     const { workspaceId } = useEditorContext();
     const readOnly = useReadOnly() || editor.isElementReadOnly(node as unknown as Element);
@@ -40,6 +45,8 @@ export const HtmlEmbed = memo(forwardRef<HTMLDivElement, EditorElementProps<Bloc
     const [prompt, setPrompt] = useState('');
     const [models, setModels] = useState<Model[]>([]);
     const [model, setModel] = useState('');
+    const [modelStatus, setModelStatus] = useState<ChatGPTSelectorStatus>('loading');
+    const [modelsRevision, setModelsRevision] = useState(0);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [preview, setPreview] = useState(false);
@@ -51,13 +58,20 @@ export const HtmlEmbed = memo(forwardRef<HTMLDivElement, EditorElementProps<Bloc
       if (!open || mode !== 'ai' || !workspaceId) return;
       let active = true;
 
+      setModels([]);
+      setModelStatus('loading');
       agentApi<Model[]>(workspaceId, 'models').then((items) => {
         if (!active) return;
         setModels(items);
         setModel((previous) => items.some((item) => item.id === previous) ? previous : items[0]?.id || '');
-      }).catch(() => { if (active) setError('aiUnavailable'); });
+        setModelStatus(items.length ? 'ready' : 'empty');
+      }).catch(() => {
+        if (!active) return;
+        setModelStatus('error');
+        setError('aiUnavailable');
+      });
       return () => { active = false; };
-    }, [mode, open, workspaceId]);
+    }, [mode, modelsRevision, open, workspaceId]);
 
     const begin = () => {
       if (readOnly || !canEditInteractiveBlock(editor, node.blockId, BlockType.HtmlEmbedBlock)) return;
@@ -175,11 +189,13 @@ export const HtmlEmbed = memo(forwardRef<HTMLDivElement, EditorElementProps<Bloc
               <textarea aria-label={t('interactiveBlocks.describe')} value={prompt} maxLength={4000} dir='auto'
                 placeholder={t('interactiveBlocks.describe')} onChange={(event) => setPrompt(event.target.value)}
                 className='min-h-24 rounded-md border border-border-primary bg-surface-primary p-2 text-text-primary' />
-              <select aria-label={t('interactiveBlocks.model')} disabled={busy} value={model} onChange={(event) => setModel(event.target.value)}
-                className='rounded-md border border-border-primary bg-surface-primary p-2 text-text-primary'>
-                {!models.length && <option value=''>{t('interactiveBlocks.noModel')}</option>}
-                {models.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-              </select>
+              <ChatGPTModelSelector modelName={models.find((item) => item.id === model)?.name ?? t('interactiveBlocks.noModel')}
+                modelOptions={models.map((item) => ({ value: item.id, label: item.name }))} effortOptions={[]}
+                selectedModel={model} selectedEffort=''
+                labels={{ ...getChatGPTModelSelectorLabels(t), model: t('interactiveBlocks.model'), dialog: t('interactiveBlocks.model') }}
+                disabled={busy} dir={i18n.dir()} modelOnly modelStatus={modelStatus}
+                onRetryModels={() => { setError(''); setModelsRevision((revision) => revision + 1); }}
+                onModelChange={setModel} onEffortChange={() => undefined} className='w-full max-w-[320px] align-middle' />
               <Button type='button' disabled={!model || !prompt.trim()} loading={busy} onClick={() => { void generate(); }}>
                 {t('interactiveBlocks.generate')}</Button>
             </> : null}

@@ -16,3 +16,15 @@ body { font-family: Peyda, var(--font-family-body, sans-serif); color: var(--col
 .worker-source textarea { direction: ltr; text-align: left; font-family: monospace; }
 .worker-result { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22rem; overflow: auto; }
 .worker-studio { max-width: 70rem; margin-inline: auto; }
+.worker-studio chatgpt-model-selector {
+  --fill-theme-thick: var(--color-accent);
+  --fill-theme-thick-hover: var(--color-accent);
+  --text-theme: var(--color-text-accent);
+  --text-primary: var(--color-text-primary);
+  --text-secondary: var(--color-text-secondary);
+  --text-tertiary: var(--color-text-disabled);
+  --fill-content: var(--color-background-muted);
+  --fill-content-hover: var(--color-overlay-hover);
+  --surface-primary: var(--color-background-popover);
+  --border-primary: var(--color-border);
+}

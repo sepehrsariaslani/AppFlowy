@@ -1,18 +1,16 @@
-import { motion } from 'framer-motion';
-import { Check } from 'lucide-react';
-import { ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
-import { ReactComponent as AISparksIcon } from '@/assets/icons/ai.svg';
+import {
+  ChatGPTModelSelector,
+  getChatGPTModelSelectorLabels,
+  type ChatGPTSelectorOption,
+  type ChatGPTSelectorStatus,
+} from '@/components/app/agents/ChatGPTModelSelector';
 import { useModelSelectorContext } from '@/components/chat/contexts/model-selector-context';
-import { MESSAGE_VARIANTS } from '@/components/chat/lib/animations';
 import { ModelCache } from '@/components/chat/lib/model-cache';
-import { AvailableModel, toModelDisplayInfo } from '@/components/chat/types/ai-model';
-import { Button } from '@/components/ui/button';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { cn } from '@/lib/utils';
+import { AvailableModel } from '@/components/chat/types/ai-model';
 
 type ModelCatalogState = {
   request: { getModelList: () => Promise<{ models: AvailableModel[] }> };
@@ -38,6 +36,7 @@ function readCatalogModels(value: unknown): AvailableModel[] {
 
       if (typeof desc === 'string') model.metadata = { desc, is_default: is_default === true };
     }
+
     models.push(model);
   }
 
@@ -48,18 +47,14 @@ function readCatalogModels(value: unknown): AvailableModel[] {
 interface ModelSelectorProps {
   className?: string;
   disabled?: boolean;
-  triggerContent?: ReactNode;
 }
 
-export function ModelSelector({ className, disabled, triggerContent }: ModelSelectorProps) {
-  const [open, setOpen] = useState(false);
+export function ModelSelector({ className, disabled }: ModelSelectorProps) {
   const [selectedModel, setSelectedModel] = useState<string>('Auto'); // Start with Auto as default
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [catalog, setCatalog] = useState<ModelCatalogState>();
   const [retry, setRetry] = useState(0);
-  const [searchQuery, setSearchQuery] = useState('');
   const [isInitialized, setIsInitialized] = useState(false);
-  const searchInputRef = useRef<HTMLInputElement>(null);
 
   // Get unified context for model selection
   const context = useModelSelectorContext();
@@ -180,17 +175,6 @@ export function ModelSelector({ className, disabled, triggerContent }: ModelSele
     return () => { cancelled = true; };
   }, [chatId, requestInstance, retry]);
 
-  // Focus search input when popover opens
-  useEffect(() => {
-    if (open && searchInputRef.current) {
-      setTimeout(() => {
-        searchInputRef.current?.focus();
-      }, 100);
-    } else if (!open) {
-      setSearchQuery('');
-    }
-  }, [open]);
-
   const handleSelect = useCallback(
     async (modelName: string) => {
       // Mark as user-initiated to prevent async init from overwriting
@@ -199,7 +183,6 @@ export function ModelSelector({ className, disabled, triggerContent }: ModelSele
 
       // Update UI immediately
       setSelectedModel(modelName);
-      setOpen(false);
 
       // Update context if available (works for both chat and writer contexts)
       // Pass explicit=true to mark this as a user-initiated selection
@@ -226,123 +209,26 @@ export function ModelSelector({ className, disabled, triggerContent }: ModelSele
     [setSelectedModelName, chatId, requestInstance, t]
   );
 
-  const filteredModels = models.filter((model) => {
-    if (!searchQuery) return true;
-    const query = searchQuery.toLowerCase();
-
-    return (
-      model.name.toLowerCase().includes(query) ||
-      model.metadata?.desc?.toLowerCase().includes(query) ||
-      model.provider?.toLowerCase().includes(query)
-    );
-  });
-
   // Use writer's model if in writer context, otherwise use local selected model
   const currentModel = contextSelectedModel || selectedModel;
   const selectedModelData = models.find((m) => m.name === currentModel);
   const displayText = selectedModelData?.name || currentModel || 'Auto';
+  const modelOptions: ChatGPTSelectorOption[] = models.map((model) => ({
+    value: model.name,
+    label: model.name,
+    description: model.metadata?.desc,
+    searchTerms: model.provider,
+  }));
+  const modelStatus: ChatGPTSelectorStatus = !scopedCatalog || scopedCatalog.status === 'loading'
+    ? 'loading'
+    : scopedCatalog.status === 'error' ? 'error' : models.length ? 'ready' : 'empty';
 
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <PopoverTrigger asChild>
-            <Button
-              variant='ghost'
-              className={cn('h-7 gap-1 px-2 text-xs font-normal text-text-secondary', className)}
-              onMouseDown={(e) => e.preventDefault()}
-              disabled={disabled}
-              data-testid='model-selector-button'
-              aria-label={t('chat.modelPicker.label')}
-            >
-              {triggerContent ?? (
-                <>
-                  <AISparksIcon className='h-5 w-5 text-icon-secondary' />
-                  <span className='max-w-[120px] truncate'>{displayText}</span>
-                </>
-              )}
-            </Button>
-          </PopoverTrigger>
-        </TooltipTrigger>
-        <TooltipContent>{t('chat.modelPicker.label')}</TooltipContent>
-      </Tooltip>
-      <PopoverContent asChild className='w-[380px] max-w-[calc(100vw_-_24px)] rounded-lg p-0' align='start' side='top' sideOffset={8}>
-        <motion.div
-          variants={MESSAGE_VARIANTS.getSelectorVariants()}
-          initial='hidden'
-          animate={open ? 'visible' : 'exit'}
-        >
-          {/* Search Input */}
-          <div className='border-b border-border-primary px-3 py-2'>
-            <input
-              ref={searchInputRef}
-              type='text'
-              placeholder={t('chat.modelPicker.search')}
-              aria-label={t('chat.modelPicker.search')}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className='w-full bg-transparent px-2 py-1 text-sm outline-none placeholder:text-text-placeholder'
-              data-testid='model-search-input'
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') {
-                  setOpen(false);
-                }
-              }}
-            />
-          </div>
-
-          {/* Models List */}
-          <div className='appflowy-scrollbar max-h-[380px] overflow-y-auto py-1'>
-            {!scopedCatalog || scopedCatalog.status === 'loading' ? (
-              <div role='status' className='px-3 py-8 text-center text-sm text-text-secondary'>
-                {t('chat.modelPicker.loading')}
-              </div>
-            ) : scopedCatalog.status === 'error' ? (
-              <div className='space-y-2 px-3 py-6 text-center text-sm text-text-secondary'>
-                <p role='status'>{t('chat.modelPicker.loadError')}</p>
-                <Button type='button' variant='ghost' onClick={() => setRetry((value) => value + 1)}>
-                  {t('chat.modelPicker.retry')}
-                </Button>
-              </div>
-            ) : filteredModels.length === 0 ? (
-              <div className='px-3 py-8 text-center text-sm text-text-secondary'>
-                {t(models.length === 0 ? 'chat.modelPicker.empty' : 'chat.modelPicker.noMatch')}
-              </div>
-            ) : (
-              filteredModels.map((model) => {
-                const displayInfo = toModelDisplayInfo(model);
-                const isSelected = currentModel === model.name;
-
-                return (
-                  <button
-                    key={displayInfo.id}
-                    onClick={() => handleSelect(model.name)}
-                    className={cn(
-                      'w-full px-3 py-2.5 text-start transition-colors hover:bg-fill-content-hover',
-                      'group flex items-start justify-between',
-                      'focus:bg-fill-content-hover focus:outline-none',
-                      isSelected && 'bg-fill-content-select'
-                    )}
-                    type='button'
-                    aria-pressed={isSelected}
-                    data-testid={`model-option-${model.name}`}
-                  >
-                    <div className='min-w-0 flex-1'>
-                      <span className={cn('text-sm font-medium', isSelected && 'text-primary')}>{model.name}</span>
-                      {model.metadata?.desc && (
-                        <p className='mt-0.5 truncate pe-2 text-xs text-muted-foreground'>{model.metadata.desc}</p>
-                      )}
-                    </div>
-                    {isSelected && <Check className='ms-2 mt-0.5 h-4 w-4 flex-shrink-0 text-primary' />}
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </motion.div>
-      </PopoverContent>
-    </Popover>
-  );
+  return <ChatGPTModelSelector modelName={displayText} modelOptions={modelOptions} effortOptions={[]}
+    selectedModel={currentModel} selectedEffort='' labels={{
+      ...getChatGPTModelSelectorLabels(t), model: t('chat.modelPicker.label'), dialog: t('chat.modelPicker.label'),
+    }} disabled={disabled ?? false} dir={i18n.dir()} modelOnly modelStatus={modelStatus}
+    onRetryModels={() => setRetry((value) => value + 1)} onModelChange={handleSelect} onEffortChange={() => undefined}
+    className={`min-w-0 max-w-full align-middle ${className ?? ''}`} testId='model-selector-button' />;
 }
 
 export default ModelSelector;

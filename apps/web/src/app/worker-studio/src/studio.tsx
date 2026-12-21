@@ -2,12 +2,14 @@ import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { Layout, LayoutContent, LayoutHeader } from '@astryxdesign/core/Layout';
-import { Heading, Text } from '@astryxdesign/core/Text';
-import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { Selector } from '@astryxdesign/core/Selector';
+import { HStack, VStack } from '@astryxdesign/core/Stack';
+import { Heading, Text } from '@astryxdesign/core/Text';
 import { TextArea } from '@astryxdesign/core/TextArea';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { useEffect, useMemo, useRef, useState } from 'react';
+
+import { ChatGPTModelSelector, type ChatGPTSelectorStatus } from '../../../components/app/agents/ChatGPTModelSelector';
 
 export type StudioInit = {
   type: 'worker-studio-init'; language: 'fa' | 'en'; mode: 'light' | 'dark'; labels: Record<string,string>;
@@ -121,6 +123,7 @@ export function Studio({ init }: { init: StudioInit }) {
   const [models,setModels] = useState<Resource[]>([]);
   const [modelAccount,setModelAccount] = useState('');
   const [modelStatus,setModelStatus] = useState<'loading'|'ready'|'disconnected'|'reconnect'|'empty'|'budget'|'unavailable'>('loading');
+  const [modelRevision,setModelRevision] = useState(0);
   const [examples,setExamples] = useState<string[]>([]);
   const [example,setExample] = useState('');
   const [model,setModel] = useState('');
@@ -147,7 +150,16 @@ export function Studio({ init }: { init: StudioInit }) {
   useEffect(() => { setTarget(''); setRowId(''); },[activePlacement]);
   useEffect(() => {
     let active = true;
-    void rpc('examples').then(result => { if (active) setExamples(result as string[]); },() => {});
+
+    void rpc('examples').then(result => { if (active) setExamples(result as string[]); },() => undefined);
+    return () => { active = false; };
+  },[]);
+  useEffect(() => {
+    let active = true;
+
+    setModelStatus('loading');
+    setModels([]);
+    setModelAccount('');
     void rpc('models').then(result => {
       if (active) {
         const response = result as {models:Resource[];accountName?:string};
@@ -164,7 +176,7 @@ export function Studio({ init }: { init: StudioInit }) {
         : code === 'budget_exhausted' ? 'budget' : 'unavailable');
     });
     return () => { active = false; };
-  },[]);
+  },[modelRevision]);
   const owner = useRef(0);
   const run = async (action: () => Promise<void>) => {
     const current = ++owner.current;
@@ -189,6 +201,16 @@ export function Studio({ init }: { init: StudioInit }) {
     setSelected(result.id); setVersion(result.version); setOutput(pretty(result)); await refresh();
   });
   const show = (operation: string, value?: unknown) => run(async () => { setOutput(pretty(await rpc(operation,value))); });
+  const modelPickerStatus: ChatGPTSelectorStatus = modelStatus === 'loading' ? 'loading'
+    : modelStatus === 'ready' ? 'ready' : modelStatus === 'empty' ? 'empty' : 'error';
+  const modelPickerLabels = {
+    model: l('model'), effort: l('model'), dialog: l('model'),
+    speed: l('model'), speedUnavailable: l('aiModelsUnavailable'),
+    advanced: l('model'), faster: l('model'), smarter: l('model'), usageWarning: l('generationNotice'),
+    modelIntelligence: l('model'), sliderDescription: l('generationNotice'), backToSettings: l('model'),
+    search: l('searchResource'), loading: l('aiModelsLoading'), loadError: l('aiModelsUnavailable'),
+    empty: l('aiModelsEmpty'), noMatch: l('noResources'), retry: l('retry'),
+  };
   return <main className='worker-studio'>
     <Layout height='auto' contentWidth={960} header={<LayoutHeader hasDivider>
       <VStack gap={1}><Heading level={1}>{l('studio')}</Heading><Text>{l('studioNotice')}</Text></VStack>
@@ -211,8 +233,12 @@ export function Studio({ init }: { init: StudioInit }) {
         <Heading level={2}>{l('generate')}</Heading>
         <Text>{l('generationNotice')}</Text>
         {modelStatus === 'ready' && modelAccount && <Text>{l('usingAIAccount')} · <bdi dir='auto'>{modelAccount}</bdi></Text>}
-        <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')} label={l('model')} value={model} onChange={v => setModel(v ?? '')}
-          options={models.map(item => ({value:item.id,label:item.name}))} isDisabled={busy} />
+        <ChatGPTModelSelector modelName={models.find(item => item.id === model)?.name ?? (model || l('select'))}
+          modelOptions={models.map(item => ({value:item.id,label:item.name}))} effortOptions={[]}
+          selectedModel={model} selectedEffort='' labels={modelPickerLabels} disabled={busy}
+          dir={init.language === 'fa' ? 'rtl' : 'ltr'} modelOnly modelStatus={modelPickerStatus}
+          onRetryModels={() => setModelRevision(revision => revision + 1)}
+          onModelChange={setModel} onEffortChange={() => undefined} className='w-full max-w-[320px] align-middle' />
         {modelStatus !== 'ready' && <Banner title={l(modelStatus === 'loading' ? 'aiModelsLoading'
           : modelStatus === 'disconnected' ? 'aiConnectionRequired' : modelStatus === 'reconnect' ? 'aiReconnectRequired'
             : modelStatus === 'empty' ? 'aiModelsEmpty' : modelStatus === 'budget' ? 'aiBudgetExhausted' : 'aiModelsUnavailable')}

@@ -17,7 +17,7 @@ const labels = [
   'placement','block','view','page','row','database','searchResource','configuration','select','noResources',
   'examples','loadExample','movieCarousel','diaryBook','imageMap','replaceDraftNotice',
   'shareSource','shareSourceNotice','shareComponentNotice','aiConnectionRequired','aiReconnectRequired','aiModelsEmpty',
-  'aiModelsUnavailable','aiModelsLoading','manageAIAccount','aiBudgetExhausted','usingAIAccount',
+  'aiModelsUnavailable','aiModelsLoading','manageAIAccount','aiBudgetExhausted','usingAIAccount','retry',
 ] as const;
 const modelErrorCodes = ['chatgpt_disconnected','provider_reconnect','model_unavailable','budget_exhausted'] as const;
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value));

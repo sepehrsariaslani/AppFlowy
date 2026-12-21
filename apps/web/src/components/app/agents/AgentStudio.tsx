@@ -16,7 +16,13 @@ import { WorkerStudioDialog } from '@/components/workers/WorkerStudioDialog';
 
 import { AgentError, agentApi, type Agent, type AgentData, type AttachmentInfo, type ChatAttachment, type Connection, type Item, type Named, type Run, type RunEvent, type Status, type Trigger, notifyAgentsChanged, saveItem, streamRun } from './api';
 import { readChatAttachment } from './attachments';
-import { ChatGPTModelSelector, type ChatGPTModelSelectorHandle, type ChatGPTSelectorOption } from './ChatGPTModelSelector';
+import {
+  ChatGPTModelSelector,
+  getChatGPTModelSelectorLabels,
+  type ChatGPTModelSelectorHandle,
+  type ChatGPTSelectorOption,
+  type ChatGPTSelectorStatus,
+} from './ChatGPTModelSelector';
 import { useAgentTranslation as useTranslation } from './i18n';
 import { MessageMarkdown } from './MessageMarkdown';
 import { useAgentNav, type Area } from './navigation';
@@ -447,7 +453,9 @@ function AgentEditor({ workspace, id }: { workspace: string; id: string }) {
   const existing = useLoad<Agent>(workspace, id === 'new' ? '' : 'objects/agent/' + id);
   const status = useLoad<Status>(workspace,'status');
   const skills = useLoad<Named[]>(workspace,'objects/skill');
-  const models = useLoad<Model[]>(workspace,status.value?.connections.some(c => c.data.provider === 'chatgpt') ? 'models' : '');
+  const [modelsRevision, setModelsRevision] = useState(0);
+  const hasChatGPTConnection = Boolean(status.value?.connections.some(c => c.data.provider === 'chatgpt'));
+  const models = useLoad<Model[]>(workspace,hasChatGPTConnection ? 'models' : '',modelsRevision);
   const sources = useOutlineSources();
   const [sourceId, setSourceId] = useState('');
   const [draft, setDraft] = useState<AgentData>({ ...blank });
@@ -495,16 +503,36 @@ function AgentEditor({ workspace, id }: { workspace: string; id: string }) {
     catch { setError(true); }
   };
 
+  const modelOptions: ChatGPTSelectorOption[] = [
+    { value: '', label: t('agentStudio.selectModel') },
+    ...(draft.model && !models.value?.some(model => model.id === draft.model)
+      ? [{ value: draft.model, label: draft.model }]
+      : []),
+    ...(models.value ?? []).map(model => ({
+      value: model.id,
+      label: model.name + (model.hidden ? ' · ' + t('agentStudio.additionalModel') : ''),
+    })),
+  ];
+  const modelStatus: ChatGPTSelectorStatus = !status.value && !status.error ? 'loading'
+    : models.error ? 'error'
+      : !hasChatGPTConnection ? 'ready'
+        : models.value === undefined ? 'loading'
+          : models.value.length ? 'ready' : 'empty';
+
   if (id !== 'new' && !existing.value) return existing.error ? <ErrorMessage /> : null;
   return <div className='flex flex-col gap-4'>
     <Field label={t('agentStudio.name')}><Input size='md' value={draft.name} onChange={e => change('name',e.target.value)} /></Field>
     <Field label={t('agentStudio.description')}><Input size='md' value={draft.description} onChange={e => change('description',e.target.value)} /></Field>
     <Field label={t('agentStudio.instructions')}><textarea className={fieldClass} rows={6} dir='auto' value={draft.instructions} onChange={e => change('instructions',e.target.value)} /></Field>
-    <Field label={t('agentStudio.model')}><select className={fieldClass} value={draft.model} onChange={e => change('model',e.target.value)}>
-      <option value=''>{t('agentStudio.selectModel')}</option>
-      {draft.model && !models.value?.some(m => m.id === draft.model) && <option value={draft.model}>{draft.model}</option>}
-      {models.value?.map(m => <option key={m.id} value={m.id}>{m.name}{m.hidden ? ' · '+t('agentStudio.additionalModel') : ''}</option>)}
-    </select></Field>
+    <Field label={t('agentStudio.model')}>
+      <ChatGPTModelSelector modelName={models.value?.find(model => model.id === draft.model)?.name ?? draft.model ?? t('agentStudio.selectModel')}
+        modelOptions={modelOptions} effortOptions={[]} selectedModel={draft.model} selectedEffort=''
+        labels={{ ...getChatGPTModelSelectorLabels(t), model: t('agentStudio.model'), dialog: t('agentStudio.model') }}
+        disabled={busy} dir='auto' modelOnly modelStatus={modelStatus}
+        onRetryModels={() => setModelsRevision(value => value + 1)}
+        onModelChange={value => change('model', value)} onEffortChange={() => undefined}
+        className='w-full max-w-[320px] align-middle' />
+    </Field>
     <Check label={t('agentStudio.workspaceAccess')} checked={draft.workspaceAccess} onChange={() => {
       const enabled = !draft.workspaceAccess;
 
@@ -586,6 +614,7 @@ type ChatComposerProps = {
   connected: boolean;
   agentChat: boolean;
   models?: Model[];
+  modelStatus: ChatGPTSelectorStatus;
   selectedModel?: Model;
   effectiveModel: string;
   selectedEffort: string;
@@ -595,6 +624,7 @@ type ChatComposerProps = {
   onAddFiles: (files: File[]) => void;
   onRemoveAttachment: (index: number) => void;
   onModelChange: (value: string) => void;
+  onRetryModels: () => void;
   onEffortChange: (value: string) => void;
   onModeChange: (value: ChatMode) => void;
   onSkillsChange: (value: Named[]) => void;
@@ -608,8 +638,8 @@ type ComposerMenu = { kind: 'command' | 'mention'; query: string; start: number;
 type ComposerOption = { id: string; label: string; description: string; skill?: Named };
 
 function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, active, stopping, connected,
-  agentChat, models, selectedModel, effectiveModel, selectedEffort, mode, skills, selectedSkills,
-  onAddFiles, onRemoveAttachment, onModelChange, onEffortChange, onModeChange, onSkillsChange, onReplaceText,
+  agentChat, models, modelStatus, selectedModel, effectiveModel, selectedEffort, mode, skills, selectedSkills,
+  onAddFiles, onRemoveAttachment, onModelChange, onRetryModels, onEffortChange, onModeChange, onSkillsChange, onReplaceText,
   onDictationText, onStop }: ChatComposerProps) {
   const { t, i18n } = useTranslation();
   const [dragging,setDragging] = useState(false);
@@ -762,21 +792,12 @@ function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, a
       <Button type='button' variant='ghost' size='icon' className='h-10 min-h-10 w-10 min-w-10 shrink-0 rounded-full'
         disabled={readingFiles || busy} aria-label={t('agentStudio.addAttachment')} title={t('agentStudio.attachmentHelp')}
         onClick={() => fileInput.current?.click()}><Paperclip size={16} aria-hidden='true' /></Button>
-      {connected && models?.length ? <ChatGPTModelSelector ref={modelPickerRef}
-        modelName={selectedModel?.name ?? (agentChat ? t('agentStudio.agentDefaultModel') : '')}
+      {connected && <ChatGPTModelSelector ref={modelPickerRef}
+        modelName={selectedModel?.name ?? (agentChat ? t('agentStudio.agentDefaultModel') : t('agentStudio.loadingModels'))}
         modelOptions={modelOptions} effortOptions={effortOptions} selectedModel={effectiveModel} selectedEffort={selectedEffort}
-        labels={{
-          model:t('agentStudio.model'), effort:t('agentStudio.effort'),
-          dialog:t('agentStudio.model') + ' · ' + t('agentStudio.effort'),
-          speed:t('agentStudio.speed'), speedUnavailable:t('agentStudio.speedUnavailable'),
-          advanced:t('agentStudio.advanced'), faster:t('agentStudio.faster'), smarter:t('agentStudio.smarter'),
-          usageWarning:t('agentStudio.usageWarning'), modelIntelligence:t('agentStudio.modelIntelligence'),
-          sliderDescription:t('agentStudio.sliderDescription'), backToSettings:t('agentStudio.backToSettings'),
-        }}
-        disabled={busy || active} dir={i18n.dir()} onModelChange={onModelChange} onEffortChange={onEffortChange} />
-        : connected && <span role='status' className='min-w-0 flex-1 truncate text-xs text-text-secondary'>
-        {t(models ? 'agentStudio.noChatModels' : 'agentStudio.loadingModels')}
-      </span>}
+        labels={getChatGPTModelSelectorLabels(t)}
+        disabled={busy || active} dir={i18n.dir()} modelStatus={modelStatus} onRetryModels={onRetryModels}
+        onModelChange={onModelChange} onEffortChange={onEffortChange} />}
       <div className='flex shrink-0 items-center gap-0.5'>
         <LocalModelDictation onTranscript={onDictationText} disabled={busy || active || readingFiles}
           size='icon' className='h-10 min-h-10 w-10 min-w-10 rounded-full' />
@@ -1212,10 +1233,12 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate }: {
   const composerProps: ChatComposerProps = {
     fileInput,attachments,fileError,readingFiles,busy,active,stopping,connected,agentChat,
     mode:chatMode,skills:availableSkills,selectedSkills,
-    models:models.value,selectedModel,effectiveModel,selectedEffort,
+    models:models.value,modelStatus:models.error ? 'error' : models.value === undefined ? 'loading' : models.value.length ? 'ready' : 'empty',
+    selectedModel,effectiveModel,selectedEffort,
     onAddFiles:files => void addFiles(files),
     onRemoveAttachment:index => setAttachments(old => old.filter((_,current) => current!==index)),
     onModelChange:value => { setModel(value); setModelTouched(true); setEffort(''); },
+    onRetryModels:() => { setError(''); setConnectionRevision(value => value + 1); },
     onEffortChange:setEffort,
     onModeChange:changeChatMode,
     onSkillsChange:changeSelectedSkills,
@@ -1546,7 +1569,8 @@ function DefaultModelPreference({ workspace, revision, refresh }: { workspace: s
   const settings = useLoad<Item<AgentSettings>[]>(workspace,'objects/settings',revision);
   const status = useLoad<Status>(workspace,'status',revision);
   const connected = Boolean(status.value?.activeChatgptId);
-  const models = useLoad<Model[]>(workspace,connected ? 'models' : '',revision);
+  const [modelsRevision, setModelsRevision] = useState(0);
+  const models = useLoad<Model[]>(workspace,connected ? 'models' : '',revision + modelsRevision);
   const [selected,setSelected] = useState('');
   const [saving,setSaving] = useState(false);
   const [saved,setSaved] = useState(false);
@@ -1576,6 +1600,17 @@ function DefaultModelPreference({ workspace, revision, refresh }: { workspace: s
   };
 
   const modelAvailable = !selected || Boolean(models.value?.some(model => model.id === selected));
+  const modelOptions: ChatGPTSelectorOption[] = [
+    { value: '', label: t('agentStudio.automaticModel') },
+    ...(!modelAvailable && selected ? [{ value: selected, label: t('agentStudio.defaultModelUnavailable') + ': ' + selected }] : []),
+    ...(models.value ?? []).map(model => ({
+      value: model.id,
+      label: model.name + (model.hidden ? ' · ' + t('agentStudio.additionalModel') : ''),
+    })),
+  ];
+  const modelStatus: ChatGPTSelectorStatus = models.error ? 'error'
+    : models.value === undefined ? 'loading'
+      : models.value.length ? 'ready' : 'empty';
 
   return <section className='flex flex-col gap-3 rounded-xl border border-border-primary bg-background-primary p-4'>
     <div>
@@ -1584,17 +1619,16 @@ function DefaultModelPreference({ workspace, revision, refresh }: { workspace: s
     </div>
     {status.value === undefined && !status.error ? <p role='status' className='text-sm text-text-secondary'>{t('agentStudio.loading')}</p>
       : !connected ? <p role='status' className='text-sm text-text-secondary'>{t('agentStudio.defaultModelConnectHelp')}</p>
-        : models.error ? <ErrorMessage code='model_unavailable' />
-          : models.value === undefined ? <p role='status' className='text-sm text-text-secondary'>{t('agentStudio.loadingModels')}</p>
-            : models.value.length === 0 ? <p className='text-sm text-text-secondary'>{t('agentStudio.noChatModels')}</p>
-            : <div className='flex flex-wrap items-end gap-3'>
+        : <div className='flex flex-wrap items-end gap-3'>
               <Field label={t('agentStudio.defaultModel')}>
-                <select className={fieldClass} aria-label={t('agentStudio.defaultModel')} value={selected}
-                  disabled={!settings.value || saving} onChange={event => { setSelected(event.target.value); setSaved(false); }}>
-                  <option value=''>{t('agentStudio.automaticModel')}</option>
-                  {!modelAvailable && <option value={selected}>{t('agentStudio.defaultModelUnavailable')}: {selected}</option>}
-                  {models.value.map(model => <option key={model.id} value={model.id}>{model.name}{model.hidden ? ' · '+t('agentStudio.additionalModel') : ''}</option>)}
-                </select>
+                <ChatGPTModelSelector modelName={models.value?.find(model => model.id === selected)?.name
+                  ?? (!modelAvailable ? t('agentStudio.defaultModelUnavailable') + ': ' + selected : t('agentStudio.automaticModel'))}
+                  modelOptions={modelOptions} effortOptions={[]} selectedModel={selected} selectedEffort=''
+                  labels={{ ...getChatGPTModelSelectorLabels(t), model: t('agentStudio.defaultModel'), dialog: t('agentStudio.defaultModel') }}
+                  disabled={!settings.value || saving} dir='auto' modelOnly modelStatus={modelStatus}
+                  onRetryModels={() => setModelsRevision(value => value + 1)}
+                  onModelChange={value => { setSelected(value); setSaved(false); }} onEffortChange={() => undefined}
+                  className='w-full min-w-[180px] max-w-[320px] align-middle' />
               </Field>
               <Button disabled={!settings.value || saving || selected === currentModel || !modelAvailable}
                 onClick={() => void save()}>{saving ? t('agentStudio.saving') : t('agentStudio.save')}</Button>

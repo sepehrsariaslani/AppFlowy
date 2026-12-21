@@ -3,7 +3,7 @@ export {};
 declare global {
   interface HTMLElementTagNameMap {
     'chatgpt-model-selector': HTMLElement & {
-      modelOptions: Array<{ value: string; label: string }>;
+      modelOptions: Array<{ value: string; label: string; description?: string; searchTerms?: string }>;
       effortOptions: Array<{ value: string; label: string }>;
       selectedModel: string;
       selectedEffort: string;
@@ -20,9 +20,17 @@ declare global {
         modelIntelligence: string;
         sliderDescription: string;
         backToSettings: string;
+        search: string;
+        loading: string;
+        loadError: string;
+        empty: string;
+        noMatch: string;
+        retry: string;
       };
       disabled: boolean;
-      openSelection: (type: 'model' | 'effort', returnView?: 'menu' | 'advanced') => void;
+      modelOnly: boolean;
+      modelStatus: 'loading' | 'ready' | 'empty' | 'error';
+      openSelection: (type: 'model' | 'effort', returnView?: 'menu' | 'advanced' | 'close') => void;
     };
   }
 }

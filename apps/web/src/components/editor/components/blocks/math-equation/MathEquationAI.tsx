@@ -7,8 +7,6 @@ import { YjsEditor } from '@/application/slate-yjs';
 import { CustomEditor } from '@/application/slate-yjs/command';
 import { findSlateEntryByBlockId } from '@/application/slate-yjs/utils/editor';
 import { ReactComponent as AcceptIcon } from '@/assets/icons/math-equation/accept.svg';
-import { ReactComponent as AIIcon } from '@/assets/icons/math-equation/ai-group.svg';
-import { ReactComponent as ArrowDownIcon } from '@/assets/icons/math-equation/arrow-down.svg';
 import { ReactComponent as DismissIcon } from '@/assets/icons/math-equation/dismiss.svg';
 import { ReactComponent as InsertIcon } from '@/assets/icons/math-equation/insert.svg';
 import { ReactComponent as RetryIcon } from '@/assets/icons/math-equation/retry.svg';
@@ -250,19 +248,7 @@ export default function MathEquationAI({
           />
           <div className='flex items-center justify-between'>
             <ModelSelectorContext.Provider value={modelContext}>
-              <ModelSelector
-                className='gap-0 p-1'
-                triggerContent={
-                  <>
-                    <span className='relative h-5 w-5'>
-                      <span className='absolute left-[3px] top-0.5'>
-                        <AIIcon width={15.0013} height={16} />
-                      </span>
-                    </span>
-                    <ArrowDownIcon width={12} height={20} />
-                  </>
-                }
-              />
+              <ModelSelector className='gap-0 p-1' />
             </ModelSelectorContext.Provider>
             <div className='flex gap-2'>
               {!answer && !error && !complete && (

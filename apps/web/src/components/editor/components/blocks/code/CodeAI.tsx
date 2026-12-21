@@ -10,8 +10,6 @@ import { CustomEditor } from '@/application/slate-yjs/command';
 import { findSlateEntryByBlockId } from '@/application/slate-yjs/utils/editor';
 import { BlockType } from '@/application/types';
 import { ReactComponent as AcceptIcon } from '@/assets/icons/code-block/accept.svg';
-import { ReactComponent as AIIcon } from '@/assets/icons/code-block/ai-group.svg';
-import { ReactComponent as ArrowDownIcon } from '@/assets/icons/code-block/arrow-down.svg';
 import { ReactComponent as DismissIcon } from '@/assets/icons/code-block/dismiss.svg';
 import { ReactComponent as InsertIcon } from '@/assets/icons/code-block/insert.svg';
 import { ReactComponent as RetryIcon } from '@/assets/icons/code-block/retry.svg';
@@ -303,19 +301,7 @@ export default function CodeAI({
           />
           <div className='flex items-center justify-between'>
             <ModelSelectorContext.Provider value={modelContext}>
-              <ModelSelector
-                className='gap-0 p-1'
-                triggerContent={
-                  <>
-                    <span className='relative h-5 w-5'>
-                      <span className='absolute left-[3px] top-0.5'>
-                        <AIIcon width={15.0013} height={16} />
-                      </span>
-                    </span>
-                    <ArrowDownIcon width={12} height={20} />
-                  </>
-                }
-              />
+              <ModelSelector className='gap-0 p-1' />
             </ModelSelectorContext.Provider>
             <div className='flex gap-2'>
               {!answer && !error && !complete && (

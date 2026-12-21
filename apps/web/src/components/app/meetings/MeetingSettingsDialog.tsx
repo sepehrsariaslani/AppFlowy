@@ -14,6 +14,7 @@ import {
   type LocalMeetingASRLanguage,
   type MeetingTranscriptionProvider,
 } from '@/application/integrations/local-meeting-asr';
+import { ChatGPTModelSelector, getChatGPTModelSelectorLabels } from '@/components/app/agents/ChatGPTModelSelector';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -51,6 +52,7 @@ export function MeetingSettingsDialog({
   useEffect(() => {
     if (!open) return;
     const config = readLocalMeetingASRConfig();
+
     setProvider(readMeetingTranscriptionProvider());
     setOrigin(config?.origin ?? DEFAULT_LOCAL_MEETING_ASR_ORIGIN);
     setToken(config?.token ?? '');
@@ -66,12 +68,14 @@ export function MeetingSettingsDialog({
     setError('');
     try {
       const status = await checkLocalMeetingASR({ origin, token, modelId });
+
       setModels(status.models);
       setModelId(status.modelId);
       setModelName(status.modelName);
     } catch (failure) {
       setModelName('');
       const code = failure instanceof Error ? failure.message : 'connection-failed';
+
       setError(t(`meetings.settings.errors.${code}`, { defaultValue: t('meetings.settings.errors.connection-failed') }));
     } finally {
       setChecking(false);
@@ -84,17 +88,21 @@ export function MeetingSettingsDialog({
     try {
       if (provider === 'local') {
         const status = await checkLocalMeetingASR({ origin, token, modelId });
+
         saveLocalMeetingASRConfig({ origin, token, modelId: status.modelId });
         saveLocalMeetingASRLanguage(language);
         setModels(status.models);
         setModelId(status.modelId);
         setModelName(status.modelName);
       }
+
       saveMeetingTranscriptionProvider(provider);
+
       onOpenChange(false);
       onSaved?.();
     } catch (failure) {
       const code = failure instanceof Error ? failure.message : 'connection-failed';
+
       setError(t(`meetings.settings.errors.${code}`, { defaultValue: t('meetings.settings.errors.connection-failed') }));
     } finally {
       setSaving(false);
@@ -130,13 +138,28 @@ export function MeetingSettingsDialog({
               <Input value={token} onChange={(event) => { setToken(event.target.value); setModelName(''); }} type='password' autoComplete='off' dir='ltr' />
             </label>
             {models.length > 1 && (
-              <label className='flex flex-col gap-1 text-sm text-text-secondary'>
-                {t('meetings.settings.model')}
-                <select className='h-10 rounded-md border border-border-primary bg-bg-body px-3 text-text-primary'
-                  value={modelId} onChange={(event) => { setModelId(event.target.value); setModelName(''); }}>
-                  {models.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                </select>
-              </label>
+              <div className='flex flex-col gap-1 text-sm text-text-secondary'>
+                <span>{t('meetings.settings.model')}</span>
+                <ChatGPTModelSelector
+                  modelName={models.find((model) => model.id === modelId)?.name ?? modelName ?? modelId}
+                  modelOptions={models.map((model) => ({ value: model.id, label: model.name }))}
+                  effortOptions={[]}
+                  selectedModel={modelId}
+                  selectedEffort=''
+                  labels={{ ...getChatGPTModelSelectorLabels(t), model: t('meetings.settings.model'), dialog: t('meetings.settings.model') }}
+                  disabled={checking || saving}
+                  dir={i18n.dir()}
+                  modelOnly
+                  modelStatus='ready'
+                  onModelChange={(value) => {
+                    setModelId(value);
+                    setModelName(models.find((model) => model.id === value)?.name ?? '');
+                  }}
+                  onEffortChange={() => undefined}
+                  className='w-full max-w-[320px] align-middle'
+                  testId='meeting-asr-model'
+                />
+              </div>
             )}
             <label className='flex flex-col gap-1 text-sm text-text-secondary'>
               {t('meetings.settings.language')}

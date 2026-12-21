@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Orb } from 'orb-ui';
 
+import { mockResizeObserver } from '@/__mocks__/resizeObserver';
 import {
   LOCAL_MEETING_ASR_MODEL_KEY,
   LOCAL_MEETING_ASR_ORIGIN_KEY,
@@ -15,6 +16,8 @@ jest.mock('orb-ui', () => ({ Orb: jest.fn(() => null) }));
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en', dir: () => 'ltr' } }),
 }));
+
+mockResizeObserver();
 
 describe('LocalModelDictation voice activity', () => {
   const getUserMedia = jest.fn();
@@ -70,6 +73,7 @@ describe('LocalModelDictation voice activity', () => {
   });
 
   afterEach(() => {
+    jest.restoreAllMocks();
     cleanup();
   });
 
@@ -90,5 +94,33 @@ describe('LocalModelDictation voice activity', () => {
       interactive: false,
     });
     expect(orbProps?.signal?.inputVolume).toBeCloseTo(0.5);
+  });
+
+  it('keeps the connected ASR model list available for selection in its settings', async () => {
+    const fetch = jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        processing: { asr: true },
+        models: [{ id: 'whisper.gguf', name: 'Whisper' }, { id: 'parakeet.gguf', name: 'Parakeet' }],
+      }),
+    } as Response);
+
+    render(<LocalModelDictation onTranscript={jest.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'localDictation.settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'localDictation.connect' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    fireEvent.click(screen.getByRole('button', { name: 'localDictation.settings' }));
+    const selector = document.querySelector('chatgpt-model-selector');
+
+    await waitFor(() => expect(selector?.shadowRoot?.querySelector('.model-v')?.textContent).toBe('Whisper'));
+    fireEvent.click(selector?.shadowRoot?.querySelector('.pill') as HTMLButtonElement);
+    fireEvent.click(Array.from(selector!.shadowRoot!.querySelectorAll<HTMLButtonElement>('.selection-option'))
+      .find((button) => button.dataset.value === 'parakeet.gguf')!);
+    fireEvent.click(screen.getByRole('button', { name: 'localDictation.connect' }));
+
+    await waitFor(() => expect(localStorage.getItem(LOCAL_MEETING_ASR_MODEL_KEY)).toBe('parakeet.gguf'));
   });
 });

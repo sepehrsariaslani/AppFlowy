@@ -9,8 +9,6 @@ import { YjsEditor } from '@/application/slate-yjs';
 import { YHistoryEditor } from '@/application/slate-yjs/plugins/withHistory';
 import { findSlateEntryByBlockId } from '@/application/slate-yjs/utils/editor';
 import { ReactComponent as EarthIcon } from '@/assets/icons/earth.svg';
-import { ReactComponent as AIIcon } from '@/assets/icons/math-equation/ai-group.svg';
-import { ReactComponent as ArrowDownIcon } from '@/assets/icons/math-equation/arrow-down.svg';
 import { ReactComponent as DismissIcon } from '@/assets/icons/math-equation/dismiss.svg';
 import { ReactComponent as InsertIcon } from '@/assets/icons/math-equation/insert.svg';
 import { ReactComponent as RetryIcon } from '@/assets/icons/math-equation/retry.svg';
@@ -290,19 +288,7 @@ export default function MediaAssistant({
             <div className='mx-2 mb-1 flex h-8 items-center justify-between'>
               <div className='flex items-center gap-1'>
                 <ModelSelectorContext.Provider value={modelContext}>
-                  <ModelSelector
-                    className='gap-0 p-1'
-                    triggerContent={
-                      <>
-                        <span className='relative h-5 w-5'>
-                          <span className='absolute left-[3px] top-0.5'>
-                            <AIIcon width={15.0013} height={16} />
-                          </span>
-                        </span>
-                        <ArrowDownIcon width={12} height={20} />
-                      </>
-                    }
-                  />
+                  <ModelSelector className='gap-0 p-1' />
                 </ModelSelectorContext.Provider>
                 <Tooltip>
                   <TooltipTrigger asChild>

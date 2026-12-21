@@ -14,6 +14,7 @@ let mockArea: 'agents' | 'chats' | 'connections' = 'chats';
 
 jest.mock('@/components/app/app.hooks', () => ({ useAppOutline: () => [] }));
 jest.mock('@/components/main/app.hooks', () => ({ useCurrentUserOptional: () => ({ id:'user' }) }));
+jest.mock('@/components/workers/WorkerStudioDialog', () => ({ WorkerStudioDialog: () => null }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n:{ language:'fa', dir:()=>'rtl' } }) }));
 jest.mock('../navigation', () => ({
   useAgentNav: () => ({ workspace:'workspace', area:mockArea, item:mockItem, go:mockGo }),
@@ -153,10 +154,15 @@ it('removes the usage tab and saves a personal default model without resetting w
 
   render(<AgentStudio />);
 
-  const selector = await screen.findByRole('combobox', { name:'agentStudio.defaultModel' });
+  const selector = await waitForModelSelector('Model 1');
 
   expect(screen.queryByRole('button', { name:'agentStudio.usage' })).toBeNull();
-  fireEvent.change(selector, { target:{ value:'model-2' } });
+  const selectorShadow = selector.shadowRoot!;
+
+  fireEvent.click(selectorShadow.querySelector('.pill') as HTMLButtonElement);
+  fireEvent.click(Array.from(selectorShadow.querySelectorAll<HTMLButtonElement>('.selection-option'))
+    .find(button => button.dataset.value === 'model-2')!);
+  expect(selectorShadow.querySelector('.model-v')?.textContent).toBe('Model 2');
   fireEvent.click(within(screen.getByRole('heading',{name:'agentStudio.defaultModelTitle'}).closest('section')!)
     .getByRole('button',{name:'agentStudio.save'}));
 
@@ -399,10 +405,10 @@ it('gives a new agent workspace scope and selects the available built-in tools',
 
   const workspaceAccess=await screen.findByRole('checkbox',{name:'agentStudio.workspaceAccess'});
 
-  await waitFor(()=>expect((workspaceAccess as HTMLInputElement).checked).toBe(true));
-  for (const name of toolNames) {
-    expect((screen.getByRole('checkbox',{name:'agentStudio.tool.'+name})).checked).toBe(true);
-  }
+  await waitFor(() => {
+    expect((workspaceAccess as HTMLInputElement).checked).toBe(true);
+    expect(toolNames.filter(name => !screen.getByRole('checkbox',{name:'agentStudio.tool.'+name}).checked)).toEqual([]);
+  });
 });
 
 it('preserves the access scope and selected tools of an existing agent', async () => {
@@ -413,7 +419,8 @@ it('preserves the access scope and selected tools of an existing agent', async (
     connections:[],tools:['read_chat'],sources:[],workspaceAccess:true,autoSkills:false,memory:'',memoryEnabled:false,maxSteps:8}};
 
   mockApi.mockImplementation((_workspace: string, path: string) => {
-    if (path==='status') return Promise.resolve({...status,tools:toolNames.map(name=>({name}))});
+    if (path==='status') return Promise.resolve({...status,activeChatgptId:'account',connections:[{data:{provider:'chatgpt'}}],tools:toolNames.map(name=>({name}))});
+    if (path==='models') return Promise.resolve([{id:'model-1',name:'Model 1'},{id:'model-2',name:'Model 2'}]);
     if (path==='objects/agent/agent-1') return Promise.resolve(existing);
     if (path==='objects/skill') return Promise.resolve([]);
     return Promise.resolve({});
@@ -425,6 +432,13 @@ it('preserves the access scope and selected tools of an existing agent', async (
   expect((screen.getByRole('checkbox',{name:'agentStudio.tool.read_chat'})).checked).toBe(true);
   expect((screen.getByRole('checkbox',{name:'agentStudio.tool.list_chats'})).checked).toBe(false);
   expect((screen.getByRole('checkbox',{name:'agentStudio.tool.search_pages'})).checked).toBe(false);
+  const modelPicker = await waitForModelSelector('agentStudio.selectModel');
+
+  fireEvent.click(modelPicker.shadowRoot!.querySelector('.pill') as HTMLButtonElement);
+  fireEvent.click(Array.from(modelPicker.shadowRoot!.querySelectorAll<HTMLButtonElement>('.selection-option'))
+    .find(button => button.dataset.value === 'model-2')!);
+  fireEvent.click(screen.getByRole('button',{name:'agentStudio.save'}));
+  await waitFor(()=>expect(mockSave).toHaveBeenCalledWith('workspace','agent',expect.objectContaining({model:'model-2'}),existing));
 });
 
 it('lets a chat grant workspace reading and choose a one-approval-per-run write policy', async () => {

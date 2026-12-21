@@ -12,6 +12,7 @@ import {
   type LocalMeetingASRConfig,
 } from '@/application/integrations/local-meeting-asr';
 import { getFloat32InputLevel } from '@/application/integrations/voice-activity';
+import { ChatGPTModelSelector, getChatGPTModelSelectorLabels } from '@/components/app/agents/ChatGPTModelSelector';
 import { VoiceActivityOrb } from '@/components/shared/VoiceActivityOrb';
 import { Button } from '@/components/ui/button';
 import {
@@ -159,7 +160,6 @@ export function LocalModelDictation({ onTranscript, disabled = false, size = 'ic
     setOriginInput(config?.origin ?? DEFAULT_LOCAL_MEETING_ASR_ORIGIN);
     setTokenInput(config?.token ?? '');
     setModelInput(config?.modelId ?? '');
-    setModels([]);
     setErrorKey('');
     setSettingsOpen(true);
   };
@@ -439,13 +439,16 @@ export function LocalModelDictation({ onTranscript, disabled = false, size = 'ic
                 onChange={(event) => setTokenInput(event.target.value)} />
             </label>
             {models.length > 1 && (
-              <label htmlFor='local-asr-model' className='grid gap-1 text-sm text-text-primary'>
-                {t('localDictation.model')}
-                <select id='local-asr-model' className='h-10 rounded-md border border-border-primary bg-bg-body px-3 text-text-primary'
-                  value={modelInput} onChange={(event) => setModelInput(event.target.value)}>
-                  {models.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
-                </select>
-              </label>
+              <div className='grid gap-1 text-sm text-text-primary'>
+                <span>{t('localDictation.model')}</span>
+                <ChatGPTModelSelector modelName={models.find((model) => model.id === modelInput)?.name ?? modelInput}
+                  modelOptions={models.map((model) => ({ value: model.id, label: model.name }))} effortOptions={[]}
+                  selectedModel={modelInput} selectedEffort=''
+                  labels={{ ...getChatGPTModelSelectorLabels(t), model: t('localDictation.model'), dialog: t('localDictation.model') }}
+                  disabled={connecting} dir={i18n.dir()} modelOnly modelStatus='ready'
+                  onModelChange={setModelInput} onEffortChange={() => undefined}
+                  className='w-full max-w-[320px] align-middle' testId='local-asr-model' />
+              </div>
             )}
             <p className='text-xs text-text-secondary'>{t('localDictation.localOnly')}</p>
             {errorKey && <p role='alert' className='text-sm text-text-error'>{t(errorKey)}</p>}
