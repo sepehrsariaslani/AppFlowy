@@ -13,14 +13,17 @@ export function WorkerResourcePicker({ workspaceId, type, value, disabled, onCha
   const [query,setQuery] = useState('');
   const [items,setItems] = useState<Resource[]>([]);
   const [status,setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+
   useEffect(() => {
     const controller = new AbortController();
+
     setStatus('loading');
     const timer = setTimeout(() => {
       void agentApi<Resource[]>(workspaceId,'workers/catalog','POST',{type,query},controller.signal).then(result => {
         if (!controller.signal.aborted) { setItems(result); setStatus('ready'); }
       },() => { if (!controller.signal.aborted) setStatus('error'); });
     },250);
+
     return () => { clearTimeout(timer); controller.abort(); };
   }, [workspaceId,type,query]);
   return <div className='flex flex-col gap-1'>
