@@ -1,3 +1,11 @@
+## رفع معطل‌ماندن فهرست مدل در Worker Studio — ۲۰۲۶-۱۲-۲۱
+
+- listener پل iframe دیگر با هر تغییر callback والد از نو ساخته نمی‌شود؛ زبان و callback تازه از ref خوانده می‌شوند تا پاسخ درخواست در جریان دور ریخته نشود. دریافت مدل‌ها با `/status` موازی است و وضعیت نام حساب حداکثر ۱٫۵ ثانیه منتظر می‌ماند. درخواست مدل‌ها پس از ۳۰ ثانیه با خطای قابل‌بازیابی پایان می‌یابد.
+- آزمون `WorkerStudioDialog.test.tsx` برابر ۴/۴، lint هدفمند و پوشش ترجمهٔ فارسی ۲/۲ موفق شدند. ساخت کامل وب موفق شد؛ هشدارهای شناخته‌شدهٔ Vite، Tailwind و اندازهٔ chunk باقی‌اند. typecheck کامل وب با `RangeError: Map maximum size exceeded` در TypeScript 5.0.4 متوقف شد.
+- پیش‌نمایش، Vite زندهٔ `apps/web` روی پورت ۸۰۰۳ است؛ `/`، `/worker-studio/index.html` و ماژول تازهٔ bridge پاسخ ۲۰۰ دادند. نشست احراز هویت‌شده و دریافت مدل از حساب واقعی در این اجرا آزمایش نشد.
+- فایل‌ها: `apps/web/src/components/workers/{WorkerStudioDialog.tsx,__tests__/WorkerStudioDialog.test.tsx}` و این برنامه و نقشهٔ راه هم‌ترازی.
+- اقدام بعدی: تأیید انتخاب مدل و ساخت پیش‌نویس با نشست مجاز در مرورگر آزمایشی ایزوله؛ typecheck کامل پس از رفع خطای TypeScript دوباره اجرا شود.
+
 ## رفع کرش استودیوی ورکر و React تکراری — ۲۰۲۶-۱۲-۲۱
 
 - علت خطای `Cannot read properties of null (reading 'useRef')` بارگذاری هم‌زمان React 18.3.1 از آداپتر مدل مشترک و React 19.3.1 استودیوی ایزوله بود. `apps/web/src/app/worker-studio/vite.config.ts` اکنون همهٔ مسیرهای `react` و `react-dom` را به نصب محلی استودیو هدایت می‌کند و مرحلهٔ build با plugin تک‌نسخه بودن هر دو runtime را بررسی می‌کند.

@@ -31,6 +31,36 @@ const name = (value: unknown) => {
   return value;
 };
 
+function boundedRequest<T>(request: (signal: AbortSignal) => Promise<T>, timeoutMs: number): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new AgentError('model_unavailable'));
+    }, timeoutMs);
+  });
+
+  return Promise.race([request(controller.signal), timeout]).finally(() => clearTimeout(timer));
+}
+
+async function optionalAccountName(workspace: string) {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout>;
+  const request = agentApi<{activeChatgptId:string|null;connections:Array<{id:string;data:{name:string}}> }>(
+    workspace,'status','GET',undefined,controller.signal
+  ).then(status => status.connections.find(item => item.id === status.activeChatgptId)?.data.name)
+    .catch(() => undefined);
+  const timeout = new Promise<undefined>(resolve => {
+    timer = setTimeout(() => {
+      controller.abort();
+      resolve(undefined);
+    },1500);
+  });
+
+  return Promise.race([request,timeout]).finally(() => clearTimeout(timer));
+}
+
 async function studioRequest(workspace: string, operation: string, value: unknown) {
   const v = record(value) ? value : {};
   const call = (path: string, method='GET', body?: unknown) => agentApi(workspace, 'workers/' + path, method, body);
@@ -38,10 +68,10 @@ async function studioRequest(workspace: string, operation: string, value: unknow
   switch (operation) {
     case 'list': return call('definitions');
     case 'models': {
-      const status = await agentApi<{activeChatgptId:string|null;connections:Array<{id:string;data:{name:string}}> }>(workspace,'status')
-        .catch(() => undefined);
-      const models = await agentApi<Resource[]>(workspace,'models');
-      const accountName = status?.connections.find(item => item.id === status.activeChatgptId)?.data.name;
+      const [models,accountName] = await Promise.all([
+        boundedRequest(signal => agentApi<Resource[]>(workspace,'models','GET',undefined,signal),30000),
+        optionalAccountName(workspace),
+      ]);
 
       return { models, accountName };
     }
@@ -85,6 +115,9 @@ async function studioRequest(workspace: string, operation: string, value: unknow
 
 export function WorkerStudioDialog({ workspaceId, onManageAI }: { workspaceId: string; onManageAI: () => void }) {
   const { t, i18n } = useTranslation();
+  const latest = useRef({ t, language:i18n.language, onManageAI });
+
+  latest.current = { t, language:i18n.language, onManageAI };
   const [searchParams] = useSearchParams();
   const [open,setOpen] = useState(false);
   const [preview,setPreview] = useState<{ id: string; targetId: string; placement: WorkerPlacement; kind: WorkerKind; rowId?: string }>();
@@ -99,9 +132,9 @@ export function WorkerStudioDialog({ workspaceId, onManageAI }: { workspaceId: s
     if (!open) return;
     let active = true;
     const init = () => frame.current?.contentWindow?.postMessage({
-      type:'worker-studio-init', language:i18n.language.startsWith('fa') ? 'fa' : 'en',
+      type:'worker-studio-init', language:latest.current.language.startsWith('fa') ? 'fa' : 'en',
       mode:document.documentElement.getAttribute('data-dark-mode') === 'true' ? 'dark' : 'light',
-      labels:Object.fromEntries(labels.map(key => [key,t('workerPlatform.' + key)])),
+      labels:Object.fromEntries(labels.map(key => [key,latest.current.t('workerPlatform.' + key)])),
     },location.origin);
     const receive = (event: MessageEvent<unknown>) => {
       if (event.source !== frame.current?.contentWindow || event.origin !== location.origin || !record(event.data)) return;
@@ -114,7 +147,7 @@ export function WorkerStudioDialog({ workspaceId, onManageAI }: { workspaceId: s
 
       if (data.operation === 'manageAI') {
         target?.postMessage({ type:'worker-studio-response',id:data.id,result:true },location.origin);
-        queueMicrotask(onManageAI);
+        queueMicrotask(() => latest.current.onManageAI());
         return;
       }
 
@@ -147,7 +180,7 @@ export function WorkerStudioDialog({ workspaceId, onManageAI }: { workspaceId: s
 
     addEventListener('message',receive);
     return () => { active = false; removeEventListener('message',receive); };
-  }, [open,workspaceId,i18n.language,t,onManageAI]);
+  }, [open,workspaceId]);
 
   return <>
     <Button type='button' variant='outline' size='sm' onClick={() => setOpen(true)}>{t('workerPlatform.studio')}</Button>
