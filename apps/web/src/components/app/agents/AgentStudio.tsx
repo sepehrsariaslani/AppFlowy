@@ -1,11 +1,11 @@
 import { ActionBarMorePrimitive, ActionBarPrimitive, AssistantRuntimeProvider, ComposerPrimitive, ThreadPrimitive, useExternalStoreRuntime, type AssistantRuntime, type ThreadMessageLike } from '@assistant-ui/react';
 import Drawer from '@mui/material/Drawer';
-import { ArrowDown, ArrowUp, Check as CheckIcon, ChevronDown, Copy, Download, ExternalLink, Link2, Loader2, Mic, MicOff, MoreHorizontal, Paperclip, Pencil, Plus, RotateCcw, Share2, Sparkles, Square, ThumbsDown, ThumbsUp, Volume2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check as CheckIcon, ChevronDown, Copy, Download, ExternalLink, Link2, Loader2, MoreHorizontal, Paperclip, Pencil, Plus, RotateCcw, Share2, Sparkles, Square, ThumbsDown, ThumbsUp, Volume2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 
 import { ReactComponent as AIChatMark } from '@/assets/icons/ai_chat.svg';
 import { useAppOutline } from '@/components/app/app.hooks';
-import { canUseWebSpeechDictation, createAssistantSpeechAdapters } from '@/components/chat/assistant-ui-adapters';
+import { createAssistantSpeechAdapters } from '@/components/chat/assistant-ui-adapters';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
 import { transcriptInsertion } from '@/components/shared/local-dictation-utils';
 import { LocalModelDictation } from '@/components/shared/LocalModelDictation';
@@ -583,7 +583,6 @@ type ChatComposerProps = {
   active: boolean;
   stopping: boolean;
   connected: boolean;
-  dictationSupported: boolean;
   agentChat: boolean;
   models?: Model[];
   selectedModel?: Model;
@@ -608,7 +607,7 @@ type ComposerMenu = { kind: 'command' | 'mention'; query: string; start: number;
 type ComposerOption = { id: string; label: string; description: string; skill?: Named };
 
 function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, active, stopping, connected,
-  dictationSupported, agentChat, models, selectedModel, effectiveModel, selectedEffort, mode, skills, selectedSkills,
+  agentChat, models, selectedModel, effectiveModel, selectedEffort, mode, skills, selectedSkills,
   onAddFiles, onRemoveAttachment, onModelChange, onEffortChange, onModeChange, onSkillsChange, onReplaceText,
   onDictationText, onStop }: ChatComposerProps) {
   const { t } = useTranslation();
@@ -701,13 +700,13 @@ function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, a
 
       setDragging(false);
     }}
-    className='relative rounded-[28px] border border-border-primary bg-background-primary shadow-sm transition-colors focus-within:border-border-theme-thick'>
+    className='relative rounded-2xl border border-border-primary bg-background-primary shadow-sm transition-colors focus-within:border-border-theme-thick'>
     <ComposerPrimitive.Input ref={inputRef} aria-label={t('agentStudio.message')} aria-haspopup='listbox'
       aria-expanded={Boolean(menu && options.length)} aria-controls={menu && options.length ? 'agent-composer-suggestions' : undefined}
       placeholder={t('agentStudio.chatPlaceholder')}
       onChange={event => { setDraft(event.currentTarget.value); updateMenu(event.currentTarget.value,event.currentTarget.selectionStart); }}
       onKeyDown={onComposerKeyDown} minRows={1} maxRows={8} dir='auto'
-      className='min-h-14 w-full resize-none bg-transparent px-5 pt-4 text-base text-text-primary outline-none placeholder:text-text-tertiary' />
+      className='min-h-12 w-full resize-none bg-transparent px-4 pt-3 text-base text-text-primary outline-none placeholder:text-text-tertiary' />
     {menu && options.length > 0 && <div id='agent-composer-suggestions' role='listbox' aria-label={t(menu.kind === 'command' ? 'agentStudio.commandMenu' : 'agentStudio.mentionMenu')}
       className='absolute inset-x-3 top-14 z-20 max-h-56 overflow-y-auto rounded-xl border border-border-primary bg-background-primary p-1 shadow-lg'>
       {options.map((option,index) => <button key={option.id} type='button' role='option' aria-selected={activeOption === index}
@@ -751,12 +750,12 @@ function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, a
           onClick={() => fileInput.current?.click()}><Paperclip size={19} aria-hidden='true' /></Button>
         {connected && models?.length ? <select aria-label={t('agentStudio.model')} disabled={busy || active}
           ref={modelPickerRef}
-          className='min-h-10 max-w-full rounded-full bg-fill-content px-3 text-sm text-text-secondary disabled:opacity-60'
+          className='min-h-10 max-w-[10rem] truncate rounded-full bg-fill-content px-3 text-sm text-text-secondary disabled:opacity-60'
           value={effectiveModel} onChange={event => onModelChange(event.target.value)}>
           {agentChat && <option value=''>{t('agentStudio.agentDefaultModel')}</option>}
           {models.map(model => <option key={model.id} value={model.id}>{model.name}{model.hidden ? ' · '+t('agentStudio.additionalModel') : ''}</option>)}
-        </select> : <span role='status' className='max-w-44 truncate text-xs text-text-secondary'>
-          {t(!connected ? 'agentStudio.connectChatgpt' : models ? 'agentStudio.noChatModels' : 'agentStudio.loadingModels')}
+        </select> : connected && <span role='status' className='max-w-36 truncate text-xs text-text-secondary'>
+          {t(models ? 'agentStudio.noChatModels' : 'agentStudio.loadingModels')}
         </span>}
         {selectedModel?.supportedEfforts?.length ? <select aria-label={t('agentStudio.effort')} disabled={busy || active}
           ref={effortPickerRef}
@@ -768,17 +767,6 @@ function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, a
         <span className='hidden text-xs text-text-tertiary sm:inline'>{t('agentStudio.composerShortcuts')}</span>
       </div>
       <div className='flex shrink-0 items-center gap-1'>
-        {dictationSupported ? <ComposerPrimitive.Dictate asChild>
-          <Button type='button' variant='ghost' size='icon-xl' className='min-h-11 min-w-11 rounded-full'
-            aria-label={t('agentStudio.dictate')} title={t('agentStudio.dictate')}><Mic size={19} aria-hidden='true' /></Button>
-        </ComposerPrimitive.Dictate> : <Button type='button' variant='ghost' size='icon-xl' className='min-h-11 min-w-11 rounded-full'
-          disabled aria-label={t('agentStudio.dictationUnavailable')} title={t('agentStudio.dictationUnavailable')}>
-          <Mic size={19} aria-hidden='true' />
-        </Button>}
-        <ComposerPrimitive.StopDictation asChild>
-          <Button type='button' variant='outline' size='icon-xl' className='min-h-11 min-w-11 rounded-full'
-            aria-label={t('chat.input.stopDictation')} title={t('chat.input.stopDictation')}><MicOff size={19} aria-hidden='true' className='animate-pulse motion-reduce:animate-none' /></Button>
-        </ComposerPrimitive.StopDictation>
         <LocalModelDictation onTranscript={onDictationText} disabled={busy || active || readingFiles}
           size='icon-xl' className='min-h-11 min-w-11 rounded-full' />
         {active ? <Button type='button' size='icon-xl' className='min-h-11 min-w-11 rounded-full'
@@ -957,7 +945,6 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate }: {
   const [approvalModeDraft,setApprovalModeDraft] = useState<AgentData['approvalMode']>('ask');
   const [accessBusy,setAccessBusy] = useState(false);
   const composerRoot = useRef<HTMLDivElement>(null);
-  const dictationSupported = canUseWebSpeechDictation();
   const speechLanguage = i18n.language.startsWith('fa') ? 'fa-IR' : 'en-US';
   const speechAdapters = useMemo(() => createAssistantSpeechAdapters(speechLanguage), [speechLanguage]);
   const activeRun = runs.value?.find(r => ['queued','running','approval'].includes(r.status));
@@ -1212,7 +1199,7 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate }: {
   const hasMessages=Boolean(runs.value?.length);
   const loadingHistory=Boolean(id && !runs.value && !runs.error);
   const composerProps: ChatComposerProps = {
-    fileInput,attachments,fileError,readingFiles,busy,active,stopping,connected,dictationSupported,agentChat,
+    fileInput,attachments,fileError,readingFiles,busy,active,stopping,connected,agentChat,
     mode:chatMode,skills:availableSkills,selectedSkills,
     models:models.value,selectedModel,effectiveModel,selectedEffort,
     onAddFiles:files => void addFiles(files),
@@ -1293,26 +1280,28 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate }: {
       </div>
     </> : loadingHistory ? <div role='status' aria-live='polite' className='flex min-h-0 flex-1 items-center justify-center gap-2 text-sm text-text-secondary'>
       <Loader2 className='animate-spin' size={18} aria-hidden='true' />{t('agentStudio.loadingChat')}
-    </div> : <div className='flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-4 py-8'>
-      <div ref={composerRoot} className='mx-auto flex w-full max-w-3xl flex-col items-center'>
-        {compact && <div aria-hidden='true' className='mb-6 flex h-20 w-20 items-center justify-center rounded-full border border-border-primary bg-background-primary shadow-md'>
-          <AIChatMark className='h-10 w-10 text-text-primary' />
+    </div> : <div className='flex min-h-0 flex-1 flex-col'>
+      <div className='flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-4 py-6'>
+        {compact && <div aria-hidden='true' className='mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-border-primary bg-background-primary shadow-md'>
+          <AIChatMark className='h-8 w-8 text-text-primary' />
         </div>}
-        <h2 className='mb-3 text-center text-2xl font-semibold text-text-primary md:text-3xl'>
+        <h2 className={`mb-2 text-center font-semibold text-text-primary ${compact ? 'text-xl md:text-2xl' : 'text-2xl md:text-3xl'}`}>
           {t(compact ? 'agentStudio.assistantPanelWelcome' : 'agentStudio.chatWelcome')}
         </h2>
-        <p className='mb-5 max-w-md text-center text-sm leading-6 text-text-secondary'>{t(connected ? 'agentStudio.chatReady' : 'agentStudio.chatConnectHelp')}</p>
-        {(error || runs.error || chat.error || agent.error || status.error || models.error) && <div className='mb-3 flex w-full items-center justify-between gap-2'>
+        <p className='max-w-md text-center text-sm leading-6 text-text-secondary'>{t(connected ? 'agentStudio.chatReady' : 'agentStudio.chatConnectHelp')}</p>
+        {(error || runs.error || chat.error || agent.error || status.error || models.error) && <div className='mt-3 flex w-full max-w-3xl items-center justify-between gap-2'>
           <ErrorMessage code={error || (models.error ? 'model_unavailable' : undefined)} />
           <Button variant='ghost' size='sm' onClick={() => { setError(''); setRevision(x => x+1); setConnectionRevision(x => x+1); }}>{t('agentStudio.retry')}</Button>
         </div>}
-        <div className='w-full'><ChatComposer {...composerProps} /></div>
-        {connected && <div className='mt-4 grid w-full grid-cols-1 gap-2 sm:grid-cols-3'>
+        {connected && <div className='mt-4 grid w-full max-w-3xl grid-cols-1 gap-2 sm:grid-cols-3'>
           {(['summary','draft','plan'] as const).map(key => <button key={key} type='button'
             className='min-h-11 rounded-xl border border-border-primary px-3 py-2 text-start text-sm text-text-secondary transition-colors hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-theme-thick'
             onClick={() => suggest('agentStudio.suggestion.' + key)}>{t('agentStudio.suggestion.' + key)}</button>)}
         </div>}
-        <p className='pt-4 text-center text-xs text-text-tertiary'>{t('agentStudio.chatDisclaimer')}</p>
+      </div>
+      <div data-testid='chat-composer-dock' ref={composerRoot} className='mx-auto w-full max-w-3xl shrink-0 bg-background-primary px-3 pb-3 pt-2 md:px-8'>
+        <ChatComposer {...composerProps} />
+        <p className='px-2 pt-2 text-center text-xs text-text-tertiary'>{t('agentStudio.chatDisclaimer')}</p>
       </div>
     </div>}
   </ThreadPrimitive.Root></AssistantRuntimeProvider>;

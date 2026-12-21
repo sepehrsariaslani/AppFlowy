@@ -72,38 +72,17 @@ it('uses the workspace direction for the Persian conversation', async () => {
   expect(heading.closest('[dir="rtl"]')).toBeTruthy();
 });
 
-it('blinks the agent dictation control while speech recognition is active', async () => {
-  class MockSpeechRecognition extends EventTarget {
-    lang = '';
-    continuous = false;
-    interimResults = false;
+it('uses the configured model dictation control and docks the composer below the welcome', async () => {
+  render(<AgentStudio />);
 
-    start() { this.dispatchEvent(new Event('start')); }
-    stop() { this.dispatchEvent(new Event('end')); }
-    abort() { this.dispatchEvent(new Event('end')); }
-  }
-  const descriptor = Object.getOwnPropertyDescriptor(window, 'SpeechRecognition');
+  expect(await screen.findByRole('button', { name: 'localDictation.start' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'agentStudio.dictate' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'chat.input.stopDictation' })).toBeNull();
+  const dock = await screen.findByTestId('chat-composer-dock');
 
-  Object.defineProperty(window, 'SpeechRecognition', { configurable: true, value: MockSpeechRecognition });
-
-  try {
-    render(<AgentStudio />);
-
-    fireEvent.click(await screen.findByRole('button', { name: 'agentStudio.dictate' }));
-
-    const stopButton = await screen.findByRole('button', { name: 'chat.input.stopDictation' });
-    const icon = stopButton.querySelector('svg');
-
-    expect(icon?.classList.contains('animate-pulse')).toBe(true);
-
-    expect(icon?.classList.contains('motion-reduce:animate-none')).toBe(true);
-  } finally {
-    if (descriptor) {
-      Object.defineProperty(window, 'SpeechRecognition', descriptor);
-    } else {
-      Reflect.deleteProperty(window, 'SpeechRecognition');
-    }
-  }
+  expect(dock.className.includes('shrink-0')).toBe(true);
+  expect(dock.parentElement?.className.includes('flex-col')).toBe(true);
+  expect(dock.parentElement?.lastElementChild).toBe(dock);
 });
 
 beforeEach(() => {
