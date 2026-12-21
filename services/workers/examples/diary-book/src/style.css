@@ -1,5 +1,9 @@
 .diary{max-width:42rem;margin:auto;border:1px solid var(--worker-border,CanvasText);border-radius:.75rem;padding:1.25rem}
 .diary article{min-height:12rem;border-inline-start:2px solid var(--worker-border,CanvasText);padding-inline-start:1rem}
+.diary-page{transform-origin:right center;animation:diary-turn .34s cubic-bezier(.2,.7,.2,1) both;backface-visibility:hidden}
+.diary:dir(rtl) .diary-page{transform-origin:left center}
+@keyframes diary-turn{from{opacity:.6;transform:perspective(900px) rotateY(-12deg)}to{opacity:1;transform:perspective(900px) rotateY(0)}}
+@media(prefers-reduced-motion:reduce){.diary-page{animation:none}}
 .diary article p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}
 .diary h2{margin:.4rem 0}
 .diary nav,.diary-actions{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-top:.75rem}

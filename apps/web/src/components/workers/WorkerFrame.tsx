@@ -12,6 +12,7 @@ export type WorkerPlacement = 'block' | 'view' | 'page' | 'row';
 type WorkerContext = { placement: WorkerPlacement; target: { type: 'page' | 'database'; id: string }; viewer: { id: string } };
 
 let fontData: Promise<string | undefined> | undefined;
+
 type Grant = { approved: boolean; name: string; databases: Record<string,'read' | 'write'>; bindings: Record<string,string>;
   pages: Record<string,'read' | 'write'>; configuration: { pages: Record<string,string> };
   rowAccess: 'read' | 'write'; followLatest: boolean; updateAvailable: boolean; version: number; targetId: string; placement: WorkerPlacement };
@@ -20,6 +21,7 @@ function peydaFont() {
     if (!response.ok) return undefined;
     const bytes = new Uint8Array(await response.arrayBuffer());
     let binary = '';
+
     for (let offset = 0; offset < bytes.length; offset += 8192)
       binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
     return 'data:font/ttf;base64,' + btoa(binary);
@@ -48,6 +50,7 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
     const theme = { type:'theme', bg:tokens.getPropertyValue('--bg-body').trim(),
       text:tokens.getPropertyValue('--text-primary').trim(), border:tokens.getPropertyValue('--border-primary').trim(),
       dark:document.documentElement.dataset.darkMode === 'true' };
+
     port.postMessage(theme);
     void peydaFont().then(font => { if (font && channel.current === port) port.postMessage({ type:'theme', font }); });
   }, []);
@@ -55,32 +58,36 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
   useEffect(() => {
     if (!source) return;
     const observer = new MutationObserver(() => { if (channel.current) sendTheme(channel.current); });
+
     observer.observe(document.documentElement, { attributes:true, attributeFilter:['class','style','data-dark-mode','data-theme'] });
     return () => observer.disconnect();
   }, [source,sendTheme]);
 
   useEffect(() => {
     const current = ++generation.current;
+    let active = true;
 
     setAsset(undefined); setGrant(undefined); setError(false); setHeight(200);
     if (preview) {
       void agentApi<{ bundle: string; name: string; context: WorkerContext }>(workspaceId, 'workers/previews/' + instanceId).then(item => {
-        if (current !== generation.current) return;
+        if (!active || current !== generation.current) return;
         if (item.context.target.id !== targetId || item.context.placement !== placement) throw new Error('placement_changed');
         setAsset({ id:instanceId,...item });
-      }).catch(() => { if (current === generation.current) setError(true); });
-      return () => { generation.current++; channel.current?.close(); channel.current = undefined; };
+      }).catch(() => { if (active && current === generation.current) setError(true); });
+      return () => { active = false; channel.current?.close(); channel.current = undefined; };
     }
+
     void agentApi<Grant>(workspaceId, 'workers/instances/' + instanceId + '/grants').then(async result => {
-      if (current !== generation.current) return;
+      if (!active || current !== generation.current) return;
       if (result.targetId !== targetId || result.placement !== placement) throw new Error('placement_changed');
       setGrant(result);
       if (!result.approved) return;
       const item = await agentApi<{ bundle: string; name: string; context: WorkerContext }>(workspaceId, 'workers/instances/' + instanceId);
+
       if (item.context.target.id !== targetId || item.context.placement !== placement) throw new Error('placement_changed');
-      if (current === generation.current) setAsset({ id:instanceId,...item });
-    }).catch(() => { if (current === generation.current) setError(true); });
-    return () => { generation.current++; channel.current?.close(); channel.current = undefined; };
+      if (active && current === generation.current) setAsset({ id:instanceId,...item });
+    }).catch(() => { if (active && current === generation.current) setError(true); });
+    return () => { active = false; channel.current?.close(); channel.current = undefined; };
   }, [workspaceId, instanceId,reload,targetId,placement,preview]);
 
   useEffect(() => {
@@ -92,23 +99,28 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
           setReload(n => n + 1);
       },() => { if (active) setError(true); });
     },60000);
+
     return () => { active = false; clearInterval(timer); };
   }, [workspaceId,instanceId,preview,grant]);
 
   const approve = async () => {
     const current = generation.current;
+
     try {
       await agentApi(workspaceId,'workers/instances/' + instanceId + '/grants','POST',{confirm:true});
       if (current === generation.current) setReload(n => n + 1);
     } catch { if (current === generation.current) setError(true); }
   };
+
   const revoke = async () => {
     const current = generation.current;
+
     try {
       await agentApi(workspaceId,'workers/instances/' + instanceId + '/grants','DELETE',{});
       if (current === generation.current) setReload(n => n + 1);
     } catch { if (current === generation.current) setError(true); }
   };
+
   const changeVersionPolicy = async () => {
     if (!grant || !window.confirm(t('workerPlatform.versionPolicyNotice'))) return;
     try {
@@ -135,30 +147,41 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
       if (message.type === 'resize' && typeof message.height === 'number' && Number.isFinite(message.height)) {
         setHeight(Math.max(120, Math.min(1600, Math.ceil(message.height)))); return;
       }
+
       if (message.type === 'error') { setError(true); return; }
+
       if (!validWorkerCall(message)) return;
       const now = Date.now();
+
       if (now - windowStart >= 60000) { windowStart = now; calls = 0; }
+
       if (++calls > 200 || inFlight >= 8 || readOnly &&
           ['database.create', 'database.update', 'page.rename', 'page.updateBlock', 'row.update'].includes(message.method)) {
         port.postMessage({ id: message.id, error: true }); return;
       }
+
       inFlight++;
       void agentApi(workspaceId, 'workers/' + (preview ? 'previews/' : 'instances/') + instanceId + '/call', 'POST',
         { method: message.method, args: message.args, rowId }).then(
         async result => {
+          let response = result;
+
           if (message.method === 'navigation.open') {
-            const destination = result as { id: string };
+            const destination = result as { id: string; type?: string; rowId?: string };
+
             if (!operations || !window.confirm(t('workerPlatform.navigationNotice'))) throw new Error('cancelled');
-            await operations.toView(destination.id);
-            result = null;
+
+            await operations.toView(destination.id, destination.type === 'row' ? destination.rowId : undefined);
+            response = null;
           }
-          if (channel.current === port) port.postMessage({ id: message.id, result });
+
+          if (channel.current === port) port.postMessage({ id: message.id, result:response });
         },
         () => { if (channel.current === port) port.postMessage({ id: message.id, error: true }); }
       ).catch(() => { if (channel.current === port) port.postMessage({ id: message.id, error:true }); })
         .finally(() => { inFlight--; });
     };
+
     port.start();
     iframe.current.contentWindow.postMessage({
       type: 'hambaft:init', kind, lang: i18n.language.startsWith('fa') ? 'fa' : 'en',

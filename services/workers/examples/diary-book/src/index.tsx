@@ -50,7 +50,7 @@ function Diary() {
       <div><button disabled={busy || !title.trim()}>{l('ذخیره', 'Save')}</button>
       <button type="button" onClick={() => setEditing(null)}>{l('انصراف', 'Cancel')}</button></div>
     </form> : <>
-      {entry ? <article><small>{dateLabel(entry.cells.date)}</small><h2>{String(entry.cells.title || '—')}</h2>
+      {entry ? <article key={entry.id} className="diary-page" aria-live="polite"><small>{dateLabel(entry.cells.date)}</small><h2>{String(entry.cells.title || '—')}</h2>
         <p>{String(entry.cells.body ?? '')}</p></article> : <p>{l('یادداشتی ثبت نشده است.', 'No entries yet.')}</p>}
       <nav aria-label={l('صفحه‌های دفتر', 'Diary pages')}>
         <button disabled={position === 0} onClick={() => setIndex(position - 1)}>{l('قبلی', 'Previous')}</button>

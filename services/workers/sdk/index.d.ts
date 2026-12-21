@@ -43,6 +43,7 @@ export const rows: {
 export const navigation: {
   openPage(binding: string): Promise<void>;
   openDatabase(binding: string): Promise<void>;
+  openRow(binding: string, rowId: string): Promise<void>;
 };
 export const state: {
   get(key: string): Promise<{ value: Json; revision: number } | null>;

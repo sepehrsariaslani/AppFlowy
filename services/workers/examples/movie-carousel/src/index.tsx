@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client';
-import { useState } from 'react';
-import { databases } from '@hambaft/workers';
+import { useEffect, useState } from 'react';
+import { databases, navigation } from '@hambaft/workers';
 import { useDatabase } from '@hambaft/workers/react';
 import './style.css';
 import { compactImage } from './image';
@@ -16,9 +16,15 @@ function Carousel() {
   const [history, setHistory] = useState<Array<string | undefined>>([]);
   const [message, setMessage] = useState('');
   const [cover, setCover] = useState<Record<string, string>>({});
+  const [playing, setPlaying] = useState(true);
   const movies = data?.rows ?? [];
   const position = Math.min(index, Math.max(0, movies.length - 1));
   const movie = movies[position];
+  useEffect(() => {
+    if (!playing || movies.length < 2) return;
+    const timer = setInterval(() => setIndex(current => (current + 1) % movies.length), 4500);
+    return () => clearInterval(timer);
+  }, [playing, movies.length]);
   const move = (delta: number) => {
     if (delta > 0 && position + 1 >= movies.length && data?.next_cursor) {
       setHistory(previous => [...previous, cursor]); setCursor(data.next_cursor); setIndex(0);
@@ -47,7 +53,7 @@ function Carousel() {
       move((event.key === 'ArrowRight' ? 1 : -1) * (fa ? -1 : 1));
     }
   }}>
-    <div className="movie-cover">{src ? <img src={src} alt={l('پوستر فیلم', 'Movie cover')} /> :
+    <div className="movie-cover" aria-live="polite">{src ? <img key={movie.id + src} src={src} alt={l('پوستر فیلم', 'Movie cover')} /> :
       <span>{l('بدون پوستر', 'No cover')}</span>}</div>
     <div className="movie-info">
       <small>{position + 1} / {movies.length}</small>
@@ -56,6 +62,13 @@ function Carousel() {
       <div className="movie-actions">
         <button onClick={() => move(-1)} disabled={movies.length < 2 && !history.length}>{l('قبلی', 'Previous')}</button>
         <button onClick={() => move(1)} disabled={movies.length < 2 && !data?.next_cursor}>{l('بعدی', 'Next')}</button>
+        <button type="button" aria-pressed={playing} disabled={movies.length < 2} onClick={() => setPlaying(value => !value)}>
+          {playing ? l('توقف نمایش', 'Pause slideshow') : l('ادامهٔ نمایش', 'Resume slideshow')}
+        </button>
+        <button type="button" onClick={() => void navigation.openRow('movies', movie.id).catch(() =>
+          setMessage(l('صفحهٔ فیلم باز نشد.', 'Could not open the movie page.')))}>
+          {l('بازکردن صفحهٔ فیلم', 'Open movie page')}
+        </button>
         <label className="movie-upload">{l('تغییر پوستر', 'Change cover')}
           <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={event => void upload(event.target.files?.[0])} />
         </label>

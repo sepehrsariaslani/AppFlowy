@@ -59,6 +59,7 @@ export const rows = {
 export const navigation = {
   openPage: binding => call('navigation.open',{ resource:'page',binding }),
   openDatabase: binding => call('navigation.open',{ resource:'database',binding }),
+  openRow: (binding,rowId) => call('navigation.open',{ resource:'row',binding,rowId }),
 };
 export const getContext = () => globalThis.__hambaftWorkerContext ?? null;
 export const getTheme = () => globalThis.__hambaftWorkerTheme ?? null;

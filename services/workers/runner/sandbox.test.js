@@ -56,7 +56,7 @@ test('interactive examples mount with real React and populated data',{skip:!inst
               export function createRoot(){return {render(element){globalThis.__exampleHtml=renderToString(element)},unmount(){}}}` :
             a.path.endsWith('/react') ? `export function useDatabase(binding){return {loading:false,data:{rows:[
               {id:'row',cells:{title:({movies:'Example movie',entries:'Example entry',points:'Example point',maps:'Map'})[binding],x:10,y:20}}]}}}` :
-            'export const databases = {};'
+            'export const databases = {}; export const navigation = {openRow:()=>Promise.resolve()};'
           }));
         }}] });
       const module = {exports:{}};

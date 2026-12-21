@@ -21,6 +21,8 @@ test('semantic keys map reads, writes and query filters to field IDs',async()=>{
     assert.deepEqual(calls.at(-1).args.cells,{def:false});
     assert.throws(()=>db.create({unknown:1}),/worker_property_missing/);
     await pages.rename('guide','Title'); await rows.current(); await navigation.openPage('guide');
-    assert.deepEqual(calls.slice(-3).map(c=>c.method),['page.rename','row.get','navigation.open']);
+    await navigation.openRow('source','row-1');
+    assert.deepEqual(calls.slice(-4).map(c=>c.method),['page.rename','row.get','navigation.open','navigation.open']);
+    assert.deepEqual(calls.at(-1).args,{resource:'row',binding:'source',rowId:'row-1'});
   } finally { delete globalThis.__hambaftWorkerBridge; }
 });

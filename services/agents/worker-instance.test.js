@@ -59,6 +59,12 @@ test('a scoped viewer reaches the authorized database operation and cannot read 
     method:'database.get',args:{binding:'source',rowId:'77777777-7777-4777-8777-777777777777'}
   }),{code:'RESOURCE_NOT_FOUND'});
 });
+test('opening a row checks that it belongs to the declared database binding',async()=>{
+  const f = fixture();
+  await assert.rejects(f.service.handle({...p,placementOnly:true},['instances',id,'call'],'POST',{
+    method:'navigation.open',args:{resource:'row',binding:'source',rowId:'77777777-7777-4777-8777-777777777777'}
+  }),{code:'RESOURCE_NOT_FOUND'});
+});
 test('resource-scoped execution rejects unrelated operations and denied resources',async()=>{
   const context = { workspaceId:p.workspace,userId:p.user,token:'token',workerPlacement:true,
     cloud:async () => ({object_id:db,collab_type:1,can_read:false}) };

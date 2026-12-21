@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { useState } from 'react';
-import { databases } from '@hambaft/workers';
+import { databases, navigation } from '@hambaft/workers';
 import { useDatabase } from '@hambaft/workers/react';
 import './style.css';
 import { compactImage } from './image';
@@ -15,7 +15,7 @@ function ImageMap() {
   const [point, setPoint] = useState<{ x: number; y: number }>();
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
-  const [selected, setSelected] = useState('');
+  const [selected, setSelected] = useState<{ id: string; title: string }>();
   const [localImage, setLocalImage] = useState('');
   const [busy, setBusy] = useState(false);
   const map = maps.data?.rows[0];
@@ -54,9 +54,13 @@ function ImageMap() {
       {(points.data?.rows ?? []).map(row => <button key={row.id} className="map-pin" style={{
         left: clamp(row.cells.x) + '%', top: clamp(row.cells.y) + '%'
       }} title={String(row.cells.title ?? '')} aria-label={String(row.cells.title ?? '')}
-        onClick={event => { event.stopPropagation(); setSelected(String(row.cells.title ?? '')); }}>●</button>)}
+        onClick={event => { event.stopPropagation(); setSelected({id:row.id,title:String(row.cells.title ?? '')}); }}>●</button>)}
     </div>
-    {selected && <p role="status">{selected}</p>}
+    {selected && <div className="map-selected"><span role="status">{selected.title}</span>
+      <button type="button" onClick={() => void navigation.openRow('points',selected.id).catch(() =>
+        setMessage(l('صفحهٔ نقطه باز نشد.', 'Could not open the point page.')))}>
+        {l('بازکردن ردیف', 'Open row')}
+      </button></div>}
     {point && <form onSubmit={event => { event.preventDefault(); void addPoint(); }}>
       <input autoFocus aria-label={l('عنوان نقطه', 'Point title')} placeholder={l('عنوان نقطه', 'Point title')}
         value={title} onChange={event => setTitle(event.target.value)} />

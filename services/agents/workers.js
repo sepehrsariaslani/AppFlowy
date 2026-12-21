@@ -236,13 +236,18 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
       const name = keyValue(args.binding);
       const type = args.resource;
       const id = type === 'page' ? placementContext.configuration.pages[name]
-        : type === 'database' ? bindings[name] : null;
+        : ['database','row'].includes(type) ? bindings[name] : null;
       if (!id) denied();
-      await target(p,type,id);
-      if (type === 'database') {
+      if (type === 'row') {
+        const rowId = requireId(args.rowId);
+        // The row must resolve inside the approved database binding before it can be opened.
+        await rpc(p,def,bindings,'database.get',{binding:name,rowId},undefined,placementContext);
+      } else await target(p,type,id);
+      if (type === 'database' || type === 'row') {
         const token = await access(p);
         const permission = await auth.cloud('/api/workspace/' + p.workspace + '/collab/' + id + '/permission?collab_type=1',token);
-        return { type,id:requireId(permission.governing_view_id) };
+        return { type:type === 'row' ? 'row' : 'database',id:requireId(permission.governing_view_id),
+          ...(type === 'row' ? {rowId:requireId(args.rowId)} : {}) };
       }
       return { type,id };
     }

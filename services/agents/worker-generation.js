@@ -10,7 +10,7 @@ Files maps relative source paths to TypeScript, TSX, JavaScript or CSS source. T
 mount(root, context) function or React component wrapper using createRoot from react-dom/client.
 Imports may use react, react-dom/client, @hambaft/workers, @hambaft/workers/react and relative files.
 The SDK provides databases.byKey, databases.query/get/create/update/subscribe, pages.get/content/rename/updateBlock, rows.current/update,
-navigation.openPage/openDatabase and getContext/getTheme. React hooks include useDatabase, useCurrentRow,
+navigation.openPage/openDatabase/openRow and getContext/getTheme. React hooks include useDatabase, useCurrentRow,
 useWorkerContext and useWorkerTheme. Use only declared data and permissions. Never use network requests,
 external scripts, secrets or credentials. Include Persian and English labels based on document.documentElement.lang,
 respect direction, theme and accessibility. Do not invent database IDs or field IDs. Do not publish or execute code.`;
