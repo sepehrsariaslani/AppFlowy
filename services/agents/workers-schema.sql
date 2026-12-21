@@ -11,6 +11,12 @@ CREATE TABLE IF NOT EXISTS hambaft_workers.idempotency (
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY(workspace_id,owner_id,operation,operation_key)
 );
+CREATE TABLE IF NOT EXISTS hambaft_workers.page_drafts (
+  workspace_id uuid NOT NULL, owner_id uuid NOT NULL, page_id uuid NOT NULL,
+  revision integer NOT NULL DEFAULT 1, data jsonb NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(workspace_id,owner_id,page_id)
+);
 CREATE TABLE IF NOT EXISTS hambaft_workers.versions (
   worker_id uuid NOT NULL REFERENCES hambaft_workers.definitions(id) ON DELETE CASCADE,
   version integer NOT NULL, manifest jsonb NOT NULL, files jsonb NOT NULL,

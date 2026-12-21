@@ -511,6 +511,34 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
   }
   async function handle(p,route,method,input={}) {
     const [resource,id,action] = route;
+    if (resource === 'page-drafts' && id && !action && ['GET','PUT','DELETE'].includes(method)) {
+      await target(p,'page',id,true);
+      if (method === 'GET') {
+        const row = (await pool.query(`SELECT revision,data,updated_at FROM hambaft_workers.page_drafts
+          WHERE workspace_id=$1 AND owner_id=$2 AND page_id=$3`,[p.workspace,p.user,id])).rows[0];
+        return row ?? null;
+      }
+      if (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 0) invalid();
+      if (method === 'DELETE') {
+        if (input.expectedRevision === 0) invalid();
+        const deleted = await pool.query(`DELETE FROM hambaft_workers.page_drafts
+          WHERE workspace_id=$1 AND owner_id=$2 AND page_id=$3 AND revision=$4 RETURNING revision`,
+        [p.workspace,p.user,id,input.expectedRevision]);
+        if (!deleted.rowCount) conflict();
+        return { ok:true };
+      }
+      if (!input.data || typeof input.data !== 'object' || Array.isArray(input.data)) invalid();
+      const data = safeJson(input.data,768*1024);
+      const result = input.expectedRevision === 0
+        ? await pool.query(`INSERT INTO hambaft_workers.page_drafts(workspace_id,owner_id,page_id,data)
+            VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING revision,data,updated_at`,
+          [p.workspace,p.user,id,data])
+        : await pool.query(`UPDATE hambaft_workers.page_drafts SET data=$4,revision=revision+1,updated_at=now()
+            WHERE workspace_id=$1 AND owner_id=$2 AND page_id=$3 AND revision=$5 RETURNING revision,data,updated_at`,
+          [p.workspace,p.user,id,data,input.expectedRevision]);
+      if (!result.rowCount) conflict();
+      return result.rows[0];
+    }
     if (resource === 'examples' && !id && method === 'GET') return workerExamples();
     if (resource === 'examples' && id && !action && method === 'GET') return workerExample(id);
     if (resource === 'catalog' && !id && method === 'POST') return catalog(p,input.type,input.query ?? '');
