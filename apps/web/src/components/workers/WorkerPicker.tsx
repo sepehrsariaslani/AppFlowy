@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { agentApi } from '@/components/app/agents/api';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { TextareaAutosize } from '@/components/ui/textarea-autosize';
 
 import { WorkerPropertyMapping, type WorkerProperty } from './WorkerPropertyMapping';
 import { WorkerResourcePicker } from './WorkerResourcePicker';
@@ -15,6 +16,8 @@ type Definition = {
   manifest: { databases: Record<string, 'read' | 'write'>; pages?: Record<string, 'read' | 'write'>;
     properties?: Record<string,Record<string,WorkerProperty>>; placements?: WorkerPlacement[] };
 };
+type WorkerPackage = { manifest: Definition['manifest'] & { name: string; kind: WorkerKind; entry: string }; files: Record<string,string> };
+type Model = { id: string; isDefault?: boolean; hidden?: boolean };
 const defaultPlacement = { customBlock:'block',customView:'view',customPage:'page' } as const;
 
 function pickerErrorKey(error: unknown) {
@@ -23,11 +26,59 @@ function pickerErrorKey(error: unknown) {
   if (['worker_denied','access_denied','PERMISSION_DENIED'].includes(code)) return 'workerPlatform.permissionUnavailable';
   if (['worker_missing','RESOURCE_NOT_FOUND'].includes(code)) return 'workerPlatform.componentUnavailable';
   if (['invalid_id'].includes(code)) return 'workerPlatform.resourceUnavailable';
-  if (code === 'invalid_worker') return 'workerPlatform.invalidComponent';
+  if (code === 'invalid_worker') return 'workerPlatform.generatedCodeInvalid';
+  if (code === 'worker_build_failed') return 'workerPlatform.generatedBuildFailed';
   if (code === 'worker_runner_unavailable') return 'workerPlatform.runnerUnavailable';
   if (code === 'worker_conflict') return 'workerPlatform.versionConflict';
   if (code === 'session_expired') return 'workerPlatform.sessionExpired';
   return 'workerPlatform.unavailable';
+}
+
+function generatedPackage(value: unknown, kind: WorkerKind, placement: WorkerPlacement): WorkerPackage | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const pkg = value as Partial<WorkerPackage>;
+  const manifest = pkg.manifest;
+  const files = pkg.files;
+  const placements: unknown = manifest?.placements ?? [defaultPlacement[kind]];
+  const databases = manifest?.databases;
+  const pages = manifest?.pages ?? {};
+  const properties = manifest?.properties ?? {};
+
+  if (!manifest || manifest.kind !== kind || typeof manifest.name !== 'string' || !manifest.name.trim() ||
+      typeof manifest.entry !== 'string' || !databases || typeof databases !== 'object' || Array.isArray(databases) ||
+      Object.values(databases).some(access => access !== 'read' && access !== 'write') ||
+      !pages || typeof pages !== 'object' || Array.isArray(pages) ||
+      Object.values(pages).some(access => access !== 'read' && access !== 'write') ||
+      !properties || typeof properties !== 'object' || Array.isArray(properties) ||
+      !files || typeof files !== 'object' || Array.isArray(files) || !Array.isArray(placements) ||
+      !placements.includes(placement) ||
+      typeof files[manifest.entry] !== 'string' || Object.values(files).some(file => typeof file !== 'string')) return undefined;
+  return pkg as WorkerPackage;
+}
+
+function aiErrorKey(error: unknown) {
+  const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+
+  if (code === 'chatgpt_disconnected') return 'workerPlatform.aiConnectionRequired';
+  if (code === 'provider_reconnect' || code === 'codex_unavailable') return 'workerPlatform.aiReconnectRequired';
+  if (code === 'budget_exhausted') return 'workerPlatform.aiBudgetExhausted';
+  if (code === 'model_unavailable') return 'workerPlatform.aiModelsUnavailable';
+  if (code === 'no_available_model') return 'workerPlatform.aiModelsEmpty';
+  if (code === 'invalid_output') return 'workerPlatform.generatedCodeInvalid';
+  if (code === 'session_expired') return 'workerPlatform.sessionExpired';
+  return 'workerPlatform.aiGenerationUnavailable';
+}
+
+async function withTimeout<T>(milliseconds: number, run: (signal: AbortSignal) => Promise<T>) {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(),milliseconds);
+
+  try { return await run(controller.signal); }
+  finally { window.clearTimeout(timer); }
+}
+
+function safeJsonParse(source: string): unknown {
+  try { return JSON.parse(source) as unknown; } catch { return undefined; }
 }
 
 export function WorkerPicker({ open, onClose, workspaceId, kind, placement = defaultPlacement[kind], targetType, targetId, onCreated }: {
@@ -45,8 +96,23 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   const [loadingDefinitions,setLoadingDefinitions] = useState(false);
   const [definitionsError,setDefinitionsError] = useState(false);
   const [submitError,setSubmitError] = useState<string | null>(null);
+  const [buildPrompt,setBuildPrompt] = useState('');
+  const [generating,setGenerating] = useState(false);
+  const [generationError,setGenerationError] = useState<string | null>(null);
+  const [draftSource,setDraftSource] = useState('');
+  const [publishedDraft,setPublishedDraft] = useState<{ id: string; version: number }>();
   const generation = useRef(0);
   const item = definitions.find(d => d.id === selected);
+  const draft = useMemo(() => generatedPackage(draftSource ? safeJsonParse(draftSource) : undefined,kind,placement),
+    [draftSource,kind,placement]);
+  const manifest = draft?.manifest ?? (draftSource ? undefined : item?.manifest);
+  const bindingNames = Object.keys(manifest?.databases ?? {}).sort().join('|');
+  const pageNames = Object.keys(manifest?.pages ?? {}).sort().join('|');
+  const propertyShape = JSON.stringify(Object.fromEntries(Object.entries(manifest?.properties ?? {}).map(([name,fields]) => [name,
+    Object.entries(fields).map(([key,field]) => [key,field.name,field.type])])));
+  const mappingSignature = JSON.stringify([bindingNames,pageNames,propertyShape,targetType,targetId]);
+  const previousMappingSignature = useRef('');
+
 
   const loadDefinitions = useCallback(async (current: number, isCurrent = () => current === generation.current) => {
     setLoadingDefinitions(true);
@@ -70,6 +136,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
 
     if (!open) return;
     setDefinitions([]); setSelected(''); setBindings({}); setPages({}); setProperties({}); setSubmitError(null); setBusy(false);
+    setBuildPrompt(''); setGenerating(false); setGenerationError(null); setDraftSource(''); setPublishedDraft(undefined);
     void loadDefinitions(current,() => active && current === generation.current);
     return () => { active = false; };
   }, [open, loadDefinitions]);
@@ -79,6 +146,20 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
       setSelected(''); setBindings({}); setPages({}); setProperties({}); setSubmitError(null);
     }
   }, [definitions,selected]);
+
+  useEffect(() => {
+    if (!draft) { previousMappingSignature.current = ''; return; }
+
+    if (previousMappingSignature.current === mappingSignature) return;
+    previousMappingSignature.current = mappingSignature;
+    const databases = Object.keys(draft.manifest.databases ?? {});
+    const pagesToBind = Object.keys(draft.manifest.pages ?? {});
+
+    setBindings(Object.fromEntries(databases.map(name => [name,targetType === 'database' && databases.length === 1 ? targetId : ''])));
+    setPages(Object.fromEntries(pagesToBind.map(name => [name,''])));
+    setProperties(Object.fromEntries(Object.entries(draft.manifest.properties ?? {}).map(([name,fields]) => [name,
+      Object.fromEntries(Object.keys(fields).map(key => [key,'']))])));
+  }, [draft,mappingSignature,targetId,targetType]);
 
   const retryDefinitions = () => {
     const current = ++generation.current;
@@ -103,14 +184,40 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     };
   }, [loadDefinitions, open]);
 
-  const openStudio = () => {
-    const url = new URL('/app/' + encodeURIComponent(workspaceId), window.location.origin);
+  const generateDraft = async () => {
+    if (!buildPrompt.trim() || generating || busy) return;
+    const current = generation.current;
 
-    url.searchParams.set('agents', 'agents');
-    url.searchParams.set('workerStudio', '1');
-    const studio = window.open(url.toString(), '_blank', 'noopener,noreferrer');
+    setGenerating(true); setGenerationError(null); setSubmitError(null);
+    try {
+      const models = await withTimeout(30000,signal => agentApi<Model[]>(workspaceId,'models','GET',undefined,signal));
 
-    if (!studio) window.location.assign(url.toString());
+      if (current !== generation.current) return;
+      const available = models.filter(model => !model.hidden);
+      const model = available.find(candidate => candidate.isDefault) ?? available[0];
+
+      if (!model) throw Object.assign(new Error('no_available_model'),{ code:'no_available_model' });
+      const value = await withTimeout(120000,signal => agentApi<unknown>(workspaceId,'worker-generation','POST',{
+        model:model.id,prompt:buildPrompt.trim().slice(0,4000),kind,placement,
+      },signal));
+
+      if (current !== generation.current) return;
+      const source = JSON.stringify(value,null,2);
+
+      if (!generatedPackage(value,kind,placement)) throw Object.assign(new Error('invalid_output'),{ code:'invalid_output' });
+      setSelected(''); setBindings({}); setPages({}); setProperties({}); setPublishedDraft(undefined);
+      previousMappingSignature.current = '';
+      setDraftSource(source);
+    } catch (error) {
+      if (current === generation.current) setGenerationError(aiErrorKey(error));
+    } finally {
+      if (current === generation.current) setGenerating(false);
+    }
+  };
+
+  const startOver = () => {
+    setDraftSource(''); setPublishedDraft(undefined); setGenerationError(null); setSubmitError(null);
+    setSelected(''); setBindings({}); setPages({}); setProperties({}); previousMappingSignature.current = '';
   };
 
   const choose = (id: string) => {
@@ -123,70 +230,118 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     setProperties(Object.fromEntries(Object.keys(def?.manifest.properties ?? {}).map(name => [name,{}])));
   };
 
-  const ready = item && Object.entries(bindings).every(([,value]) => !!value) &&
-    Object.values(pages).every(Boolean) && Object.entries(item.manifest.properties ?? {}).every(([name,fields]) =>
+  const activeDefinition = item && !draftSource ? item : undefined;
+  const ready = (draft || activeDefinition) && Object.entries(bindings).every(([,value]) => !!value) &&
+    Object.values(pages).every(Boolean) && Object.entries(manifest?.properties ?? {}).every(([name,fields]) =>
       Object.keys(fields).every(key => !!properties[name]?.[key]) &&
       new Set(Object.values(properties[name] ?? {})).size === Object.keys(fields).length);
   const submit = async () => {
-    if (!item || busy) return;
+    if ((!draft && !activeDefinition) || !manifest || busy) return;
     const current = generation.current;
+    const name = draft?.manifest.name ?? activeDefinition?.name ?? '';
 
     setBusy(true); setSubmitError(null);
     try {
+      const published = draft
+        ? publishedDraft ?? await agentApi<{ id: string; version: number }>(workspaceId,'workers/definitions','POST',draft)
+        : { id:activeDefinition!.id,version:activeDefinition!.current_version };
+
+      if (draft && !publishedDraft && current === generation.current) setPublishedDraft(published);
       const result = await agentApi<{ id: string }>(workspaceId, 'workers/instances', 'POST', {
-        workerId: item.id, version: item.current_version, targetType, targetId, placement, bindings,
+        workerId: published.id, version: published.version, targetType, targetId, placement, bindings,
         configuration:{ pages,properties },
       });
 
       if (current !== generation.current) return;
-      await onCreated(result.id, item.name);
+      await onCreated(result.id,name);
       if (current === generation.current) onClose();
     } catch (error) { if (current === generation.current) setSubmitError(pickerErrorKey(error)); }
     finally { if (current === generation.current) setBusy(false); }
   };
 
-  return <Dialog open={open} onOpenChange={value => { if (!value && !busy) onClose(); }}>
+  const invalidDraft = !!draftSource && !draft;
+
+  return <Dialog open={open} onOpenChange={value => { if (!value && !busy && !generating) onClose(); }}>
     <DialogContent className='max-h-[85dvh] overflow-y-auto'>
-      <DialogTitle>{t('workerPlatform.choose')}</DialogTitle>
-      <DialogDescription>{t('workerPlatform.consent')}</DialogDescription>
+      <DialogTitle>{t('workerPlatform.' + kind)}</DialogTitle>
+      <DialogDescription>{t('workerPlatform.chooseOrCreate')}</DialogDescription>
+      <section className='flex flex-col gap-2 rounded-md border border-border-primary bg-background-primary p-3' aria-label={t('workerPlatform.createWithAI')}>
+        <h3 className='text-sm font-semibold text-text-primary'>{t('workerPlatform.createWithAI')}</h3>
+        <label className='flex flex-col gap-1 text-sm text-text-primary'>
+          <span>{t('workerPlatform.describeWhatToBuild')}</span>
+          <TextareaAutosize value={buildPrompt} onChange={event => setBuildPrompt(event.target.value)}
+            aria-label={t('workerPlatform.describeWhatToBuild')} placeholder={t('workerPlatform.buildPromptPlaceholder')}
+            minRows={3} maxRows={6} maxLength={4000} disabled={busy || generating || Boolean(draftSource)}
+            className='w-full rounded-md border border-border-primary bg-fill-content px-3 py-2 text-sm text-text-primary placeholder:text-text-tertiary focus-visible:border-border-theme-thick focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-border-theme-thick' />
+        </label>
+        <p className='text-xs text-text-secondary'>{t('workerPlatform.buildPromptHelp')}</p>
+        <div className='flex flex-wrap items-center justify-between gap-2'>
+          <p className='text-xs text-text-secondary'>{t('workerPlatform.automaticModel')}</p>
+          <div className='flex gap-2'>
+            {draftSource && <Button type='button' variant='ghost' disabled={busy || generating || Boolean(publishedDraft)} onClick={startOver}>
+              {t('workerPlatform.startOver')}
+            </Button>}
+            <Button type='button' variant='outline' disabled={busy || generating || !buildPrompt.trim() || Boolean(draftSource)} onClick={() => void generateDraft()}>
+              {generating ? t('workerPlatform.aiWorking') : t('workerPlatform.generateCustomDraft')}
+            </Button>
+          </div>
+        </div>
+        {generating && <p role='status' className='text-sm text-text-secondary'>{t('workerPlatform.aiWorking')}</p>}
+        {generationError && <p role='alert' className='text-sm text-text-error'>{t(generationError)}</p>}
+        {draft && <div className='flex flex-col gap-2 rounded-md border border-border-primary bg-fill-content p-3'>
+          <p className='text-sm font-medium text-text-primary'>{t('workerPlatform.generatedDraftReady', { name:draft.manifest.name })}</p>
+          <p className='text-xs text-text-secondary'>{t('workerPlatform.generationNotice')}</p>
+          <details>
+            <summary className='cursor-pointer text-sm text-text-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-theme-thick'>
+              {t('workerPlatform.reviewGeneratedCode')}
+            </summary>
+            <TextareaAutosize value={draftSource} onChange={event => setDraftSource(event.target.value)}
+              aria-label={t('workerPlatform.reviewGeneratedCode')} minRows={8} maxRows={24} disabled={busy || Boolean(publishedDraft)}
+              dir='ltr' spellCheck={false}
+              className='mt-2 w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 font-mono text-xs text-text-primary focus-visible:border-border-theme-thick focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-border-theme-thick' />
+            {publishedDraft && <p className='mt-1 text-xs text-text-secondary'>{t('workerPlatform.publishedRetryNotice')}</p>}
+          </details>
+        </div>}
+        {invalidDraft && <p role='alert' className='text-sm text-text-error'>{t('workerPlatform.generatedCodeInvalid')}</p>}
+      </section>
       {loadingDefinitions && <p role='status' className='text-sm text-text-secondary'>{t('workerPlatform.loadingDefinitions')}</p>}
       {definitionsError && <div className='flex flex-wrap items-center justify-between gap-2' role='alert'>
         <p className='text-sm text-text-error'>{t('workerPlatform.definitionsUnavailable')}</p>
         <Button type='button' size='sm' variant='ghost' onClick={retryDefinitions}>{t('workerPlatform.retry')}</Button>
       </div>}
-      {!loadingDefinitions && !definitionsError && definitions.length === 0 && <div className='flex flex-col items-start gap-2'>
+      {!draftSource && !loadingDefinitions && !definitionsError && definitions.length === 0 && <div className='flex flex-col items-start gap-2'>
         <p className='text-sm text-text-secondary'>{t('workerPlatform.noDefinitions')}</p>
-        <Button type='button' size='sm' variant='outline' onClick={openStudio}>{t('workerPlatform.openStudio')}</Button>
       </div>}
-      <label className='flex flex-col gap-1 text-sm'>
+      {!draftSource && definitions.length > 0 && <label className='flex flex-col gap-1 text-sm'>
         {t('workerPlatform.component')}
-        <select value={selected} onChange={e => choose(e.target.value)} disabled={busy || loadingDefinitions || definitionsError || definitions.length === 0}
+        <select value={selected} onChange={e => choose(e.target.value)} disabled={busy || loadingDefinitions || definitionsError}
           className='min-h-10 rounded-md border border-border-primary bg-surface-primary px-2 text-text-primary'>
           <option value=''>{t('workerPlatform.select')}</option>
           {definitions.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
         </select>
-      </label>
-      {item && Object.entries(item.manifest.databases).map(([name, access]) => <div key={name} className='flex flex-col gap-1 text-sm'>
+      </label>}
+      {manifest && Object.entries(manifest.databases ?? {}).map(([name, access]) => <div key={name} className='flex flex-col gap-1 text-sm'>
         <span>{name} · {t('workerPlatform.' + access)}</span>
         <WorkerResourcePicker workspaceId={workspaceId} type='database' value={bindings[name] ?? ''} disabled={busy}
           onChange={value => {
             setBindings(previous => ({ ...previous,[name]:value }));
             setProperties(previous => ({ ...previous,[name]:{} }));
           }} />
-        {bindings[name] && item.manifest.properties?.[name] && <WorkerPropertyMapping key={bindings[name]}
-          workspaceId={workspaceId} databaseId={bindings[name]} properties={item.manifest.properties[name]}
+        {bindings[name] && manifest.properties?.[name] && <WorkerPropertyMapping key={bindings[name]}
+          workspaceId={workspaceId} databaseId={bindings[name]} properties={manifest.properties[name]}
           value={properties[name] ?? {}} onChange={mapping => setProperties(previous => ({ ...previous,[name]:mapping }))} />}
       </div>)}
-      {item && Object.entries(item.manifest.pages ?? {}).map(([name,access]) => <div key={name} className='flex flex-col gap-1 text-sm'>
+      {manifest && Object.entries(manifest.pages ?? {}).map(([name,access]) => <div key={name} className='flex flex-col gap-1 text-sm'>
         <span>{name} · {t('workerPlatform.' + access)}</span>
         <WorkerResourcePicker workspaceId={workspaceId} type='page' value={pages[name] ?? ''} disabled={busy}
           onChange={value => setPages(previous => ({ ...previous,[name]:value }))} />
       </div>)}
+      {(draft || activeDefinition) && <p className='text-xs text-text-secondary'>{t('workerPlatform.consent')}</p>}
       {submitError && <p role='alert' className='text-sm text-text-error'>{t(submitError)}</p>}
       <div className='flex justify-end gap-2'>
-        <Button type='button' variant='ghost' disabled={busy} onClick={onClose}>{t('workerPlatform.cancel')}</Button>
-        <Button type='button' disabled={!ready || busy} onClick={() => void submit()}>
-          {t('workerPlatform.add')}
+        <Button type='button' variant='ghost' disabled={busy || generating} onClick={onClose}>{t('workerPlatform.cancel')}</Button>
+        <Button type='button' disabled={!ready || busy || generating || invalidDraft} onClick={() => void submit()}>
+          {busy ? t('workerPlatform.adding') : draft ? t('workerPlatform.publishAndAdd') : t('workerPlatform.add')}
         </Button>
       </div>
     </DialogContent>

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseWorkerDraft, workerExample, workerExamples } from './worker-generation.js';
+import { parseWorkerDraft, workerDraftInstructions, workerExample, workerExamples } from './worker-generation.js';
 
 test('examples are validated and only known examples can be loaded',async()=>{
   for (const name of workerExamples()) {
@@ -9,6 +9,17 @@ test('examples are validated and only known examples can be loaded',async()=>{
     assert.deepEqual(parseWorkerDraft(JSON.stringify(pkg)),pkg);
   }
   await assert.rejects(workerExample('../security.js'),{code:'worker_missing'});
+});
+
+test('AI drafts can be constrained to the custom block kind and placement',async()=>{
+  const example=await workerExample('movie-carousel');
+  const block={...example,manifest:{...example.manifest,kind:'customBlock',placements:['block']}};
+
+  assert.doesNotThrow(()=>parseWorkerDraft(JSON.stringify(block),{kind:'customBlock',placement:'block'}));
+  assert.throws(()=>parseWorkerDraft(JSON.stringify(example),{kind:'customBlock',placement:'block'}),{code:'invalid_output'});
+  assert.throws(()=>parseWorkerDraft(JSON.stringify(block),{kind:'customBlock',placement:'view'}),{code:'invalid_output'});
+  assert.match(workerDraftInstructions('customBlock','block'),/manifest\.kind must be exactly customBlock/);
+  assert.match(workerDraftInstructions('customBlock','block'),/manifest placements must include block/);
 });
 test('generated drafts are reviewed as data and invalid output is rejected',()=>{
   for (const text of ['<script>', '{}', '{"manifest":{"kind":"tool"},"files":{}}'])

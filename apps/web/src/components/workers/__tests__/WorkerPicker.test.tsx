@@ -22,12 +22,12 @@ it('explains a failed definition load and retries without showing it as a permis
     targetType='page' targetId='page-id' onCreated={jest.fn()} />);
 
   expect((await screen.findByRole('alert')).textContent).toContain('workerPlatform.definitionsUnavailable');
-  const select = screen.getByRole('combobox', { name: 'workerPlatform.component' });
-
-  expect((select as HTMLSelectElement).disabled).toBe(true);
+  expect(screen.queryByRole('combobox', { name: 'workerPlatform.component' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'workerPlatform.retry' }));
 
   expect(await screen.findByRole('option', { name: 'Team dashboard' })).toBeTruthy();
+  const select = screen.getByRole('combobox', { name: 'workerPlatform.component' });
+
   await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   expect((select as HTMLSelectElement).disabled).toBe(false);
   expect(api).toHaveBeenCalledTimes(2);
@@ -42,32 +42,58 @@ it('shows the empty state only after a successful empty response', async () => {
   await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
   expect(await screen.findByText('workerPlatform.noDefinitions')).toBeTruthy();
   expect(screen.queryByRole('alert')).toBeNull();
-  expect(screen.getByRole('combobox', { name: 'workerPlatform.component' }).disabled).toBe(true);
+  expect(screen.queryByRole('combobox', { name: 'workerPlatform.component' })).toBeNull();
+  expect(screen.getByRole('textbox', { name: 'workerPlatform.describeWhatToBuild' })).toBeTruthy();
 });
 
-it('opens Worker Studio from the empty state and reloads definitions when the tab regains focus', async () => {
-  api.mockResolvedValueOnce([]).mockResolvedValueOnce([definition]);
-  const opened = jest.spyOn(window, 'open').mockReturnValue({} as Window);
+it('generates a block with the connected account model in place, then publishes and adds it', async () => {
+  const pkg = {
+    manifest:{ name:'Habit tracker',kind:'customBlock',entry:'index.tsx',databases:{} },
+    files:{ 'index.tsx':'export default function HabitTracker() { return null; }' },
+  };
+  const onCreated = jest.fn();
 
-  try {
-    render(<WorkerPicker open onClose={jest.fn()} workspaceId='workspace' kind='customBlock'
-      targetType='page' targetId='page-id' onCreated={jest.fn()} />);
+  api.mockResolvedValueOnce([])
+    .mockResolvedValueOnce([{ id:'default-model',isDefault:true }])
+    .mockResolvedValueOnce(pkg)
+    .mockResolvedValueOnce({ id:'published-id',version:1,digest:'digest' })
+    .mockResolvedValueOnce({ id:'instance-id' });
 
-    const openButton = await screen.findByRole('button', { name: 'workerPlatform.openStudio' });
+  render(<WorkerPicker open onClose={jest.fn()} workspaceId='workspace' kind='customBlock'
+    targetType='page' targetId='page-id' onCreated={onCreated} />);
 
-    fireEvent.click(openButton);
-    expect(opened).toHaveBeenCalledWith(
-      expect.stringMatching(/\/app\/workspace\?agents=agents&workerStudio=1$/),
-      '_blank',
-      'noopener,noreferrer'
-    );
+  fireEvent.change(await screen.findByRole('textbox', { name:'workerPlatform.describeWhatToBuild' }), {
+    target:{ value:'A habit tracker with daily checkboxes' },
+  });
+  fireEvent.click(screen.getByRole('button', { name:'workerPlatform.generateCustomDraft' }));
 
-    fireEvent(window, new Event('focus'));
-    expect(await screen.findByRole('option', { name: 'Team dashboard' })).toBeTruthy();
-    expect(api).toHaveBeenCalledTimes(2);
-  } finally {
-    opened.mockRestore();
-  }
+  expect(await screen.findByText('workerPlatform.generatedDraftReady')).toBeTruthy();
+  expect(api.mock.calls[1][1]).toBe('models');
+  expect(api.mock.calls[2][1]).toBe('worker-generation');
+  expect(api.mock.calls[2][3]).toEqual({
+    model:'default-model',prompt:'A habit tracker with daily checkboxes',kind:'customBlock',placement:'block',
+  });
+  expect(screen.getByRole('textbox', { name:'workerPlatform.reviewGeneratedCode' })).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button', { name:'workerPlatform.publishAndAdd' }));
+  await waitFor(() => expect(onCreated).toHaveBeenCalledWith('instance-id','Habit tracker'));
+  expect(api.mock.calls[3][1]).toBe('workers/definitions');
+  expect(api.mock.calls[3][2]).toBe('POST');
+  expect(api.mock.calls[4][1]).toBe('workers/instances');
+  expect(api.mock.calls[4][3]).toMatchObject({
+    workerId:'published-id',version:1,targetType:'page',targetId:'page-id',placement:'block',
+  });
+});
+
+it('keeps the AI creation path available when a published component already exists', async () => {
+  api.mockResolvedValueOnce([definition]);
+
+  render(<WorkerPicker open onClose={jest.fn()} workspaceId='workspace' kind='customBlock'
+    targetType='page' targetId='page-id' onCreated={jest.fn()} />);
+
+  expect(await screen.findByRole('option', { name:'Team dashboard' })).toBeTruthy();
+  expect(screen.getByRole('textbox', { name:'workerPlatform.describeWhatToBuild' })).toBeTruthy();
+  expect(screen.getByRole('combobox', { name:'workerPlatform.component' }).disabled).toBe(false);
 });
 
 it('shows the permission reason returned by the placement service', async () => {
@@ -103,7 +129,7 @@ it('clears a revoked component selection and its stale error after refreshing th
   fireEvent(window, new Event('focus'));
   await waitFor(() => {
     expect(api).toHaveBeenCalledTimes(3);
-    expect((select as HTMLSelectElement).value).toBe('');
+    expect(screen.queryByRole('combobox', { name:'workerPlatform.component' })).toBeNull();
   });
   expect(screen.queryByRole('option', { name: 'Team dashboard' })).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();

@@ -1,4 +1,4 @@
-import { validatePackage } from '../workers/sdk/contract.js';
+import { placementsFor, validatePackage } from '../workers/sdk/contract.js';
 import { Problem } from './security.js';
 import { readFile } from 'node:fs/promises';
 
@@ -15,11 +15,18 @@ useWorkerContext and useWorkerTheme. Use only declared data and permissions. Nev
 external scripts, secrets or credentials. Include Persian and English labels based on document.documentElement.lang,
 respect direction, theme and accessibility. Do not invent database IDs or field IDs. Do not publish or execute code.`;
 
-export function parseWorkerDraft(output) {
+export function workerDraftInstructions(kind,placement) {
+  return kind ? `${workerInstructions}\nThe requested manifest.kind must be exactly ${kind}.
+${placement ? ` The manifest placements must include ${placement}.` : ''} Follow these constraints even if the user's description suggests another kind.` : workerInstructions;
+}
+
+export function parseWorkerDraft(output, expected = {}) {
   try {
     const text = output.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');
     const pkg = validatePackage(JSON.parse(text));
     if (!['customBlock','customView','customPage'].includes(pkg.manifest.kind)) throw new Error();
+    if (expected.kind && pkg.manifest.kind !== expected.kind) throw new Error();
+    if (expected.placement && !placementsFor(pkg.manifest).includes(expected.placement)) throw new Error();
     return pkg;
   } catch { throw new Problem(502,'invalid_output'); }
 }

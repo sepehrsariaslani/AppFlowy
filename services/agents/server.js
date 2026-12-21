@@ -19,7 +19,7 @@ import { validateAttachments } from './attachments.js';
 import { executeBlockAction } from './block-actions.js';
 import { makeSearchConsole } from './search-console.js';
 import { makeWorkers } from './workers.js';
-import { parseWorkerDraft, workerInstructions } from './worker-generation.js';
+import { parseWorkerDraft, workerDraftInstructions } from './worker-generation.js';
 import { makeSkillsAnalytics } from './skills-analytics.js';
 
 const kinds=['agent','skill','chat','connection','trigger','settings'];
@@ -282,12 +282,17 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
         const input=await body(req);
         const prompt=textValue(input.prompt,4000), model=textValue(input.model,100);
         if (!prompt || !model) throw new Problem(400,'invalid_text');
+        const kind=input.kind, placement=input.placement;
+        if (kind!==undefined && !['customBlock','customView','customPage'].includes(kind)) throw new Problem(400,'invalid_text');
+        if (placement!==undefined && !['block','view','page','row'].includes(placement)) throw new Problem(400,'invalid_text');
+        if (placement && !kind) throw new Problem(400,'invalid_text');
+        const instructions=workerDraftInstructions(kind,placement);
         const controller=new AbortController();
         const abort=()=>{ if (!res.writableEnded) controller.abort(); };
         res.once('close',abort);
         try {
-          const output=await runtime.generateContent(p,{model,prompt,signal:controller.signal,instructions:workerInstructions});
-          return json(res,200,parseWorkerDraft(output));
+          const output=await runtime.generateContent(p,{model,prompt,signal:controller.signal,instructions});
+          return json(res,200,parseWorkerDraft(output,{kind,placement}));
         } finally { res.off('close',abort); }
       }
       if (resource==='html-generation' && !id && req.method==='POST') {
