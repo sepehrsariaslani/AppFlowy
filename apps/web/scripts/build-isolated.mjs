@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { acquireBuildLock, environmentDigest } from './build-cache.mjs';
 import { runBuildCommand } from './build-command.mjs';
 import { ensureBuildDependencies, supportsVite8 } from './build-dependencies.mjs';
-import { snapshotFiles, unchangedDuringBuild } from './build-snapshot.mjs';
+import { snapshotDiscoveredInputs, snapshotFiles, unchangedDuringBuild } from './build-snapshot.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const project = process.argv[2];
@@ -95,17 +95,29 @@ async function buildIsolated() {
       const external = [...new Set(files.map((file) => path.relative(root, file)))]
         .filter((file) => file !== directory && !file.startsWith(directory + path.sep) && !shared.has(file))
         .sort();
-      // Newly discovered external files were not checked before the build.
-      // Keep the dependency list and cache the next successful build instead.
-      if (JSON.stringify(external) !== JSON.stringify(graph)) {
+      let after;
+      const graphChanged = JSON.stringify(external) !== JSON.stringify(graph);
+      if (graphChanged && process.env.WEB_BUILD_SNAPSHOT_FILE) {
+        try {
+          const shared = JSON.parse(await readFile(process.env.WEB_BUILD_SNAPSHOT_FILE, 'utf8'));
+          after = await snapshotDiscoveredInputs({ root, tracked, graph, external, before, output, shared });
+        } catch (error) {
+          console.warn('Could not verify newly discovered build inputs:', error.message);
+        }
+      }
+      if (graphChanged && !after) {
+        // Standalone builds or inputs outside the enclosing snapshot need
+        // another build before the new dependency list can be trusted.
         await writeFile(graphFile, JSON.stringify(external));
         console.warn(`${project} discovered new inputs. Cache will be saved after the next build.`);
         return result;
       }
       await writeFile(graphFile, JSON.stringify(external));
-      const after = await snapshotFiles(root, [...tracked, ...external], before.entries, [output]);
+      after ??= await snapshotFiles(root, [...tracked, ...external], before.entries, [output]);
       const built = await snapshotFiles(root, [output], old?.outputs?.entries);
-      if (!unchangedDuringBuild(before, after) || !built.entries[path.join(output, 'index.html')]) return result;
+      if ((!graphChanged && !unchangedDuringBuild(before, after)) || !built.entries[path.join(output, 'index.html')]) {
+        return result;
+      }
       const temporary = manifest + '.' + randomUUID();
       try {
         await writeFile(temporary, JSON.stringify({ env, inputs: after, outputs: built }), { flag: 'wx' });

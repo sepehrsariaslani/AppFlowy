@@ -14,6 +14,20 @@ export function unchangedDuringBuild(before, after) {
   );
 }
 
+/** Verify new dependencies against a snapshot taken before the enclosing build. */
+export async function snapshotDiscoveredInputs({ root, tracked, graph, external, before, output, shared }) {
+  if (shared?.root !== root || !shared.entries) return undefined;
+  const prior = await snapshotFiles(root, [...tracked, ...graph], before.entries, [output]);
+  if (!unchangedDuringBuild(before, prior)) return undefined;
+
+  const reference = { ...shared.entries, ...before.entries };
+  const candidate = await snapshotFiles(root, [...tracked, ...external], reference, [output]);
+  const stable = Object.entries(candidate.entries).every(
+    ([file, entry]) => reference[file]?.metadata === entry.metadata && reference[file]?.digest === entry.digest
+  );
+  return stable && external.every((file) => candidate.entries[file]) ? candidate : undefined;
+}
+
 /** Hash files in a stable order, reusing hashes only for unchanged filesystem metadata. */
 export async function snapshotFiles(root, roots, previous = {}, excluded = []) {
   const files = [];

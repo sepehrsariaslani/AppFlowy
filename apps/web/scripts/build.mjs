@@ -50,18 +50,35 @@ async function inputs(previous) {
   );
 }
 
-async function run(command, commandArgs) {
+async function run(command, commandArgs, env) {
   const code = await runBuildCommand(command, commandArgs, {
     cwd: root,
     shell: process.platform === 'win32' && command === 'pnpm',
+    ...(env ? { env } : {}),
   });
   if (code !== 0) throw new Error(`${command} exited with ${code}`);
 }
 
-async function build() {
-  await run('pnpm', ['run', 'build:astryx-print-editor', ...(force ? ['--force'] : [])]);
-  await run('pnpm', ['run', 'build:astryx-file-explorer', ...(force ? ['--force'] : [])]);
-  await run(process.execPath, ['scripts/build-web.mjs', ...viteArgs]);
+async function build(before) {
+  // Isolated builds can use the enclosing snapshot to verify newly discovered
+  // source dependencies without having to build a second time.
+  const snapshotFile = before ? path.join(cacheDir, 'inputs-' + randomUUID() + '.json') : undefined;
+  let isolatedEnv;
+  try {
+    if (snapshotFile) {
+      try {
+        await writeFile(snapshotFile, JSON.stringify({ root, entries: before.entries }), { flag: 'wx' });
+        isolatedEnv = { ...process.env, WEB_BUILD_SNAPSHOT_FILE: snapshotFile };
+      } catch (error) {
+        console.warn('Could not share web build inputs:', error.message);
+      }
+    }
+    await run('pnpm', ['run', 'build:astryx-print-editor', ...(force ? ['--force'] : [])], isolatedEnv);
+    await run('pnpm', ['run', 'build:astryx-file-explorer', ...(force ? ['--force'] : [])], isolatedEnv);
+    await run(process.execPath, ['scripts/build-web.mjs', ...viteArgs]);
+  } finally {
+    if (snapshotFile) await unlink(snapshotFile).catch(() => undefined);
+  }
 }
 
 async function main() {
@@ -91,7 +108,7 @@ async function main() {
       console.warn('Web build cache unavailable:', error.message);
     }
     await unlink(manifestFile).catch(() => undefined);
-    await build();
+    await build(before);
     if (!before) return;
     try {
       const after = await inputs(before.entries);
