@@ -2991,11 +2991,13 @@ export async function executeExtended(name, args, context) {
     return rowDetailsTool(name, args, context, { databaseAccess, executeExtended, assertPageWritable, pageInfo });
   }
   if (name === 'get_capabilities') return {
-    schema_version: '1.0', tools: [
+    schema_version: '1.0', tools: context.toolDefinitions
+      ? context.toolDefinitions.map(({ name, requiredScope, destructive }) => ({ name, scope: requiredScope, destructive: Boolean(destructive) }))
+      : [
       { name: 'list_databases', scope: 'read', destructive: false },
       { name: 'list_database_fields', scope: 'read', destructive: false },
       ...specs.map(({ name, requiredScope, destructive }) => ({ name, scope: requiredScope, destructive })),
-    ].filter((tool) => !context.toolNames || context.toolNames.includes(tool.name)),
+      ].filter((tool) => !context.toolNames || context.toolNames.includes(tool.name)),
     limits: { query_page_size: 100, advanced_query_rows: 2000, grouped_view_rows: 200, dashboard_widgets: 12, dashboard_filters: 20, chart_rows: 200, reciprocal_rows: 20, bulk_reciprocal_links: 50, view_filter_rules: 20, field_copy_rows: 20, field_type_check_rows: 50, relation_limit_check_rows: 100, rollup_related_rows: 50, automation_watch_rows: MAX_WATCH_ROWS, automation_watch_rules_per_database: MAX_WATCH_RULES },
     unsupported: ['multiple_two_way_fields_per_row', 'bulk_overlapping_self_reciprocal_relation', 'two_way_relation_displacement', 'multiple_two_way_fields_per_update',
       'formula_cloud_evaluation', 'populated_field_type_change_or_complex_delete', 'duplicate_complex_field', 'permanent_row_delete',

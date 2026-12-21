@@ -1,4 +1,5 @@
-import { mkdir, open, readFile, rename, rm } from 'node:fs/promises';
+import { access, mkdir, open, readFile, rename, rm, statfs } from 'node:fs/promises';
+import { constants as fsConstants } from 'node:fs';
 import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -247,6 +248,13 @@ export async function reserveStoreOperation(store, id, decide) {
   });
 }
 
+export class StoreUnavailableError extends Error {
+  constructor(cause) {
+    super('MCP store requires recovery after a storage failure', { cause });
+    this.name = 'StoreUnavailableError';
+  }
+}
+
 /** Durable, single-instance storage. Credentials are represented only by hashes. */
 export class JsonStore {
   #path;
@@ -265,6 +273,17 @@ export class JsonStore {
 
   constructor(path) {
     this.#path = path;
+  }
+
+  get healthy() { return !this.#storageFault && !this.#closing; }
+
+  async checkHealth() {
+    if (!this.healthy) return false;
+    try {
+      const directory = dirname(this.#path);
+      const [, space] = await Promise.all([access(directory, fsConstants.W_OK), statfs(directory)]);
+      return space.bavail > 0;
+    } catch { return false; }
   }
 
   async open() {
@@ -289,7 +308,7 @@ export class JsonStore {
   }
 
   #ensureHealthy() {
-    if (this.#storageFault) throw new Error('MCP store requires recovery after a storage failure', { cause: this.#storageFault });
+    if (this.#storageFault) throw new StoreUnavailableError(this.#storageFault);
   }
 
   #ensureAccepting() {
@@ -307,7 +326,12 @@ export class JsonStore {
       // An interrupted append or rename has an uncertain outcome. Stop serving
       // this instance until recovery has reconciled the snapshot and journal.
       this.#storageFault = error;
-      throw error;
+      // Only report known filesystem codes. Paths and error messages may contain
+      // private data from the store or its deployment.
+      const code = ['ENOSPC', 'EIO', 'EROFS', 'EACCES', 'EPERM', 'EISDIR'].includes(error?.code)
+        ? error.code : 'unknown';
+      console.error('[local-mcp] store write failed:', code);
+      throw new StoreUnavailableError(error);
     }
   }
 

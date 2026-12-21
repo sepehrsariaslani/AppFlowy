@@ -213,6 +213,9 @@ test('OAuth, workspace approval, MCP calls, refresh rotation and revocation', as
   assert.equal((await rpc('tools/call', { name: 'get_capabilities' })).status, 200);
   const managementCaps = await (await managementRpc(managementTokens.access_token, 'get_capabilities')).json();
   assert.equal(managementCaps.result.structuredContent.data.tools.length, managementTools.length);
+  assert.deepEqual(managementCaps.result.structuredContent.data.tools.map((tool) => tool.name),
+    managementTools.map((tool) => tool.name));
+  assert.ok(managementCaps.result.structuredContent.data.tools.some((tool) => tool.name === 'run_worker' && tool.scope === 'write'));
   const outsideProfile = await (await managementRpc(managementTokens.access_token, 'list_activity_logs')).json();
   assert.equal(outsideProfile.result.structuredContent.error.code, 'UNSUPPORTED_CAPABILITY');
   const wrongAudience = await json('/mcp', {

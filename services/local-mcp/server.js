@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 
-import { JsonStore, readStoreCollections, readStoreEntry, updateStoreCollections } from './store.js';
+import { JsonStore, StoreUnavailableError, readStoreCollections, readStoreEntry, updateStoreCollections } from './store.js';
 import { cloudDiagnostics } from './cloud-diagnostics.js';
 import { getSkillPrompt, listSkillPrompts } from './skill-catalog.js';
 import { compactToolDefinitions, resolveCompactOperation } from './compact-tools.js';
@@ -52,6 +52,13 @@ function sendEmpty(res, status = 204, headers = {}) {
 }
 
 function sendError(res, error) {
+  if (error instanceof StoreUnavailableError) {
+    sendJson(res, 503, {
+      error: 'storage_unavailable', reason: 'temporarily_unavailable',
+      error_description: 'ذخیره‌سازی سرویس MCP نیاز به بررسی مدیر دارد.',
+    });
+    return;
+  }
   const status = error instanceof HttpError ? error.status : 500;
   const body = error instanceof HttpError
     ? { error: error.error, reason: error.reason, error_description: error.message }
@@ -665,7 +672,11 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
     const url = new URL(req.url ?? '/', config.origin);
     try {
       if (req.method === 'GET' && url.pathname === '/health') {
-        sendJson(res, 200, { status: 'ok', service: 'hambaft-local-mcp' });
+        const healthy = typeof store.checkHealth === 'function' ? await store.checkHealth() : store.healthy !== false;
+        sendJson(res, healthy ? 200 : 503, {
+          status: healthy ? 'ok' : 'unavailable', service: 'hambaft-local-mcp',
+          ...(!healthy ? { reason: 'storage_unavailable' } : {}),
+        });
         return;
       }
 
@@ -1178,7 +1189,8 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
             const token = mintCloudUserToken(session, config.jwtSecret);
             await requireWorkspace(cloudApi, token, session.workspace_id);
             const context = { cloud: cloudApi, token, workspaceId: session.workspace_id, userId: session.user_id, scope: session.scope, store,
-              origin: config.origin, agentsUrl:config.agentsUrl, sessionId: session.family_id, toolNames: management ? MANAGEMENT_TOOLS : undefined };
+              origin: config.origin, agentsUrl:config.agentsUrl, sessionId: session.family_id,
+              toolNames: management ? MANAGEMENT_TOOLS : undefined, toolDefinitions: management ? MANAGEMENT_DEFINITIONS : ALL_TOOLS };
             const result = isWorkerTool(operationName)
               ? { data: await executeWorkerTool(operationName, args, session, config, token, fetchImpl) }
               : extendedSpec(operationName)
@@ -1215,7 +1227,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
 
       sendJson(res, 404, { error: 'not_found' });
     } catch (error) {
-      if (!(error instanceof HttpError)) {
+      if (!(error instanceof HttpError) && !(error instanceof StoreUnavailableError)) {
         // Avoid logging request URLs, headers, authorization codes, or tokens.
         console.error('[local-mcp] request failed:', error?.name ?? 'Error');
       }

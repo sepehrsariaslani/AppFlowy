@@ -119,6 +119,9 @@ export function WorkerStudioDialog({ workspaceId, onManageAI }: { workspaceId: s
 
   latest.current = { t, language:i18n.language, onManageAI };
   const [searchParams] = useSearchParams();
+  const requestedWorker = searchParams.get('workerId');
+  const workerId = requestedWorker && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedWorker)
+    ? requestedWorker : undefined;
   const [open,setOpen] = useState(false);
   const [preview,setPreview] = useState<{ id: string; targetId: string; placement: WorkerPlacement; kind: WorkerKind; rowId?: string }>();
   const [mobile,setMobile] = useState(false);
@@ -133,6 +136,7 @@ export function WorkerStudioDialog({ workspaceId, onManageAI }: { workspaceId: s
     let active = true;
     const init = () => frame.current?.contentWindow?.postMessage({
       type:'worker-studio-init', language:latest.current.language.startsWith('fa') ? 'fa' : 'en',
+      workerId,
       mode:document.documentElement.getAttribute('data-dark-mode') === 'true' ? 'dark' : 'light',
       labels:Object.fromEntries(labels.map(key => [key,latest.current.t('workerPlatform.' + key)])),
     },location.origin);
@@ -179,8 +183,9 @@ export function WorkerStudioDialog({ workspaceId, onManageAI }: { workspaceId: s
     };
 
     addEventListener('message',receive);
+    init();
     return () => { active = false; removeEventListener('message',receive); };
-  }, [open,workspaceId]);
+  }, [open,workspaceId,workerId]);
 
   return <>
     <Button type='button' variant='outline' size='sm' onClick={() => setOpen(true)}>{t('workerPlatform.studio')}</Button>

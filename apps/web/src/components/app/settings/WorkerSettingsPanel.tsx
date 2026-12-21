@@ -6,6 +6,7 @@ import { agentApi } from '@/components/app/agents/api';
 import { Button } from '@/components/ui/button';
 
 import { SettingsPanelShell, SettingsSection } from './billing/SettingsPanelShell';
+import { WorkerRunHistory } from './WorkerRunHistory';
 
 interface WorkerSettingsPanelProps {
   workspaceId: string;
@@ -20,6 +21,7 @@ export function WorkerSettingsPanel({ workspaceId, onManageAIAccount }: WorkerSe
   const studioSearch = new URLSearchParams({ agents: 'agents', workerStudio: '1' });
   const studioUrl = `/app/${encodeURIComponent(workspaceId)}?${studioSearch.toString()}`;
   const [workers, setWorkers] = useState<Worker[]>([]);
+  const [resolvedWorkspace, setResolvedWorkspace] = useState('');
   const [jobs, setJobs] = useState<Job[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [pending, setPending] = useState('');
@@ -33,7 +35,7 @@ export function WorkerSettingsPanel({ workspaceId, onManageAIAccount }: WorkerSe
       ]);
 
       if (signal?.aborted) return;
-      setWorkers(definitions); setJobs(scheduled); setState('ready');
+      setWorkers(definitions); setJobs(scheduled); setResolvedWorkspace(workspaceId); setState('ready');
     } catch {
       if (!signal?.aborted) setState('error');
     }
@@ -75,12 +77,20 @@ export function WorkerSettingsPanel({ workspaceId, onManageAIAccount }: WorkerSe
               <th className='px-3 py-2 text-start font-medium'>{t('workerSettings.type')}</th>
               <th className='px-3 py-2 text-start font-medium'>{t('workerSettings.version')}</th>
               <th className='px-3 py-2 text-start font-medium'>{t('workerSettings.access')}</th>
+              <th className='px-3 py-2 text-start font-medium'>{t('workerSettings.manage')}</th>
             </tr></thead>
             <tbody>{visibleWorkers.map(worker => <tr key={worker.id} className='border-b border-border-primary last:border-0'>
               <td className='px-3 py-3 font-medium text-text-primary'><bdi>{worker.name}</bdi></td>
               <td className='px-3 py-3 text-text-secondary'>{t(`workerPlatform.${worker.kind}`)}</td>
               <td className='px-3 py-3 text-text-secondary'>{worker.current_version}</td>
               <td className='px-3 py-3 text-text-secondary'>{t(worker.can_manage ? 'workerSettings.owner' : 'workerSettings.sharedWithYou')}</td>
+              <td className='px-3 py-3'>{worker.can_manage && <Button asChild variant='ghost' size='sm'>
+                <a href={`/app/${encodeURIComponent(workspaceId)}?${new URLSearchParams({
+                  agents: 'agents', workerStudio: '1', workerId: worker.id,
+                })}`} target='_blank' rel='noopener noreferrer' aria-label={t('workerSettings.manageWorker', { name: worker.name })}>
+                  {t('workerSettings.manage')}
+                </a>
+              </Button>}</td>
             </tr>)}</tbody>
           </table>
         </div> : <p className='rounded-md border border-border-primary p-4 text-sm text-text-secondary'>
@@ -100,6 +110,8 @@ export function WorkerSettingsPanel({ workspaceId, onManageAIAccount }: WorkerSe
           </div>)}
         </div>
       </SettingsSection>}
+      <WorkerRunHistory key={workspaceId} workspaceId={workspaceId}
+        workers={resolvedWorkspace === workspaceId ? workers : []} />
       <div className='border-t border-border-primary' />
       <SettingsSection title={t('workerSettings.studioTitle')}>
         <p className='max-w-2xl text-sm leading-6 text-text-secondary'>{t('workerSettings.studioDescription')}</p>

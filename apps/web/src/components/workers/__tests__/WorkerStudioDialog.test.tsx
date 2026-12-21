@@ -44,6 +44,20 @@ it('keeps the studio closed when the launch query is absent', () => {
   expect(screen.queryByTitle('workerPlatform.studio')).toBeNull();
 });
 
+it('passes a requested worker to the studio after the frame is ready', async () => {
+  const workerId = '12345678-1234-4234-8234-123456789abc';
+  render(<MemoryRouter initialEntries={[`/app/workspace?workerStudio=1&workerId=${workerId}`]}>
+    <WorkerStudioDialog workspaceId='workspace' onManageAI={jest.fn()} />
+  </MemoryRouter>);
+  const frame = await screen.findByTitle('workerPlatform.studio') as HTMLIFrameElement;
+  const postMessage = jest.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => undefined);
+  act(() => window.dispatchEvent(new MessageEvent('message', {
+    source: frame.contentWindow, origin: window.location.origin, data: { type:'worker-studio-ready' },
+  })));
+  expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type:'worker-studio-init', workerId }), window.location.origin);
+  postMessage.mockRestore();
+});
+
 it('returns models after the parent rerenders while the account request is in flight', async () => {
   let resolveModels!: (models: { id: string; name: string }[]) => void;
 

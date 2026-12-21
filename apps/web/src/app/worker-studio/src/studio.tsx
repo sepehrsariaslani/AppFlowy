@@ -13,6 +13,7 @@ import { ChatGPTModelSelector, type ChatGPTSelectorStatus } from '../../../compo
 
 export type StudioInit = {
   type: 'worker-studio-init'; language: 'fa' | 'en'; mode: 'light' | 'dark'; labels: Record<string,string>;
+  workerId?: string;
 };
 type Definition = { id: string; name: string; kind: string; current_version: number; shared: boolean;
   source_shared: boolean; can_manage: boolean };
@@ -184,17 +185,31 @@ export function Studio({ init }: { init: StudioInit }) {
     try { await action(); } catch { if (current === owner.current) setError(true); }
     finally { if (current === owner.current) setBusy(false); }
   };
-  const refresh = async () => setDefinitions((await rpc('list') as Definition[]).filter(d => d.can_manage || d.source_shared));
-  useEffect(() => { void run(refresh); return () => { owner.current++; }; }, []);
-  const load = (id: string) => run(async () => {
-    setSelected(id); setOutput(''); setAuthUrl('');
-    if (!id) { setVersion(0); setSource(pretty(starter(kind))); return; }
+  const refresh = async () => {
+    const list = (await rpc('list') as Definition[]).filter(d => d.can_manage || d.source_shared);
+    setDefinitions(list);
+    return list;
+  };
+  const loadDefinition = async (id: string) => {
+    setOutput(''); setAuthUrl('');
+    if (!id) { setSelected(''); setVersion(0); setSource(pretty(starter(kind))); return; }
     const result = await rpc('get',{ id }) as { version:number; manifest: { kind:string }; files: unknown; canManage:boolean };
     if (!result.canManage) { setSelected(''); setVersion(0); }
-    else setVersion(result.version);
+    else { setSelected(id); setVersion(result.version); }
     setKind(result.manifest.kind);
     setSource(pretty({ manifest:result.manifest,files:result.files }));
-  });
+  };
+  const load = (id: string) => run(() => loadDefinition(id));
+  useEffect(() => {
+    let active = true;
+    void run(async () => {
+      const list = await refresh();
+      if (!active || !init.workerId) return;
+      if (!list.some(d => d.id === init.workerId && d.can_manage)) { setError(true); return; }
+      await loadDefinition(init.workerId);
+    });
+    return () => { active = false; owner.current++; };
+  }, [init.workerId]);
   const publish = () => run(async () => {
     const pkg: unknown = JSON.parse(source);
     const result = await rpc('deploy',{ package:pkg,...(selected ? { id:selected,expectedVersion:version } : {}) }) as {id:string;version:number};

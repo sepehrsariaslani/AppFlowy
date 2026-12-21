@@ -533,6 +533,18 @@ describe('McpPanel', () => {
       expect(text('mcp-approved-for-workspace-empty')).toBe(translations.settings.mcp.approvedForWorkspaceEmpty);
     });
 
+    it('explains when MCP storage needs administrator attention', async () => {
+      api.getMcpMemberStatus.mockRejectedValueOnce(new McpApiError({
+        status: 503, error: 'storage_unavailable', reason: 'temporarily_unavailable',
+      }));
+      renderPanel();
+
+      expect((await screen.findByTestId('mcp-panel-unavailable')).textContent)
+        .toContain(translations.settings.mcp.storageUnavailableDescription);
+      fireEvent.click(screen.getByTestId('mcp-panel-retry'));
+      expect(await screen.findByTestId('mcp-setup-guide')).toBeTruthy();
+    });
+
     it.each([
       ['an unreachable service', new McpApiError({ status: 0, error: 'network_error' })],
       ['a server without the endpoint', new McpApiError({ status: 404 })],
@@ -1362,7 +1374,7 @@ describe('McpPanel', () => {
   });
 
   describe('AI app connections turned off', () => {
-    const TURNED_OFF = 'AI app connections are turned off on this AppFlowy server. Ask your administrator.';
+    const TURNED_OFF = translations.mcp.consent.errors.mcp_disabled;
     const mcpDisabled = () => new McpApiError({ status: 503, error: 'mcp_disabled', reason: 'mcp_disabled' });
 
     /** The notice instead of the setup guide and every approval control. */

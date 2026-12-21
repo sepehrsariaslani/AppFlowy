@@ -676,6 +676,16 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     if (resource === 'runs' && !id && method === 'GET')
       return (await pool.query(`SELECT id,worker_id,version,status,result,logs,created_at,finished_at
         FROM hambaft_workers.runs WHERE workspace_id=$1 AND user_id=$2 ORDER BY created_at DESC LIMIT 100`,[p.workspace,p.user])).rows;
+    if (resource === 'runs' && id === 'summary' && !action && method === 'GET')
+      return (await pool.query(`SELECT id,worker_id,version,status,created_at,finished_at
+        FROM hambaft_workers.runs WHERE workspace_id=$1 AND user_id=$2 ORDER BY created_at DESC LIMIT 100`,[p.workspace,p.user])).rows;
+    if (resource === 'runs' && id && !action && method === 'GET') {
+      requireId(id);
+      const row = (await pool.query(`SELECT id,worker_id,version,status,result,logs,created_at,finished_at
+        FROM hambaft_workers.runs WHERE workspace_id=$1 AND user_id=$2 AND id=$3`,[p.workspace,p.user,id])).rows[0];
+      if (!row) missing();
+      return row;
+    }
     if (resource === 'oauth' && id === 'connections' && !action && method === 'GET') return oauth.list(p);
     if (resource === 'oauth' && id === 'disconnect' && action && method === 'POST') return oauth.disconnect(p,action);
     if (resource === 'secrets' && id && !action && method === 'PUT') {

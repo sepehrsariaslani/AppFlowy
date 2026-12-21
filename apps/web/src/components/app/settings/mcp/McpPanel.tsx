@@ -2,6 +2,7 @@ import { ReactNode, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
+  isMcpApiError,
   isMcpAppApprovalKey,
   type McpApprovalMode,
   type McpApprovedApp,
@@ -154,7 +155,8 @@ export default function McpPanel({ workspaceId, serverStatus, hasMcpEndpoint, on
     body = member.unavailable ? (
       <PanelFailure
         title={t('settings.mcp.unavailableTitle')}
-        description={t('settings.mcp.unavailableDescription')}
+        description={t(isMcpApiError(member.error) && member.error.error === 'storage_unavailable'
+          ? 'settings.mcp.storageUnavailableDescription' : 'settings.mcp.unavailableDescription')}
         onRetry={member.reload}
         testId='mcp-panel-unavailable'
       />

@@ -16,6 +16,7 @@ beforeEach(() => {
       { id: 'w1', name: 'Alpha', kind: 'tool', current_version: 2, can_manage: true },
       { id: 'w2', name: 'Beta', kind: 'sync', current_version: 1, can_manage: false },
     ]);
+    if (path === 'workers/runs/summary') return Promise.resolve([]);
     return Promise.resolve([{ id: 'j1', worker_id: 'w1', enabled: true, kind: 'schedule', last_error: null }]);
   });
 });
@@ -23,6 +24,8 @@ beforeEach(() => {
 test('shows accessible workers, filters them, and pauses a real job', async () => {
   render(<WorkerSettingsPanel workspaceId='ws' onManageAIAccount={jest.fn()} />);
   expect(await screen.findByRole('cell', { name: 'Alpha' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'workerSettings.manageWorker' }).getAttribute('href'))
+    .toContain('workerId=w1');
   fireEvent.change(screen.getByLabelText('workerSettings.search'), { target: { value: 'beta' } });
   expect(screen.queryByRole('cell', { name: 'Alpha' })).toBeNull();
   expect(screen.getByRole('cell', { name: 'Beta' })).toBeTruthy();
@@ -31,9 +34,17 @@ test('shows accessible workers, filters them, and pauses a real job', async () =
 });
 
 test('shows a retry when the service is unavailable', async () => {
-  api.mockRejectedValueOnce(new Error('unavailable'));
+  const implementation = api.getMockImplementation()!;
+  let failed = false;
+  api.mockImplementation((workspace, path, ...args) => {
+    if (path === 'workers/definitions' && !failed) {
+      failed = true;
+      return Promise.reject(new Error('unavailable'));
+    }
+    return implementation(workspace, path, ...args);
+  });
   render(<WorkerSettingsPanel workspaceId='ws' onManageAIAccount={jest.fn()} />);
-  expect(await screen.findByRole('alert')).toBeTruthy();
+  expect(await screen.findByText('workerSettings.loadError')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'workerPlatform.retry' }));
   expect(await screen.findByRole('cell', { name: 'Alpha' })).toBeTruthy();
 });
