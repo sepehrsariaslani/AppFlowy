@@ -105,6 +105,18 @@ export function getErrorDiagnostic(error: unknown): string {
   return readErrorIdentity(error).diagnosticMessage;
 }
 
+/** Cloud uses RetryLater for several conditions. Only this diagnostic identifies a restore fence. */
+function isDatabaseRestoreFinalizingIdentity(error: ErrorIdentity): boolean {
+  return error.sourceDomain === 'appflowy.server' && error.code === -5 &&
+    /^database restore finalization is in progress for workspace [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      error.diagnosticMessage.trim()
+    );
+}
+
+export function isDatabaseRestoreFinalizingError(error: unknown): boolean {
+  return isDatabaseRestoreFinalizingIdentity(readErrorIdentity(error));
+}
+
 export function supportedPublicError(
   value: unknown
 ): { reason: string; message: string; locale?: string; maxChars?: number } | undefined {
@@ -137,6 +149,8 @@ export function supportedPublicError(
 
 function legacyCloudReason(error: ErrorIdentity): string | undefined {
   const { code, diagnosticMessage: message } = error;
+
+  if (isDatabaseRestoreFinalizingIdentity(error)) return 'DATABASE_RESTORE_FINALIZING';
 
   if (
     code === 1008 &&

@@ -14,6 +14,7 @@ import * as Y from 'yjs';
 
 import { ERROR_CODE } from '@/application/constants';
 import { dashboardLoadStats } from '@/application/database-yjs/dashboard-load-stats';
+import { isDatabaseRestoreFinalizingError } from '@/application/errors/error-message';
 import {
   captureDatabaseStorageFence,
   deleteCollabDB,
@@ -42,6 +43,7 @@ import { applyYDoc } from '@/application/ydoc/apply';
 import { Log } from '@/utils/log';
 
 import { consumeCreatedDocument } from './created-document';
+import { retryWhileDatabaseRestoreFinalizes } from './database-restore-retry';
 
 // ============================================================================
 // Types
@@ -485,15 +487,21 @@ async function fetchAndApplyWithRetry(
   firstAttempt?: Promise<void>
 ): Promise<void> {
   const MAX_RETRIES = 3;
+  let initial = firstAttempt;
 
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
     try {
-      await (attempt === 1 && firstAttempt
-        ? firstAttempt
-        : fetchAndApplyOrEvict(workspaceId, viewId, doc, options, database));
+      await retryWhileDatabaseRestoreFinalizes(() => {
+        const pending = initial;
+
+        initial = undefined;
+        return pending ?? fetchAndApplyOrEvict(workspaceId, viewId, doc, options, database);
+      }, options.signal);
       return;
     } catch (e) {
       throwIfAborted(options.signal);
+      // The restore-specific window has already elapsed. Do not start it again.
+      if (isDatabaseRestoreFinalizingError(e)) throw e;
       // Retrying cannot repair a permission denial. (404s must keep retrying:
       // they cover the post-duplication race.)
       if (determineErrorType(e).type === ErrorType.Forbidden || attempt === MAX_RETRIES) {

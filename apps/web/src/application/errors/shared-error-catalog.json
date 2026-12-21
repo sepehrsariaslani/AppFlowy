@@ -7,6 +7,7 @@
     "ALREADY_EXISTS": "This item already exists. Check it before creating another.",
     "CONTENT_DELETED": "This content was deleted.",
     "SERVICE_BUSY": "Please try again later.",
+    "DATABASE_RESTORE_FINALIZING": "The database restore is finishing. Please try opening the page again shortly.",
     "EMAIL_FORMAT": "Enter a valid email address, like name@example.com.",
     "PASSWORD_REQUIREMENTS": "This password doesn't meet the password requirements.",
     "SIGN_IN_PROBLEM": "We couldn't sign you in. Try signing in again.",
