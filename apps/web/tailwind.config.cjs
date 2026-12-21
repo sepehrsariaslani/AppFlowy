@@ -50,3 +50,26 @@ module.exports = {
   },
   plugins: [require('tailwindcss-animate')],
 };
+
+// Production builds can supply candidates extracted by the pinned Tailwind
+// extractor. Keep the normal content scan if the configuration differs.
+if (process.env._APPFLOWY_TAILWIND_CANDIDATES) {
+  try {
+    const { file, patterns, prefix, separator } = JSON.parse(process.env._APPFLOWY_TAILWIND_CANDIDATES);
+    const resolved = require('tailwindcss/resolveConfig')(module.exports);
+    if (
+      typeof file === 'string' &&
+      JSON.stringify(module.exports.content) === JSON.stringify(patterns) &&
+      resolved.prefix === prefix &&
+      resolved.separator === separator &&
+      require('tailwindcss/package.json').version === '3.4.17'
+    ) {
+      module.exports.content = {
+        files: [file],
+        extract: { 'appflowy-candidates': (line) => [line] },
+      };
+    }
+  } catch (error) {
+    console.warn('Tailwind extraction cache unavailable:', error.message);
+  }
+}
