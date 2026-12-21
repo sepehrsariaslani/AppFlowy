@@ -16,6 +16,7 @@ import { WorkerStudioDialog } from '@/components/workers/WorkerStudioDialog';
 
 import { AgentError, agentApi, type Agent, type AgentData, type AttachmentInfo, type ChatAttachment, type Connection, type Item, type Named, type Run, type RunEvent, type Status, type Trigger, notifyAgentsChanged, saveItem, streamRun } from './api';
 import { readChatAttachment } from './attachments';
+import { ChatGPTModelSelector, type ChatGPTModelSelectorHandle, type ChatGPTSelectorOption } from './ChatGPTModelSelector';
 import { useAgentTranslation as useTranslation } from './i18n';
 import { MessageMarkdown } from './MessageMarkdown';
 import { useAgentNav, type Area } from './navigation';
@@ -610,14 +611,13 @@ function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, a
   agentChat, models, selectedModel, effectiveModel, selectedEffort, mode, skills, selectedSkills,
   onAddFiles, onRemoveAttachment, onModelChange, onEffortChange, onModeChange, onSkillsChange, onReplaceText,
   onDictationText, onStop }: ChatComposerProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [dragging,setDragging] = useState(false);
   const [draft,setDraft] = useState('');
   const [menu,setMenu] = useState<ComposerMenu | null>(null);
   const [activeOption,setActiveOption] = useState(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const modelPickerRef = useRef<HTMLSelectElement>(null);
-  const effortPickerRef = useRef<HTMLSelectElement>(null);
+  const modelPickerRef = useRef<ChatGPTModelSelectorHandle>(null);
   const acceptDrop = (event: DragEvent<HTMLDivElement>) => Array.from(event.dataTransfer.types).includes('Files');
   const pasteFiles = (event: ClipboardEvent<HTMLDivElement>) => {
     const files=Array.from(event.clipboardData.files);
@@ -650,6 +650,21 @@ function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, a
     return [...files,...skillOptions];
   },[menu,skills,selectedSkills,t]);
 
+  const modelOptions = useMemo<ChatGPTSelectorOption[]>(() => [
+    ...(agentChat ? [{ value:'', label:t('agentStudio.agentDefaultModel') }] : []),
+    ...(models ?? []).map(model => ({
+      value:model.id,
+      label:model.name + (model.hidden ? ' · ' + t('agentStudio.additionalModel') : ''),
+    })),
+  ],[agentChat,models,t]);
+  const effortOptions = useMemo<ChatGPTSelectorOption[]>(() => [
+    { value:'', label:t('agentStudio.defaultEffort') },
+    ...(selectedModel?.supportedEfforts ?? []).map(value => ({
+      value,
+      label:t('agentStudio.effortLevels.' + value,{defaultValue:value}),
+    })),
+  ],[selectedModel,t]);
+
   const updateMenu = (value: string, cursor: number) => {
     const prefix = value.slice(0,cursor);
     const match = /(?:^|\s)([@/])([^\s]*)$/.exec(prefix);
@@ -673,8 +688,8 @@ function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, a
 
     setDraft(next); onReplaceText(next,cursor); setMenu(null);
     if (menu.kind === 'command') {
-      if (option.id==='model') requestAnimationFrame(()=>modelPickerRef.current?.focus());
-      else if (option.id==='effort') requestAnimationFrame(()=>effortPickerRef.current?.focus());
+      if (option.id==='model') requestAnimationFrame(()=>modelPickerRef.current?.openModelPicker());
+      else if (option.id==='effort') requestAnimationFrame(()=>modelPickerRef.current?.openEffortPicker());
       else onModeChange(option.id as ChatMode);
     }
     else if (option.id === 'file') fileInput.current?.click();
@@ -748,23 +763,14 @@ function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, a
         <Button type='button' variant='ghost' size='icon-xl' className='min-h-11 min-w-11 rounded-full'
           disabled={readingFiles || busy} aria-label={t('agentStudio.addAttachment')} title={t('agentStudio.attachmentHelp')}
           onClick={() => fileInput.current?.click()}><Paperclip size={19} aria-hidden='true' /></Button>
-        {connected && models?.length ? <select aria-label={t('agentStudio.model')} disabled={busy || active}
-          ref={modelPickerRef}
-          className='min-h-10 max-w-[10rem] truncate rounded-full bg-fill-content px-3 text-sm text-text-secondary disabled:opacity-60'
-          value={effectiveModel} onChange={event => onModelChange(event.target.value)}>
-          {agentChat && <option value=''>{t('agentStudio.agentDefaultModel')}</option>}
-          {models.map(model => <option key={model.id} value={model.id}>{model.name}{model.hidden ? ' · '+t('agentStudio.additionalModel') : ''}</option>)}
-        </select> : connected && <span role='status' className='max-w-36 truncate text-xs text-text-secondary'>
+        {connected && models?.length ? <ChatGPTModelSelector ref={modelPickerRef}
+          modelName={selectedModel?.name ?? (agentChat ? t('agentStudio.agentDefaultModel') : '')}
+          modelOptions={modelOptions} effortOptions={effortOptions} selectedModel={effectiveModel} selectedEffort={selectedEffort}
+          labels={{ model:t('agentStudio.model'), effort:t('agentStudio.effort'), dialog:t('agentStudio.model') + ' · ' + t('agentStudio.effort') }}
+          disabled={busy || active} dir={i18n.dir()} onModelChange={onModelChange} onEffortChange={onEffortChange} />
+          : connected && <span role='status' className='max-w-36 truncate text-xs text-text-secondary'>
           {t(models ? 'agentStudio.noChatModels' : 'agentStudio.loadingModels')}
         </span>}
-        {selectedModel?.supportedEfforts?.length ? <select aria-label={t('agentStudio.effort')} disabled={busy || active}
-          ref={effortPickerRef}
-          className='min-h-10 max-w-full rounded-full bg-fill-content px-3 text-sm text-text-secondary disabled:opacity-60'
-          value={selectedEffort} onChange={event => onEffortChange(event.target.value)}>
-          <option value=''>{t('agentStudio.defaultEffort')}</option>
-          {selectedModel.supportedEfforts.map(level => <option key={level} value={level}>{t('agentStudio.effortLevels.' + level,{defaultValue:level})}</option>)}
-        </select> : null}
-        <span className='hidden text-xs text-text-tertiary sm:inline'>{t('agentStudio.composerShortcuts')}</span>
       </div>
       <div className='flex shrink-0 items-center gap-1'>
         <LocalModelDictation onTranscript={onDictationText} disabled={busy || active || readingFiles}

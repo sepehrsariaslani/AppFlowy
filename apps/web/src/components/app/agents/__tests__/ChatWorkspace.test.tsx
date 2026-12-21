@@ -33,8 +33,20 @@ const status = {
 
 mockResizeObserver();
 
+async function waitForModelSelector(expectedModel?: string) {
+  let selector: HTMLElement | null = null;
+
+  await waitFor(() => {
+    selector = document.querySelector('chatgpt-model-selector');
+    expect(selector?.shadowRoot).toBeTruthy();
+    if (expectedModel) expect(selector?.shadowRoot?.querySelector('.model-v')?.textContent).toBe(expectedModel);
+  });
+  return selector as HTMLElement;
+}
+
 it('speaks with the selected language and reports speech status', () => {
   let spoken: EventTarget & { lang: string; text: string } | undefined;
+
   class MockUtterance extends EventTarget {
     lang='';
     constructor(public text: string) { super(); }
@@ -69,6 +81,7 @@ it('uses the workspace direction for the Persian conversation', async () => {
   render(<AgentStudio />);
 
   const heading=await screen.findByRole('heading',{name:'agentStudio.chatWelcome'});
+
   expect(heading.closest('[dir="rtl"]')).toBeTruthy();
 });
 
@@ -78,6 +91,7 @@ it('uses the configured model dictation control and docks the composer below the
   expect(await screen.findByRole('button', { name: 'localDictation.start' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'agentStudio.dictate' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'chat.input.stopDictation' })).toBeNull();
+  expect(screen.queryByText('agentStudio.composerShortcuts')).toBeNull();
   const dock = await screen.findByTestId('chat-composer-dock');
 
   expect(dock.className.includes('shrink-0')).toBe(true);
@@ -113,6 +127,7 @@ it('shows persisted agent runs with their real status and opens the owning chat'
 
   expect(await screen.findByText('بررسی قراردادها')).toBeTruthy();
   const runButton = screen.getByRole('button', { name:/بررسی قراردادها/ });
+
   expect(runButton.textContent).toContain('approval');
   fireEvent.click(runButton);
   expect(mockGo).toHaveBeenCalledWith('chats', 'chat-1');
@@ -121,6 +136,7 @@ it('shows persisted agent runs with their real status and opens the owning chat'
 it('removes the usage tab and saves a personal default model without resetting workspace limits', async () => {
   mockArea = 'connections';
   const settings = { id:'settings-1', version:4, data:{ name:'Agent preferences', dailyRequests:25, monthlyRequests:500, defaultModel:'model-1' } };
+
   mockApi.mockImplementation((_workspace: string, path: string) => {
     if (path === 'status') return Promise.resolve({ ...status, activeChatgptId:'account' });
     if (path === 'models') return Promise.resolve([{ id:'model-1', name:'Model 1' }, { id:'model-2', name:'Model 2' }]);
@@ -131,6 +147,7 @@ it('removes the usage tab and saves a personal default model without resetting w
   render(<AgentStudio />);
 
   const selector = await screen.findByRole('combobox', { name:'agentStudio.defaultModel' });
+
   expect(screen.queryByRole('button', { name:'agentStudio.usage' })).toBeNull();
   fireEvent.change(selector, { target:{ value:'model-2' } });
   fireEvent.click(within(screen.getByRole('heading',{name:'agentStudio.defaultModelTitle'}).closest('section')!)
@@ -145,6 +162,7 @@ it('saves one shared workspace description for every model, chat, and agent', as
   mockArea='connections';
   const settings={id:'settings-1',version:3,data:{name:'Agent preferences',dailyRequests:30,monthlyRequests:600,
     defaultModel:'model-1',workspaceContext:'پروژه‌های شرکت را پیگیری می‌کنیم.'}};
+
   mockApi.mockImplementation((_workspace: string,path: string) => {
     if (path==='status') return Promise.resolve(status);
     if (path==='objects/settings') return Promise.resolve([settings]);
@@ -153,6 +171,7 @@ it('saves one shared workspace description for every model, chat, and agent', as
   render(<AgentStudio />);
 
   const context=await screen.findByRole('textbox',{name:'agentStudio.workspaceContextLabel'});
+
   fireEvent.change(context,{target:{value:'تسک‌های تیم طراحی در جدول کارها هستند.'}});
   fireEvent.click(screen.getByRole('button',{name:'agentStudio.save'}));
 
@@ -192,8 +211,9 @@ it('uses the saved personal default model for a new chat', async () => {
   window.localStorage.setItem('hambaft-agent-model:v1:workspace:', 'model-1');
   render(<AgentStudio />);
 
-  await screen.findByRole('option', { name:'Model 2' });
-  expect((screen.getByRole('combobox', { name:'agentStudio.model' }) as HTMLSelectElement).value).toBe('model-2');
+  const selector = await waitForModelSelector('Model 2');
+
+  expect(selector.shadowRoot?.querySelector('.model-v')?.textContent).toBe('Model 2');
   const input = screen.getByRole('textbox', { name:'agentStudio.message' });
 
   fireEvent.change(input, { target:{ value:'Use my default' } });
@@ -271,7 +291,7 @@ it('creates a chat on first send using the connected account model', async () =>
   render(<AgentStudio />);
   const input = screen.getByRole('textbox', { name:'agentStudio.message' });
 
-  await screen.findByRole('option', { name:'Model 1' });
+  await waitForModelSelector('Model 1');
   fireEvent.change(input, { target:{ value:'Hello world' } });
   fireEvent.keyDown(input, { key:'Enter', shiftKey:true });
   expect(mockSave).not.toHaveBeenCalled();
@@ -291,14 +311,16 @@ it('opens slash commands, switches to Codex Plan mode, and sends that mode with 
   render(<AgentStudio />);
   const input=screen.getByRole('textbox',{name:'agentStudio.message'});
 
-  await screen.findByRole('option',{name:'Model 1'});
+  await waitForModelSelector('Model 1');
   fireEvent.change(input,{target:{value:'/pl'}});
   expect(await screen.findByRole('listbox',{name:'agentStudio.commandMenu'})).toBeTruthy();
   fireEvent.keyDown(input,{key:'Enter'});
   expect(await screen.findByText('agentStudio.modePlan')).toBeTruthy();
   fireEvent.change(input,{target:{value:'/model'}});
   fireEvent.keyDown(input,{key:'Enter'});
-  await waitFor(()=>expect(document.activeElement).toBe(screen.getByRole('combobox',{name:'agentStudio.model'})));
+  const selector = await waitForModelSelector('Model 1');
+
+  await waitFor(()=>expect(selector.shadowRoot?.querySelector('.view-selection')?.classList.contains('is-hidden')).toBe(false));
   fireEvent.change(input,{target:{value:'Plan this task'}});
   fireEvent.keyDown(input,{key:'Enter'});
   await waitFor(()=>expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST',
@@ -315,7 +337,7 @@ it('lets the @ menu attach a saved skill to the next Codex request', async () =>
   render(<AgentStudio />);
   const input=screen.getByRole('textbox',{name:'agentStudio.message'});
 
-  await screen.findByRole('option',{name:'Model 1'});
+  await waitForModelSelector('Model 1');
   fireEvent.change(input,{target:{value:'@Res'}});
   fireEvent.click(await screen.findByRole('option',{name:'Research Use sources'}));
   expect(await screen.findByText('Research')).toBeTruthy();
@@ -334,9 +356,12 @@ it('keeps the chosen model after the first message creates and opens a chat', as
     return Promise.resolve({});
   });
   const view=render(<AgentStudio />);
-  const selector=await screen.findByRole('combobox',{name:'agentStudio.model'});
+  const selector=await waitForModelSelector('One');
+  const shadow=selector.shadowRoot!;
 
-  fireEvent.change(selector,{target:{value:'two'}});
+  fireEvent.click(shadow.querySelector('.model-row') as HTMLButtonElement);
+  fireEvent.click(Array.from(shadow.querySelectorAll<HTMLButtonElement>('.selection-option'))
+    .find(button=>button.dataset.value==='two')!);
   fireEvent.change(screen.getByRole('textbox',{name:'agentStudio.message'}),{target:{value:'پیام اول'}});
   fireEvent.keyDown(screen.getByRole('textbox',{name:'agentStudio.message'}),{key:'Enter'});
   await waitFor(()=>expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST',
@@ -344,9 +369,9 @@ it('keeps the chosen model after the first message creates and opens a chat', as
 
   mockItem='new-chat';
   view.rerender(<AgentStudio />);
-  const reopenedSelector=await screen.findByRole('combobox',{name:'agentStudio.model'});
+  const reopenedSelector=await waitForModelSelector('Two');
 
-  expect((reopenedSelector as HTMLSelectElement).value).toBe('two');
+  expect(reopenedSelector.shadowRoot?.querySelector('.model-v')?.textContent).toBe('Two');
   fireEvent.change(screen.getByRole('textbox',{name:'agentStudio.message'}),{target:{value:'پیام دوم'}});
   fireEvent.keyDown(screen.getByRole('textbox',{name:'agentStudio.message'}),{key:'Enter'});
   await waitFor(()=>expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST',
@@ -357,6 +382,7 @@ it('gives a new agent workspace scope and selects the available built-in tools',
   mockArea='agents';
   mockItem='new';
   const toolNames=['list_chats','read_chat','create_database','create_database_field','create_database_row','update_database_row'];
+
   mockApi.mockImplementation((_workspace: string, path: string) => {
     if (path==='status') return Promise.resolve({...status,tools:toolNames.map(name=>({name}))});
     if (path==='objects/skill') return Promise.resolve([]);
@@ -365,9 +391,10 @@ it('gives a new agent workspace scope and selects the available built-in tools',
   render(<AgentStudio />);
 
   const workspaceAccess=await screen.findByRole('checkbox',{name:'agentStudio.workspaceAccess'});
+
   await waitFor(()=>expect((workspaceAccess as HTMLInputElement).checked).toBe(true));
   for (const name of toolNames) {
-    expect((screen.getByRole('checkbox',{name:'agentStudio.tool.'+name}) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole('checkbox',{name:'agentStudio.tool.'+name})).checked).toBe(true);
   }
 });
 
@@ -377,6 +404,7 @@ it('preserves the access scope and selected tools of an existing agent', async (
   const toolNames=['list_chats','read_chat','search_pages'];
   const existing={id:'agent-1',data:{name:'Existing agent',description:'',instructions:'Review pages',model:'',skills:[],
     connections:[],tools:['read_chat'],sources:[],workspaceAccess:true,autoSkills:false,memory:'',memoryEnabled:false,maxSteps:8}};
+
   mockApi.mockImplementation((_workspace: string, path: string) => {
     if (path==='status') return Promise.resolve({...status,tools:toolNames.map(name=>({name}))});
     if (path==='objects/agent/agent-1') return Promise.resolve(existing);
@@ -387,9 +415,9 @@ it('preserves the access scope and selected tools of an existing agent', async (
 
   await screen.findByRole('checkbox',{name:'agentStudio.workspaceAccess'});
   await waitFor(()=>expect(screen.queryByRole('spinbutton',{name:'agentStudio.maxSteps'})).toBeNull());
-  expect((screen.getByRole('checkbox',{name:'agentStudio.tool.read_chat'}) as HTMLInputElement).checked).toBe(true);
-  expect((screen.getByRole('checkbox',{name:'agentStudio.tool.list_chats'}) as HTMLInputElement).checked).toBe(false);
-  expect((screen.getByRole('checkbox',{name:'agentStudio.tool.search_pages'}) as HTMLInputElement).checked).toBe(false);
+  expect((screen.getByRole('checkbox',{name:'agentStudio.tool.read_chat'})).checked).toBe(true);
+  expect((screen.getByRole('checkbox',{name:'agentStudio.tool.list_chats'})).checked).toBe(false);
+  expect((screen.getByRole('checkbox',{name:'agentStudio.tool.search_pages'})).checked).toBe(false);
 });
 
 it('lets a chat grant workspace reading and choose a one-approval-per-run write policy', async () => {
@@ -404,6 +432,7 @@ it('lets a chat grant workspace reading and choose a one-approval-per-run write 
 
   fireEvent.click(await screen.findByRole('button',{name:'agentStudio.chatAccess'}));
   const workspaceAccess=await screen.findByRole('checkbox',{name:'agentStudio.workspaceAccess'});
+
   fireEvent.click(workspaceAccess);
   fireEvent.change(screen.getByRole('combobox',{name:'agentStudio.approvalMode'}),{target:{value:'run'}});
   fireEvent.click(screen.getByRole('button',{name:'agentStudio.save'}));
@@ -423,12 +452,26 @@ it('sends the effort supported by the selected model and resets it when changing
     return Promise.resolve({});
   });
   render(<AgentStudio />);
-  const effort = await screen.findByRole('combobox', { name:'agentStudio.effort' });
+  const selector = await waitFor(() => {
+    const element = document.querySelector('chatgpt-model-selector');
 
-  fireEvent.change(effort, { target:{ value:'medium' } });
-  fireEvent.change(screen.getByRole('combobox', { name:'agentStudio.model' }), { target:{ value:'two' } });
-  expect((effort as HTMLSelectElement).value).toBe('');
-  fireEvent.change(effort, { target:{ value:'high' } });
+    if (!element?.shadowRoot) throw new Error('Model selector is not ready');
+    return element;
+  });
+  const shadow = selector.shadowRoot!;
+  const pick = (kind:'model'|'effort', value:string) => {
+    fireEvent.click(shadow.querySelector(`.${kind}-row`) as HTMLButtonElement);
+    const option = Array.from(shadow.querySelectorAll<HTMLButtonElement>('.selection-option'))
+      .find(button => button.dataset.value === value);
+
+    if (!option) throw new Error(`Missing ${kind} option: ${value}`);
+    fireEvent.click(option);
+  };
+
+  pick('effort','medium');
+  pick('model','two');
+  expect(shadow.querySelector('.effort-v')?.textContent).toBe('agentStudio.defaultEffort');
+  pick('effort','high');
   const input = screen.getByRole('textbox', { name:'agentStudio.message' });
 
   fireEvent.change(input, { target:{ value:'Hello' } });
@@ -491,8 +534,8 @@ it('keeps the message when sending fails', async () => {
     return Promise.resolve({});
   });
   render(<AgentStudio />);
-  await screen.findByRole('option', { name:'One' });
-  const input = screen.getByRole('textbox', { name:'agentStudio.message' }) as HTMLTextAreaElement;
+  await waitForModelSelector('One');
+  const input = screen.getByRole('textbox', { name:'agentStudio.message' });
 
   fireEvent.change(input, { target:{ value:'پیام من' } });
   fireEvent.keyDown(input, { key:'Enter' });
@@ -531,11 +574,13 @@ it('sends an attached text file with the message', async () => {
   });
   const { container } = render(<AgentStudio />);
 
-  await screen.findByRole('option', { name:'One' });
+  await waitForModelSelector('One');
   const file = new File(['متن فایل'],'notes.txt',{type:'text/plain'});
+
   fireEvent.change(container.querySelector('input[type=file]')!, { target:{ files:[file] } });
   expect(await screen.findByText('notes.txt')).toBeTruthy();
   const input = screen.getByRole('textbox', { name:'agentStudio.message' });
+
   fireEvent.change(input, { target:{ value:'خلاصه کن' } });
   fireEvent.keyDown(input, { key:'Enter' });
   await waitFor(() => expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST',
@@ -550,7 +595,7 @@ it('previews and sends an image attachment to the connected agent', async () => 
   });
   const { container } = render(<AgentStudio />);
 
-  await screen.findByRole('option', { name:'One' });
+  await waitForModelSelector('One');
   const image = new File([new Uint8Array([0x89,0x50,0x4e,0x47])], 'chart.png', { type:'image/png' });
 
   fireEvent.change(container.querySelector('input[type=file]')!, { target:{ files:[image] } });
@@ -572,7 +617,7 @@ it('fills the composer from a suggestion without sending it', async () => {
   const suggestion = await screen.findByRole('button', { name:'agentStudio.suggestion.summary' });
 
   fireEvent.click(suggestion);
-  expect((screen.getByRole('textbox', { name:'agentStudio.message' }) as HTMLTextAreaElement).value)
+  expect((screen.getByRole('textbox', { name:'agentStudio.message' })).value)
     .toBe('agentStudio.suggestion.summary');
   expect(mockSave).not.toHaveBeenCalled();
 });
@@ -627,7 +672,7 @@ it('sends through the connected ChatGPT chat service without changing the app ro
 
   render(<AgentChatDrawer onChatIdChange={onChatIdChange} onClose={jest.fn()} />);
 
-  await screen.findByRole('option', { name:'One' });
+  await waitForModelSelector('One');
   const input = screen.getByRole('textbox', { name:'agentStudio.message' });
 
   fireEvent.change(input, { target:{ value:'از روی این صفحه خلاصه بساز' } });
