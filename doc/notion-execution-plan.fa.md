@@ -1,5 +1,14 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## بلوک‌ها و نماهای سفارشی وب — ۲۰۲۶-۱۲-۲۱
+
+- راهنماهای توسعه و کاربری Notion و نمونه‌های عمومی بررسی شدند. منابع، تفاوت قراردادها و محدودیت‌ها در [پژوهش](notion-custom-blocks-research.fa.md) و روش استفاده در [راهنمای ورکر](../services/workers/README.fa.md) ثبت شده‌اند.
+- قرارداد `services/workers/sdk/{contract.js,index.js,index.d.ts,react.js,react.d.ts,package.json}` اتصال معنایی ویژگی‌ها، صفحه‌ها، ردیف جاری، ناوبری و پوسته را فراهم می‌کند. `services/workers/runner/sandbox.js` رابط React را در قاب محدود بسته‌بندی می‌کند. ابزارهای `services/workers/cli/{index.js,preview.js,messages.js,bundle.js}` و قفل وابستگی `services/workers/package-lock.json` برای پیش‌نمایش و بسته‌بندی محلی تغییر کردند.
+- `services/agents/{workers.js,worker-placement.js,worker-generation.js,auth.js,server.js,runtime.js,workers-schema.sql,Dockerfile}` نسخه، رضایت هر بیننده، اتصال منابع، دسترسی جداگانهٔ کد منبع و تولید پیش‌نویس را مدیریت می‌کنند. `services/local-mcp/workspace-tools.js` برای عملیات محدود، مجوز همان منبع را از Cloud بررسی می‌کند. مسیرهای عادی همچنان عضویت فضای کاری می‌خواهند.
+- `apps/web/src/components/workers/{WorkerBlock.tsx,WorkerFrame.tsx,WorkerGrid.tsx,WorkerPageSurface.tsx,WorkerPicker.tsx,WorkerStudioDialog.tsx,WorkerPropertyMapping.tsx,WorkerResourcePicker.tsx,worker-frame.ts}`، `apps/web/src/components/database/components/database-row/RowPageSections.tsx` و `apps/web/src/application/types.ts` انتخاب، نمایش و نگهداری تنظیمات ردیف را در وب انجام می‌دهند. استودیوی `apps/web/src/app/worker-studio/src/studio.tsx` با React 19 و Astryx جداگانه ساخته می‌شود. کلیدهای فارسی و انگلیسی در `apps/web/src/@types/translations/{fa,en}.json` هستند.
+- نمونه‌های `services/workers/examples/{movie-carousel,diary-book,image-map}` کد، سبک و اتصال نمونه دارند. داده‌ها از پایگاه واقعی خوانده می‌شوند و تغییرات با مجوز و نسخهٔ ردیف ثبت می‌شوند. آزمون‌های `services/agents/{worker-placement,worker-instance,worker-generation,workers,security}.test.js` و `services/workers/{sdk,runner,cli}` مسیرهای قرارداد، مجوز، قاب، بسته‌بندی و اجرای نمونه‌ها را پوشش می‌دهند.
+- بررسی‌های انجام‌شده و محدودیت‌ها در ادامه ثبت می‌شوند. پذیرش یکپارچه با دو حساب، PostgreSQL، Cloud و runner دارای gVisor همچنان باز است. میزبان فعلی runtime لازم را ندارد. پیش‌نمایش زندهٔ Vite روی `http://127.0.0.1:8003` و مسیر استودیو پاسخ ۲۰۰ دادند. گام بعد اجرای مهاجرت و پذیرش در محیط آزمایشی دارای سرویس‌های مجاز است.
+
 ## بررسی تکمیلی زمان ساخت وب — ۲۰۲۶-۱۲-۲۱
 
 - بازنویسی آزمایشی واردسازی‌های `date-fns` و `lodash-es` شمار ماژول‌ها را از ۸۶۴۶ به ۸۱۳۰ رساند، ولی ساخت مستقیم پس از تغییر واقعی ۱۷۹٫۸۰ ثانیه طول کشید. کش آزمایشی همهٔ سبک‌های PostCSS نیز با ۳۱ استفادهٔ دوباره، ساخت را از ۱۳۴٫۲۸ به ۱۳۹٫۴۲ ثانیه رساند. این آزمایش‌ها منتشر نشدند.

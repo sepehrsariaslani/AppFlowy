@@ -12,8 +12,11 @@ COPY services/agents/auth.js services/agents/integrations.js services/agents/mig
      services/agents/security.js services/agents/attachments.js services/agents/messaging.js services/agents/block-actions.js \
      services/agents/button-slack.js services/agents/button-webhook.js services/agents/button-recipients.js services/agents/server.js services/agents/store.js \
      services/agents/tools.js services/agents/worker.js services/agents/schema.sql \
-     services/agents/workers.js services/agents/worker-http.js services/agents/worker-oauth.js services/agents/worker-sync.js services/agents/worker-managed.js services/agents/worker-values.js services/agents/worker-pacer.js services/agents/workers-schema.sql ./
+     services/agents/workers.js services/agents/worker-placement.js services/agents/worker-generation.js services/agents/worker-http.js services/agents/worker-oauth.js services/agents/worker-sync.js services/agents/worker-managed.js services/agents/worker-values.js services/agents/worker-pacer.js services/agents/workers-schema.sql ./
 COPY services/workers/sdk/contract.js /app/services/workers/sdk/contract.js
+COPY services/workers/examples/movie-carousel /app/services/workers/examples/movie-carousel
+COPY services/workers/examples/diary-book /app/services/workers/examples/diary-book
+COPY services/workers/examples/image-map /app/services/workers/examples/image-map
 COPY services/local-mcp/*.js /app/services/local-mcp/
 COPY services/local-mcp/page-icons.json /app/services/local-mcp/page-icons.json
 COPY services/local-mcp/skills /app/services/local-mcp/skills

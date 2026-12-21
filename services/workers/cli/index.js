@@ -10,8 +10,8 @@ import { cliText, cliError, formatCliError } from './messages.js';
 
 const { values, positionals } = parseArgs({ allowPositionals:true, options:{
   kind:{type:'string',default:'tool'}, example:{type:'string'}, id:{type:'string'}, version:{type:'string'},
-  'target-type':{type:'string'}, 'target-id':{type:'string'}, port:{type:'string',default:'8041'},
-  shared:{type:'boolean'}, private:{type:'boolean'},
+  'target-type':{type:'string'}, 'target-id':{type:'string'}, placement:{type:'string'}, 'row-id':{type:'string'}, port:{type:'string',default:'8041'},
+  shared:{type:'boolean'}, private:{type:'boolean'}, bundle:{type:'boolean'},
   input:{type:'string'}, workspace:{type:'string'}, url:{type:'string'},
 } });
 const [command,location='.'] = positionals;
@@ -47,11 +47,16 @@ async function project() {
     }
   }
   await visit(path.join(dir,'src'));
-  return validatePackage({manifest,files});
+  const pkg=validatePackage({manifest,files});
+  if (values.bundle) {
+    const { bundleProject }=await import('./bundle.js');
+    return bundleProject(dir,pkg.manifest);
+  }
+  return pkg;
 }
 async function init() {
   if (values.example) {
-    if (!['habit-tracker','org-chart','whiteboard','task-planning','sync'].includes(values.example))
+    if (!['habit-tracker','org-chart','whiteboard','task-planning','sync','movie-carousel','diary-book','image-map'].includes(values.example))
       throw cliError('example');
     await cp(new URL('../examples/' + values.example + '/',import.meta.url),dir,{recursive:true,errorOnExist:true,force:false});
     return console.log(dir);
@@ -71,6 +76,11 @@ async function init() {
   await writeFile(path.join(dir,'src/index.ts'),source,{flag:'wx'});
   await writeFile(path.join(dir,'bindings.json'),pretty(browser ? {source:''} : {}) + '\n',{flag:'wx'});
   const types=await readFile(new URL('../sdk/index.d.ts',import.meta.url),'utf8');
+  if (browser) {
+    await writeFile(path.join(dir,'configuration.json'),pretty({pages:{},properties:{}}) + '\n',{flag:'wx'});
+    const reactTypes=(await readFile(new URL('../sdk/react.d.ts',import.meta.url),'utf8')).replaceAll("'./index'","'@hambaft/workers'");
+    await writeFile(path.join(dir,'types/react.d.ts'),"declare module '@hambaft/workers/react' {\n" + reactTypes + '\n}\n',{flag:'wx'});
+  }
   await writeFile(path.join(dir,'types/workers.d.ts'),"declare module '@hambaft/workers' {\n" + types + '\n}\n',{flag:'wx'});
   await writeFile(path.join(dir,'tsconfig.json'),pretty({compilerOptions:{target:'ES2022',module:'ESNext',
     moduleResolution:'Bundler',strict:true,lib:['ES2022','DOM']},include:['src','types']}) + '\n',{flag:'wx'});
@@ -88,9 +98,13 @@ async function dev(api) {
       if (['customBlock','customView','customPage'].includes(pkg.manifest.kind)) {
         if (!values['target-type'] || !validId(values['target-id'])) throw cliError('previewTarget');
         const bindings=await read('bindings.json');
-        const result=await api('previews','POST',{package:pkg,targetType:values['target-type'],targetId:values['target-id'],bindings});
+        let configuration;
+        try { configuration=await read('configuration.json'); } catch (e) { if (e.code!=='ENOENT') throw e; }
+        if (values.placement==='row' && !validId(values['row-id'])) throw cliError('previewTarget');
+        const result=await api('previews','POST',{package:pkg,targetType:values['target-type'],targetId:values['target-id'],
+          placement:values.placement,bindings,configuration});
         const asset=await api('previews/' + result.id);
-        host.update(result.id,asset.kind,asset.bundle);
+        host.update(result.id,asset.kind,asset.bundle,asset.context,values['row-id']);
         console.log(cliText('previewUpdated'));
       } else {
         await api('build','POST',pkg); console.log(cliText('buildVerified'));

@@ -20,6 +20,7 @@ import {
   type RowPagePropertyGroup,
 } from '@/application/database-yjs/row-page-layout';
 import { updateExtraIfUnchanged } from '@/application/services/domains/page';
+import { executeAPIVoidRequest, getAxios, type APIResponse } from '@/application/services/js-services/http/core';
 import { AccessLevel, YjsDatabaseKey } from '@/application/types';
 import type { View } from '@/application/types';
 import RowRelatedSubtables, { RowRelatedSubtableTab } from '@/components/database/components/database-row/RowRelatedSubtables';
@@ -35,6 +36,8 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
+import { WorkerFrame } from '@/components/workers/WorkerFrame';
+import { WorkerPicker } from '@/components/workers/WorkerPicker';
 
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 
@@ -499,6 +502,8 @@ export function RowPageSections({
   const [loaded, setLoaded] = useState(false);
   const [loadingError, setLoadingError] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [rowWorker,setRowWorker] = useState<string>();
+  const [workerPicker,setWorkerPicker] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [active, setActive] = useState('content');
@@ -582,6 +587,7 @@ export function RowPageSections({
       setLoaded(true);
       setLoadingError(false);
       setLayout(DEFAULT_ROW_PAGE_LAYOUT);
+      setRowWorker(undefined);
       return;
     }
 
@@ -594,6 +600,7 @@ export function RowPageSections({
 
     setOwnerViewId(viewId);
     setLayout(parseRowPageLayout(view.extra));
+    setRowWorker(view.extra?.hambaft_worker_row_v1?.instanceId);
     setLoaded(true);
     setLoadingError(false);
   }, [activeViewId, databasePageId, databaseId, getViewIdFromDatabaseId, loadViewMeta, workspaceId]);
@@ -611,6 +618,7 @@ export function RowPageSections({
       setLoaded(true);
       setOwnerViewId(null);
       setLayout(DEFAULT_ROW_PAGE_LAYOUT);
+      setRowWorker(undefined);
       return;
     }
 
@@ -684,6 +692,24 @@ export function RowPageSections({
       setSaveError(null);
       setEditing(true);
     });
+  };
+
+  const saveRowWorker = async (instanceId?: string) => {
+    if (!databaseId || !ownerViewId || !loadViewMeta || readOnly || canWrite !== true || dataSource?.type === 'history')
+      throw new Error('unavailable');
+    const view = await loadViewMeta(ownerViewId,undefined,{ authoritative:true });
+    if (!view || view.view_id !== ownerViewId || view.is_locked ||
+        (view.workspace_id && view.workspace_id !== workspaceId) ||
+        (view.access_level !== undefined && view.access_level < AccessLevel.ReadAndWrite) ||
+        view.extra?.hambaft_worker_row_v1?.instanceId !== rowWorker) throw new Error('changed');
+    const expected = isRecord(view.extra) ? view.extra : {};
+    const extra = { ...expected };
+    if (instanceId) extra.hambaft_worker_row_v1 = { instanceId };
+    else delete extra.hambaft_worker_row_v1;
+    await executeAPIVoidRequest(() => getAxios()?.post<APIResponse>(
+      '/api/workspace/' + workspaceId + '/page-view/' + ownerViewId + '/update-extra-if-unchanged',
+      { expected_extra:expected,extra }));
+    setRowWorker(instanceId);
   };
 
   const saveLayout = async (draft: RowPageLayout) => {
@@ -859,8 +885,23 @@ export function RowPageSections({
             >
               {t('grid.rowPage.customizeLayout')}
             </Button>
+            {databaseId && <Button type='button' variant='ghost' size='sm' disabled={!loaded || loadingError || saving}
+              onClick={() => setWorkerPicker(true)}>
+              {t(rowWorker ? 'workerPlatform.replaceRow' : 'workerPlatform.customRow')}
+            </Button>}
+            {rowWorker && <Button type='button' variant='ghost' size='sm' onClick={() => {
+              if (window.confirm(t('workerPlatform.removeRowNotice')))
+                void saveRowWorker().catch(() => setSaveError(t('grid.rowPage.layoutSaveConflict')));
+            }}>{t('workerPlatform.removeRow')}</Button>}
           </div>
         )}
+      {rowWorker && databaseId && <div className='min-w-0 px-[var(--row-page-inset,96px)] max-sm:px-6'>
+        <WorkerFrame workspaceId={workspaceId} instanceId={rowWorker} kind='customView' placement='row'
+          targetId={databaseId} rowId={rowId} readOnly={readOnly || canWrite !== true} />
+      </div>}
+      {workerPicker && databaseId && <WorkerPicker open onClose={() => setWorkerPicker(false)} workspaceId={workspaceId}
+        kind='customView' placement='row' targetType='database' targetId={databaseId} onCreated={saveRowWorker} />}
+      {saveError && !editing && <p role='alert' className='text-sm text-text-error'>{saveError}</p>}
       {loadingError && (
         <p key="row-layout-unavailable" role="status" className="px-[var(--row-page-inset,96px)] text-xs text-text-tertiary max-sm:px-6">
           {t('grid.rowPage.layoutUnavailable')}

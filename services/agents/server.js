@@ -19,6 +19,7 @@ import { validateAttachments } from './attachments.js';
 import { executeBlockAction } from './block-actions.js';
 import { makeSearchConsole } from './search-console.js';
 import { makeWorkers } from './workers.js';
+import { parseWorkerDraft, workerInstructions } from './worker-generation.js';
 
 const kinds=['agent','skill','chat','connection','trigger','settings'];
 const terminal=['completed','failed','cancelled','uncertain','approval'];
@@ -160,7 +161,11 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
         return json(res,200,await workers.webhook(parts[2],bearer.slice(7),await body(req)));
       }
       if (parts[0]!=='agent-api' || parts[1]!=='w' || !parts[2]) throw new Problem(404,'not_found');
-      const p=await auth.authenticate(req.headers.authorization,parts[2]);
+      const placementRoute=parts[3]==='workers' && parts[4]==='instances' && Boolean(parts[5]) &&
+        (parts.length===6 && req.method==='GET' || parts.length===7 &&
+          (parts[6]==='grants' && ['GET','POST','DELETE'].includes(req.method) || parts[6]==='call' && req.method==='POST'));
+      const p=placementRoute ? await auth.authenticatePlacement(req.headers.authorization,parts[2])
+        : await auth.authenticate(req.headers.authorization,parts[2]);
       const [, , ,resource, id, action] = parts;
       if (resource==='workers') {
         if (id==='oauth' && action==='connect' && parts.length===7 && req.method==='POST') {
@@ -271,6 +276,18 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
       if (resource==='chatgpt' && id==='codex-login' && action && req.method==='GET')
         return json(res,200,await codex.status(p,requireId(action)));
       if (resource==='models' && req.method==='GET') return json(res,200,await runtime.models(p));
+      if (resource==='worker-generation' && !id && req.method==='POST') {
+        const input=await body(req);
+        const prompt=textValue(input.prompt,4000), model=textValue(input.model,100);
+        if (!prompt || !model) throw new Problem(400,'invalid_text');
+        const controller=new AbortController();
+        const abort=()=>{ if (!res.writableEnded) controller.abort(); };
+        res.once('close',abort);
+        try {
+          const output=await runtime.generateContent(p,{model,prompt,signal:controller.signal,instructions:workerInstructions});
+          return json(res,200,parseWorkerDraft(output));
+        } finally { res.off('close',abort); }
+      }
       if (resource==='html-generation' && !id && req.method==='POST') {
         const input=await body(req);
         const prompt=textValue(input.prompt,4000), model=textValue(input.model,100);

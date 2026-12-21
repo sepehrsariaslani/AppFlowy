@@ -39,18 +39,26 @@ export function makeAuth({pool,secret,cloudUrl,fetchImpl=fetch}) {
     if (!member || !memberRole(member?.role)) throw new Problem(403,'access_denied');
     return access;
   }
-  async function authenticate(header,workspaceId) {
+  async function identify(header,workspaceId) {
     requireId(workspaceId);
     if (typeof header !== 'string' || !header.startsWith('Bearer ')) throw new Problem(401,'session_expired');
     let claims;
     try { claims=verifyGoTrueToken(header.slice(7),secret); } catch { throw new Problem(401,'session_expired'); }
     const p={user:claims.sub,session:claims.session_id,workspace:workspaceId,role:claims.role,audience:claims.aud};
     await session(p);
+    return p;
+  }
+  async function authenticate(header,workspaceId) {
+    const p=await identify(header,workspaceId);
     // Verify membership with the actual caller token first.
     const list = await cloud('/api/workspace?include_role=true',header.slice(7));
     const member = Array.isArray(list) && list.find(w => String(w.workspace_id ?? w.id).toLowerCase()===workspaceId.toLowerCase());
     if (!member || !memberRole(member.role)) throw new Problem(403,'access_denied');
     return p;
   }
-  return {authenticate,workspace,token,cloud,session};
+  // Only for placement routes that independently check the host and every bound resource.
+  async function authenticatePlacement(header,workspaceId) {
+    return { ...await identify(header,workspaceId), placementOnly:true };
+  }
+  return {authenticate,authenticatePlacement,workspace,token,cloud,session};
 }

@@ -16,6 +16,7 @@ addEventListener('message',function init(event){
   document.documentElement.dir=event.data.dir==='rtl'?'rtl':'ltr';
   document.documentElement.lang=event.data.lang==='fa'?'fa':'en';
   document.documentElement.style.colorScheme=event.data.dark?'dark':'light';
+  globalThis.__hambaftWorkerContext=event.data.context ?? null;
   globalThis.__hambaftWorkerBridge=(method,args)=>new Promise((resolve,reject)=>{
     const id=++seq;pending.set(id,{resolve,reject});port.postMessage({type:'call',id,method,args});
   });
@@ -26,6 +27,12 @@ addEventListener('message',function init(event){
       if(typeof data.text==='string') style.setProperty('--worker-text',data.text);
       if(typeof data.border==='string') style.setProperty('--worker-border',data.border);
       if(typeof data.dark==='boolean') style.colorScheme=data.dark?'dark':'light';
+      if(typeof data.bg==='string'||typeof data.text==='string'||typeof data.border==='string'||typeof data.dark==='boolean') {
+        globalThis.__hambaftWorkerTheme={...(globalThis.__hambaftWorkerTheme||{}),
+          ...(typeof data.bg==='string'?{bg:data.bg}:{}),...(typeof data.text==='string'?{text:data.text}:{}),
+          ...(typeof data.border==='string'?{border:data.border}:{}),...(typeof data.dark==='boolean'?{dark:data.dark}:{})};
+        dispatchEvent(new Event('hambaft:theme'));
+      }
       if(typeof data.font==='string' && data.font.startsWith('data:font/')) {
         const face=new FontFace('Peyda','url('+data.font+')');
         face.load().then(font=>document.fonts.add(font)).catch(()=>{});
@@ -39,7 +46,7 @@ addEventListener('message',function init(event){
   try {
     const mount=globalThis.HambaftExtension?.default;
     if(typeof mount!=='function') throw new Error();
-    Promise.resolve(mount(document.getElementById('root'),{kind:event.data.kind})).catch(()=>port.postMessage({type:'error'}));
+    Promise.resolve(mount(document.getElementById('root'),{kind:event.data.kind,...event.data.context})).catch(()=>port.postMessage({type:'error'}));
   } catch { port.postMessage({type:'error'}); }
   new ResizeObserver(()=>port.postMessage({type:'resize',height:document.getElementById('root').getBoundingClientRect().height}))
     .observe(document.getElementById('root'));
@@ -52,7 +59,8 @@ export function validWorkerCall(value: unknown): value is WorkerFrameCall & { id
   const call = value as Record<string, unknown>;
 
   if (call.type !== 'call' || !Number.isSafeInteger(call.id) || typeof call.method !== 'string' ||
-      !['database.schema', 'database.query', 'database.get', 'database.create', 'database.update'].includes(call.method) ||
+      !['database.schema', 'database.query', 'database.get', 'database.create', 'database.update',
+        'page.get', 'page.content', 'page.rename', 'page.updateBlock', 'row.get', 'row.update', 'navigation.open'].includes(call.method) ||
       !call.args || typeof call.args !== 'object' || Array.isArray(call.args)) return false;
   try { return JSON.stringify(call.args).length <= 65536; } catch { return false; }
 }

@@ -1,0 +1,9 @@
+.movie-carousel{display:flex;gap:1rem;align-items:center;padding:1rem;border:1px solid var(--worker-border,CanvasText);border-radius:.75rem}
+.movie-cover{display:grid;place-items:center;flex:0 0 7rem;aspect-ratio:2/3;background:color-mix(in srgb,CanvasText 8%,Canvas);border-radius:.5rem;overflow:hidden;text-align:center}
+.movie-cover img{width:100%;height:100%;object-fit:cover}
+.movie-info{min-width:0;flex:1}
+.movie-info h2{margin:.35rem 0;font-size:1.3rem;overflow-wrap:anywhere}
+.movie-actions{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center}
+.movie-actions button,.movie-upload{font:inherit;color:inherit;background:transparent;border:1px solid var(--worker-border,CanvasText);border-radius:.4rem;padding:.4rem .65rem;cursor:pointer}
+.movie-upload input{display:block;max-width:11rem;font-size:.75rem}
+@media(max-width:400px){.movie-carousel{align-items:flex-start}.movie-cover{flex-basis:5rem}}

@@ -1,15 +1,20 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { agentApi } from '@/components/app/agents/api';
+import { AppOperationsContext } from '@/components/app/contexts/AppOperationsContext';
 import { Button } from '@/components/ui/button';
 
 import { validWorkerCall, workerFrameDocument } from './worker-frame';
 
 export type WorkerKind = 'customBlock' | 'customView' | 'customPage';
+export type WorkerPlacement = 'block' | 'view' | 'page' | 'row';
+type WorkerContext = { placement: WorkerPlacement; target: { type: 'page' | 'database'; id: string }; viewer: { id: string } };
 
 let fontData: Promise<string | undefined> | undefined;
-type Grant = { approved: boolean; name: string; databases: Record<string,'read' | 'write'>; bindings: Record<string,string> };
+type Grant = { approved: boolean; name: string; databases: Record<string,'read' | 'write'>; bindings: Record<string,string>;
+  pages: Record<string,'read' | 'write'>; configuration: { pages: Record<string,string> };
+  rowAccess: 'read' | 'write'; followLatest: boolean; updateAvailable: boolean; version: number; targetId: string; placement: WorkerPlacement };
 function peydaFont() {
   return fontData ??= fetch('/fonts/peyda/Peyda-Regular.ttf').then(async response => {
     if (!response.ok) return undefined;
@@ -21,14 +26,16 @@ function peydaFont() {
   }).catch(() => undefined);
 }
 
-export function WorkerFrame({ workspaceId, instanceId, kind, readOnly = false }: {
-  workspaceId: string; instanceId: string; kind: WorkerKind; readOnly?: boolean;
+export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement, rowId, preview = false, readOnly = false }: {
+  workspaceId: string; instanceId: string; kind: WorkerKind; targetId: string; placement: WorkerPlacement;
+  rowId?: string; preview?: boolean; readOnly?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const iframe = useRef<HTMLIFrameElement>(null);
   const channel = useRef<MessagePort>();
   const generation = useRef(0);
-  const [asset, setAsset] = useState<{ id: string; bundle: string; name: string }>();
+  const operations = useContext(AppOperationsContext);
+  const [asset, setAsset] = useState<{ id: string; bundle: string; name: string; context: WorkerContext }>();
   const [grant, setGrant] = useState<Grant>();
   const [reload,setReload] = useState(0);
   const [error, setError] = useState(false);
@@ -56,15 +63,37 @@ export function WorkerFrame({ workspaceId, instanceId, kind, readOnly = false }:
     const current = ++generation.current;
 
     setAsset(undefined); setGrant(undefined); setError(false); setHeight(200);
+    if (preview) {
+      void agentApi<{ bundle: string; name: string; context: WorkerContext }>(workspaceId, 'workers/previews/' + instanceId).then(item => {
+        if (current !== generation.current) return;
+        if (item.context.target.id !== targetId || item.context.placement !== placement) throw new Error('placement_changed');
+        setAsset({ id:instanceId,...item });
+      }).catch(() => { if (current === generation.current) setError(true); });
+      return () => { generation.current++; channel.current?.close(); channel.current = undefined; };
+    }
     void agentApi<Grant>(workspaceId, 'workers/instances/' + instanceId + '/grants').then(async result => {
       if (current !== generation.current) return;
+      if (result.targetId !== targetId || result.placement !== placement) throw new Error('placement_changed');
       setGrant(result);
       if (!result.approved) return;
-      const item = await agentApi<{ bundle: string; name: string }>(workspaceId, 'workers/instances/' + instanceId);
+      const item = await agentApi<{ bundle: string; name: string; context: WorkerContext }>(workspaceId, 'workers/instances/' + instanceId);
+      if (item.context.target.id !== targetId || item.context.placement !== placement) throw new Error('placement_changed');
       if (current === generation.current) setAsset({ id:instanceId,...item });
     }).catch(() => { if (current === generation.current) setError(true); });
     return () => { generation.current++; channel.current?.close(); channel.current = undefined; };
-  }, [workspaceId, instanceId,reload]);
+  }, [workspaceId, instanceId,reload,targetId,placement,preview]);
+
+  useEffect(() => {
+    if (preview || !grant?.approved) return;
+    let active = true;
+    const timer = setInterval(() => {
+      void agentApi<Grant>(workspaceId,'workers/instances/' + instanceId + '/grants').then(next => {
+        if (active && (next.version !== grant.version || !next.approved || next.followLatest !== grant.followLatest))
+          setReload(n => n + 1);
+      },() => { if (active) setError(true); });
+    },60000);
+    return () => { active = false; clearInterval(timer); };
+  }, [workspaceId,instanceId,preview,grant]);
 
   const approve = async () => {
     const current = generation.current;
@@ -79,6 +108,14 @@ export function WorkerFrame({ workspaceId, instanceId, kind, readOnly = false }:
       await agentApi(workspaceId,'workers/instances/' + instanceId + '/grants','DELETE',{});
       if (current === generation.current) setReload(n => n + 1);
     } catch { if (current === generation.current) setError(true); }
+  };
+  const changeVersionPolicy = async () => {
+    if (!grant || !window.confirm(t('workerPlatform.versionPolicyNotice'))) return;
+    try {
+      await agentApi(workspaceId,'workers/instances/' + instanceId + '/version-policy','POST',
+        { followLatest:!grant.followLatest,confirm:true });
+      setReload(n => n + 1);
+    } catch { setError(true); }
   };
 
   const connect = () => {
@@ -102,20 +139,30 @@ export function WorkerFrame({ workspaceId, instanceId, kind, readOnly = false }:
       if (!validWorkerCall(message)) return;
       const now = Date.now();
       if (now - windowStart >= 60000) { windowStart = now; calls = 0; }
-      if (++calls > 200 || inFlight >= 8 || readOnly && ['database.create', 'database.update'].includes(message.method)) {
+      if (++calls > 200 || inFlight >= 8 || readOnly &&
+          ['database.create', 'database.update', 'page.rename', 'page.updateBlock', 'row.update'].includes(message.method)) {
         port.postMessage({ id: message.id, error: true }); return;
       }
       inFlight++;
-      void agentApi(workspaceId, 'workers/instances/' + instanceId + '/call', 'POST',
-        { method: message.method, args: message.args }).then(
-        result => { if (channel.current === port) port.postMessage({ id: message.id, result }); },
+      void agentApi(workspaceId, 'workers/' + (preview ? 'previews/' : 'instances/') + instanceId + '/call', 'POST',
+        { method: message.method, args: message.args, rowId }).then(
+        async result => {
+          if (message.method === 'navigation.open') {
+            const destination = result as { id: string };
+            if (!operations || !window.confirm(t('workerPlatform.navigationNotice'))) throw new Error('cancelled');
+            await operations.toView(destination.id);
+            result = null;
+          }
+          if (channel.current === port) port.postMessage({ id: message.id, result });
+        },
         () => { if (channel.current === port) port.postMessage({ id: message.id, error: true }); }
-      ).finally(() => { inFlight--; });
+      ).catch(() => { if (channel.current === port) port.postMessage({ id: message.id, error:true }); })
+        .finally(() => { inFlight--; });
     };
     port.start();
     iframe.current.contentWindow.postMessage({
       type: 'hambaft:init', kind, lang: i18n.language.startsWith('fa') ? 'fa' : 'en',
-      dir: document.documentElement.dir, dark: document.documentElement.dataset.darkMode === 'true',
+      dir: document.documentElement.dir, dark: document.documentElement.dataset.darkMode === 'true', context:asset?.context,
     }, '*', [pair.port2]);
     sendTheme(port);
   };
@@ -124,11 +171,19 @@ export function WorkerFrame({ workspaceId, instanceId, kind, readOnly = false }:
   if (grant && !grant.approved) return <div className='space-y-2 text-sm text-text-primary'>
     <p>{t('workerPlatform.grantNotice',{name:grant.name})}</p>
     {Object.entries(grant.databases).map(([name,access]) => <p key={name}>{name} · {t('workerPlatform.' + access)} · <bdi>{grant.bindings[name]}</bdi></p>)}
+    {Object.entries(grant.pages ?? {}).map(([name,access]) => <p key={name}>{name} · {t('workerPlatform.' + access)} · <bdi>{grant.configuration.pages[name]}</bdi></p>)}
+    {grant.placement === 'row' && <p>{t('workerPlatform.currentRow')} · {t('workerPlatform.' + grant.rowAccess)}</p>}
     <Button type='button' size='sm' onClick={() => void approve()}>{t('workerPlatform.grantAccess')}</Button>
   </div>;
   if (!source) return <p role='status' className='text-sm text-text-secondary'>{t('workerPlatform.loading')}</p>;
   return <><iframe ref={iframe} title={asset?.name || t('workerPlatform.customBlock')} sandbox='allow-scripts'
     referrerPolicy='no-referrer' allow="camera 'none'; microphone 'none'; geolocation 'none'"
     srcDoc={source} onLoad={connect} style={{ height }} className='w-full border-0' />
-    <Button type='button' variant='ghost' size='sm' onClick={() => void revoke()}>{t('workerPlatform.revokeAccess')}</Button></>;
+    {!preview && <div className='flex flex-wrap gap-1'>
+      <Button type='button' variant='ghost' size='sm' onClick={() => void revoke()}>{t('workerPlatform.revokeAccess')}</Button>
+      {!readOnly && <Button type='button' variant='ghost' size='sm' onClick={() => void changeVersionPolicy()}>
+        {t(grant?.followLatest ? 'workerPlatform.pinVersion' : 'workerPlatform.followLatest')}
+      </Button>}
+      {grant?.updateAvailable && <span className='text-xs text-text-secondary'>{t('workerPlatform.updateAvailable')}</span>}
+    </div>}</>;
 }

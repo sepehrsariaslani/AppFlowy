@@ -1,0 +1,14 @@
+{
+  "name": "Diary book",
+  "kind": "customBlock",
+  "entry": "index.tsx",
+  "placements": ["block", "page"],
+  "databases": { "entries": "write" },
+  "properties": {
+    "entries": {
+      "title": { "name": "Title", "type": "RichText" },
+      "date": { "name": "Date", "type": "DateTime" },
+      "body": { "name": "Body", "type": "RichText" }
+    }
+  }
+}

@@ -80,3 +80,17 @@ CREATE TABLE IF NOT EXISTS hambaft_workers.pacers (
   workspace_id uuid NOT NULL, worker_id uuid NOT NULL, name text NOT NULL, next_at timestamptz NOT NULL,
   PRIMARY KEY(workspace_id,worker_id,name)
 );
+ALTER TABLE hambaft_workers.instances ADD COLUMN IF NOT EXISTS placement text;
+ALTER TABLE hambaft_workers.instances ADD COLUMN IF NOT EXISTS configuration jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE hambaft_workers.instances ADD COLUMN IF NOT EXISTS follow_latest boolean NOT NULL DEFAULT false;
+ALTER TABLE hambaft_workers.instance_grants ADD COLUMN IF NOT EXISTS scope_hash text;
+ALTER TABLE hambaft_workers.previews ADD COLUMN IF NOT EXISTS placement text;
+ALTER TABLE hambaft_workers.previews ADD COLUMN IF NOT EXISTS configuration jsonb NOT NULL DEFAULT '{}';
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='hambaft_workers'
+    AND table_name='definitions' AND column_name='source_shared') THEN
+    ALTER TABLE hambaft_workers.definitions ADD COLUMN source_shared boolean NOT NULL DEFAULT false;
+    UPDATE hambaft_workers.definitions SET source_shared=shared;
+  END IF;
+END $$;

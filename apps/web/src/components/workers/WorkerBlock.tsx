@@ -38,7 +38,8 @@ const WorkerBlock = forwardRef<HTMLDivElement, EditorElementProps<BlockNode>>(({
   };
   return <div {...attributes} ref={ref} className='relative w-full'>
     <div contentEditable={false} className='my-2 rounded-lg border border-border-primary p-3 text-text-primary'>
-      {instanceId ? <WorkerFrame workspaceId={workspaceId} instanceId={instanceId} kind='customBlock' readOnly={readOnly} /> :
+      {instanceId ? <WorkerFrame workspaceId={workspaceId} instanceId={instanceId} kind='customBlock'
+        targetId={viewId} placement='block' readOnly={readOnly} /> :
         <p className='text-sm text-text-secondary'>{t('workerPlatform.emptyBlock')}</p>}
       {!readOnly && <Button type='button' variant='ghost' size='sm' onClick={() => setOpen(true)}>
         {t(instanceId ? 'workerPlatform.replace' : 'workerPlatform.add')}

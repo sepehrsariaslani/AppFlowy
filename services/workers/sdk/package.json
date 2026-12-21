@@ -2,6 +2,8 @@
   "name": "@hambaft/workers",
   "version": "0.1.0",
   "type": "module",
-  "exports": { ".": { "types": "./index.d.ts", "default": "./index.js" } },
-  "files": ["index.js", "index.d.ts", "contract.js"]
+  "exports": { ".": { "types": "./index.d.ts", "default": "./index.js" }, "./react": { "types": "./react.d.ts", "default": "./react.js" } },
+  "files": ["index.js", "index.d.ts", "react.js", "react.d.ts", "contract.js"],
+  "peerDependencies": { "react": ">=19" },
+  "peerDependenciesMeta": { "react": { "optional": true } }
 }

@@ -1,4 +1,7 @@
 export const KINDS = ['database', 'sync', 'tool', 'webhook', 'oauth', 'pacer', 'customBlock', 'customView', 'customPage'];
+export const PLACEMENTS = ['block', 'view', 'page', 'row'];
+const defaultPlacement = { customBlock:'block', customView:'view', customPage:'page' };
+export const placementsFor = manifest => manifest.placements ?? (defaultPlacement[manifest.kind] ? [defaultPlacement[manifest.kind]] : []);
 export const isName = value => typeof value === 'string' && /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(value) &&
   !['constructor','prototype','__proto__'].includes(value);
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -20,6 +23,21 @@ export function validatePackage(input) {
   if (bytes > 512 * 1024) fail();
   const databases = m.databases ?? {}, secrets = m.secrets ?? [], origins = m.origins ?? [], oauth = m.oauth ?? [];
   const pacers = m.pacers ?? {};
+  const pages = m.pages ?? {}, properties = m.properties ?? {};
+  const browser = Object.hasOwn(defaultPlacement,m.kind);
+  if (!record(pages) || Object.keys(pages).length > 20 ||
+      Object.entries(pages).some(([key,access]) => !isName(key) || !['read','write'].includes(access)) ||
+      !record(properties) || Object.keys(properties).length > 20 ||
+      Object.entries(properties).some(([binding,fields]) => !Object.hasOwn(databases,binding) ||
+        !record(fields) || Object.keys(fields).length > 50 ||
+        Object.entries(fields).some(([key,field]) => !isName(key) || !record(field) ||
+          typeof field.name !== 'string' || !field.name.trim() || field.name.length > 100 ||
+          typeof field.type !== 'string' || !/^[a-zA-Z]{1,32}$/.test(field.type)))) fail();
+  if (m.placements !== undefined && (!browser || !Array.isArray(m.placements) || !m.placements.length ||
+      m.placements.some(p => !PLACEMENTS.includes(p)) || new Set(m.placements).size !== m.placements.length)) fail();
+  if (m.rowAccess !== undefined && (!browser || !['read','write'].includes(m.rowAccess) ||
+      !(m.placements ?? []).includes('row'))) fail();
+  if (!browser && (Object.keys(pages).length || Object.keys(properties).length)) fail();
   if (!record(databases) || Object.keys(databases).length > 20 ||
       Object.entries(databases).some(([key, value]) => !isName(key) || !['read','write'].includes(value)) ||
       !Array.isArray(secrets) || secrets.length > 20 || secrets.some(s => !isName(s)) ||
@@ -35,8 +53,28 @@ export function validatePackage(input) {
     p.intervalMs < 100 || p.intervalMs > 60000) || new Set(Object.values(pacers).map(p=>p.origin)).size !== Object.keys(pacers).length) fail();
   if (['customBlock','customView','customPage'].includes(m.kind) && (secrets.length || origins.length || oauth.length || Object.keys(pacers).length)) fail();
   return { manifest: { name:m.name.trim(), kind:m.kind, entry:m.entry, databases,
+    ...(browser ? { placements:m.placements ?? [defaultPlacement[m.kind]],
+      ...((m.placements ?? []).includes('row') ? { rowAccess:m.rowAccess ?? 'read' } : {}), pages, properties } : {}),
     secrets:[...new Set(secrets)], origins:[...new Set(origins)], oauth:[...new Set(oauth)], pacers,
     allowReplace:m.kind === 'sync' && m.allowReplace === true }, files: { ...input.files } };
+}
+
+// Field IDs are opaque AppFlowy identifiers, including short IDs.
+export function validateConfiguration(manifest, value = {}) {
+  if (!record(value) || Object.keys(value).some(key => !['pages','properties'].includes(key))) fail();
+  const pages = value.pages ?? {}, properties = value.properties ?? {};
+  if (!record(pages) || Object.keys(pages).length !== Object.keys(manifest.pages ?? {}).length ||
+      Object.keys(pages).some(key => !Object.hasOwn(manifest.pages ?? {},key) ||
+        typeof pages[key] !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(pages[key])) ||
+      !record(properties) || Object.keys(properties).length !== Object.keys(manifest.properties ?? {}).length) fail();
+  for (const [binding,fields] of Object.entries(manifest.properties ?? {})) {
+    const mapping = properties[binding];
+    if (!record(mapping) || Object.keys(mapping).length !== Object.keys(fields).length ||
+        Object.keys(fields).some(key => !Object.hasOwn(mapping,key) || typeof mapping[key] !== 'string' ||
+          !/^[a-zA-Z0-9_-]{1,100}$/.test(mapping[key])) ||
+        new Set(Object.values(mapping)).size !== Object.keys(mapping).length) fail();
+  }
+  return { pages:{ ...pages }, properties:{ ...properties } };
 }
 
 export function validateBindings(manifest, value = {}) {

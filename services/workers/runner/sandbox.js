@@ -19,6 +19,7 @@ globalThis.__hambaftWorkerBridge = (method, args) => new Promise((resolve, rejec
 async function compile(raw) {
   const { manifest, files } = validatePackage(raw);
   const sdk = await readFile(new URL('../sdk/index.js', import.meta.url), 'utf8');
+  const reactSdk = await readFile(new URL('../sdk/react.js', import.meta.url), 'utf8');
   const browser = ['customBlock','customView','customPage'].includes(manifest.kind);
   const plugin = {
     name:'workspace-sources',
@@ -28,6 +29,8 @@ async function compile(raw) {
         if (browser && ['react','react/jsx-runtime','react/jsx-dev-runtime','react-dom','react-dom/client'].includes(args.path))
           return { path:require.resolve(args.path), namespace:'file' };
         if (args.path === '@hambaft/workers') return { path:'sdk', namespace:'worker' };
+        if (browser && args.path === '@hambaft/workers/react') return { path:'react-sdk', namespace:'worker' };
+        if (args.importer === 'react-sdk' && args.path === './index.js') return { path:'sdk', namespace:'worker' };
         if (args.kind === 'entry-point') return { path:manifest.entry, namespace:'worker' };
         if (!args.path.startsWith('./') && !args.path.startsWith('../')) return { errors:[{ text:'Unsupported import' }] };
         const path = posix.normalize(posix.join(posix.dirname(args.importer), args.path));
@@ -36,6 +39,7 @@ async function compile(raw) {
       });
       build.onLoad({ filter: /.*/, namespace:'worker' }, args => {
         if (args.path === 'sdk') return { contents:sdk, loader:'js' };
+        if (args.path === 'react-sdk') return { contents:reactSdk, loader:'js' };
         const ext = args.path.split('.').pop();
         if (ext === 'css' && !browser) return { errors:[{ text:'Styles are only supported in browser components' }] };
         return { contents:files[args.path], loader:ext === 'mjs' ? 'js' : ext };

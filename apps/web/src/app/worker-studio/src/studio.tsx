@@ -1,17 +1,19 @@
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
+import { Layout, LayoutContent, LayoutHeader } from '@astryxdesign/core/Layout';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { Selector } from '@astryxdesign/core/Selector';
 import { TextArea } from '@astryxdesign/core/TextArea';
 import { TextInput } from '@astryxdesign/core/TextInput';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 export type StudioInit = {
   type: 'worker-studio-init'; language: 'fa' | 'en'; mode: 'light' | 'dark'; labels: Record<string,string>;
 };
-type Definition = { id: string; name: string; kind: string; current_version: number; shared: boolean };
+type Definition = { id: string; name: string; kind: string; current_version: number; shared: boolean;
+  source_shared: boolean; can_manage: boolean };
 type Request = (operation: string, value?: unknown) => Promise<unknown>;
 
 function request(operation: string, value?: unknown): Promise<unknown> {
@@ -30,6 +32,61 @@ function request(operation: string, value?: unknown): Promise<unknown> {
 }
 const rpc: Request = request;
 const kinds = ['database','sync','tool','webhook','oauth','pacer','customBlock','customView','customPage'];
+const placementKinds: Record<string,string> = { customBlock:'block',customView:'view',customPage:'page' };
+type Resource = { id: string; name: string };
+type Property = { name: string; type: string };
+type BrowserManifest = { kind: string; placements?: string[]; databases?: Record<string,string>;
+  pages?: Record<string,string>; properties?: Record<string,Record<string,Property>> };
+
+function CatalogSelect({ type, databaseId, value, onChange, label, l }: {
+  type: 'database' | 'page' | 'row'; databaseId?: string; value: string; onChange: (value: string) => void;
+  label: string; l: (key: string) => string;
+}) {
+  const [query,setQuery] = useState('');
+  const [items,setItems] = useState<Resource[]>([]);
+  const [failed,setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    setFailed(false);
+    if (type === 'row' && !databaseId) { setItems([]); return () => { active = false; }; }
+    const timer = setTimeout(() => {
+      void rpc(type === 'row' ? 'catalogRows' : 'catalog',{type,databaseId,query}).then(
+        result => { if (active) setItems(result as Resource[]); },
+        () => { if (active) setFailed(true); }
+      );
+    },250);
+    return () => { active = false; clearTimeout(timer); };
+  }, [type,databaseId,query]);
+  return <VStack gap={1}>
+    <TextInput label={l('searchResource')} value={query} onChange={setQuery} />
+    <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')} label={label} value={value} onChange={v => onChange(v ?? '')}
+      options={[{value:'',label:l('select')},...(value && !items.some(i => i.id === value) ? [{value,label:value}] : []),
+        ...items.map(i => ({value:i.id,label:i.name}))]} />
+    {failed && <Banner title={l('unavailable')} status='error' />}
+  </VStack>;
+}
+
+function PropertySelect({ databaseId, properties, value, onChange, l }: {
+  databaseId: string; properties: Record<string,Property>; value: Record<string,string>;
+  onChange: (value: Record<string,string>) => void; l: (key: string) => string;
+}) {
+  const [fields,setFields] = useState<Array<Resource & { field_type: string }>>([]);
+  const [failed,setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    setFields([]); setFailed(false);
+    void rpc('fields',{id:databaseId}).then(result => { if (active) setFields(result as Array<Resource & { field_type: string }>); },
+      () => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [databaseId]);
+  return <VStack gap={1}>
+    {Object.entries(properties).map(([key,property]) => <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')} key={key} label={property.name + ' · ' + key}
+      value={value[key] ?? ''} onChange={v => onChange({...value,[key]:v ?? ''})}
+      options={[{value:'',label:l('select')},...fields.filter(f => f.field_type.toLowerCase() === property.type.toLowerCase())
+        .map(f => ({value:f.id,label:f.name}))]} />)}
+    {failed && <Banner title={l('unavailable')} status='error' />}
+  </VStack>;
+}
 function starter(kind='tool') {
   const browser = ['customBlock','customView','customPage'].includes(kind);
   return {
@@ -60,6 +117,39 @@ export function Studio({ init }: { init: StudioInit }) {
   const [rollback,setRollback] = useState('');
   const [jobId,setJobId] = useState('');
   const [maintenance,setMaintenance] = useState('{}');
+  const [models,setModels] = useState<Resource[]>([]);
+  const [examples,setExamples] = useState<string[]>([]);
+  const [example,setExample] = useState('');
+  const [model,setModel] = useState('');
+  const [prompt,setPrompt] = useState('');
+  const [placement,setPlacement] = useState('');
+  const [target,setTarget] = useState('');
+  const [rowId,setRowId] = useState('');
+  const [previewBindings,setPreviewBindings] = useState<Record<string,string>>({});
+  const [previewPages,setPreviewPages] = useState<Record<string,string>>({});
+  const [previewProperties,setPreviewProperties] = useState<Record<string,Record<string,string>>>({});
+  const manifest = useMemo((): BrowserManifest | undefined => {
+    try { return (JSON.parse(source) as { manifest: BrowserManifest }).manifest; } catch { return undefined; }
+  },[source]);
+  const placements = manifest && placementKinds[manifest.kind]
+    ? manifest.placements ?? [placementKinds[manifest.kind]] : [];
+  const activePlacement = placements.includes(placement) ? placement : placements[0];
+  const targetType = ['view','row'].includes(activePlacement) ? 'database' : 'page';
+  const bindingNames = Object.keys(manifest?.databases ?? {}).sort().join('|');
+  const pageNames = Object.keys(manifest?.pages ?? {}).sort().join('|');
+  useEffect(() => {
+    setPreviewBindings(previous => Object.fromEntries((bindingNames ? bindingNames.split('|') : []).map(k => [k,previous[k] ?? ''])));
+    setPreviewPages(previous => Object.fromEntries((pageNames ? pageNames.split('|') : []).map(k => [k,previous[k] ?? ''])));
+  },[bindingNames,pageNames]);
+  useEffect(() => { setTarget(''); setRowId(''); },[activePlacement]);
+  useEffect(() => {
+    let active = true;
+    void rpc('examples').then(result => { if (active) setExamples(result as string[]); },() => {});
+    void rpc('models').then(result => {
+      if (active) { const list = result as Resource[]; setModels(list); setModel(list[0]?.id ?? ''); }
+    },() => {});
+    return () => { active = false; };
+  },[]);
   const owner = useRef(0);
   const run = async (action: () => Promise<void>) => {
     const current = ++owner.current;
@@ -67,13 +157,15 @@ export function Studio({ init }: { init: StudioInit }) {
     try { await action(); } catch { if (current === owner.current) setError(true); }
     finally { if (current === owner.current) setBusy(false); }
   };
-  const refresh = async () => setDefinitions(await rpc('list') as Definition[]);
+  const refresh = async () => setDefinitions((await rpc('list') as Definition[]).filter(d => d.can_manage || d.source_shared));
   useEffect(() => { void run(refresh); return () => { owner.current++; }; }, []);
   const load = (id: string) => run(async () => {
     setSelected(id); setOutput(''); setAuthUrl('');
     if (!id) { setVersion(0); setSource(pretty(starter(kind))); return; }
-    const result = await rpc('get',{ id }) as { version:number; manifest: { kind:string }; files: unknown };
-    setVersion(result.version); setKind(result.manifest.kind);
+    const result = await rpc('get',{ id }) as { version:number; manifest: { kind:string }; files: unknown; canManage:boolean };
+    if (!result.canManage) { setSelected(''); setVersion(0); }
+    else setVersion(result.version);
+    setKind(result.manifest.kind);
     setSource(pretty({ manifest:result.manifest,files:result.files }));
   });
   const publish = () => run(async () => {
@@ -83,20 +175,50 @@ export function Studio({ init }: { init: StudioInit }) {
   });
   const show = (operation: string, value?: unknown) => run(async () => { setOutput(pretty(await rpc(operation,value))); });
   return <main className='worker-studio'>
+    <Layout height='auto' contentWidth={960} header={<LayoutHeader hasDivider>
+      <VStack gap={1}><Heading level={1}>{l('studio')}</Heading><Text>{l('studioNotice')}</Text></VStack>
+    </LayoutHeader>} content={<LayoutContent isScrollable={false} padding={2}>
     <VStack gap={4}>
-      <Heading level={1}>{l('studio')}</Heading>
-      <Text>{l('studioNotice')}</Text>
+      <Card><VStack gap={2}>
+        <Heading level={2}>{l('examples')}</Heading>
+        <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')} label={l('examples')} value={example} onChange={v => setExample(v ?? '')}
+          options={[{value:'',label:l('select')},...examples.map(name => ({
+            value:name,label:l(({ 'movie-carousel':'movieCarousel','diary-book':'diaryBook','image-map':'imageMap' } as Record<string,string>)[name] ?? name),
+          }))]} />
+        <Button label={l('loadExample')} isDisabled={busy || !example} onClick={() => {
+          if (window.confirm(l('replaceDraftNotice'))) void run(async () => {
+            const draft = await rpc('example',{name:example}) as { manifest: BrowserManifest };
+            setSelected(''); setVersion(0); setKind(draft.manifest.kind); setSource(pretty(draft)); setOutput('');
+          });
+        }} />
+      </VStack></Card>
+      <Card><VStack gap={2}>
+        <Heading level={2}>{l('generate')}</Heading>
+        <Text>{l('generationNotice')}</Text>
+        <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')} label={l('model')} value={model} onChange={v => setModel(v ?? '')}
+          options={models.map(item => ({value:item.id,label:item.name}))} isDisabled={busy} />
+        <TextArea label={l('generationPrompt')} value={prompt} onChange={setPrompt} rows={3} />
+        <Button label={l('generate')} isDisabled={busy || !model || !prompt.trim()} onClick={() => void run(async () => {
+          const draft = await rpc('generate',{model,prompt}) as { manifest: BrowserManifest };
+          setSelected(''); setVersion(0); setKind(draft.manifest.kind); setSource(pretty(draft)); setOutput('');
+        })} />
+      </VStack></Card>
       <Card><VStack gap={3}>
-        <Selector label={l('component')} options={[{ value:'',label:l('newWorker') },...definitions.map(d => ({ value:d.id,label:d.name }))]}
+        <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')} label={l('component')} options={[{ value:'',label:l('newWorker') },...definitions.map(d => ({ value:d.id,label:d.name }))]}
           value={selected} onChange={v => void load(v ?? '')} isDisabled={busy} />
-        {!selected && <Selector label={l('kind')} options={kinds.map(k => ({ value:k,label:l(k) }))}
+        {!selected && <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')} label={l('kind')} options={kinds.map(k => ({ value:k,label:l(k) }))}
           value={kind} onChange={v => { if (v) { setKind(v); setSource(pretty(starter(v))); } }} />}
         <div className='worker-source'><TextArea label={l('package')} value={source} onChange={setSource} rows={16} /></div>
         <HStack gap={2}>
           <Button label={l('publish')} variant='primary' isLoading={busy} onClick={() => void publish()} />
           {selected && <Button label={l('share')} onClick={() => {
-            if (window.confirm(l('studioNotice'))) void run(async () => {
+            if (window.confirm(l('shareComponentNotice'))) void run(async () => {
               await rpc('share',{ id:selected,shared:!definitions.find(d => d.id===selected)?.shared }); await refresh();
+            });
+          }} />}
+          {selected && definitions.find(d => d.id === selected)?.shared && <Button label={l('shareSource')} onClick={() => {
+            if (window.confirm(l('shareSourceNotice'))) void run(async () => {
+              await rpc('shareSource',{id:selected,shared:!definitions.find(d => d.id === selected)?.source_shared}); await refresh();
             });
           }} />}
           {selected && <Button label={l('reload')} onClick={() => void load(selected)} />}
@@ -110,6 +232,32 @@ export function Studio({ init }: { init: StudioInit }) {
           })} />
         </HStack>}
       </VStack></Card>
+      {placements.length > 0 && <Card><VStack gap={2}>
+        <Heading level={2}>{l('preview')}</Heading>
+        <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')} label={l('placement')} value={activePlacement} onChange={v => setPlacement(v ?? '')}
+          options={placements.map(p => ({value:p,label:l(p)}))} />
+        <CatalogSelect type={targetType} value={target} onChange={v => { setTarget(v); setRowId(''); }}
+          label={l('previewTarget')} l={l} />
+        {activePlacement === 'row' && <CatalogSelect type='row' databaseId={target} value={rowId} onChange={setRowId}
+          label={l('row')} l={l} />}
+        {Object.keys(manifest?.databases ?? {}).map(name => <CatalogSelect key={name} type='database'
+          value={previewBindings[name] ?? ''} onChange={v => {
+            setPreviewBindings(previous => ({...previous,[name]:v}));
+            setPreviewProperties(previous => ({...previous,[name]:{}}));
+          }} label={name} l={l} />)}
+        {Object.entries(manifest?.pages ?? {}).map(([name]) => <CatalogSelect key={name} type='page'
+          value={previewPages[name] ?? ''} onChange={v => setPreviewPages(previous => ({...previous,[name]:v}))} label={name} l={l} />)}
+        {Object.entries(manifest?.properties ?? {}).map(([name,properties]) => previewBindings[name] && <PropertySelect
+          key={name + previewBindings[name]} databaseId={previewBindings[name]} properties={properties}
+          value={previewProperties[name] ?? {}} onChange={value => setPreviewProperties(previous => ({...previous,[name]:value}))} l={l} />)}
+        <Button label={l('preview')} isDisabled={busy || !target || activePlacement === 'row' && !rowId}
+          onClick={() => void run(async () => {
+            await rpc('preview',{package:JSON.parse(source),placement:activePlacement,targetType,targetId:target,
+              rowId,bindings:previewBindings,configuration:{pages:previewPages,
+                properties:Object.fromEntries(Object.keys(manifest?.properties ?? {}).map(name => [name,previewProperties[name] ?? {}]))}});
+          })} />
+        {error && <Banner title={l('unavailable')} status='error' />}
+      </VStack></Card>}
       {selected && !['customBlock','customView','customPage'].includes(kind) && <Card><VStack gap={3}>
         <Heading level={2}>{l('run')}</Heading>
         <TextArea label={l('bindings')} value={bindings} onChange={setBindings} />
@@ -199,5 +347,6 @@ export function Studio({ init }: { init: StudioInit }) {
         <pre className='worker-result' dir='ltr' aria-live='polite'>{output}</pre>
       </VStack></Card>
     </VStack>
+    </LayoutContent>} />
   </main>;
 }

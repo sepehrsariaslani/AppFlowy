@@ -1,0 +1,15 @@
+{
+  "name": "Movie carousel",
+  "kind": "customView",
+  "entry": "index.tsx",
+  "placements": ["view", "block"],
+  "databases": { "movies": "write" },
+  "properties": {
+    "movies": {
+      "title": { "name": "Title", "type": "RichText" },
+      "year": { "name": "Year", "type": "Number" },
+      "rating": { "name": "Rating", "type": "Number" },
+      "cover": { "name": "Cover", "type": "RichText" }
+    }
+  }
+}

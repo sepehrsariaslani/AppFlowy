@@ -116,4 +116,8 @@ test('authentication rejects revoked sessions and non-members',async()=>{
   const other=makeAuth({secret,cloudUrl:'http://cloud',pool:{query:async()=>({rowCount:1,rows:[{email:'test@example.com'}]})},
     fetchImpl:async()=>Response.json({code:0,data:[]})});
   await assert.rejects(other.authenticate('Bearer '+token,workspace),e=>e.code==='access_denied');
+  const placement=await other.authenticatePlacement('Bearer '+token,workspace);
+  assert.equal(placement.user,user);
+  assert.equal(placement.placementOnly,true);
+  await assert.rejects(auth.authenticatePlacement('Bearer '+token,workspace),e=>e.code==='session_expired');
 });

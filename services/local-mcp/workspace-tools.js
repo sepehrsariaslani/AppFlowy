@@ -2798,7 +2798,22 @@ export async function executeExtended(name, args, context) {
   }
   const { cloud, token, workspaceId, userId, store } = context;
   const base = '/api/workspace/' + workspaceId;
-  const workspace = await workspaceInfo(cloud, token, workspaceId);
+  // The worker host opts in only for a resource-scoped placement. Guest access
+  // still requires Cloud authorization for the specific resource on every call.
+  let workspace;
+  if (context.workerPlacement === true) {
+    const databaseOps = ['get_database_schema','query_database','get_database_row','create_database_row','update_database_row'];
+    const pageOps = ['get_page','get_document_blocks','update_page','update_block'];
+    if (databaseOps.includes(name)) {
+      await databaseAccess(cloud,token,base,args.database_id,['create_database_row','update_database_row'].includes(name));
+    } else if (pageOps.includes(name)) {
+      const permission = await cloud(`${base}/collab/${args.page_id}/permission?collab_type=0`,token);
+      if (permission?.object_id !== args.page_id || permission.collab_type !== 0 || permission.can_read !== true)
+        throw new ToolError('PERMISSION_DENIED','مجوز خواندن صفحه تأیید نشد.');
+      if (['update_page','update_block'].includes(name)) await assertPageWritable(cloud,token,base,args.page_id);
+    } else throw new ToolError('PERMISSION_DENIED','عملیات برای نمای سفارشی مجاز نیست.');
+    workspace = { role:'Guest' };
+  } else workspace = await workspaceInfo(cloud, token, workspaceId);
   const request = (path, method, body) => cloud(path, token, { method, ...(body === undefined ? {} : { body }) });
   if (name.startsWith('search_console_')) {
     if (!context.agentsUrl) throw new ToolError('UNSUPPORTED_CAPABILITY', 'سرویس Google Search Console پیکربندی نشده است.');

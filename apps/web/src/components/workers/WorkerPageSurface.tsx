@@ -52,7 +52,7 @@ export function WorkerPageSurface({ workspaceId, viewId, initialInstanceId, read
           void save().catch(() => toast.error(t('workerPlatform.unavailable')));
       }}>{t('workerPlatform.restorePage')}</Button>}
     </div>}
-    {instanceId ? <WorkerFrame workspaceId={workspaceId} instanceId={instanceId} kind='customPage'
+    {instanceId ? <WorkerFrame workspaceId={workspaceId} instanceId={instanceId} kind='customPage' targetId={viewId} placement='page'
       readOnly={readOnly || canWrite !== true} /> : children}
     {open && <WorkerPicker open={open} onClose={() => setOpen(false)} workspaceId={workspaceId}
       kind='customPage' targetType='page' targetId={viewId} onCreated={id => save(id)} />}

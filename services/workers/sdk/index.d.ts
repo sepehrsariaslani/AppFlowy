@@ -3,13 +3,46 @@ export type Cells = Record<string, Json>;
 export interface Query { limit?: number; cursor?: string; search?: string;
   filters?: { operator: 'and' | 'or'; conditions: { field_id: string; operator: string; value?: Json }[] };
   sorts?: { field_id: string; direction: 'asc' | 'desc' }[] }
+export interface WorkerContext {
+  placement: 'block' | 'view' | 'page' | 'row';
+  target: { type: 'page' | 'database'; id: string };
+  viewer: { id: string };
+}
+export interface WorkerTheme { bg?: string; text?: string; border?: string; dark: boolean }
+export function getContext(): WorkerContext | null;
+export function getTheme(): WorkerTheme | null;
+export interface DatabaseRow { id: string; cells: Cells; revision: string }
+export interface KeyedDatabase {
+  query(options?: Query): Promise<{ rows: DatabaseRow[]; has_more: boolean; total: number; next_cursor: string | null }>;
+  get(rowId: string): Promise<DatabaseRow>;
+  create(cells: Cells): Promise<{ row_id: string }>;
+  update(rowId: string, cells: Cells, revision: string): Promise<unknown>;
+  subscribe(options: Query, listener: (result: { rows: DatabaseRow[]; has_more: boolean; total: number }) => void,
+    onError?: (error: Error) => void): () => void;
+}
 export const databases: {
-  schema(binding: string): Promise<{ id: string; fields: { id: string; name: string; field_type: string }[] }>;
+  schema(binding: string): Promise<{ id: string; fields: { id: string; name: string; field_type: string }[]; properties: Record<string,string> }>;
+  byKey(binding: string): Promise<KeyedDatabase>;
   subscribe(binding: string, options: Query, listener: (result: { rows: unknown[]; has_more: boolean; total: number }) => void, onError?: (error: Error) => void): () => void;
   query(binding: string, options?: Query): Promise<{ rows: unknown[]; has_more: boolean; total: number; next_cursor: string | null }>;
-  get(binding: string, rowId: string): Promise<{ cells: Cells; revision: string }>;
+  get(binding: string, rowId: string): Promise<DatabaseRow>;
   create(binding: string, cells: Cells): Promise<{ row_id: string }>;
   update(binding: string, rowId: string, cells: Cells, revision: string): Promise<unknown>;
+};
+export const pages: {
+  get(binding: string): Promise<{ id: string; name: string; icon: Json }>;
+  content(binding: string): Promise<{ blocks: { id: string; parent_id: string; type: string; text: string; data: Json }[];
+    revision: string; truncated: boolean }>;
+  rename(binding: string, title: string): Promise<unknown>;
+  updateBlock(binding: string, blockId: string, text: string, revision: string): Promise<unknown>;
+};
+export const rows: {
+  current(): Promise<DatabaseRow>;
+  update(cells: Cells, revision: string): Promise<unknown>;
+};
+export const navigation: {
+  openPage(binding: string): Promise<void>;
+  openDatabase(binding: string): Promise<void>;
 };
 export const state: {
   get(key: string): Promise<{ value: Json; revision: number } | null>;

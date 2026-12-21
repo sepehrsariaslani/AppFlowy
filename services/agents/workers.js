@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { executeExtended, databaseAccess } from '../local-mcp/workspace-tools.js';
 import { cellKeys } from '../local-mcp/tool-query.js';
 import { validatePackage, validateBindings, isName } from '../workers/sdk/contract.js';
+import { placementFor, placementConfiguration, compatiblePlacement, placementScope } from './worker-placement.js';
+import { workerExamples, workerExample } from './worker-generation.js';
 import { Problem, requireId, hash, random } from './security.js';
 import { publicWorkerUrl, workerFetch } from './worker-http.js';
 import { makeWorkerOAuth } from './worker-oauth.js';
@@ -40,6 +42,8 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
   const sync = makeWorkerSync({ pool, auth });
   const managed = makeWorkerManaged({ pool, auth });
   const pacer = makeWorkerPacer({ pool });
+  // Placement routes verify the host and each bound resource through Cloud permissions.
+  const access = p => p.placementOnly ? auth.token(p) : auth.workspace(p);
   async function secretValues(p,def) {
     if (def.owner_id !== p.user || !def.manifest.secrets.length) return [];
     const rows = (await pool.query(`SELECT name,sealed FROM hambaft_workers.secrets
@@ -72,14 +76,38 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     return row;
   }
   async function authorizeBindings(p,manifest,value) {
-    const bindings = bindingsValue(manifest,value), token = await auth.workspace(p);
+    const bindings = bindingsValue(manifest,value), token = await access(p);
     for (const [name,id] of Object.entries(bindings))
       await databaseAccess(auth.cloud,token,'/api/workspace/' + p.workspace,id,manifest.databases[name] === 'write');
     return bindings;
   }
+  function placementValue(manifest,requested,targetType) {
+    let placement;
+    try { placement = placementFor(manifest,requested); } catch { return invalid(); }
+    if ((['view','row'].includes(placement) && targetType !== 'database') ||
+        (['block','page'].includes(placement) && targetType !== 'page')) denied();
+    return placement;
+  }
+  async function authorizeConfiguration(p,manifest,bindings,value,checkWrite=true) {
+    let configuration;
+    try { configuration = placementConfiguration(manifest,bindings,value).configuration; } catch { return invalid(); }
+    for (const [name,id] of Object.entries(configuration.pages))
+      await target(p,'page',id,checkWrite && manifest.pages[name] === 'write');
+    const token = await access(p);
+    for (const [name,mapping] of Object.entries(configuration.properties)) {
+      await databaseAccess(auth.cloud,token,'/api/workspace/' + p.workspace,bindings[name]);
+      const fields = await auth.cloud('/api/workspace/' + p.workspace + '/database/' + bindings[name] + '/fields',token);
+      if (!Array.isArray(fields)) denied();
+      for (const [key,id] of Object.entries(mapping)) {
+        const field = fields.find(f => f.id === id);
+        if (!field || String(field.field_type).toLowerCase() !== manifest.properties[name][key].type.toLowerCase()) invalid();
+      }
+    }
+    return configuration;
+  }
   async function target(p,type,id,write=false) {
     requireId(id);
-    const token = await auth.workspace(p), base = '/api/workspace/' + p.workspace;
+    const token = await access(p), base = '/api/workspace/' + p.workspace;
     if (type === 'database') await databaseAccess(auth.cloud,token,base,id,write);
     else if (type === 'page' || type === 'row') {
       const collabType = type === 'page' ? 0 : 4;
@@ -87,7 +115,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
       if (permission?.object_id !== id || permission.collab_type !== collabType || permission.can_read !== true ||
           write && permission.can_write !== true) denied();
       if (write && type === 'page') {
-        const view = await auth.cloud(base + '/view/' + id + '?depth=1',token);
+        const view = await auth.cloud(base + '/folder?' + new URLSearchParams({ root_view_id:id,depth:'1' }),token);
         if (view?.view_id !== id || view.is_locked === true) denied();
       }
     } else invalid();
@@ -125,20 +153,27 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     } catch (e) { await client.query('ROLLBACK'); throw e; }
     finally { client.release(); }
   }
-  async function rpc(p,def,bindings,method,args={},runId) {
+  async function rpc(p,def,bindings,method,args={},runId,placementContext) {
     if (!args || typeof args !== 'object' || Array.isArray(args)) invalid();
     const manifest = def.manifest;
     if (method.startsWith('database.')) {
-      const name = keyValue(args.binding), db = bindings[name], access = manifest.databases[name];
-      if (!db || !access || !['database.schema','database.query','database.get','database.create','database.update'].includes(method)) denied();
+      const name = keyValue(args.binding), db = bindings[name], level = manifest.databases[name];
+      if (!db || !level || !['database.schema','database.query','database.get','database.create','database.update'].includes(method)) denied();
       const write = ['database.create','database.update'].includes(method);
-      if (write && access !== 'write') denied();
-      const token = await auth.workspace(p);
+      if (write && level !== 'write') denied();
+      const token = await access(p);
       await databaseAccess(auth.cloud,token,'/api/workspace/' + p.workspace,db,write);
-      const context = { cloud:auth.cloud, token, workspaceId:p.workspace, userId:p.user, scope:write ? 'write' : 'read' };
+      const context = { cloud:auth.cloud, token, workspaceId:p.workspace, userId:p.user, scope:write ? 'write' : 'read',
+        workerPlacement:p.placementOnly === true };
       if (method === 'database.schema') {
         const schema = await executeExtended('get_database_schema',{database_id:db},context);
-        return safeJson({ id:db, fields:schema.fields.map(({id,name,field_type}) => ({id,name,field_type})) },1024*1024);
+        const properties = placementContext?.configuration?.properties?.[name] ?? {};
+        for (const [key,id] of Object.entries(properties)) {
+          const field = schema.fields.find(item => item.id === id);
+          if (!field || String(field.field_type).toLowerCase() !== manifest.properties?.[name]?.[key]?.type.toLowerCase()) conflict();
+        }
+        return safeJson({ id:db, fields:schema.fields.map(({id,name,field_type}) => ({id,name,field_type})),
+          properties },1024*1024);
       }
       let nameOp, input;
       if (method === 'database.query') {
@@ -164,6 +199,52 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
           : workerRowCells(result,keys),1024*1024);
       }
       return safeJson(result,1024*1024);
+    }
+    if (placementContext && method.startsWith('page.')) {
+      const name = keyValue(args.binding), id = placementContext.configuration.pages[name];
+      if (!id || !manifest.pages?.[name] || !['page.get','page.content','page.rename','page.updateBlock'].includes(method)) denied();
+      const write = ['page.rename','page.updateBlock'].includes(method);
+      if (write && manifest.pages[name] !== 'write') denied();
+      await target(p,'page',id,write);
+      const token = await access(p);
+      const context = { cloud:auth.cloud, token, workspaceId:p.workspace, userId:p.user, scope:write ? 'write' : 'read',
+        workerPlacement:p.placementOnly === true };
+      if (write) {
+        if (method === 'page.updateBlock') {
+          if (typeof args.blockId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(args.blockId) ||
+              typeof args.revision !== 'string' || !args.revision || args.revision.length > 200 ||
+              typeof args.text !== 'string' || args.text.length > 20000) invalid();
+          return executeExtended('update_block',{page_id:id,block_id:args.blockId,expected_revision:args.revision,text:args.text},context);
+        }
+        if (typeof args.title !== 'string' || !args.title.trim() || args.title.length > 200) invalid();
+        return executeExtended('update_page',{page_id:id,name:args.title.trim()},context);
+      }
+      if (method === 'page.content') return safeJson(await executeExtended('get_document_blocks',{page_id:id},context),1024*1024);
+      const page = await executeExtended('get_page',{page_id:id},context);
+      return safeJson({ id, name:page.name ?? '', icon:page.icon ?? null });
+    }
+    if (placementContext && method.startsWith('row.')) {
+      const { placement, targetId, rowId } = placementContext;
+      if (placement !== 'row' || !rowId || !['row.get','row.update'].includes(method)) denied();
+      if (method === 'row.update' && manifest.rowAccess !== 'write') denied();
+      await target(p,'database',targetId,method === 'row.update');
+      return rpc(p,{manifest:{databases:{current:manifest.rowAccess ?? 'read'}}},{current:targetId},
+        method === 'row.get' ? 'database.get' : 'database.update',
+        { binding:'current',rowId,cells:args.cells,revision:args.revision });
+    }
+    if (placementContext && method === 'navigation.open') {
+      const name = keyValue(args.binding);
+      const type = args.resource;
+      const id = type === 'page' ? placementContext.configuration.pages[name]
+        : type === 'database' ? bindings[name] : null;
+      if (!id) denied();
+      await target(p,type,id);
+      if (type === 'database') {
+        const token = await access(p);
+        const permission = await auth.cloud('/api/workspace/' + p.workspace + '/collab/' + id + '/permission?collab_type=1',token);
+        return { type,id:requireId(permission.governing_view_id) };
+      }
+      return { type,id };
     }
     if (!runId) denied();
     if (method === 'pacer.status') return pacer.status(p,def,args.name);
@@ -234,7 +315,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
       WHERE broker_hash=$1 AND status='running' AND expires_at>now() AND call_count<200 RETURNING *`,[hash(token)])).rows[0];
     if (!run) denied();
     const p = run.principal, def = await definition(p,run.worker_id,false,run.version);
-    await auth.workspace(p);
+    await access(p);
     return rpc(p,def,run.bindings,input.method,input.args,run.id);
   }
   async function instance(p,id) {
@@ -242,33 +323,57 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     const row = (await pool.query('SELECT * FROM hambaft_workers.instances WHERE workspace_id=$1 AND id=$2',
       [p.workspace,id])).rows[0];
     if (!row) missing();
-    const def = await definition(p,row.worker_id,false,row.version);
-    if (!['customBlock','customView','customPage'].includes(def.kind)) denied();
     await target(p,row.target_type,row.target_id);
-    return { row, def };
+    // Placement access follows the host resource, even when the author did not share the source.
+    const load = async version => (await pool.query(
+      'SELECT d.*,v.version,v.manifest,v.bundle FROM hambaft_workers.definitions d ' +
+      'JOIN hambaft_workers.versions v ON v.worker_id=d.id AND v.version=COALESCE($3,d.current_version) ' +
+      'WHERE d.workspace_id=$1 AND d.id=$2',[p.workspace,row.worker_id,version])).rows[0];
+    let def = await load(row.version);
+    if (!def) missing();
+    if (!['customBlock','customView','customPage'].includes(def.kind)) denied();
+    const placement = placementValue(def.manifest,row.placement,row.target_type);
+    let configuration;
+    try { configuration = placementConfiguration(def.manifest,row.bindings,row.configuration ?? {}).configuration; } catch { return invalid(); }
+    let latestVersion = def.version, updateAvailable = false;
+    const latest = await load(null);
+    if (latest) {
+      latestVersion = latest.version;
+      if (row.follow_latest && compatiblePlacement(latest.manifest,placement,row.bindings,configuration,def.manifest)) {
+        if (latest.version !== def.version) {
+          const changed = await pool.query('UPDATE hambaft_workers.instances SET version=$3 ' +
+            'WHERE workspace_id=$1 AND id=$2 AND follow_latest AND version=$4',[p.workspace,id,latest.version,def.version]);
+          if (!changed.rowCount) return conflict();
+        }
+        def = latest;
+      }
+      updateAvailable = latest.version !== def.version;
+    }
+    const scope = placementScope(def.manifest,placement,row.bindings,configuration);
+    return { row, def, placement, configuration, scope, latestVersion, updateAvailable };
   }
-  async function granted(p,id) {
-    return Boolean((await pool.query('SELECT 1 FROM hambaft_workers.instance_grants WHERE instance_id=$1 AND user_id=$2',
-      [id,p.user])).rowCount);
+  async function granted(p,id,scope) {
+    return Boolean((await pool.query('SELECT 1 FROM hambaft_workers.instance_grants WHERE instance_id=$1 AND user_id=$2 AND scope_hash=$3',
+      [id,p.user,scope])).rowCount);
   }
-  async function requireGrant(p,id) {
-    if (!await granted(p,id)) throw new Problem(403,'worker_grant_required');
+  async function requireGrant(p,id,scope) {
+    if (!await granted(p,id,scope)) throw new Problem(403,'worker_grant_required');
   }
   async function preview(p,input) {
     const pkg = packageValue(input.package);
-    if (!['customBlock','customView','customPage'].includes(pkg.manifest.kind) ||
-        pkg.manifest.kind === 'customView' && input.targetType !== 'database' ||
-        pkg.manifest.kind === 'customPage' && input.targetType !== 'page') denied();
+    if (!['customBlock','customView','customPage'].includes(pkg.manifest.kind)) denied();
+    const placement = placementValue(pkg.manifest,input.placement,input.targetType);
     await target(p,input.targetType,input.targetId,true);
     const bindings = await authorizeBindings(p,pkg.manifest,input.bindings);
+    const configuration = await authorizeConfiguration(p,pkg.manifest,bindings,input.configuration);
     const compiled = await runner('/build',pkg);
     if (typeof compiled.bundle !== 'string' || Buffer.byteLength(compiled.bundle)>2*1024*1024) invalid();
     const id = randomUUID();
     await pool.query('DELETE FROM hambaft_workers.previews WHERE expires_at<now()');
     await pool.query(`INSERT INTO hambaft_workers.previews
-      (id,workspace_id,owner_id,manifest,bundle,target_type,target_id,bindings,expires_at)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+interval '15 minutes')`,
-      [id,p.workspace,p.user,pkg.manifest,compiled.bundle,input.targetType,input.targetId,bindings]);
+      (id,workspace_id,owner_id,manifest,bundle,target_type,target_id,bindings,placement,configuration,expires_at)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now()+interval '15 minutes')`,
+      [id,p.workspace,p.user,pkg.manifest,compiled.bundle,input.targetType,input.targetId,bindings,placement,configuration]);
     return { id };
   }
   async function previewRow(p,id) {
@@ -278,6 +383,51 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     if (!row) missing();
     await target(p,row.target_type,row.target_id);
     return row;
+  }
+  async function catalog(p,type,query) {
+    if (!['database','page'].includes(type) || typeof query !== 'string' || query.length > 100) invalid();
+    const token = await access(p), base = '/api/workspace/' + p.workspace;
+    const folder = await auth.cloud(base + '/folder?depth=10',token), views = new Map();
+    const visit = view => {
+      if (!view || typeof view !== 'object') return;
+      if (typeof view.view_id === 'string') views.set(view.view_id,view.name ?? '');
+      if (Array.isArray(view.children)) view.children.forEach(visit);
+    };
+    visit(folder);
+    let candidates;
+    if (type === 'database') {
+      const databases = await auth.cloud(base + '/database',token);
+      if (!Array.isArray(databases)) denied();
+      candidates = databases.map(db => ({ id:db.id,name:views.get(db.id) ??
+        db.views?.map(v => views.get(v.view_id)).find(Boolean) ?? '' }));
+    } else candidates = Array.from(views,([id,name]) => ({id,name}));
+    const needle = query.trim().toLocaleLowerCase();
+    candidates = candidates.filter(item => item.name && item.name.toLocaleLowerCase().includes(needle));
+    const result = [];
+    for (let offset=0;offset<candidates.length && result.length<50;offset+=4) {
+      const batch = await Promise.all(candidates.slice(offset,offset+4).map(async item => {
+        try { await target(p,type,item.id); return item; }
+        catch (error) {
+          if (['worker_denied','PERMISSION_DENIED','invalid_id','access_denied'].includes(error.code) || error.status === 403 || error.status === 404) return null;
+          throw error;
+        }
+      }));
+      result.push(...batch.filter(Boolean));
+    }
+    return result.slice(0,50);
+  }
+  async function catalogRows(p,databaseId,query) {
+    requireId(databaseId);
+    if (typeof query !== 'string' || query.length > 100) invalid();
+    const token = await access(p), base = '/api/workspace/' + p.workspace;
+    await databaseAccess(auth.cloud,token,base,databaseId);
+    const context = { cloud:auth.cloud,token,workspaceId:p.workspace,userId:p.user,scope:'read' };
+    const fields = await auth.cloud(base + '/database/' + databaseId + '/fields',token);
+    if (!Array.isArray(fields)) denied();
+    const primary = fields.find(field => field.is_primary) ?? fields[0];
+    const key = primary && cellKeys(fields).get(primary.id);
+    const result = await executeExtended('query_database',{database_id:databaseId,limit:30,...(query ? {search:query} : {})},context);
+    return result.rows.map(row => ({ id:row.id,name:typeof row.cells?.[key] === 'string' ? row.cells[key] : row.id }));
   }
   async function createJob(p,input) {
     if (input.consent !== true || !['schedule','webhook'].includes(input.kind)) invalid();
@@ -333,6 +483,17 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
   }
   async function handle(p,route,method,input={}) {
     const [resource,id,action] = route;
+    if (resource === 'examples' && !id && method === 'GET') return workerExamples();
+    if (resource === 'examples' && id && !action && method === 'GET') return workerExample(id);
+    if (resource === 'catalog' && !id && method === 'POST') return catalog(p,input.type,input.query ?? '');
+    if (resource === 'catalog' && id === 'rows' && !action && method === 'POST') return catalogRows(p,input.databaseId,input.query ?? '');
+    if (resource === 'catalog' && id === 'database' && action && method === 'GET') {
+      await target(p,'database',action);
+      const token = await access(p);
+      const fields = await auth.cloud('/api/workspace/' + p.workspace + '/database/' + action + '/fields',token);
+      if (!Array.isArray(fields)) denied();
+      return fields.map(({id,name,field_type}) => ({id,name,field_type}));
+    }
     if (resource === 'build' && !id && method === 'POST') {
       const pkg = packageValue(input);
       const compiled = await runner('/build',pkg);
@@ -342,16 +503,22 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     if (resource === 'previews' && !id && method === 'POST') return preview(p,input);
     if (resource === 'previews' && id && !action && method === 'GET') {
       const row = await previewRow(p,id);
-      return { bundle:row.bundle,name:row.manifest.name,kind:row.manifest.kind };
+      return { bundle:row.bundle,name:row.manifest.name,kind:row.manifest.kind,
+        context:{ placement:row.placement ?? placementFor(row.manifest), target:{ type:row.target_type,id:row.target_id }, viewer:{ id:p.user } } };
     }
     if (resource === 'previews' && id && action === 'call' && method === 'POST') {
       const row = await previewRow(p,id);
-      if (!['database.schema','database.query','database.get','database.create','database.update'].includes(input.method)) denied();
-      if (['database.create','database.update'].includes(input.method)) await target(p,row.target_type,row.target_id,true);
-      return rpc(p,{ manifest:row.manifest },row.bindings,input.method,input.args);
+      if (!['database.schema','database.query','database.get','database.create','database.update','page.get','page.content','page.rename','page.updateBlock',
+        'row.get','row.update','navigation.open'].includes(input.method)) denied();
+      if (['database.create','database.update','row.update','page.rename','page.updateBlock'].includes(input.method)) await target(p,row.target_type,row.target_id,true);
+      return rpc(p,{ manifest:row.manifest },row.bindings,input.method,input.args,undefined,{
+        configuration:row.configuration ?? { pages:{},properties:{} }, placement:row.placement,
+        targetId:row.target_id,rowId:input.rowId,
+      });
     }
     if (resource === 'definitions' && !id && method === 'GET') {
-      return (await pool.query(`SELECT d.id,d.name,d.kind,d.shared,d.current_version,d.owner_id,v.manifest
+      return (await pool.query(`SELECT d.id,d.name,d.kind,d.shared,d.source_shared,d.current_version,d.owner_id,
+        (d.owner_id=$2) AS can_manage,v.manifest
         FROM hambaft_workers.definitions d JOIN hambaft_workers.versions v
         ON v.worker_id=d.id AND v.version=d.current_version
         WHERE d.workspace_id=$1 AND (d.owner_id=$2 OR d.shared) ORDER BY d.name`,[p.workspace,p.user])).rows;
@@ -360,12 +527,21 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     if (resource === 'definitions' && id && !action && method === 'PUT') return publish(p,input,id);
     if (resource === 'definitions' && id && !action && method === 'GET') {
       const def = await definition(p,id,false,queryVersion(input.version));
-      return { id:def.id, version:def.version, manifest:def.manifest, files:def.files, shared:def.shared, digest:def.digest };
+      if (def.owner_id !== p.user && !def.source_shared) denied();
+      return { id:def.id, version:def.version, manifest:def.manifest, files:def.files, shared:def.shared,
+        canManage:def.owner_id === p.user, digest:def.digest };
     }
     if (resource === 'definitions' && id && action === 'share' && method === 'POST') {
       const def = await definition(p,id,true);
       if (typeof input.shared !== 'boolean') invalid();
-      await pool.query('UPDATE hambaft_workers.definitions SET shared=$2 WHERE id=$1',[def.id,input.shared]);
+      await pool.query('UPDATE hambaft_workers.definitions SET shared=$2,source_shared=CASE WHEN $2 THEN source_shared ELSE false END WHERE id=$1',
+        [def.id,input.shared]);
+      return { ok:true };
+    }
+    if (resource === 'definitions' && id && action === 'share-source' && method === 'POST') {
+      const def = await definition(p,id,true);
+      if (typeof input.shared !== 'boolean' || input.shared && !def.shared) invalid();
+      await pool.query('UPDATE hambaft_workers.definitions SET source_shared=$2 WHERE id=$1',[def.id,input.shared]);
       return { ok:true };
     }
     if (resource === 'definitions' && id && action === 'rollback' && method === 'POST') {
@@ -405,7 +581,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     if (resource === 'jobs' && id && !action && method === 'POST') {
       requireId(id);
       if (typeof input.enabled !== 'boolean' || input.enabled && input.consent !== true) invalid();
-      await auth.workspace(p);
+      await access(p);
       const result = await pool.query(`UPDATE hambaft_workers.jobs SET enabled=$4,principal=$5,lease_until=NULL,
         last_error=NULL,next_at=now() WHERE id=$1 AND workspace_id=$2 AND user_id=$3 RETURNING id`,
         [id,p.workspace,p.user,input.enabled,p]);
@@ -436,28 +612,48 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     if (resource === 'instances' && !id && method === 'POST') {
       const def = await definition(p,input.workerId,false,input.version);
       if (!['customBlock','customView','customPage'].includes(def.kind)) denied();
-      if (def.kind === 'customView' && input.targetType !== 'database') denied();
-      if (def.kind === 'customPage' && input.targetType !== 'page') denied();
+      const placement = placementValue(def.manifest,input.placement,input.targetType);
       await target(p,input.targetType,input.targetId,true);
       const bindings = await authorizeBindings(p,def.manifest,input.bindings);
+      const configuration = await authorizeConfiguration(p,def.manifest,bindings,input.configuration);
+      const scope = placementScope(def.manifest,placement,bindings,configuration);
       const instanceId = randomUUID();
       await pool.query(`WITH instance AS (
-        INSERT INTO hambaft_workers.instances(id,workspace_id,owner_id,worker_id,version,target_type,target_id,bindings)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id
-      ) INSERT INTO hambaft_workers.instance_grants(instance_id,user_id) SELECT id,$3 FROM instance`,
-      [instanceId,p.workspace,p.user,def.id,def.version,input.targetType,input.targetId,bindings]);
+        INSERT INTO hambaft_workers.instances(id,workspace_id,owner_id,worker_id,version,target_type,target_id,bindings,placement,configuration,follow_latest)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,true) RETURNING id
+      ) INSERT INTO hambaft_workers.instance_grants(instance_id,user_id,scope_hash) SELECT id,$3,$11 FROM instance`,
+      [instanceId,p.workspace,p.user,def.id,def.version,input.targetType,input.targetId,bindings,placement,configuration,scope]);
       return { id:instanceId };
     }
+    if (resource === 'instances' && id && action === 'version-policy' && method === 'POST') {
+      if (input.confirm !== true || typeof input.followLatest !== 'boolean') invalid();
+      const { row,def,placement,configuration } = await instance(p,id);
+      await target(p,row.target_type,row.target_id,true);
+      if (input.followLatest) {
+        const latest = (await pool.query('SELECT v.manifest FROM hambaft_workers.versions v JOIN hambaft_workers.definitions d ' +
+          'ON d.id=v.worker_id AND d.current_version=v.version WHERE d.workspace_id=$1 AND d.id=$2',
+          [p.workspace,row.worker_id])).rows[0];
+        if (!latest || !compatiblePlacement(latest.manifest,placement,row.bindings,configuration,def.manifest)) conflict();
+      }
+      await pool.query('UPDATE hambaft_workers.instances SET follow_latest=$3,version=$4 WHERE workspace_id=$1 AND id=$2',
+        [p.workspace,id,input.followLatest,def.version]);
+      return { ok:true };
+    }
     if (resource === 'instances' && id && action === 'grants' && method === 'GET') {
-      const { row,def } = await instance(p,id), token=await auth.workspace(p);
+      const { row,def,placement,configuration,scope,latestVersion,updateAvailable } = await instance(p,id), token=await access(p);
       for (const db of Object.values(row.bindings)) await databaseAccess(auth.cloud,token,'/api/workspace/' + p.workspace,db);
-      return { approved:await granted(p,id), name:def.manifest.name, databases:def.manifest.databases, bindings:row.bindings };
+      await authorizeConfiguration(p,def.manifest,row.bindings,configuration,false);
+      return { approved:await granted(p,id,scope), name:def.manifest.name, databases:def.manifest.databases, bindings:row.bindings,
+        pages:def.manifest.pages ?? {}, configuration, placement, rowAccess:def.manifest.rowAccess ?? 'read',
+        targetId:row.target_id, followLatest:row.follow_latest === true, version:def.version, latestVersion, updateAvailable };
     }
     if (resource === 'instances' && id && action === 'grants' && method === 'POST') {
       if (input.confirm !== true) denied();
-      const { row } = await instance(p,id), token=await auth.workspace(p);
+      const { row,def,configuration,scope } = await instance(p,id), token=await access(p);
       for (const db of Object.values(row.bindings)) await databaseAccess(auth.cloud,token,'/api/workspace/' + p.workspace,db);
-      await pool.query('INSERT INTO hambaft_workers.instance_grants(instance_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[id,p.user]);
+      await authorizeConfiguration(p,def.manifest,row.bindings,configuration,false);
+      await pool.query('INSERT INTO hambaft_workers.instance_grants(instance_id,user_id,scope_hash) VALUES($1,$2,$3) ' +
+        'ON CONFLICT(instance_id,user_id) DO UPDATE SET scope_hash=EXCLUDED.scope_hash,approved_at=now()',[id,p.user,scope]);
       return { ok:true };
     }
     if (resource === 'instances' && id && action === 'grants' && method === 'DELETE') {
@@ -466,16 +662,20 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
       return { ok:true };
     }
     if (resource === 'instances' && id && !action && method === 'GET') {
-      const { row,def } = await instance(p,id);
-      await requireGrant(p,id);
-      return { id, name:def.manifest.name, bundle:def.bundle, version:row.version, databases:def.manifest.databases };
+      const { row,def,placement,scope } = await instance(p,id);
+      await requireGrant(p,id,scope);
+      return { id, name:def.manifest.name, bundle:def.bundle, version:def.version, databases:def.manifest.databases,
+        context:{ placement, target:{ type:row.target_type,id:row.target_id }, viewer:{ id:p.user } } };
     }
     if (resource === 'instances' && id && action === 'call' && method === 'POST') {
-      const { row,def } = await instance(p,id);
-      await requireGrant(p,id);
-      if (!['database.schema','database.query','database.get','database.create','database.update'].includes(input.method)) denied();
-      if (['database.create','database.update'].includes(input.method)) await target(p,row.target_type,row.target_id,true);
-      return rpc(p,def,row.bindings,input.method,input.args);
+      const { row,def,placement,configuration,scope } = await instance(p,id);
+      await requireGrant(p,id,scope);
+      if (!['database.schema','database.query','database.get','database.create','database.update','page.get','page.content','page.rename','page.updateBlock',
+        'row.get','row.update','navigation.open'].includes(input.method)) denied();
+      if (['database.create','database.update','row.update','page.rename','page.updateBlock'].includes(input.method)) await target(p,row.target_type,row.target_id,true);
+      return rpc(p,def,row.bindings,input.method,input.args,undefined,{
+        configuration,placement,targetId:row.target_id,rowId:input.rowId,
+      });
     }
     missing();
   }

@@ -444,17 +444,28 @@ export async function collectPending(pool, storage) {
       await db.query(`SELECT * FROM hambaft_file_explorer_private.pending_objects WHERE available_at<=now()
       ORDER BY available_at FOR UPDATE SKIP LOCKED LIMIT 20`)
     ).rows;
+    const groups = new Map();
     for (const row of rows) {
-      const p = { workspace: row.workspace_id, uid: String(row.owner_uid) };
+      const key = row.workspace_id + ":" + row.owner_uid;
+      if (!groups.has(key))
+        groups.set(key, {
+          p: { workspace: row.workspace_id, uid: String(row.owner_uid) },
+          ids: [],
+        });
+      groups.get(key).ids.push(row.item_id);
+    }
+    for (const { p, ids } of groups.values()) {
       await scope(db, p);
       const exists = await db.query(
-        "SELECT 1 FROM public.hambaft_file_explorer_item WHERE workspace_id=$1 AND owner_uid=$2 AND id=$3",
-        [p.workspace, p.uid, row.item_id]
+        "SELECT id FROM public.hambaft_file_explorer_item WHERE workspace_id=$1 AND owner_uid=$2 AND id=ANY($3::uuid[])",
+        [p.workspace, p.uid, ids]
       );
-      if (!exists.rowCount) await storage.remove(keyOf(p, row.item_id));
+      const present = new Set(exists.rows.map((row) => row.id));
+      for (const id of ids)
+        if (!present.has(id)) await storage.remove(keyOf(p, id));
       await db.query(
-        "DELETE FROM hambaft_file_explorer_private.pending_objects WHERE workspace_id=$1 AND owner_uid=$2 AND item_id=$3",
-        [p.workspace, p.uid, row.item_id]
+        "DELETE FROM hambaft_file_explorer_private.pending_objects WHERE workspace_id=$1 AND owner_uid=$2 AND item_id=ANY($3::uuid[])",
+        [p.workspace, p.uid, ids]
       );
     }
     await db.query("COMMIT");

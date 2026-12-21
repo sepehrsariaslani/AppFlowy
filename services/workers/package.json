@@ -3,8 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { ".": { "types": "./sdk/index.d.ts", "default": "./sdk/index.js" } },
+  "exports": { ".": { "types": "./sdk/index.d.ts", "default": "./sdk/index.js" }, "./react": { "types": "./sdk/react.d.ts", "default": "./sdk/react.js" } },
   "bin": { "hambaft-workers": "./cli/index.js" },
   "files": ["sdk", "cli", "examples"],
+  "dependencies": { "esbuild": "0.25.12" },
   "engines": { "node": ">=24" }
 }

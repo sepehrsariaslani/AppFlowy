@@ -4,23 +4,28 @@ import { useTranslation } from 'react-i18next';
 import { agentApi } from '@/components/app/agents/api';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-
-import type { WorkerKind } from './WorkerFrame';
+import { WorkerPropertyMapping, type WorkerProperty } from './WorkerPropertyMapping';
+import { WorkerResourcePicker } from './WorkerResourcePicker';
+import type { WorkerKind, WorkerPlacement } from './WorkerFrame';
 
 type Definition = {
   id: string; name: string; kind: string; current_version: number;
-  manifest: { databases: Record<string, 'read' | 'write'> };
+  manifest: { databases: Record<string, 'read' | 'write'>; pages?: Record<string, 'read' | 'write'>;
+    properties?: Record<string,Record<string,WorkerProperty>>; placements?: WorkerPlacement[] };
 };
+const defaultPlacement = { customBlock:'block',customView:'view',customPage:'page' } as const;
 
-export function WorkerPicker({ open, onClose, workspaceId, kind, targetType, targetId, onCreated }: {
+export function WorkerPicker({ open, onClose, workspaceId, kind, placement = defaultPlacement[kind], targetType, targetId, onCreated }: {
   open: boolean; onClose: () => void; workspaceId: string; kind: WorkerKind;
+  placement?: WorkerPlacement;
   targetType: 'page' | 'database'; targetId: string; onCreated: (id: string, name: string) => Promise<void> | void;
 }) {
   const { t } = useTranslation();
   const [definitions, setDefinitions] = useState<Definition[]>([]);
   const [selected, setSelected] = useState('');
   const [bindings, setBindings] = useState<Record<string, string>>({});
+  const [pages,setPages] = useState<Record<string,string>>({});
+  const [properties,setProperties] = useState<Record<string,Record<string,string>>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const generation = useRef(0);
@@ -30,13 +35,14 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, targetType, tar
     const current = ++generation.current;
 
     if (!open) return;
-    setDefinitions([]); setSelected(''); setBindings({}); setError(false); setBusy(false);
+    setDefinitions([]); setSelected(''); setBindings({}); setPages({}); setProperties({}); setError(false); setBusy(false);
     agentApi<Definition[]>(workspaceId, 'workers/definitions').then(
-      rows => { if (current === generation.current) setDefinitions(rows.filter(d => d.kind === kind)); },
+      rows => { if (current === generation.current) setDefinitions(rows.filter(d => d.manifest.placements
+        ? d.manifest.placements.includes(placement) : defaultPlacement[d.kind as WorkerKind] === placement)); },
       () => { if (current === generation.current) setError(true); }
     );
     return () => { generation.current++; };
-  }, [open, workspaceId, kind]);
+  }, [open, workspaceId, placement]);
 
   const choose = (id: string) => {
     const def = definitions.find(d => d.id === id);
@@ -44,7 +50,13 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, targetType, tar
 
     setSelected(id); setError(false);
     setBindings(Object.fromEntries(names.map(name => [name, targetType === 'database' && names.length === 1 ? targetId : ''])));
+    setPages(Object.fromEntries(Object.keys(def?.manifest.pages ?? {}).map(name => [name,''])));
+    setProperties(Object.fromEntries(Object.keys(def?.manifest.properties ?? {}).map(name => [name,{}])));
   };
+  const ready = item && Object.entries(bindings).every(([,value]) => !!value) &&
+    Object.values(pages).every(Boolean) && Object.entries(item.manifest.properties ?? {}).every(([name,fields]) =>
+      Object.keys(fields).every(key => !!properties[name]?.[key]) &&
+      new Set(Object.values(properties[name] ?? {})).size === Object.keys(fields).length);
   const submit = async () => {
     if (!item || busy) return;
     const current = generation.current;
@@ -52,7 +64,8 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, targetType, tar
     setBusy(true); setError(false);
     try {
       const result = await agentApi<{ id: string }>(workspaceId, 'workers/instances', 'POST', {
-        workerId: item.id, version: item.current_version, targetType, targetId, bindings,
+        workerId: item.id, version: item.current_version, targetType, targetId, placement, bindings,
+        configuration:{ pages,properties },
       });
 
       if (current !== generation.current) return;
@@ -74,15 +87,26 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, targetType, tar
           {definitions.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
         </select>
       </label>
-      {item && Object.entries(item.manifest.databases).map(([name, access]) => <label key={name} className='flex flex-col gap-1 text-sm'>
+      {item && Object.entries(item.manifest.databases).map(([name, access]) => <div key={name} className='flex flex-col gap-1 text-sm'>
         <span>{name} · {t('workerPlatform.' + access)}</span>
-        <Input dir='ltr' value={bindings[name] ?? ''} disabled={busy} placeholder={t('workerPlatform.databaseId')}
-          onChange={e => setBindings(previous => ({ ...previous, [name]: e.target.value.trim() }))} />
-      </label>)}
+        <WorkerResourcePicker workspaceId={workspaceId} type='database' value={bindings[name] ?? ''} disabled={busy}
+          onChange={value => {
+            setBindings(previous => ({ ...previous,[name]:value }));
+            setProperties(previous => ({ ...previous,[name]:{} }));
+          }} />
+        {bindings[name] && item.manifest.properties?.[name] && <WorkerPropertyMapping key={bindings[name]}
+          workspaceId={workspaceId} databaseId={bindings[name]} properties={item.manifest.properties[name]}
+          value={properties[name] ?? {}} onChange={mapping => setProperties(previous => ({ ...previous,[name]:mapping }))} />}
+      </div>)}
+      {item && Object.entries(item.manifest.pages ?? {}).map(([name,access]) => <div key={name} className='flex flex-col gap-1 text-sm'>
+        <span>{name} · {t('workerPlatform.' + access)}</span>
+        <WorkerResourcePicker workspaceId={workspaceId} type='page' value={pages[name] ?? ''} disabled={busy}
+          onChange={value => setPages(previous => ({ ...previous,[name]:value }))} />
+      </div>)}
       {error && <p role='alert' className='text-sm text-text-error'>{t('workerPlatform.unavailable')}</p>}
       <div className='flex justify-end gap-2'>
         <Button type='button' variant='ghost' disabled={busy} onClick={onClose}>{t('workerPlatform.cancel')}</Button>
-        <Button type='button' disabled={!item || busy || Object.values(bindings).some(v => !v)} onClick={() => void submit()}>
+        <Button type='button' disabled={!ready || busy} onClick={() => void submit()}>
           {t('workerPlatform.add')}
         </Button>
       </div>

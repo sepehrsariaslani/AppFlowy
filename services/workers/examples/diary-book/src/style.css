@@ -1,0 +1,8 @@
+.diary{max-width:42rem;margin:auto;border:1px solid var(--worker-border,CanvasText);border-radius:.75rem;padding:1.25rem}
+.diary article{min-height:12rem;border-inline-start:2px solid var(--worker-border,CanvasText);padding-inline-start:1rem}
+.diary article p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}
+.diary h2{margin:.4rem 0}
+.diary nav,.diary-actions{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-top:.75rem}
+.diary button,.diary input,.diary textarea{font:inherit;color:inherit;background:transparent;border:1px solid var(--worker-border,CanvasText);border-radius:.4rem;padding:.45rem .7rem}
+.diary button{cursor:pointer}.diary button:disabled{opacity:.5;cursor:default}
+.diary form{display:grid;gap:.6rem}.diary textarea{width:100%;resize:vertical}

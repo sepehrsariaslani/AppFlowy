@@ -4,12 +4,17 @@ import { useTranslation } from 'react-i18next';
 import { agentApi } from '@/components/app/agents/api';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { WorkerFrame, type WorkerKind, type WorkerPlacement } from './WorkerFrame';
 
 const labels = [
   'studio','studioNotice','newWorker','kind','database','sync','tool','webhook','oauth','pacer','customBlock','customView',
   'customPage','component','package','publish','share','reload','version','rollback','run','bindings','input','interval','schedule',
   'jobConsent','webhookJob','connections','secretName','secretValue','saveSecret','provider','connect','continue',
   'disconnect','runs','jobs','jobId','pause','resume','saved','unavailable','managed','provision','attach','syncStatus','syncRecover','maintenance','secrets','deleteSecret',
+  'preview','previewTarget','previewSize','desktop','mobile','generate','generationPrompt','model','generationNotice',
+  'placement','block','view','page','row','database','searchResource','configuration','select','noResources',
+  'examples','loadExample','movieCarousel','diaryBook','imageMap','replaceDraftNotice',
+  'shareSource','shareSourceNotice','shareComponentNotice',
 ] as const;
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const id = (value: unknown) => {
@@ -26,10 +31,22 @@ async function studioRequest(workspace: string, operation: string, value: unknow
   const call = (path: string, method='GET', body?: unknown) => agentApi(workspace, 'workers/' + path, method, body);
   switch (operation) {
     case 'list': return call('definitions');
+    case 'models': return agentApi(workspace,'models');
+    case 'examples': return call('examples');
+    case 'example': {
+      if (typeof v.name !== 'string' || !['movie-carousel','diary-book','image-map'].includes(v.name)) throw new Error();
+      return call('examples/' + v.name);
+    }
+    case 'generate': return agentApi(workspace,'worker-generation','POST',{model:v.model,prompt:v.prompt});
+    case 'catalog': return call('catalog','POST',{type:v.type,query:v.query});
+    case 'catalogRows': return call('catalog/rows','POST',{databaseId:v.databaseId,query:v.query});
+    case 'fields': return call('catalog/database/' + id(v.id));
+    case 'preview': return call('previews','POST',v);
     case 'get': return call('definitions/' + id(v.id));
     case 'deploy': return v.id ? call('definitions/' + id(v.id),'PUT',{ ...(record(v.package) ? v.package : {}), expectedVersion:v.expectedVersion })
       : call('definitions','POST',v.package);
     case 'share': return call('definitions/' + id(v.id) + '/share','POST',{ shared:v.shared });
+    case 'shareSource': return call('definitions/' + id(v.id) + '/share-source','POST',{ shared:v.shared });
     case 'rollback': return call('definitions/' + id(v.id) + '/rollback','POST',{ version:v.version,expectedVersion:v.expectedVersion });
     case 'run': return call('run/' + id(v.id),'POST',{ version:v.version,bindings:v.bindings,input:v.input });
     case 'runs': return call('runs');
@@ -54,6 +71,8 @@ async function studioRequest(workspace: string, operation: string, value: unknow
 export function WorkerStudioDialog({ workspaceId }: { workspaceId: string }) {
   const { t, i18n } = useTranslation();
   const [open,setOpen] = useState(false);
+  const [preview,setPreview] = useState<{ id: string; targetId: string; placement: WorkerPlacement; kind: WorkerKind; rowId?: string }>();
+  const [mobile,setMobile] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => {
@@ -71,7 +90,20 @@ export function WorkerStudioDialog({ workspaceId }: { workspaceId: string }) {
       if (data.type !== 'worker-studio-request' || typeof data.id !== 'string' || typeof data.operation !== 'string') return;
       const target = frame.current?.contentWindow;
       void studioRequest(workspaceId,data.operation,data.value).then(
-        result => { if (active) target?.postMessage({ type:'worker-studio-response',id:data.id,result },location.origin); },
+        result => {
+          if (!active) return;
+          if (data.operation === 'preview' && record(data.value) && record(result)) {
+            const v = data.value;
+            if (typeof result.id === 'string' && typeof v.targetId === 'string' &&
+                ['block','view','page','row'].includes(String(v.placement)) &&
+                record(v.package) && record(v.package.manifest) &&
+                ['customBlock','customView','customPage'].includes(String(v.package.manifest.kind))) {
+              setPreview({ id:result.id,targetId:v.targetId,placement:v.placement as WorkerPlacement,
+                kind:v.package.manifest.kind as WorkerKind,rowId:typeof v.rowId === 'string' ? v.rowId : undefined });
+            }
+          }
+          target?.postMessage({ type:'worker-studio-response',id:data.id,result },location.origin);
+        },
         () => { if (active) target?.postMessage({ type:'worker-studio-response',id:data.id,error:true },location.origin); }
       );
     };
@@ -81,11 +113,23 @@ export function WorkerStudioDialog({ workspaceId }: { workspaceId: string }) {
 
   return <>
     <Button type='button' variant='outline' size='sm' onClick={() => setOpen(true)}>{t('workerPlatform.studio')}</Button>
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className='max-w-[min(96vw,72rem)] overflow-hidden p-3'>
+    <Dialog open={open} onOpenChange={value => { setOpen(value); if (!value) setPreview(undefined); }}>
+      <DialogContent className='max-h-[94dvh] max-w-[min(96vw,72rem)] overflow-y-auto p-3'>
         <DialogTitle>{t('workerPlatform.studio')}</DialogTitle>
         {open && <iframe ref={frame} title={t('workerPlatform.studio')} src='/worker-studio/index.html'
-          className='h-[75dvh] w-full border-0' />}
+          className={preview ? 'h-[38dvh] w-full border-0' : 'h-[75dvh] w-full border-0'} />}
+        {open && preview && <section className='flex flex-col gap-2 rounded-md border border-border-primary p-2'>
+          <div className='flex flex-wrap items-center gap-2'>
+            <h3 className='text-sm font-medium text-text-primary'>{t('workerPlatform.preview')}</h3>
+            <Button type='button' size='sm' variant={mobile ? 'ghost' : 'outline'} onClick={() => setMobile(false)}>{t('workerPlatform.desktop')}</Button>
+            <Button type='button' size='sm' variant={mobile ? 'outline' : 'ghost'} onClick={() => setMobile(true)}>{t('workerPlatform.mobile')}</Button>
+            <Button type='button' size='sm' variant='ghost' onClick={() => setPreview(undefined)}>{t('workerPlatform.cancel')}</Button>
+          </div>
+          <div className={mobile ? 'mx-auto w-full max-w-[390px]' : 'w-full'}>
+            <WorkerFrame workspaceId={workspaceId} instanceId={preview.id} kind={preview.kind} targetId={preview.targetId}
+              placement={preview.placement} rowId={preview.rowId} preview readOnly />
+          </div>
+        </section>}
       </DialogContent>
     </Dialog>
   </>;

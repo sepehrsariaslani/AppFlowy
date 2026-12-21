@@ -11,6 +11,57 @@ export const databases = {
   create: (binding, cells) => call('database.create', { binding, cells }),
   update: (binding, rowId, cells, revision) => call('database.update', { binding, rowId, cells, revision }),
 };
+// Resolve semantic property names once against the approved database schema.
+databases.byKey = async binding => {
+  const { properties = {} } = await databases.schema(binding);
+  const id = key => {
+    if (!Object.hasOwn(properties,key)) throw new Error('worker_property_missing');
+    return properties[key];
+  };
+  const write = cells => Object.fromEntries(Object.entries(cells).map(([key,value]) => [id(key),value]));
+  const read = row => row && ({ ...row, cells:Object.fromEntries(Object.entries(properties)
+    .filter(([,field]) => Object.hasOwn(row.cells ?? {},field)).map(([key,field]) => [key,row.cells[field]])) });
+  const options = input => ({ ...input,
+    ...(input.filters ? { filters:{ ...input.filters,conditions:input.filters.conditions.map(c => ({ ...c,field_id:id(c.field_id) })) } } : {}),
+    ...(input.sorts ? { sorts:input.sorts.map(s => ({ ...s,field_id:id(s.field_id) })) } : {}) });
+  const query = async (input = {}) => {
+    const result = await databases.query(binding,options(input));
+    return { ...result,rows:result.rows.map(read) };
+  };
+  return {
+    query, get:async rowId => read(await databases.get(binding,rowId)),
+    create:cells => databases.create(binding,write(cells)),
+    update:(rowId,cells,revision) => databases.update(binding,rowId,write(cells),revision),
+    subscribe(input,listener,onError = () => {}) {
+      let stopped = false, previous, timer;
+      const poll = async () => {
+        try {
+          const result = await query(input), signature = JSON.stringify(result);
+          if (!stopped && signature !== previous) { previous = signature; listener(result); }
+        } catch (error) { if (!stopped) onError(error); }
+        if (!stopped) timer = setTimeout(poll,15000);
+      };
+      void poll();
+      return () => { stopped = true; clearTimeout(timer); };
+    },
+  };
+};
+export const pages = {
+  get: binding => call('page.get',{ binding }),
+  content: binding => call('page.content',{ binding }),
+  rename: (binding,title) => call('page.rename',{ binding,title }),
+  updateBlock: (binding,blockId,text,revision) => call('page.updateBlock',{ binding,blockId,text,revision }),
+};
+export const rows = {
+  current: () => call('row.get'),
+  update: (cells,revision) => call('row.update',{ cells,revision }),
+};
+export const navigation = {
+  openPage: binding => call('navigation.open',{ resource:'page',binding }),
+  openDatabase: binding => call('navigation.open',{ resource:'database',binding }),
+};
+export const getContext = () => globalThis.__hambaftWorkerContext ?? null;
+export const getTheme = () => globalThis.__hambaftWorkerTheme ?? null;
 export const state = {
   get: key => call('state.get', { key }),
   set: (key, value, revision) => call('state.set', { key, value, revision }),
@@ -44,4 +95,4 @@ databases.subscribe = (binding, options, listener, onError = () => {}) => {
   void poll();
   return () => { stopped = true; clearTimeout(timer); };
 };
-export default { databases, state, secrets, http, oauth, pacer, log, sync };
+export default { databases, pages, rows, navigation, getContext, getTheme, state, secrets, http, oauth, pacer, log, sync };

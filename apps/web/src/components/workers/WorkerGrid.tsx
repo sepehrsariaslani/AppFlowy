@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { useDatabaseContext } from '@/application/database-yjs';
+import { useDatabase, useDatabaseContext } from '@/application/database-yjs';
+import { YjsDatabaseKey } from '@/application/types';
 import { Grid } from '@/components/database/grid';
 
 import { WorkerFrame } from './WorkerFrame';
@@ -9,6 +10,8 @@ import { WorkerFrame } from './WorkerFrame';
 export function WorkerGrid({ viewId, history = false }: { viewId: string; history?: boolean }) {
   const { t } = useTranslation();
   const { workspaceId, loadViewMeta, readOnly } = useDatabaseContext();
+  const database = useDatabase();
+  const databaseId = database?.get(YjsDatabaseKey.id) as string | undefined;
   const [meta, setMeta] = useState<{ viewId: string; instanceId?: string; failed?: boolean }>();
 
   useEffect(() => {
@@ -30,6 +33,7 @@ export function WorkerGrid({ viewId, history = false }: { viewId: string; histor
   if (history || !loadViewMeta) return <Grid />;
   if (meta?.viewId !== viewId) return <p role='status' className='text-sm text-text-secondary'>{t('workerPlatform.loading')}</p>;
   // A native grid remains available when metadata cannot be loaded.
-  if (!meta.instanceId) return <Grid />;
-  return <WorkerFrame workspaceId={workspaceId} instanceId={meta.instanceId} kind='customView' readOnly={readOnly} />;
+  if (!meta.instanceId || !databaseId) return <Grid />;
+  return <WorkerFrame workspaceId={workspaceId} instanceId={meta.instanceId} kind='customView'
+    targetId={databaseId} placement='view' readOnly={readOnly} />;
 }

@@ -1,0 +1,18 @@
+{
+  "name": "Image map",
+  "kind": "customView",
+  "entry": "index.tsx",
+  "placements": ["view", "block"],
+  "databases": { "points": "write", "maps": "write" },
+  "properties": {
+    "points": {
+      "title": { "name": "Title", "type": "RichText" },
+      "x": { "name": "X", "type": "Number" },
+      "y": { "name": "Y", "type": "Number" }
+    },
+    "maps": {
+      "title": { "name": "Title", "type": "RichText" },
+      "image": { "name": "Image", "type": "RichText" }
+    }
+  }
+}
