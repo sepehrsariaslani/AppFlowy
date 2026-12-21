@@ -2,7 +2,7 @@ import react from '@vitejs/plugin-react';
 import type { IncomingMessage, ServerResponse } from 'http';
 import path from 'path';
 import { visualizer } from 'rollup-plugin-visualizer';
-import { defineConfig, loadEnv, type Plugin, type ViteDevServer } from 'vite';
+import { defineConfig, loadEnv, transformWithEsbuild, type Plugin, type ViteDevServer } from 'vite';
 import istanbul from 'vite-plugin-istanbul';
 import svgr from 'vite-plugin-svgr';
 import { totalBundleSize } from 'vite-plugin-total-bundle-size';
@@ -31,6 +31,26 @@ function omitUnusedBuildMaps(): Plugin {
     apply: 'build',
     config(config) {
       if (!config.build?.sourcemap && config.esbuild !== false) return { esbuild: { sourcemap: false } };
+    },
+  };
+}
+
+/** Preserve the production debugger removal when Rolldown handles minification. */
+function stripProductionDebuggers(): Plugin {
+  return {
+    name: 'strip-production-debuggers',
+    apply: 'build',
+    enforce: 'post',
+    async renderChunk(code, chunk, options) {
+      if (!/\bdebugger\s*;/.test(code)) return null;
+      const result = await transformWithEsbuild(code, chunk.fileName, {
+        loader: 'js',
+        target: 'esnext',
+        format: 'esm',
+        drop: ['debugger'],
+        sourcemap: Boolean(options.sourcemap),
+      });
+      return { code: result.code, map: options.sourcemap ? result.map : null };
     },
   };
 }
@@ -241,6 +261,7 @@ export default defineConfig(async ({ command, mode }) => {
     },
     plugins: [
       !rolldownBuild ? omitUnusedBuildMaps() : undefined,
+      rolldownBuild && !lowMemoryBuild ? stripProductionDebuggers() : undefined,
       isProd ? optimizedVendorImports(__dirname) : undefined,
       lowMemoryBuild ? lowMemoryMinification() : undefined,
       isProd ? precompressAssets() : undefined,
@@ -350,7 +371,7 @@ export default defineConfig(async ({ command, mode }) => {
     },
     build: {
       target: `esnext`,
-      ...(lowMemoryBuild ? { minify: false as const } : rolldownBuild ? { minify: 'esbuild' as const } : {}),
+      ...(lowMemoryBuild ? { minify: false as const } : rolldownBuild ? { minify: true as const } : {}),
       ...(rolldownBuild ? { cssMinify: 'esbuild' as const } : {}),
       // Avoid retaining gzip measurements for thousands of async chunks in
       // constrained self-hosted build environments. ANALYZE_MODE still enables
@@ -359,7 +380,23 @@ export default defineConfig(async ({ command, mode }) => {
       chunkSizeWarningLimit: 1600,
       rollupOptions: isProd
         ? {
+            // Skip unused re-exports in packages that declare side-effect-free barrels.
+            ...(rolldownBuild ? { experimental: { lazyBarrel: true } } : {}),
+            // Keep the production console policy when using the native minifier.
+            ...(rolldownBuild && !lowMemoryBuild
+              ? { treeshake: { moduleSideEffects: true, manualPureFunctions: ['console.log', 'console.debug'] } }
+              : {}),
             output: {
+              // Preserve identifiers and syntax while removing whitespace in Rolldown itself.
+              ...(rolldownBuild && !lowMemoryBuild
+                ? {
+                    minify: {
+                      compress: false,
+                      mangle: false,
+                      codegen: { removeWhitespace: true, legalComments: 'inline' },
+                    },
+                  }
+                : {}),
               chunkFileNames: 'static/js/[name]-[hash].js',
               entryFileNames: 'static/js/[name]-[hash].js',
               // Browsers only run a module script, such as the PDF.js worker, when it is
