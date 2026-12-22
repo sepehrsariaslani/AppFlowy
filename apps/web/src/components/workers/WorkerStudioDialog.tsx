@@ -52,6 +52,7 @@ const projectLabels = [
   "managedConflict_field_not_empty","managedConflict_field_type_limit","managedConflict_field_data_limit","managedConflict_field_type_dependency",
   "managedConflict_field_conversion_unsupported","managedConflict_field_conversion_value","managedConflict_field_conversion_separate",
   "managedConflict_field_conversion_number","managedConflict_field_conversion_checkbox",
+  "managedConflict_field_conversion_select","managedConflict_field_conversion_date","managedConflict_field_conversion_requires_backup",
   "managedConflict_unmanaged_field","managedConflict_target_unavailable","managedConflict_relation_target_changed","managedConflict_person_setting_changed","managedConflict_options_invalid",
   "managedConflict_option_removed","managedConflict_option_changed","provision","attach","loading",
   "retry","confirm",

@@ -64,13 +64,22 @@ function BindingOperations({binding,decl,row,request,workerId,l,onRefresh,onBoun
   const convertible=Object.keys(old).filter(name=>Object.hasOwn(current,name) && name!==decl?.primaryKeyProperty &&
     name!==row?.declaration?.primaryKeyProperty && old[name].type!==current[name].type &&
     ['text','number','date','select','multi_select','checkbox','url'].includes(old[name].type) &&
-    ['text','number','checkbox','url'].includes(current[name].type));
+    (['text','number','checkbox','url'].includes(current[name].type) ||
+      supportsConversion(old[name].type,current[name].type)));
+
+  function supportsConversion(from:string,to:string) {
+    return from!==to && (from==='text' && ['url','number','checkbox','date','select','multi_select'].includes(to) ||
+      to==='text' && ['url','number','checkbox','date','select','multi_select'].includes(from) ||
+      from==='select' && to==='multi_select' || from==='multi_select' && to==='select');
+  }
+
   const supportsData=(name:string)=> {
     const from=old[name].type, to=current[name].type;
 
-    return from==='text' && ['url','number','checkbox'].includes(to) ||
-      to==='text' && ['url','number','checkbox'].includes(from);
+    return supportsConversion(from,to);
   };
+
+  const requiresBackup=(name:string)=>['date','select','multi_select'].includes(current[name].type);
 
   const ready=!!row?.database_id && ['ready','unconfigured'].includes(row.status);
   const status=['pending','uncertain','migrating','ready','unconfigured','detached'].includes(row?.status ?? '') ? row!.status : 'none';
@@ -100,7 +109,7 @@ function BindingOperations({binding,decl,row,request,workerId,l,onRefresh,onBoun
     {ready && decl && <>
       {convertible.map(property=><CheckboxInput key={property}
         label={l(backupTypeData && supportsData(property) ? 'managedConvertField' : 'managedConvertEmpty')+' · '+property+' · '+l('managedType_'+current[property].type)}
-        isDisabled={backupTypeData && !supportsData(property) && !typeChanges[property]}
+        isDisabled={(backupTypeData && !supportsData(property) || !backupTypeData && requiresBackup(property)) && !typeChanges[property]}
         value={typeChanges[property]===true} onChange={checked=>{
           setTypeChanges(previous=>{
             const next={...previous};
@@ -111,8 +120,13 @@ function BindingOperations({binding,decl,row,request,workerId,l,onRefresh,onBoun
           setPlan(null);
         }} />)}
       {convertible.some(supportsData) && <CheckboxInput label={l('managedBackupTypeData')} value={backupTypeData}
-        onChange={checked=>{setBackupTypeData(checked);setPlan(null);}} />}
-      {backupTypeData && <Text type='supporting' color='secondary'>{l('managedBackupTypeNotice')}</Text>}
+        onChange={checked=>{
+          setBackupTypeData(checked);
+          setTypeChanges(previous=>Object.fromEntries(Object.entries(previous)
+            .filter(([name])=>checked ? supportsData(name) : !requiresBackup(name))));
+          setPlan(null);
+        }} />}
+      {(backupTypeData || convertible.some(requiresBackup)) && <Text type='supporting' color='secondary'>{l('managedBackupTypeNotice')}</Text>}
       {removed.map(from=><VStack key={from} gap={1}>
         <Text><bdi dir='auto'>{from}</bdi></Text>
         <Selector label={l('managedRenameTo')} value={renames[from] ?? ''}

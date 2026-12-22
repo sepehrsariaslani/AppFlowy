@@ -128,11 +128,12 @@ export function renameNativeField(state, fieldId, name) {
 }
 
 // The caller checks rows before switching, or supplies a separate conversion journal.
-export function switchNativeEmptyField(state, fieldId, type) {
+export function switchNativeEmptyField(state, fieldId, type, { structured = false } = {}) {
   const fields = state.database.get('fields'), views = state.database.get('views');
   const field = fields instanceof Y.Map && fields.get(fieldId);
   if (!(field instanceof Y.Map) || !(views instanceof Y.Map)) throw new ToolError('RESOURCE_NOT_FOUND', 'فیلد پیدا نشد.');
-  if (field.get('is_primary') === true || ![0, 1, 2, 3, 4, 5, 6].includes(Number(field.get('ty'))) || ![0, 1, 5, 6].includes(type)) {
+  const targets = structured ? [0, 1, 2, 3, 4, 5, 6] : [0, 1, 5, 6];
+  if (field.get('is_primary') === true || ![0, 1, 2, 3, 4, 5, 6].includes(Number(field.get('ty'))) || !targets.includes(type)) {
     throw new ToolError('UNSUPPORTED_CAPABILITY', 'تغییر این نوع فیلد پشتیبانی نمی‌شود.');
   }
   const types = field.get('type_option');
@@ -158,6 +159,8 @@ export function switchNativeEmptyField(state, fieldId, type) {
     if (!types.has(String(type))) {
       const option = new Y.Map();
       if (type === 1) option.set('format', 0);
+      if (type === 2) { option.set('date_format', 3); option.set('time_format', 1); option.set('include_time', true); }
+      if (type === 3 || type === 4) option.set('content', JSON.stringify({ disable_color: false, options: [] }));
       if (type === 6) { option.set('url', ''); option.set('content', ''); }
       types.set(String(type), option);
     }

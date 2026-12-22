@@ -3,13 +3,14 @@ import * as Y from 'yjs';
 
 import {
   deleteNativeSimpleField, describeNativeFields, listNativeRowIds, mutateNativeDatabase, readNativeDatabase,
-  restoreNativeSimpleField, switchNativeEmptyField,
+  restoreNativeSimpleField, setNativeSelectOptions, switchNativeEmptyField, updateNativeFieldOptions,
 } from './native-database.js';
 import { readNativeRow, restoreNativeCells, snapshotNativeCells } from './native-row.js';
 import { nativeRevision, requireRevision } from './native-revision.js';
 import { ToolError } from './tool-query.js';
 import { databaseAccess } from './workspace-tools.js';
 import { supportsManagedDataConversion } from '../workers/sdk/managed-schema.js';
+import { convertStructuredCell, readSelectOptions } from './structured-field-values.js';
 
 const maxSnapshot = 1024 * 1024;
 const fieldTypes = {text:0, number:1, date:2, select:3, multi_select:4, checkbox:5, url:6};
@@ -269,35 +270,55 @@ function convertValue(value, from, to) {
   return value;
 }
 
-function convertedCell(row, fieldId, from, to) {
+function convertedCell(row, fieldId, from, to, sourceOptions, targetOptions) {
   const source = row.row.get('cells').get(fieldId);
   cellRevision(source, from);
   if (source.has('rich_text')) conflict();
-  const value = convertValue(source.get('data'),from,to);
+  const structured = [2, 3, 4].includes(from) || [2, 3, 4].includes(to);
+  const result = structured ? convertStructuredCell(source, from, to, sourceOptions, targetOptions)
+    : { data: convertValue(source.get('data'),from,to) };
   const doc = new Y.Doc();
   try {
     const copy = source.clone();
     doc.getMap('cells').set(fieldId, copy);
-    if (value!==undefined) copy.set('data',value);
+    if (structured) for (const key of ['include_time', 'is_range', 'end_timestamp', 'reminder_id']) copy.delete(key);
+    for (const [key, value] of Object.entries(result)) if (value!==undefined) copy.set(key,value);
     copy.set('field_type', to);
     copy.delete('source_field_type');
     return Buffer.from(Y.encodeStateAsUpdate(doc)).toString('base64');
   } finally { doc.destroy(); }
 }
 
-export async function prepareManagedFieldConversion(native, fieldId, from, to, revision) {
+export async function prepareManagedFieldConversion(native, fieldId, from, to, revision, properties = {}) {
   const sourceType = fieldTypes[from], targetType = fieldTypes[to];
   if (!supportsManagedDataConversion(from,to)) {
     throw new ToolError('UNSUPPORTED_CAPABILITY', 'این تبدیل داده پشتیبانی نمی‌شود.');
   }
   const ids = await rowIds(native, revision), state = await readNativeDatabase(native);
-  let sourceSchema, targetSchema;
+  let sourceSchema, targetSchema, sourceOptions, targetOptions;
   try {
     requireRevision(state.revision, revision);
     const field = state.database.get('fields')?.get(fieldId);
     if (!(field instanceof Y.Map) || Number(field.get('ty')) !== sourceType) conflict();
+    if (properties.source && properties.source.type !== from || properties.target && properties.target.type !== to) conflict();
+    if ([3, 4].includes(sourceType) && !Array.isArray(properties.source?.options)) conflict();
+    if ([3, 4].includes(sourceType)) sourceOptions = readSelectOptions(field, sourceType);
     sourceSchema = fieldSnapshot(field);
-    switchNativeEmptyField(state, fieldId, targetType);
+    switchNativeEmptyField(state, fieldId, targetType, { structured:true });
+    if ([3, 4].includes(targetType)) {
+      if (!Array.isArray(properties.target?.options)) conflict();
+      const prior = sourceOptions ?? [];
+      if (prior.some(option => !properties.target.options.some(item =>
+        item.name === option.name && (item.color === undefined || item.color === option.color)))) {
+        conversionValueError('field_conversion_select');
+      }
+      updateNativeFieldOptions(state, fieldId, targetType, { content:JSON.stringify({ disable_color:false, options:prior }) });
+      const requested = properties.target.options.map(item => {
+        const existing = prior.find(option => option.name === item.name);
+        return existing ? { ...item, id:existing.id } : item;
+      });
+      targetOptions = setNativeSelectOptions(state, fieldId, requested);
+    }
     targetSchema = fieldSnapshot(field);
     if (sourceSchema.length > 65536 || targetSchema.length > 65536) limit();
   } finally { state.doc.destroy(); }
@@ -306,13 +327,14 @@ export async function prepareManagedFieldConversion(native, fieldId, from, to, r
     const present = row.row.get('cells').has(fieldId);
     if (present) {
       const before = snapshotNativeCells(row, [fieldId]);
-      const after = convertedCell(row, fieldId, sourceType, targetType);
+      const after = convertedCell(row, fieldId, sourceType, targetType, sourceOptions, targetOptions);
       rows.push({id, before, after});
     }
     return [id, row.revision, present ? 'source' : 'empty'];
   });
   if (digest(ids) !== digest(await rowIds(native, revision))) conflict();
-  const snapshot = JSON.stringify({version:2, kind:'type_change', from, to, sourceSchema, targetSchema, rows});
+  const snapshot = JSON.stringify({version:2, kind:'type_change', from, to, sourceSchema, targetSchema, rows,
+    ...(properties.source ? {sourceProperty:properties.source} : {})});
   if (Buffer.byteLength(snapshot) > maxSnapshot || rows.some(row => row.after.length > 180000)) limit();
   return {snapshot, dataRevision:digest(versions), dataRows:rows.length};
 }
@@ -323,6 +345,8 @@ function decodeConversion(backup) {
   try { data = JSON.parse(backup.snapshot); } catch { conflict(); }
   if (data?.version !== 2 || data.kind !== 'type_change' || data.from !== backup.field_type ||
       !supportsManagedDataConversion(data.from,data.to) ||
+      data.sourceProperty !== undefined && data.sourceProperty?.type !== data.from ||
+      ['select','multi_select'].includes(data.from) && !Array.isArray(data.sourceProperty?.options) ||
       ![data.sourceSchema, data.targetSchema].every(value=>typeof value === 'string' && value.length <= 65536 && /^[A-Za-z0-9+/]+={0,2}$/.test(value)) ||
       !Array.isArray(data.rows) || data.rows.length > 50 || data.rows.some(row=>!row || !uuid.test(row.id)) ||
       new Set(data.rows.map(row=>row.id)).size !== data.rows.length) conflict();
@@ -340,7 +364,7 @@ async function inspectConversion(native, backup, revision) {
     const field = state.database.get('fields')?.get(backup.field_id), actual = mapRevision(field);
     fieldState = actual === sourceField ? 'source' : actual === targetField ? 'target' : conflict();
     // A new dependency makes changing the field in either direction unsafe.
-    switchNativeEmptyField(state, backup.field_id, fieldState === 'source' ? targetType : sourceType);
+    switchNativeEmptyField(state, backup.field_id, fieldState === 'source' ? targetType : sourceType, { structured:true });
   } finally { state.doc.destroy(); }
   if (data.rows.some(row=>!ids.includes(row.id))) conflict();
   const saved = new Map(data.rows.map(row=>[row.id, {before:savedCell(row.before, backup.field_id, sourceType),
@@ -366,7 +390,7 @@ function replaceFieldSnapshot(state, id, snapshot, expected, destination) {
   const fields = state.database.get('fields'), field = fields?.get(id);
   if (mapRevision(field) !== expected) conflict();
   // Recheck dependencies immediately before the schema write.
-  switchNativeEmptyField(state, id, destination);
+  switchNativeEmptyField(state, id, destination, { structured:true });
   const saved = new Y.Doc();
   try {
     Y.applyUpdate(saved, Buffer.from(snapshot, 'base64'));

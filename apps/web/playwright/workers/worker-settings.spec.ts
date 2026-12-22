@@ -9,7 +9,7 @@ const databaseId = '66666666-6666-4666-8666-666666666666';
 const deliveryId = '88888888-8888-4888-8888-888888888888';
 const jobId = '99999999-9999-4999-8999-999999999999';
 
-async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark', sharing?:'owner'|'connect',legacySecrets=false,customOAuth=false,definitionFailure=false,rateLimited=false,managedFixture=false,typeChangeFixture=false,removalFixture=false,shell=false,typeDataFixture:false|'url'|'number'|'checkbox'=false) {
+async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark', sharing?:'owner'|'connect',legacySecrets=false,customOAuth=false,definitionFailure=false,rateLimited=false,managedFixture=false,typeChangeFixture=false,removalFixture=false,shell=false,typeDataFixture:false|'url'|'number'|'checkbox'|'date'|'select'|'multi_select'=false) {
   const projectRequests:Array<{path:string;body:unknown}> = [];
   const syncRequests:Array<{path:string;body:unknown}> = [];
   const sharingRequests:Array<{path:string;body:unknown}> = [];
@@ -18,7 +18,8 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
   const managedRequests:Array<{path:string;body:unknown}> = [];
   const managedCapability={kind:'sync',entry:'sync.ts',databases:{source:'write'},
     sync:{binding:'source',mode:'incremental'},managedDatabases:{source:{type:'managed',initialTitle:'Contacts',
-      primaryKeyProperty:'ID',schema:{properties:{Name:{type:'title'},ID:{type:'text'},Status:{type:typeDataFixture || 'checkbox'}}}}}};
+      primaryKeyProperty:'ID',schema:{properties:{Name:{type:'title'},ID:{type:'text'},Status:{type:typeDataFixture || 'checkbox',
+        ...(['select','multi_select'].includes(typeDataFixture || '') ? {options:[{name:'Open',color:'Blue'}]} : {})}}}}}};
   let managedRows:Array<Record<string,unknown>>=typeChangeFixture || removalFixture || typeDataFixture ? [{binding:'source',database_id:databaseId,
     view_id:workerId,status:'ready',controlled:true,properties:{Name:'title',ID:'key',Status:'status',...(removalFixture ? {Note:'note'} : {})},
     declaration:{...managedCapability.managedDatabases.source,schema:{properties:{Name:{type:'title'},ID:{type:'text'},Status:{type:typeChangeFixture || typeDataFixture ? 'text' : 'checkbox'},
@@ -669,7 +670,7 @@ test('backs up row values before removing and restoring a property',async ({page
   expect(managedRequests[3].body).toMatchObject({backupId:jobId,confirm:true});
 });
 
-for (const type of ['url','number','checkbox'] as const) test('reviews a backed-up '+type+' conversion and restores its previous type',async ({page})=>{
+for (const type of ['url','number','checkbox','date','select','multi_select'] as const) test('reviews a backed-up '+type+' conversion and restores its previous type',async ({page})=>{
   test.setTimeout(180_000);
   const {managedRequests}=await openSettings(page,'en','light',undefined,false,false,false,false,true,false,false,false,type);
 
@@ -677,6 +678,10 @@ for (const type of ['url','number','checkbox'] as const) test('reviews a backed-
   const frame=page.frameLocator('iframe[title="Worker Studio"]:visible');
 
   await frame.getByRole('button',{name:'source',exact:true}).last().click();
+  if (['date','select','multi_select'].includes(type)) {
+    await expect(frame.getByRole('checkbox',{name:/Status.*(Date|[Ss]elect)/})).toBeDisabled();
+  }
+
   await frame.getByRole('checkbox',{name:'Convert supported values with a backup'}).check();
   await frame.getByRole('checkbox',{name:/Convert property.*Status/}).check();
   await frame.getByRole('button',{name:'Review changes'}).click();
@@ -700,7 +705,7 @@ test('shows the scalar conversion guidance in Persian and dark mode',async ({pag
   await frame.getByRole('button',{name:'پایگاه‌های مدیریت‌شده',exact:true}).first().click();
   await frame.getByRole('button',{name:'source',exact:true}).last().click();
   await frame.getByRole('checkbox',{name:'تبدیل مقدارهای پشتیبانی‌شده با پشتیبان'}).check();
-  await expect(frame.getByText(/عدد اعشاری بدون جداکنندهٔ هزارگان/)).toBeVisible();
+  await expect(frame.getByText(/تاریخ ISO یا زمان UTC/)).toBeVisible();
   await frame.getByRole('checkbox',{name:/تغییر نوع ویژگی.*Status/}).check();
   await frame.getByRole('button',{name:'پیش‌نمایش تغییرات'}).click();
   await expect(frame.getByText(/ردیف.*۲/)).toBeVisible();

@@ -194,6 +194,9 @@ export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExt
             !row.declaration?.schema?.properties?.[backup.property]
           : !['deleted','restore_pending'].includes(backup.status) || Object.hasOwn(decl.schema.properties,backup.property) ||
             Object.hasOwn(row.properties ?? {},backup.property))) conflict();
+        const sourceProperty=converting ? JSON.parse(backup.snapshot).sourceProperty : undefined;
+        if (sourceProperty && sourceProperty.type!==backup.field_type ||
+            converting && ['select','multi_select'].includes(backup.field_type) && !Array.isArray(sourceProperty?.options)) conflict();
         const native=context(auth,token,p,row.database_id);
         const prepared=converting
           ? await fieldOperations.prepareConversionRestore(native,backup,(await read(native)).revision)
@@ -218,7 +221,7 @@ export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExt
           await backupStatus(backup.id,'restored');
           if (converting) {
             const saved=structuredClone(row.declaration);
-            saved.schema.properties[backup.property]={type:backup.field_type};
+            saved.schema.properties[backup.property]=sourceProperty ?? {type:backup.field_type};
             await saveRow({status:'unconfigured',declaration:saved,operation:null});
           } else await saveRow({status:previousStatus,operation:null});
           return {status:'restored',backupId:backup.id,revision:after.revision};
@@ -273,18 +276,26 @@ export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExt
       if (separateConversion) plan.conflicts.push({reason:'field_conversion_separate'});
       for (const change of typeChanges) {
         if (separateConversion) continue;
+        if (!input.backupTypeData && ['date','select','multi_select'].includes(change.to) && !change.alreadyApplied) {
+          plan.conflicts.push({property:change.property,reason:'field_conversion_requires_backup'});
+          continue;
+        }
         try {
           if (change.alreadyApplied) {
             // A lost response can be acknowledged only while the switched field is still empty.
             await checkType(native,change.fieldId,change.to==='text' ? 'checkbox' : 'text',schema.revision);
           } else if (input.backupTypeData===true) {
-            const prepared=await fieldOperations.prepareConversion(native,change.fieldId,change.from,change.to,schema.revision);
+            const prepared=await fieldOperations.prepareConversion(native,change.fieldId,change.from,change.to,schema.revision,{
+              source:projected.previous.declaration.schema.properties[change.property],
+              target:decl.schema.properties[change.property],
+            });
             change.dataRevision=prepared.dataRevision;
             change.dataRows=prepared.dataRows;
           } else await checkType(native,change.fieldId,change.to,schema.revision);
         }
         catch (error) {
-          const reason=['field_conversion_value','field_conversion_number','field_conversion_checkbox'].includes(error.details?.reason) ? error.details.reason :
+          const reason=['field_conversion_value','field_conversion_number','field_conversion_checkbox',
+            'field_conversion_select','field_conversion_date'].includes(error.details?.reason) ? error.details.reason :
             error.details?.reason==='field_not_empty' ? 'field_not_empty' :
             error.code==='LIMIT_EXCEEDED' ? input.backupTypeData===true ? 'field_data_limit' : 'field_type_limit' :
             input.backupTypeData===true && error.code==='UNSUPPORTED_CAPABILITY' ? 'field_conversion_unsupported' :
@@ -364,7 +375,9 @@ export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExt
             let conversionId;
             if (actual!==managedFieldTypes[change.to].toLowerCase()) {
               if (change.dataRevision) {
-                const prepared=await fieldOperations.prepareConversion(native,field.id,change.from,change.to,current.revision);
+                const prepared=await fieldOperations.prepareConversion(native,field.id,change.from,change.to,current.revision,{
+                  source:savedDeclaration?.schema.properties[change.property],target:decl.schema.properties[change.property],
+                });
                 if (prepared.dataRevision!==change.dataRevision || typeof prepared.snapshot!=='string' ||
                     Buffer.byteLength(prepared.snapshot)>1024*1024) conflict();
                 conversionId=randomUUID();

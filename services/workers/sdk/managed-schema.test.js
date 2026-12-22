@@ -7,13 +7,15 @@ const declaration = () => ({type:'managed',initialTitle:'مشتریان',primary
   schema:{properties:{نام:{type:'title'},شناسه:{type:'text'},وضعیت:{type:'select',options:[{name:'باز',color:'Blue'}]}}}});
 const validate = value => validateManagedDatabases({contacts:value},{contacts:'write'},'sync');
 
-test('allows populated conversions only between text and supported scalar types',()=>{
-  for (const type of ['url','number','checkbox']) {
+test('allows populated conversions only for explicitly supported pairs',()=>{
+  for (const type of ['url','number','checkbox','date','select','multi_select']) {
     assert.equal(supportsManagedDataConversion('text',type),true);
     assert.equal(supportsManagedDataConversion(type,'text'),true);
   }
-  for (const [from,to] of [['text','text'],['number','checkbox'],['select','text'],['text','date']])
+  for (const [from,to] of [['text','text'],['number','checkbox'],['date','select'],['number','date']])
     assert.equal(supportsManagedDataConversion(from,to),false);
+  assert.equal(supportsManagedDataConversion('select','multi_select'),true);
+  assert.equal(supportsManagedDataConversion('multi_select','select'),true);
 });
 
 test('validates scoped declarations and primary keys',()=>{
@@ -87,6 +89,21 @@ test('projects only explicit supported conversions of tracked non-key properties
   for (const change of [{نام:true},{شناسه:true},{missing:true},{وضعیت:false}])
     assert.throws(()=>projectManagedTypeChanges(next,fields,previous,change),/invalid_worker/);
   assert.throws(()=>projectManagedTypeChanges(next,[...fields.slice(0,2),{...fields[2],field_type:'number'}],previous,{وضعیت:true}),/invalid_worker/);
+});
+
+test('projects select options for a reviewed type change without changing the prior declaration',()=>{
+  const old=declaration(), next=declaration();
+  old.schema.properties.وضعیت={type:'text'};
+  const fields=[{id:'title',name:'نام',field_type:'text',is_primary:true},
+    {id:'key',name:'شناسه',field_type:'text',is_primary:false},
+    {id:'status',name:'وضعیت',field_type:'text',is_primary:false,type_option:{}}];
+  const previous={primaryKeyProperty:'شناسه',properties:{نام:'title',شناسه:'key',وضعیت:'status'},declaration:old};
+  const result=projectManagedTypeChanges(next,fields,previous,{وضعیت:true});
+  const plan=planManagedSchema(next,result.fields,result.previous);
+  assert.deepEqual(plan.conflicts,[]);
+  assert.deepEqual(plan.optionUpdates,[]);
+  assert.equal(previous.declaration.schema.properties.وضعیت.type,'text');
+  assert.equal(fields[2].field_type,'text');
 });
 
 test('removals require an explicit tracked non-key simple property',()=>{

@@ -127,14 +127,19 @@ test('managed schemas provision, migrate, relate and detach without deleting Clo
       restoredData=true;
     },
     async inspectRestoredData() {return restoredData;},
-    async prepareConversion({databaseId},id,from,to,expected) {
+    async prepareConversion({databaseId},id,from,to,expected,properties) {
       assert.equal(revision(databases.get(databaseId)),expected);
       if (conversionReason) throw Object.assign(Error('invalid value'),{code:'VALIDATION_ERROR',details:{reason:conversionReason}});
-      return {snapshot:JSON.stringify({version:2,kind:'type_change',from,to,id}),dataRevision:String(rowDataVersion),dataRows:1};
+      const sourceField=structuredClone(databases.get(databaseId).fields.find(field=>field.id===id));
+      return {snapshot:JSON.stringify({version:2,kind:'type_change',from,to,id,sourceField,
+        sourceProperty:properties?.source,targetProperty:properties?.target}),dataRevision:String(rowDataVersion),dataRows:1};
     },
     async applyConversion({databaseId},backup,expected,dataRevision) {
       const db=databases.get(databaseId);assert.equal(revision(db),expected);assert.equal(dataRevision,String(rowDataVersion));
-      const data=JSON.parse(backup.snapshot);db.fields.find(field=>field.id===backup.field_id).field_type=typeMap[data.to];
+      const data=JSON.parse(backup.snapshot),field=db.fields.find(field=>field.id===backup.field_id);
+      field.field_type=typeMap[data.to];
+      field.type_option=['select','multi_select'].includes(data.to)
+        ? {content:JSON.stringify({options:data.targetProperty.options.map((option,index)=>({id:'option'+index,...option}))})} : {};
       db.version++;convertedType=data.to;
       if (failAfter==='conversion') {failAfter=null;throw Error('lost response');}
     },
@@ -144,7 +149,8 @@ test('managed schemas provision, migrate, relate and detach without deleting Clo
     },
     async restoreConversion({databaseId},backup,expected,dataRevision) {
       const db=databases.get(databaseId);assert.equal(revision(db),expected);assert.equal(dataRevision,String(rowDataVersion));
-      db.fields.find(field=>field.id===backup.field_id).field_type=typeMap[backup.field_type];db.version++;convertedType=backup.field_type;
+      const index=db.fields.findIndex(field=>field.id===backup.field_id);
+      db.fields[index]=JSON.parse(backup.snapshot).sourceField;db.version++;convertedType=backup.field_type;
       if (failAfter==='restoreConversion') {failAfter=null;throw Error('lost response');}
     },
   };
@@ -237,6 +243,19 @@ test('managed schemas provision, migrate, relate and detach without deleting Clo
     assert.ok((await call('plan')).conflicts.some(item=>item.reason==='field_type_changed'));
     schema.schema.properties['External ID'].type='text';
 
+    // A restored select keeps its full declaration and native option identities.
+    schema.schema.properties.Status={type:'text'};
+    const statusConversion={typeChanges:{Status:true},backupTypeData:true};
+    const statusPlan=await call('plan','contacts',statusConversion);
+    assert.deepEqual(statusPlan.conflicts,[]);
+    await call('migrate','contacts',{...statusConversion,planHash:statusPlan.planHash,revision:statusPlan.revision});
+    const [statusBackup]=await service.backups(p,worker);
+    const statusRestore=await call('restore-plan','contacts',{backupId:statusBackup.id});
+    await call('restore','contacts',{backupId:statusBackup.id,planHash:statusRestore.planHash,revision:statusRestore.revision});
+    const restoredStatus=(await service.status(p,def)).find(row=>row.binding==='contacts');
+    assert.deepEqual(restoredStatus.declaration.schema.properties.Status,{type:'select',options:[{name:'Open',color:'Blue'}]});
+    schema.schema.properties.Status={type:'select',options:[{name:'Open',color:'Blue'}]};
+
     // An empty property can be converted after explicit review. A lost
     // response is recovered by adopting the already-applied type by ID.
     schema.schema.properties.Status={type:'checkbox'};
@@ -304,8 +323,14 @@ test('managed schemas provision, migrate, relate and detach without deleting Clo
     schema.schema.properties.Website={type:'text'};
     assert.deepEqual(await service.backups(p,worker),[]);
 
-    for (const [type,reason] of [['number','field_conversion_number'],['checkbox','field_conversion_checkbox']]) {
-      schema.schema.properties.Website={type};
+    for (const [type,reason] of [['number','field_conversion_number'],['checkbox','field_conversion_checkbox'],
+      ['date','field_conversion_date'],['select','field_conversion_select'],['multi_select','field_conversion_select']]) {
+      schema.schema.properties.Website={type,...(['select','multi_select'].includes(type)
+        ? {options:[{name:'Open',color:'Blue'}]} : {})};
+      if (['date','select','multi_select'].includes(type)) {
+        const requiresBackup=await call('plan','contacts',{typeChanges:{Website:true}});
+        assert.ok(requiresBackup.conflicts.some(item=>item.reason==='field_conversion_requires_backup'));
+      }
       conversionReason=reason;
       const invalidPlan=await call('plan','contacts',conversionOptions);
       assert.ok(invalidPlan.conflicts.some(item=>item.reason===reason));

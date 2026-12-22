@@ -1949,3 +1949,121 @@ test('creates a hierarchical subtable and reuses its reciprocal relation', async
     assert.equal(final.database.get('fields').get(reverse.id).get('hambaftRelatedSubtableV1'), db);
   } finally { final.doc.destroy(); }
 });
+
+test('converts select options by exact name and preserves IDs, colors and original cells', async t => {
+  const options=[{name:'باز',color:'Blue'},{name:'بسته',color:'Green'}];
+  const nativeOptions=options.map((option,index)=>({id:['optA','optB'][index],...option}));
+  const cases=[
+    {from:'text',to:'select',source:0,target:3,values:['باز','بسته'],invalid:['ناموجود','باز, بسته'],expected:['optA','optB']},
+    {from:'text',to:'multi_select',source:0,target:4,values:['باز, بسته','بسته'],invalid:['باز, باز','باز, ناموجود'],expected:['optA,optB','optB']},
+    {from:'select',to:'text',source:3,target:0,values:['optA','optB'],invalid:['missing','optA,optB'],expected:['باز','بسته']},
+    {from:'multi_select',to:'text',source:4,target:0,values:['optA,optB','optB'],invalid:['missing','optA,optA'],expected:['باز, بسته','بسته']},
+    {from:'select',to:'multi_select',source:3,target:4,values:['optA','optB'],invalid:['missing'],expected:['optA','optB']},
+    {from:'multi_select',to:'select',source:4,target:3,values:['optA','optB'],invalid:['optA,optB','missing'],expected:['optA','optB']},
+  ];
+  for (const example of cases) await t.test(example.from+' to '+example.to,async t=>{
+    const f=fixture();t.after(f.close);
+    const ids=['12345678-1234-4234-8234-123456789111','12345678-1234-4234-8234-123456789112'];
+    const field=f.docs.get(db).data.get('fields').get('price');field.set('ty',example.source);
+    if ([3,4].includes(example.source)) {
+      const option=new Y.Map();option.set('content',JSON.stringify({disable_color:false,options:nativeOptions}));
+      field.get('type_option').set(String(example.source),option);
+    }
+    for (const [index,id] of ids.entries()) {
+      f.addRow(id,'نام',example.values[index]);
+      f.rowDocs.get(id).getMap('data').get('data').get('cells').get('price').set('field_type',example.source);
+    }
+    const cell=id=>f.rowDocs.get(id).getMap('data').get('data').get('cells').get('price');
+    const native={cloud:f.cloud,token:'test',userId:'test',workspaceId:ws,databaseId:db};
+    const revision=async()=>{const state=await readNativeDatabase(native);try{return state.revision;}finally{state.doc.destroy();}};
+    const initial=await revision(), beforeField=field.toJSON(), beforeCells=ids.map(id=>cell(id).toJSON());
+    const property=type=>['select','multi_select'].includes(type) ? {type,options} : {type};
+    const properties={source:property(example.from),target:property(example.to)};
+    for (const invalid of example.invalid) {
+      cell(ids[0]).set('data',invalid);
+      await assert.rejects(prepareManagedFieldConversion(native,'price',example.from,example.to,initial,properties),
+        error=>error.details?.reason==='field_conversion_select');
+    }
+    cell(ids[0]).set('data',example.values[0]);
+    if ([3,4].includes(example.source) && [3,4].includes(example.target)) {
+      await assert.rejects(prepareManagedFieldConversion(native,'price',example.from,example.to,initial,
+        {...properties,target:{type:example.to,options:options.slice(0,1)}}),
+        error=>error.details?.reason==='field_conversion_select');
+      await assert.rejects(prepareManagedFieldConversion(native,'price',example.from,example.to,initial,
+        {...properties,target:{type:example.to,options:[{name:'باز',color:'Pink'},options[1]]}}),
+        error=>error.details?.reason==='field_conversion_select');
+    }
+    const prepared=await prepareManagedFieldConversion(native,'price',example.from,example.to,initial,properties);
+    const backup={field_id:'price',property:'قیمت',field_type:example.from,snapshot:prepared.snapshot};
+    await applyManagedFieldConversion(native,backup,initial,prepared.dataRevision);
+    const currentField=()=>f.docs.get(db).data.get('fields').get('price');
+    assert.equal(currentField().get('ty'),example.target);
+    if ([3,4].includes(example.target)) {
+      const selected=JSON.parse(currentField().get('type_option').get(String(example.target)).get('content')).options;
+      assert.deepEqual(selected.map(({name,color})=>({name,color})),options);
+      if ([3,4].includes(example.source)) assert.deepEqual(selected,nativeOptions);
+      else assert.deepEqual(ids.map(id=>cell(id).get('data').split(',').map(optionId=>selected.find(o=>o.id===optionId).name).join(', ')),example.values);
+    } else for (const [index,id] of ids.entries()) assert.equal(cell(id).get('data'),example.expected[index]);
+    const rollback=await prepareManagedFieldConversionRestore(native,backup,await revision());
+    await restoreManagedFieldConversion(native,backup,rollback.revision,rollback.dataRevision);
+    assert.deepEqual(currentField().toJSON(),beforeField);
+    assert.deepEqual(ids.map(id=>cell(id).toJSON()),beforeCells);
+  });
+});
+
+test('converts ISO dates and ranges with explicit time and preserves date metadata',async t=>{
+  const cases=[
+    {from:'text',to:'date',source:0,target:2,values:['2026-12-22','2026-12-22T12:30:00Z / 2026-12-23T13:00:00Z'],
+      invalid:['2026-02-30','2026-12-22T12:30:00','2026-12-23 / 2026-12-22','2026-12-22 / 2026-12-23T00:00:00Z']},
+    {from:'date',to:'text',source:2,target:0,values:['1797897600','1797942600'],
+      invalid:['not-a-date','1797897601']},
+  ];
+  for (const example of cases) await t.test(example.from+' to '+example.to,async t=>{
+    const f=fixture();t.after(f.close);
+    const ids=['12345678-1234-4234-8234-123456789111','12345678-1234-4234-8234-123456789112'];
+    const field=f.docs.get(db).data.get('fields').get('price');field.set('ty',example.source);
+    for (const [index,id] of ids.entries()) {
+      f.addRow(id,'نام',example.values[index]);
+      const cell=f.rowDocs.get(id).getMap('data').get('data').get('cells').get('price');
+      cell.set('field_type',example.source);
+      if (example.source===2) {
+        cell.set('include_time',index===1);cell.set('is_range',index===1);
+        cell.set('end_timestamp',index===1 ? '1797946200' : '');cell.set('reminder_id','');
+      }
+    }
+    const cell=id=>f.rowDocs.get(id).getMap('data').get('data').get('cells').get('price');
+    const native={cloud:f.cloud,token:'test',userId:'test',workspaceId:ws,databaseId:db};
+    const revision=async()=>{const state=await readNativeDatabase(native);try{return state.revision;}finally{state.doc.destroy();}};
+    const initial=await revision(), beforeField=field.toJSON(), beforeCells=ids.map(id=>cell(id).toJSON());
+    for (const invalid of example.invalid) {
+      cell(ids[0]).set('data',invalid);
+      await assert.rejects(prepareManagedFieldConversion(native,'price',example.from,example.to,initial),
+        error=>error.details?.reason==='field_conversion_date');
+    }
+    cell(ids[0]).set('data',example.values[0]);
+    if (example.source===2) {
+      cell(ids[0]).set('reminder_id','reminder');
+      await assert.rejects(prepareManagedFieldConversion(native,'price',example.from,example.to,initial),
+        error=>error.details?.reason==='field_conversion_date');
+      cell(ids[0]).set('reminder_id','');
+    }
+    const prepared=await prepareManagedFieldConversion(native,'price',example.from,example.to,initial,
+      {source:{type:example.from},target:{type:example.to}});
+    const backup={field_id:'price',property:'قیمت',field_type:example.from,snapshot:prepared.snapshot};
+    await applyManagedFieldConversion(native,backup,initial,prepared.dataRevision);
+    if (example.target===2) {
+      assert.equal(cell(ids[0]).get('include_time'),false);
+      assert.equal(cell(ids[1]).get('include_time'),true);
+      assert.equal(cell(ids[1]).get('is_range'),true);
+      assert.equal(cell(ids[1]).get('end_timestamp'),String(Date.parse('2026-12-23T13:00:00Z')/1000));
+    } else {
+      assert.equal(cell(ids[0]).get('data'),'2026-12-22');
+      assert.match(cell(ids[1]).get('data'),/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ \/ \d{4}-/);
+      assert.equal(cell(ids[1]).has('end_timestamp'),false);
+    }
+    const rollback=await prepareManagedFieldConversionRestore(native,backup,await revision());
+    await restoreManagedFieldConversion(native,backup,rollback.revision,rollback.dataRevision);
+    assert.deepEqual(f.docs.get(db).data.get('fields').get('price').toJSON(),beforeField);
+    assert.deepEqual(ids.map(id=>cell(id).toJSON()),beforeCells);
+  });
+});

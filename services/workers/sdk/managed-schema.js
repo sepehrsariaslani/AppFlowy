@@ -6,8 +6,9 @@ export const managedFieldTypes = Object.freeze({
 });
 // Populated conversions require explicit, reversible rules in the native writer.
 export const supportsManagedDataConversion = (from,to) => from!==to &&
-  (from==='text' && ['url','number','checkbox'].includes(to) ||
-   to==='text' && ['url','number','checkbox'].includes(from));
+  (from==='text' && ['url','number','checkbox','date','select','multi_select'].includes(to) ||
+   to==='text' && ['url','number','checkbox','date','select','multi_select'].includes(from) ||
+   from==='select' && to==='multi_select' || from==='multi_select' && to==='select');
 export const managedOptionColors = Object.freeze([
   'Purple','Pink','LightPink','Orange','Yellow','Lime','Green','Aqua','Blue','Cream',
   'Mint','Sky','Lilac','Pearl','Sunset','Coral','Sapphire','Moss','Sand','Charcoal',
@@ -103,12 +104,18 @@ export function projectManagedTypeChanges(declaration, fields, previous, changes
     const supported=['text','number','date','select','multi_select','checkbox','url'];
     if (requested!==true || !name(property) || !old || !next || !id || !field || field.name!==property ||
         field.is_primary || property===declaration.primaryKeyProperty || property===previous.primaryKeyProperty ||
-        !supported.includes(old.type) || !['text','checkbox','url','number'].includes(next.type) || old.type===next.type) fail();
+        !supported.includes(old.type) ||
+        !['text','checkbox','url','number'].includes(next.type) && !supportsManagedDataConversion(old.type,next.type) ||
+        old.type===next.type) fail();
     const actual=String(field.field_type).toLowerCase();
     if (![managedFieldTypes[old.type].toLowerCase(),managedFieldTypes[next.type].toLowerCase()].includes(actual)) fail();
     operations.push({property,fieldId:id,from:old.type,to:next.type,
       alreadyApplied:actual===managedFieldTypes[next.type].toLowerCase()});
     field.field_type=managedFieldTypes[next.type];
+    if (['select','multi_select'].includes(next.type) && actual!==managedFieldTypes[next.type].toLowerCase()) {
+      // This projection is used only for planning. Native option IDs are assigned by the conversion journal.
+      field.type_option={content:JSON.stringify({options:next.options.map((option,index)=>({id:'planned_'+index,...option}))})};
+    }
     prior.declaration.schema.properties[property]=structuredClone(next);
   }
   return {fields:projected,previous:prior,operations};
