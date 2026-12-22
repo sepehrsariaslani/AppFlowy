@@ -16,6 +16,10 @@ test('allows populated conversions only for explicitly supported pairs',()=>{
     assert.equal(supportsManagedDataConversion(from,to),false);
   assert.equal(supportsManagedDataConversion('select','multi_select'),true);
   assert.equal(supportsManagedDataConversion('multi_select','select'),true);
+  for (const scalar of ['url','number','checkbox']) for (const choice of ['select','multi_select']) {
+    assert.equal(supportsManagedDataConversion(scalar,choice),true);
+    assert.equal(supportsManagedDataConversion(choice,scalar),true);
+  }
 });
 
 test('validates scoped declarations and primary keys',()=>{

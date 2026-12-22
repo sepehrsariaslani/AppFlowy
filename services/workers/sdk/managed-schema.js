@@ -8,6 +8,8 @@ export const managedFieldTypes = Object.freeze({
 export const supportsManagedDataConversion = (from,to) => from!==to &&
   (from==='text' && ['url','number','checkbox','date','select','multi_select'].includes(to) ||
    to==='text' && ['url','number','checkbox','date','select','multi_select'].includes(from) ||
+   ['url','number','checkbox'].includes(from) && ['select','multi_select'].includes(to) ||
+   ['select','multi_select'].includes(from) && ['url','number','checkbox'].includes(to) ||
    from==='select' && to==='multi_select' || from==='multi_select' && to==='select');
 export const managedOptionColors = Object.freeze([
   'Purple','Pink','LightPink','Orange','Yellow','Lime','Green','Aqua','Blue','Cream',

@@ -2067,3 +2067,62 @@ test('converts ISO dates and ranges with explicit time and preserves date metada
     assert.deepEqual(ids.map(id=>cell(id).toJSON()),beforeCells);
   });
 });
+
+test('converts scalar and choice fields with validated values and restores original cells',async t=>{
+  const scalars=[
+    {type:'number',id:1,values:['12.50','0'],invalid:'NaN',reason:'field_conversion_number'},
+    {type:'checkbox',id:5,values:[true,'No'],invalid:'maybe',reason:'field_conversion_checkbox'},
+    {type:'url',id:6,values:['https://example.com/a','https://example.com/b'],invalid:'not a URL',reason:'field_conversion_value'},
+  ];
+  for (const scalar of scalars) for (const choice of [{type:'select',id:3},{type:'multi_select',id:4}]) {
+    for (const reverse of [false,true]) await t.test(
+      reverse ? choice.type+' to '+scalar.type : scalar.type+' to '+choice.type,async t=>{
+        const f=fixture();t.after(f.close);
+        const ids=['12345678-1234-4234-8234-123456789111','12345678-1234-4234-8234-123456789112'];
+        const names=scalar.type==='checkbox' ? ['Yes','No'] : scalar.values;
+        const options=[...names,String(scalar.invalid)].map((name,index)=>({
+          id:['optA','optB','optBad'][index],name,color:['Blue','Green','Pink'][index],
+        }));
+        const from=reverse ? choice : scalar, to=reverse ? scalar : choice;
+        const field=f.docs.get(db).data.get('fields').get('price');field.set('ty',from.id);
+        if (reverse) {
+          const option=new Y.Map();option.set('content',JSON.stringify({disable_color:false,options}));
+          field.get('type_option').set(String(from.id),option);
+        }
+        for (const [index,id] of ids.entries()) {
+          f.addRow(id,'نام',reverse ? options[index].id : scalar.values[index]);
+          f.rowDocs.get(id).getMap('data').get('data').get('cells').get('price').set('field_type',from.id);
+        }
+        const cell=id=>f.rowDocs.get(id).getMap('data').get('data').get('cells').get('price');
+        const native={cloud:f.cloud,token:'test',userId:'test',workspaceId:ws,databaseId:db};
+        const revision=async()=>{const state=await readNativeDatabase(native);try{return state.revision;}finally{state.doc.destroy();}};
+        const initial=await revision(), beforeField=field.toJSON(), beforeCells=ids.map(id=>cell(id).toJSON());
+        const spec=type=>[choice.type].includes(type) ? {type,options:options.map(({name,color})=>({name,color}))} : {type};
+        const properties={source:spec(from.type),target:spec(to.type)};
+        cell(ids[0]).set('data',reverse ? 'missing' : scalar.invalid);
+        await assert.rejects(prepareManagedFieldConversion(native,'price',from.type,to.type,initial,properties),
+          error=>error.details?.reason===(reverse ? 'field_conversion_select' : scalar.reason));
+        if (reverse) {
+          cell(ids[0]).set('data','optBad');
+          await assert.rejects(prepareManagedFieldConversion(native,'price',from.type,to.type,initial,properties),
+            error=>error.details?.reason===scalar.reason);
+        }
+        cell(ids[0]).set('data',reverse ? 'optA' : scalar.values[0]);
+        const prepared=await prepareManagedFieldConversion(native,'price',from.type,to.type,initial,properties);
+        const backup={field_id:'price',property:'قیمت',field_type:from.type,snapshot:prepared.snapshot};
+        await applyManagedFieldConversion(native,backup,initial,prepared.dataRevision);
+        const current=f.docs.get(db).data.get('fields').get('price');
+        assert.equal(current.get('ty'),to.id);
+        if (reverse) {
+          assert.deepEqual(ids.map(id=>cell(id).get('data')),names);
+        } else {
+          const targetOptions=JSON.parse(current.get('type_option').get(String(to.id)).get('content')).options;
+          assert.deepEqual(ids.map(id=>targetOptions.find(option=>option.id===cell(id).get('data'))?.name),names);
+        }
+        const rollback=await prepareManagedFieldConversionRestore(native,backup,await revision());
+        await restoreManagedFieldConversion(native,backup,rollback.revision,rollback.dataRevision);
+        assert.deepEqual(f.docs.get(db).data.get('fields').get('price').toJSON(),beforeField);
+        assert.deepEqual(ids.map(id=>cell(id).toJSON()),beforeCells);
+      });
+  }
+});

@@ -70,6 +70,8 @@ function BindingOperations({binding,decl,row,request,workerId,l,onRefresh,onBoun
   function supportsConversion(from:string,to:string) {
     return from!==to && (from==='text' && ['url','number','checkbox','date','select','multi_select'].includes(to) ||
       to==='text' && ['url','number','checkbox','date','select','multi_select'].includes(from) ||
+      ['url','number','checkbox'].includes(from) && ['select','multi_select'].includes(to) ||
+      ['select','multi_select'].includes(from) && ['url','number','checkbox'].includes(to) ||
       from==='select' && to==='multi_select' || from==='multi_select' && to==='select');
   }
 

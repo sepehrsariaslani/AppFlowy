@@ -275,8 +275,21 @@ function convertedCell(row, fieldId, from, to, sourceOptions, targetOptions) {
   cellRevision(source, from);
   if (source.has('rich_text')) conflict();
   const structured = [2, 3, 4].includes(from) || [2, 3, 4].includes(to);
-  const result = structured ? convertStructuredCell(source, from, to, sourceOptions, targetOptions)
-    : { data: convertValue(source.get('data'),from,to) };
+  // Use the same validated text representation as the individual conversions.
+  // Direct select-to-select conversions retain their existing option identities.
+  const fromSelect = [3,4].includes(from), toSelect = [3,4].includes(to);
+  let result;
+  if (fromSelect && [1,5,6].includes(to)) {
+    const text=convertStructuredCell(source,from,0,sourceOptions,targetOptions).data;
+    result={data:convertValue(text,0,to)};
+  } else if ([1,5,6].includes(from) && toSelect) {
+    const text=convertValue(source.get('data'),from,0);
+    if (from===6) convertValue(text,0,6);
+    result=convertStructuredCell(new Map([['data',text]]),0,to,sourceOptions,targetOptions);
+  } else {
+    result=structured ? convertStructuredCell(source,from,to,sourceOptions,targetOptions)
+      : {data:convertValue(source.get('data'),from,to)};
+  }
   const doc = new Y.Doc();
   try {
     const copy = source.clone();
