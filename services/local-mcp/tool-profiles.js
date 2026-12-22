@@ -2,7 +2,7 @@
 // tool inventory. Keep the full endpoint available for existing clients.
 export const MANAGEMENT_TOOLS = [
   'list_workers', 'get_worker', 'deploy_worker', 'run_worker', 'list_worker_runs', 'share_worker',
-  'list_worker_projects', 'get_worker_project', 'deploy_worker_project', 'restore_worker_project',
+  'get_worker_members', 'set_worker_members', 'get_worker_project_summary', 'list_worker_projects', 'get_worker_project', 'deploy_worker_project', 'restore_worker_project',
   'get_worker_sync_status', 'preview_worker_sync', 'reset_worker_sync',
   'search_console_list_connections', 'search_console_list_sites', 'search_console_query',
   'search_console_list_databases', 'search_console_get_database', 'search_console_list_syncs',

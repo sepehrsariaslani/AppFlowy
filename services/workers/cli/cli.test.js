@@ -69,7 +69,7 @@ test('scaffolds and retries a multi-capability project with the same publication
       if (keys.length===1) { res.statusCode=502; return res.end(JSON.stringify({error:'unavailable'})); }
       return res.end(JSON.stringify({id,version:1,capabilities:{tool:{id:child,version:1,kind:'tool'}}}));
     }
-    if (req.url.endsWith('/projects/'+id))
+    if (req.url.endsWith('/projects/'+id+'/summary'))
       return res.end(JSON.stringify({id,version:1,capabilities:{tool:{id:child,version:1,kind:'tool'}}}));
     res.end(JSON.stringify({ok:true}));
   });
@@ -207,4 +207,47 @@ test('hambaft api rejects paths outside the active workspace before making a req
   }});
   assert.notEqual(result.status,0);
   assert.deepEqual(JSON.parse(result.stderr),{error:'apiPath',message:cliText('apiPath','en')});
+});
+
+test('member sharing CLI requires confirmation and sends revision for projects',async()=>{
+  const tmp=await mkdtemp(path.join(tmpdir(),'hambaft-share-test-'));
+  const id='12345678-1234-4234-8234-123456789abc', requests=[];
+  const server=createServer(async(req,res)=>{
+    let raw=''; for await (const chunk of req) raw+=chunk;
+    requests.push({url:req.url,method:req.method,body:raw ? JSON.parse(raw) : undefined});
+    res.setHeader('content-type','application/json'); res.end('{"revision":1}');
+  });
+  try {
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    const grants=path.join(tmp,'grants.json');
+    await writeFile(grants,JSON.stringify({revision:0,grants:[{user_id:id,level:'connect',source_access:false}]}));
+    const run=(...args)=>promisify(execFile)(process.execPath,[cli,...args],{env:{...process.env,
+      HAMBAFT_URL:'http://127.0.0.1:'+server.address().port,HAMBAFT_WORKSPACE_ID:id,HAMBAFT_ACCESS_TOKEN:'test'}});
+    await run('share',tmp,'--id',id,'--members','--project');
+    assert.ok(requests[0].url.endsWith('/projects/'+id+'/members'));
+    await assert.rejects(run('share',tmp,'--id',id,'--members','--project','--grants',grants));
+    await run('share',tmp,'--id',id,'--members','--project','--grants',grants,'--confirm');
+    assert.deepEqual(requests[1].body,{revision:0,grants:[{user_id:id,level:'connect',source_access:false}],confirm:true});
+  } finally { server.close(); await rm(tmp,{recursive:true,force:true}); }
+});
+
+test('project execution uses metadata without requiring source access',async()=>{
+  const tmp=await mkdtemp(path.join(tmpdir(),'hambaft-share-run-'));
+  const id='12345678-1234-4234-8234-123456789abc', child='12345678-1234-4234-8234-123456789abd', requests=[];
+  const server=createServer(async(req,res)=>{
+    let raw=''; for await (const chunk of req) raw+=chunk;
+    requests.push({url:req.url,body:raw ? JSON.parse(raw) : undefined});
+    res.setHeader('content-type','application/json');
+    res.end(JSON.stringify(req.url.endsWith('/summary') ? {version:2,capabilities:{lookup:{id:child,version:3}}} : {result:'ok'}));
+  });
+  try {
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    await writeFile(path.join(tmp,'.hambaft.json'),JSON.stringify({id,type:'project',version:2}));
+    await writeFile(path.join(tmp,'bindings.json'),JSON.stringify({lookup:{}}));
+    await promisify(execFile)(process.execPath,[cli,'run',tmp,'--capability','lookup'],{env:{...process.env,
+      HAMBAFT_URL:'http://127.0.0.1:'+server.address().port,HAMBAFT_WORKSPACE_ID:id,HAMBAFT_ACCESS_TOKEN:'test'}});
+    assert.ok(requests[0].url.endsWith('/projects/'+id+'/summary'));
+    assert.ok(requests[1].url.endsWith('/run/'+child));
+    assert.deepEqual(requests[1].body,{version:3,bindings:{},input:{}});
+  } finally { server.close(); await rm(tmp,{recursive:true,force:true}); }
 });

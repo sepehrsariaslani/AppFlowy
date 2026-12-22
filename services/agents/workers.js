@@ -15,6 +15,7 @@ import { makeWorkerPacer } from './worker-pacer.js';
 import { makeWorkerAdmin } from './worker-admin.js';
 import { makeWorkerPolicy } from './worker-policy.js';
 import { makeWorkerProjects } from './worker-projects.js';
+import { makeWorkerSharing } from './worker-sharing.js';
 import { redactWorkerValue, workerRowCells } from './worker-values.js';
 
 const jsonSize = value => Buffer.byteLength(JSON.stringify(value ?? null));
@@ -56,7 +57,8 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
   const managed = makeWorkerManaged({ pool, auth });
   const pacer = makeWorkerPacer({ pool });
   const admin = makeWorkerAdmin({ pool, auth, policy });
-  const projects = makeWorkerProjects({ pool, policy, runner, priorOperation, rememberOperation });
+  const sharing = makeWorkerSharing({pool,policy});
+  const projects = makeWorkerProjects({ pool, policy, sharing, runner, priorOperation, rememberOperation });
   // Placement routes verify the host and each bound resource through Cloud permissions.
   const access = p => p.placementOnly ? auth.token(p) : auth.workspace(p);
   async function secretValues(p,def) {
@@ -83,12 +85,41 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
   async function definition(p,id,owner=false,version) {
     requireId(id);
     const row = (await pool.query(`SELECT d.*,v.version,v.manifest,v.files,v.bundle,v.digest,
-      (SELECT project_id FROM hambaft_workers.project_capabilities WHERE worker_id=d.id) AS project_id
+      (SELECT project_id FROM hambaft_workers.project_capabilities WHERE worker_id=d.id) AS project_id,
+      COALESCE(wg.level,pg.level) AS member_level,COALESCE(wg.source_access,pg.source_access,false) AS member_source
       FROM hambaft_workers.definitions d JOIN hambaft_workers.versions v ON v.worker_id=d.id
       AND v.version=COALESCE($4,d.current_version)
-      WHERE d.workspace_id=$1 AND d.id=$2 AND (d.owner_id=$3 OR (d.shared AND NOT $5))`,
+      LEFT JOIN hambaft_workers.worker_member_grants wg ON wg.worker_id=d.id AND wg.user_id=$3
+      LEFT JOIN hambaft_workers.project_capabilities pc ON pc.worker_id=d.id
+      LEFT JOIN hambaft_workers.project_member_grants pg ON pg.project_id=pc.project_id AND pg.user_id=$3
+      WHERE d.workspace_id=$1 AND d.id=$2 AND (d.owner_id=$3 OR (NOT $5 AND
+        (d.shared OR wg.user_id IS NOT NULL OR pg.user_id IS NOT NULL)))`,
       [p.workspace,id,p.user,version === undefined ? null : versionValue(version),owner])).rows[0];
     if (!row) missing();
+    return row;
+  }
+  const canManage = (p,def) => def.owner_id===p.user || def.member_level==='manage';
+  const canReadSource = (p,def) => def.owner_id===p.user || def.shared && def.source_shared || def.member_source===true;
+  async function manageable(p,id,version) {
+    const def=await definition(p,id,false,version);
+    if (!canManage(p,def)) denied();
+    return def;
+  }
+  async function personalDefinition(p,id,version) {
+    const def=await definition(p,id,false,version);
+    if (def.owner_id!==p.user && (!def.member_level || def.manifest.secrets.length)) denied();
+    return def;
+  }
+  // All sharing changes lock the definition before changing its grants.
+  async function lockManageable(client,p,id) {
+    const row=(await client.query(`SELECT * FROM hambaft_workers.definitions
+      WHERE id=$1 AND workspace_id=$2 FOR UPDATE`,[id,p.workspace])).rows[0];
+    if (!row) missing();
+    if (row.owner_id!==p.user) {
+      const grant=(await client.query(`SELECT level FROM hambaft_workers.worker_member_grants
+        WHERE worker_id=$1 AND user_id=$2`,[id,p.user])).rows[0];
+      if (grant?.level!=='manage') denied();
+    }
     return row;
   }
   async function authorizeBindings(p,manifest,value,checkWrite=true) {
@@ -159,7 +190,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
   async function publish(p,input,id) {
     const pkg = packageValue(input);
     if (id) {
-      const current = await definition(p,id,true);
+      const current = await manageable(p,id);
       if (current.project_id) conflict();
     }
     else await policy.requireCreate(p);
@@ -179,9 +210,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
         throw new Problem(502,'worker_build_failed');
       let workerId = id, version = 1;
       if (id) {
-        const locked = (await client.query('SELECT * FROM hambaft_workers.definitions WHERE id=$1 AND workspace_id=$2 AND owner_id=$3 FOR UPDATE',
-          [id,p.workspace,p.user])).rows[0];
-        if (!locked) missing();
+        const locked = await lockManageable(client,p,id);
         if (input.expectedVersion !== locked.current_version) conflict();
         if (locked.kind !== pkg.manifest.kind) conflict();
         const latest = (await client.query('SELECT MAX(version) AS version FROM hambaft_workers.versions WHERE worker_id=$1',[id])).rows[0];
@@ -348,12 +377,12 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     }
     denied();
   }
-  async function executeOnce(p,def,bindings,input,state,internal=false,readOnly=false) {
+  async function executeOnce(p,def,bindings,input,state,internal=false,readOnly=false,memberRequired=false) {
     const runId = randomUUID(), token = random();
     await pool.query(`INSERT INTO hambaft_workers.runs
-      (id,workspace_id,user_id,session_id,principal,worker_id,version,bindings,broker_hash,expires_at,status,read_only)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now()+interval '90 seconds','running',$10)`,
-      [runId,p.workspace,p.user,p.session,p,def.id,def.version,bindings,hash(token),readOnly]);
+      (id,workspace_id,user_id,session_id,principal,worker_id,version,bindings,broker_hash,expires_at,status,read_only,member_required)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now()+interval '90 seconds','running',$10,$11)`,
+      [runId,p.workspace,p.user,p.session,p,def.id,def.version,bindings,hash(token),readOnly,memberRequired]);
     try {
       const response = await runner('/execute',{ bundle:def.bundle, brokerToken:token, input:safeJson(input),
         kind:def.kind, ...(state !== undefined ? { state:safeJson(state,16384) } : {}) });
@@ -367,14 +396,15 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
       throw e;
     }
   }
-  async function execute(p,id,input={},bindingInput={},version) {
+  async function execute(p,id,input={},bindingInput={},version,memberRequired=false) {
     await policy.requireEnabled(p);
     const def = await definition(p,id,false,version);
     if (['customBlock','customView','customPage'].includes(def.kind)) denied();
-    if (def.owner_id !== p.user && (def.manifest.secrets.length || def.manifest.sync)) denied();
+    if (memberRequired && def.owner_id!==p.user && !def.member_level) denied();
+    if (def.owner_id !== p.user && (def.manifest.secrets.length || def.manifest.sync && !def.member_level)) denied();
     const bindings = await authorizeBindings(p,def.manifest,bindingInput);
     if (def.manifest.sync) return { runId:null,result:await syncJobs.enqueue(p,def,bindings,safeJson(input)) };
-    return executeOnce(p,def,bindings,input);
+    return executeOnce(p,def,bindings,input,undefined,false,false,memberRequired);
   }
   async function broker(token,input) {
     if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token) || typeof input.method !== 'string') denied();
@@ -383,6 +413,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     if (!run) denied();
     const p = run.principal, def = await definition(p,run.worker_id,false,run.version);
     await access(p);
+    if (def.owner_id!==p.user && (def.manifest.secrets.length || (def.manifest.sync || run.member_required) && !def.member_level)) denied();
     if (run.read_only) {
       const readMethods=['database.schema','database.query','database.get','state.get','secret.get','pacer.status','log'];
       const fetchRead=['http.fetch','oauth.fetch'].includes(input.method) &&
@@ -507,7 +538,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
   async function createJob(p,input) {
     if (input.consent !== true || !['schedule','webhook'].includes(input.kind)) invalid();
     const def = await definition(p,input.workerId,false,input.version);
-    if (def.owner_id !== p.user || ['customBlock','customView','customPage'].includes(def.kind)) denied();
+    if (def.owner_id !== p.user && (!def.member_level || def.manifest.secrets.length) || ['customBlock','customView','customPage'].includes(def.kind)) denied();
     if (input.kind === 'webhook' && def.kind !== 'webhook' ||
         input.kind === 'schedule' && def.kind !== 'sync') denied();
     const interval = input.kind === 'webhook' ? 10 : input.intervalSeconds;
@@ -533,15 +564,17 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     try {
       if (job.kind==='sync_run') {
         await policy.requireEnabled(job.principal);
-        const def=await definition(job.principal,job.worker_id,true,job.version);
+        const def=await personalDefinition(job.principal,job.worker_id,job.version);
         const bindings=await authorizeBindings(job.principal,def.manifest,job.bindings);
         const step=await syncJobs.process(job.principal,def,bindings,job.id,async state=>
-          (await executeOnce(job.principal,def,bindings,job.input,state,true,true)).result);
+          (await executeOnce(job.principal,def,bindings,job.input,state,true,true,true)).result);
         await pool.query(`UPDATE hambaft_workers.jobs SET lease_until=NULL,last_error=NULL,next_at=now(),
           enabled=CASE WHEN $2 THEN enabled ELSE false END,finished_at=CASE WHEN $2 THEN NULL ELSE now() END WHERE id=$1`,
           [job.id,step.hasMore]);
       } else {
-        await execute(job.principal,job.worker_id,job.input,job.bindings,job.version);
+        await policy.requireEnabled(job.principal);
+        await personalDefinition(job.principal,job.worker_id,job.version);
+        await execute(job.principal,job.worker_id,job.input,job.bindings,job.version,true);
         await pool.query('UPDATE hambaft_workers.jobs SET lease_until=NULL,last_error=NULL WHERE id=$1',[job.id]);
       }
       return true;
@@ -569,7 +602,9 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
         AND (j.lease_until IS NULL OR j.lease_until<now()) RETURNING j.*`,[id,hash(token)])).rows[0];
     if (!job) denied();
     try {
-      const result = await execute(job.principal,job.worker_id,safeJson(input),job.bindings,job.version);
+      await policy.requireEnabled(job.principal);
+      await personalDefinition(job.principal,job.worker_id,job.version);
+      const result = await execute(job.principal,job.worker_id,safeJson(input),job.bindings,job.version,true);
       await pool.query('UPDATE hambaft_workers.jobs SET lease_until=NULL,last_error=NULL WHERE id=$1',[id]);
       // Do not return privileged worker results to the public caller.
       return { accepted:true, runId:result.runId };
@@ -592,6 +627,9 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     const revoke = resource === 'secrets' && method === 'DELETE' ||
       resource === 'oauth' && id === 'disconnect' && method === 'POST' ||
       resource === 'instances' && action === 'grants' && method === 'DELETE' ||
+      ['definitions','projects'].includes(resource) && action === 'members' && method === 'POST' && Array.isArray(input.grants) && input.grants.length===0 ||
+      resource === 'definitions' && action === 'share' && method === 'POST' && input.shared===false ||
+      resource === 'definitions' && action === 'share-source' && method === 'POST' && input.shared===false ||
       resource === 'jobs' && id && !action && method === 'POST' && input.enabled === false;
     if (!readOnly && !revoke) await policy.requireEnabled(p);
     if (resource === 'creation-access' && route.length === 1 && method === 'GET') return policy.creationAccess(p);
@@ -600,6 +638,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     if (resource === 'projects' && route.length === 1 && method === 'POST') return projects.publish(p,input);
     if (resource === 'projects' && id && route.length === 2 && method === 'GET') return projects.get(p,id,queryVersion(input.version));
     if (resource === 'projects' && id && route.length === 2 && method === 'PUT') return projects.publish(p,input,id);
+    if (resource === 'projects' && id && action === 'summary' && route.length===3 && method==='GET') return projects.summary(p,id);
     if (resource === 'projects' && id && action === 'restore' && route.length === 3 && method === 'POST') return projects.restore(p,id,input);
     if (resource === 'page-drafts' && id && action === 'versions' && method === 'GET') {
       await target(p,'page',id,true);
@@ -688,23 +727,33 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
           ON c.project_id=p.id WHERE c.worker_id=d.id) AS project_name,
         (SELECT p.current_version FROM hambaft_workers.projects p JOIN hambaft_workers.project_capabilities c
           ON c.project_id=p.id WHERE c.worker_id=d.id) AS project_version,
-        (d.owner_id=$2) AS can_manage,v.manifest
+        (d.owner_id=$2 OR COALESCE(wg.level,pg.level,'')='manage') AS can_manage,
+        (d.owner_id=$2 OR (d.shared AND d.source_shared) OR COALESCE(wg.source_access,pg.source_access,false)) AS can_read_source,
+        (d.owner_id=$2) AS is_owner,v.manifest
         FROM hambaft_workers.definitions d JOIN hambaft_workers.versions v
         ON v.worker_id=d.id AND v.version=d.current_version
-        WHERE d.workspace_id=$1 AND (d.owner_id=$2 OR d.shared) ORDER BY d.name`,[p.workspace,p.user])).rows;
+        LEFT JOIN hambaft_workers.worker_member_grants wg ON wg.worker_id=d.id AND wg.user_id=$2
+        LEFT JOIN hambaft_workers.project_capabilities pc ON pc.worker_id=d.id
+        LEFT JOIN hambaft_workers.project_member_grants pg ON pg.project_id=pc.project_id AND pg.user_id=$2
+        WHERE d.workspace_id=$1 AND (d.owner_id=$2 OR d.shared OR wg.user_id IS NOT NULL OR pg.user_id IS NOT NULL) ORDER BY d.name`,[p.workspace,p.user])).rows;
     }
     if (resource === 'definitions' && !id && method === 'POST') return publish(p,input);
     if (resource === 'definitions' && id && !action && method === 'PUT') return publish(p,input,id);
     if (resource === 'definitions' && id && !action && method === 'GET') {
       const def = await definition(p,id,false,queryVersion(input.version));
-      if (def.owner_id !== p.user && !def.source_shared) denied();
+      if (!canReadSource(p,def)) denied();
       return { id:def.id, version:def.version, manifest:def.manifest, files:def.files, shared:def.shared,
-        canManage:def.owner_id === p.user, digest:def.digest, projectId:def.project_id ?? null };
+        canManage:canManage(p,def), isOwner:def.owner_id===p.user, digest:def.digest, projectId:def.project_id ?? null };
     }
+    if (resource === 'definitions' && id && action === 'members' && ['GET','POST'].includes(method))
+      return method==='GET' ? sharing.get(p,'worker',id) : sharing.set(p,'worker',id,input);
+    if (resource === 'projects' && id && action === 'members' && ['GET','POST'].includes(method))
+      return method==='GET' ? sharing.get(p,'project',id) : sharing.set(p,'project',id,input);
     if (resource === 'definitions' && id && action === 'share' && method === 'POST') {
       const def = await definition(p,id,true);
       if (typeof input.shared !== 'boolean') invalid();
-      await pool.query('UPDATE hambaft_workers.definitions SET shared=$2,source_shared=CASE WHEN $2 THEN source_shared ELSE false END WHERE id=$1',
+      await pool.query(`UPDATE hambaft_workers.definitions SET shared=$2,source_shared=CASE WHEN $2 THEN source_shared ELSE false END,
+        share_revision=share_revision+1 WHERE id=$1`,
         [def.id,input.shared]);
       return { ok:true };
     }
@@ -712,40 +761,48 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
       const def = await definition(p,id,true);
       if (def.project_id && input.shared) denied();
       if (typeof input.shared !== 'boolean' || input.shared && !def.shared) invalid();
-      await pool.query('UPDATE hambaft_workers.definitions SET source_shared=$2 WHERE id=$1',[def.id,input.shared]);
+      const updated=await pool.query(`UPDATE hambaft_workers.definitions SET source_shared=$2,share_revision=share_revision+1
+        WHERE id=$1 AND (NOT $2 OR shared) RETURNING id`,[def.id,input.shared]);
+      if (!updated.rowCount) conflict();
       return { ok:true };
     }
     if (resource === 'definitions' && id && action === 'rollback' && method === 'POST') {
-      const old = await definition(p,id,true,versionValue(input.version));
-      const current = await definition(p,id,true);
-      if (current.project_id) conflict();
-      if (input.expectedVersion !== current.version) conflict();
-      const result = await pool.query(`UPDATE hambaft_workers.definitions SET current_version=$3,name=$4,kind=$5
-        WHERE id=$1 AND current_version=$2`,[id,current.version,old.version,old.manifest.name,old.manifest.kind]);
-      if (!result.rowCount) conflict();
-      return { id, version:old.version };
+      const old = await manageable(p,id,versionValue(input.version));
+      const current = await manageable(p,id);
+      if (current.project_id || input.expectedVersion !== current.version) conflict();
+      const client=await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const locked=await lockManageable(client,p,id);
+        if (locked.current_version!==current.version) conflict();
+        await client.query(`UPDATE hambaft_workers.definitions SET current_version=$2,name=$3,kind=$4 WHERE id=$1`,
+          [id,old.version,old.manifest.name,old.manifest.kind]);
+        await client.query('COMMIT');
+        return { id, version:old.version };
+      } catch (error) { await client.query('ROLLBACK'); throw error; }
+      finally { client.release(); }
     }
     if (resource === 'run' && id && !action && method === 'POST')
       return execute(p,id,input.input,input.bindings,input.version);
     if (resource === 'managed' && id && action === 'status' && method === 'GET') {
-      const def = await definition(p,id,true);
+      const def = await personalDefinition(p,id);
       return managed.status(p,def.id);
     }
     if (resource === 'managed' && id && ['provision','attach'].includes(action) && method === 'POST') {
-      const def = await definition(p,id,true);
+      const def = await personalDefinition(p,id);
       return managed.handle(p,def,action,input);
     }
     if (resource === 'sync' && id && action === 'status' && method === 'GET') {
-      const def = await definition(p,id,true);
+      const def = await personalDefinition(p,id);
       if (def.kind !== 'sync') denied();
       return sync.status(p,def.id);
     }
     if (resource === 'sync' && id && action === 'cycles' && method === 'GET') {
-      const def=await definition(p,id,true);
+      const def=await personalDefinition(p,id);
       return syncJobs.status(p,def);
     }
     if (resource === 'sync' && id && action === 'preview' && method === 'POST') {
-      const def=await definition(p,id,true,input.version);
+      const def=await personalDefinition(p,id,input.version);
       if (!def.manifest.sync) denied();
       const bindings=await authorizeBindings(p,def.manifest,input.bindings,false);
       const state=await syncJobs.previewState(p,def,bindings);
@@ -754,11 +811,11 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
       return {runId,result:redactWorkerValue(result,await secretValues(p,def))};
     }
     if (resource === 'sync' && id && action === 'reset' && method === 'POST') {
-      const def=await definition(p,id,true);
+      const def=await personalDefinition(p,id);
       return syncJobs.reset(p,def,input.binding,requireId(input.databaseId),input.confirm);
     }
     if (resource === 'sync' && id && action === 'recover' && method === 'POST') {
-      const def = await definition(p,id,true);
+      const def = await personalDefinition(p,id);
       if (def.kind !== 'sync' || def.manifest.databases[input.binding] !== 'write') denied();
       return sync.recover(p,def,{[input.binding]:requireId(input.databaseId)},input);
     }

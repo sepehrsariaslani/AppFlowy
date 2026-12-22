@@ -7,11 +7,12 @@ const conflict = () => { throw new Problem(409,'worker_sync_conflict'); };
 const denied = () => { throw new Problem(403,'worker_denied'); };
 const keysFor = (p,def,binding,db) => [p.workspace,p.user,def.id,binding,db];
 const lockFor = keys => JSON.stringify(['sync-cycle',...keys]);
+const allowed = (p,def) => def.owner_id===p.user || Boolean(def.member_level && !def.manifest.secrets.length);
 
 export function makeWorkerSyncJobs({ pool, auth, sync }) {
   function target(p,def,bindings) {
     const config=def.manifest.sync;
-    if (def.kind!=='sync' || def.owner_id!==p.user || !config ||
+    if (def.kind!=='sync' || !allowed(p,def) || !config ||
         def.manifest.databases[config.binding]!=='write' || !bindings[config.binding]) denied();
     return { config,keys:keysFor(p,def,config.binding,bindings[config.binding]) };
   }
@@ -65,7 +66,7 @@ export function makeWorkerSyncJobs({ pool, auth, sync }) {
     }
   }
   async function status(p,def) {
-    if (def.owner_id!==p.user || def.kind!=='sync') denied();
+    if (!allowed(p,def) || def.kind!=='sync') denied();
     return (await pool.query(`SELECT binding,database_id,updated_at,value->>'phase' AS phase,
       value->>'mode' AS mode,value->>'pages' AS pages,value->>'workerVersion' AS version,value->>'jobId' AS job_id
       FROM hambaft_workers.sync_cycles WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3`,
@@ -79,7 +80,7 @@ export function makeWorkerSyncJobs({ pool, auth, sync }) {
     return state?.phase==='pages' || config.mode==='incremental' && state?.mode===config.mode ? state.cursor ?? null : null;
   }
   async function reset(p,def,binding,db,confirm) {
-    if (confirm!==true || def.owner_id!==p.user || def.kind!=='sync' ||
+    if (confirm!==true || !allowed(p,def) || def.kind!=='sync' ||
         def.manifest.sync?.binding!==binding || def.manifest.databases[binding]!=='write') denied();
     const token=await auth.workspace(p);
     await databaseAccess(auth.cloud,token,'/api/workspace/' + p.workspace,db,true);

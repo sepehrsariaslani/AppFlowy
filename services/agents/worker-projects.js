@@ -15,21 +15,35 @@ function projectValue(input) {
 
 // Each capability remains a normal worker for execution, permissions and placements.
 // The project owns their source and publishes their versions together.
-export function makeWorkerProjects({ pool, policy, runner, priorOperation, rememberOperation }) {
-  async function get(p,id,requested) {
-    requireId(id);
-    const project = (await pool.query(`SELECT * FROM hambaft_workers.projects
-      WHERE id=$1 AND workspace_id=$2 AND owner_id=$3`,[id,p.workspace,p.user])).rows[0];
-    if (!project) missing();
+export function makeWorkerProjects({ pool, policy, sharing, runner, priorOperation, rememberOperation }) {
+  async function snapshot(p,id,requested,sourceRequired=true) {
+    const project=await sharing.projectAccess(p,id);
+    if (sourceRequired && !project.can_read_source) throw new Problem(403,'worker_denied');
     const number = requested === undefined ? project.current_version : version(requested);
     const snapshot = (await pool.query(`SELECT manifest,files,capabilities FROM hambaft_workers.project_versions
       WHERE project_id=$1 AND version=$2`,[id,number])).rows[0];
     if (!snapshot) missing();
-    return { id:project.id, version:number, currentVersion:project.current_version, ...snapshot };
+    return { id:project.id, version:number, currentVersion:project.current_version,
+      canManage:project.can_manage, isOwner:project.owner_id===p.user, ...snapshot };
   }
+  async function get(p,id,requested) { return snapshot(p,id,requested); }
   async function list(p) {
-    return (await pool.query(`SELECT id,name,current_version FROM hambaft_workers.projects
-      WHERE workspace_id=$1 AND owner_id=$2 ORDER BY name,id`,[p.workspace,p.user])).rows;
+    return (await pool.query(`SELECT p.id,p.name,p.current_version,(p.owner_id=$2) AS is_owner,
+      (p.owner_id=$2 OR COALESCE(g.level,'')='manage') AS can_manage,
+      (p.owner_id=$2 OR COALESCE(g.source_access,false)) AS can_read_source
+      FROM hambaft_workers.projects p LEFT JOIN hambaft_workers.project_member_grants g
+      ON g.project_id=p.id AND g.user_id=$2
+      WHERE p.workspace_id=$1 AND (p.owner_id=$2 OR g.user_id IS NOT NULL) ORDER BY p.name,p.id`,
+    [p.workspace,p.user])).rows;
+  }
+  async function summary(p,id) {
+    const project=await sharing.projectAccess(p,id);
+    const rows=(await pool.query(`SELECT c.key,d.id,d.current_version,d.kind FROM hambaft_workers.project_capabilities c
+      JOIN hambaft_workers.definitions d ON d.id=c.worker_id WHERE c.project_id=$1 AND d.workspace_id=$2 ORDER BY c.key`,
+    [id,p.workspace])).rows;
+    return {id:project.id,name:project.name,version:project.current_version,canManage:project.can_manage,
+      canReadSource:project.can_read_source,capabilities:Object.fromEntries(rows.map(row=>
+        [row.key,{id:row.id,version:row.current_version,kind:row.kind}]))};
   }
   async function compile(input) {
     const pkg = projectValue(input), compiled = {};
@@ -47,7 +61,8 @@ export function makeWorkerProjects({ pool, policy, runner, priorOperation, remem
   async function publish(p,input,id) {
     const pkg = projectValue(input);
     if (id) {
-      await get(p,id);
+      const project=await sharing.projectAccess(p,id);
+      if (!project.can_manage) throw new Problem(403,'worker_denied');
       version(input.expectedVersion);
     } else await policy.requireCreate(p);
     const operation = { id:id ?? null, expectedVersion:input.expectedVersion ?? null, package:pkg };
@@ -72,9 +87,8 @@ export function makeWorkerProjects({ pool, policy, runner, priorOperation, remem
       if (prior?.result) { await client.query('COMMIT'); return prior.result; }
       let projectId = id, number = 1, existing = new Map();
       if (id) {
-        const row = (await client.query(`SELECT current_version FROM hambaft_workers.projects
-          WHERE id=$1 AND workspace_id=$2 AND owner_id=$3 FOR UPDATE`,[id,p.workspace,p.user])).rows[0];
-        if (!row) missing();
+        const row=await sharing.projectAccess(p,id,client,true);
+        if (!row.can_manage) throw new Problem(403,'worker_denied');
         if (row.current_version !== input.expectedVersion) conflict();
         number = row.current_version + 1;
         const rows = (await client.query(`SELECT c.key,c.worker_id,d.kind,d.current_version
@@ -87,6 +101,8 @@ export function makeWorkerProjects({ pool, policy, runner, priorOperation, remem
         }
       }
       if (!id || Object.keys(pkg.manifest.capabilities).some(key => !existing.has(key))) await policy.requireCreate(p,client);
+      let projectOwner=p.user;
+      if (id) projectOwner=(await client.query('SELECT owner_id FROM hambaft_workers.projects WHERE id=$1',[id])).rows[0].owner_id;
       if (!id) {
         projectId = randomUUID();
         await client.query(`INSERT INTO hambaft_workers.projects(id,workspace_id,owner_id,name,current_version)
@@ -104,7 +120,7 @@ export function makeWorkerProjects({ pool, policy, runner, priorOperation, remem
             WHERE id=$1`,[workerId,child.manifest.name,workerVersion]);
         } else {
           await client.query(`INSERT INTO hambaft_workers.definitions(id,workspace_id,owner_id,name,kind,current_version)
-            VALUES($1,$2,$3,$4,$5,1)`,[workerId,p.workspace,p.user,child.manifest.name,child.manifest.kind]);
+            VALUES($1,$2,$3,$4,$5,1)`,[workerId,p.workspace,projectOwner,child.manifest.name,child.manifest.kind]);
           await client.query('INSERT INTO hambaft_workers.project_capabilities(project_id,key,worker_id) VALUES($1,$2,$3)',
             [projectId,key,workerId]);
         }
@@ -127,9 +143,11 @@ export function makeWorkerProjects({ pool, policy, runner, priorOperation, remem
     } finally { client.release(); }
   }
   async function restore(p,id,input) {
-    const snapshot = await get(p,id,version(input.version));
-    return publish(p,{ manifest:snapshot.manifest, files:snapshot.files, expectedVersion:input.expectedVersion,
+    const project=await sharing.projectAccess(p,id);
+    if (!project.can_manage) throw new Problem(403,'worker_denied');
+    const saved = await snapshot(p,id,version(input.version),false);
+    return publish(p,{ manifest:saved.manifest, files:saved.files, expectedVersion:input.expectedVersion,
       idempotencyKey:input.idempotencyKey },id);
   }
-  return { get, list, build, publish, restore };
+  return { get, list, summary, build, publish, restore };
 }

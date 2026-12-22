@@ -19,7 +19,7 @@ interface WorkerSettingsPanelProps {
 }
 
 type Worker = { id: string; name: string; kind: string; current_version: number; shared: boolean; can_manage: boolean;
-  project_id?:string | null; project_name?:string | null; project_version?:number | null };
+  is_owner?:boolean; can_read_source?:boolean; project_id?:string | null; project_name?:string | null; project_version?:number | null };
 type Job = { id: string; worker_id: string; enabled: boolean; kind: string; last_error: string | null; admin_paused: boolean };
 
 export function WorkerSettingsPanel({ workspaceId, onManageAIAccount, onClose, onDirtyChange, visible = true }: WorkerSettingsPanelProps) {
@@ -185,12 +185,12 @@ export function WorkerSettingsPanel({ workspaceId, onManageAIAccount, onClose, o
                   </td>
                   <td className='px-3 py-3 text-text-secondary max-md:px-0 max-md:py-1'>
                     <span className='hidden text-xs max-md:block'>{t('workerSettings.access')}</span>
-                    {t(worker.can_manage ? 'workerSettings.owner' : 'workerSettings.sharedWithYou')}
+                    {t((worker.is_owner ?? worker.can_manage) ? 'workerSettings.owner' : worker.can_manage ? 'workerProjects.memberManage' : 'workerSettings.sharedWithYou')}
                   </td>
-                  <td className='px-3 py-3 max-md:self-end max-md:px-0 max-md:py-1'>{worker.can_manage && <Button variant='ghost' size='sm'
-                    onClick={() => openEditor(worker.id, true)} aria-label={t('workerSettings.manageWorker', { name: worker.name })}>
-                    {t('workerSettings.manage')}
-                  </Button>}</td>
+                  <td className='px-3 py-3 max-md:self-end max-md:px-0 max-md:py-1'><Button variant='ghost' size='sm'
+                    onClick={() => openEditor(worker.id, true)} aria-label={t(worker.can_manage && worker.can_read_source!==false ? 'workerSettings.manageWorker' : 'workerProjects.openWorker', { name: worker.name })}>
+                    {t(worker.can_manage && worker.can_read_source!==false ? 'workerSettings.manage' : 'workerProjects.openConnection')}
+                  </Button></td>
                 </tr>)}</tbody>
               </table>
             </div> : <p className='rounded-md border border-border-primary p-4 text-sm text-text-secondary'>

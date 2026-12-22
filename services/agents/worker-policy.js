@@ -104,5 +104,5 @@ export function makeWorkerPolicy({ pool, auth }) {
     } finally { client.release(); }
   }
 
-  return { status, requireEnabled, set, owner, creationAccess, requireCreate, lockCreation, creationSettings, setCreation };
+  return { status, requireEnabled, set, owner, members, creationAccess, requireCreate, lockCreation, creationSettings, setCreation };
 }

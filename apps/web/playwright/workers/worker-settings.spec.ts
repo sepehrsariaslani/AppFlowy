@@ -7,9 +7,12 @@ const webhookId = '44444444-4444-4444-8444-444444444444';
 const syncId = '55555555-5555-4555-8555-555555555555';
 const databaseId = '66666666-6666-4666-8666-666666666666';
 
-async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark') {
+async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark', sharing?:'owner'|'connect') {
   const projectRequests:Array<{path:string;body:unknown}> = [];
   const syncRequests:Array<{path:string;body:unknown}> = [];
+  const sharingRequests:Array<{path:string;body:unknown}> = [];
+  const memberId='77777777-7777-4777-8777-777777777777';
+  let grants:unknown[]=[], shareRevision=0;
   let project: { manifest:unknown;files:unknown } | undefined;
   const capabilities = { tool:{id:toolId,version:1,kind:'tool'},webhook:{id:webhookId,version:1,kind:'webhook'} };
   await page.addInitScript(() => {
@@ -48,8 +51,19 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
     const path = new URL(route.request().url()).pathname.split('/').slice(4).join('/');
     let body: unknown = [];
     if (path === 'workers/definitions' && route.request().method() === 'GET') body = [
-      { id:workerId, name:'Alpha', kind:'tool', current_version:2, can_manage:true, shared:false, source_shared:false },
+      { id:workerId, name:'Alpha', kind:'tool', current_version:2, can_manage:sharing!=='connect', shared:false, source_shared:false,
+        ...(sharing ? {is_owner:sharing==='owner',can_read_source:sharing==='owner'} : {}) },
     ];
+    if (path === 'workers/definitions/' + workerId + '/members') {
+      if (route.request().method()==='POST') {
+        const input=route.request().postDataJSON() as {grants:unknown[]};
+        sharingRequests.push({path,body:input}); grants=input.grants; shareRevision++;
+        body={revision:shareRevision};
+      } else body={revision:shareRevision,grants,members:[{id:memberId,name:'Bob',owner:false}]};
+    }
+    if (path === 'workers/run/' + workerId) {
+      sharingRequests.push({path,body:route.request().postDataJSON()}); body={result:'ok'};
+    }
     if (path === 'workers/definitions' && route.request().method() === 'POST') {
       syncRequests.push({path,body:route.request().postDataJSON()}); body={id:syncId,version:1};
     }
@@ -87,7 +101,7 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
     await route.fulfill({ json:body });
   });
   await page.goto('/worker-settings-test-host?lang=' + language + '&mode=' + mode,{waitUntil:'commit'});
-  return { projectRequests,syncRequests };
+  return { projectRequests,syncRequests,sharingRequests };
 }
 
 test('worker editing and workspace controls stay inside settings', async ({ page }, testInfo) => {
@@ -179,4 +193,40 @@ test('configures paginated sync and previews or resets from settings', async ({p
   await frame.getByRole('button',{name:'Reset sync cursor'}).click();
   await expect.poll(()=>syncRequests.length).toBe(3);
   expect(syncRequests[2].body).toMatchObject({binding:'source',databaseId,confirm:true});
+});
+
+test('owners grant and revoke member access inside settings',async ({page})=>{
+  test.setTimeout(180_000);
+  const {sharingRequests}=await openSettings(page,'en','light','owner');
+  await page.getByRole('button',{name:'Manage Alpha'}).click({timeout:120000});
+  const frame=page.frameLocator('iframe[title="Worker Studio"]:visible');
+  await expect(frame.getByRole('heading',{name:'Workspace member access'})).toBeVisible();
+  await frame.getByRole('combobox',{name:'Add a member'}).click();
+  await frame.getByRole('option',{name:'Bob'}).click();
+  await frame.getByRole('combobox',{name:'Access level'}).click();
+  await frame.getByRole('option',{name:'Manage and deploy'}).click();
+  await frame.getByRole('checkbox',{name:'Allow reading source code'}).check();
+  await frame.getByRole('button',{name:'Save access'}).click();
+  await frame.getByRole('button',{name:'Save access'}).last().click();
+  await expect.poll(()=>sharingRequests.length).toBe(1);
+  expect(sharingRequests[0].body).toMatchObject({revision:0,confirm:true,grants:[
+    {user_id:'77777777-7777-4777-8777-777777777777',level:'manage',source_access:true}]});
+  await frame.getByRole('button',{name:'Remove access'}).click();
+  await frame.getByRole('button',{name:'Save access'}).click();
+  await frame.getByRole('button',{name:'Save access'}).last().click();
+  await expect.poll(()=>sharingRequests.length).toBe(2);
+  expect(sharingRequests[1].body).toMatchObject({revision:1,grants:[]});
+});
+
+test('connected members can run without opening source or the editor',async ({page})=>{
+  test.setTimeout(180_000);
+  const {sharingRequests}=await openSettings(page,'fa','dark','connect');
+  await page.getByRole('button',{name:'باز کردن Alpha'}).click({timeout:120000});
+  const frame=page.frameLocator('iframe[title="استودیوی ورکر"]:visible');
+  await expect(frame.getByRole('tab',{name:'اجرا و کارها'})).toHaveAttribute('aria-selected','true');
+  await expect(frame.getByRole('tab',{name:'ویرایش',exact:true})).toHaveCount(0);
+  await expect(frame.getByRole('button',{name:'نمایش کد'})).toHaveCount(0);
+  await frame.getByRole('button',{name:'اجرا',exact:true}).click();
+  await expect.poll(()=>sharingRequests.length).toBe(1);
+  expect(sharingRequests[0].path).toBe('workers/run/'+workerId);
 });

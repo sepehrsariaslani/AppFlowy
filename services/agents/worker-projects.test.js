@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeWorkerProjects } from './worker-projects.js';
+import { makeWorkerSharing } from './worker-sharing.js';
 
 const owner = { workspace:'11111111-1111-4111-8111-111111111111', user:'22222222-2222-4222-8222-222222222222' };
 const other = { ...owner, user:'33333333-3333-4333-8333-333333333333' };
@@ -18,6 +19,16 @@ function fixture() {
     if (sql === 'BEGIN') { backup=structuredClone(state); return result([]); }
     if (sql === 'COMMIT') { backup=undefined; return result([]); }
     if (sql === 'ROLLBACK') { state=backup; backup=undefined; return result([]); }
+    if (sql.startsWith('SELECT p.*,g.level,g.source_access')) {
+      const row=state.projects.get(a);
+      return result(row && row.workspace_id===b ? [{...row,level:null,source_access:null}] : []);
+    }
+    if (sql.startsWith('SELECT id FROM hambaft_workers.projects')) {
+      const row=state.projects.get(a); return result(row && row.workspace_id===b ? [{id:a}] : []);
+    }
+    if (sql.startsWith('SELECT owner_id FROM hambaft_workers.projects')) {
+      const row=state.projects.get(a); return result(row ? [{owner_id:row.owner_id}] : []);
+    }
     if (sql.startsWith('SELECT * FROM hambaft_workers.projects')) {
       const row=state.projects.get(a);
       return result(row && row.workspace_id===b && row.owner_id===c ? [row] : []);
@@ -72,7 +83,8 @@ function fixture() {
   const rememberOperation=async(_client,_p,_op,_key,prior,value)=>{
     if (prior) state.operations.set(prior.key,{request:prior.request,result:value});
   };
-  const service=makeWorkerProjects({pool,policy,runner,priorOperation,rememberOperation});
+  const sharing=makeWorkerSharing({pool,policy});
+  const service=makeWorkerProjects({pool,policy,sharing,runner,priorOperation,rememberOperation});
   return {service,get state(){return state;},builds,
     allow:value=>{allowed=value;},fail:value=>{failVersion=value;}};
 }

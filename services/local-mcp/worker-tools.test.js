@@ -64,3 +64,34 @@ test('sync tools use scoped routes and require confirmation for resetting',async
   assert.deepEqual(requests[1].body,{bindings:{target:id},input:{}});
   assert.deepEqual(requests[2].body,{binding:'target',databaseId:id,confirm:true});
 });
+
+test('member tools scope the subject and require confirmation and valid grants',async()=>{
+  const requests=[], session={workspace_id:id}, config={agentsUrl:'http://hambaft_agents:8030'};
+  const fetchImpl=async(url,options)=>{
+    requests.push({url,method:options.method,body:options.body && JSON.parse(options.body)});
+    return new Response('{"revision":1}');
+  };
+  for (const name of ['get_worker_members','set_worker_members'])
+    assert.ok(MANAGEMENT_TOOLS.includes(name) && isWorkerTool(name));
+  await executeWorkerTool('get_worker_members',{id,type:'project'},session,config,'caller',fetchImpl);
+  const input={id,type:'worker',revision:0,grants:[{user_id:id,level:'manage',source_access:false}],confirm:true};
+  await assert.rejects(executeWorkerTool('set_worker_members',{...input,confirm:false},session,config,'caller',fetchImpl),
+    {code:'VALIDATION_ERROR'});
+  await assert.rejects(executeWorkerTool('set_worker_members',{...input,grants:[...input.grants,...input.grants]},
+    session,config,'caller',fetchImpl),{code:'VALIDATION_ERROR'});
+  await executeWorkerTool('set_worker_members',input,session,config,'caller',fetchImpl);
+  assert.ok(requests[0].url.endsWith('/projects/'+id+'/members'));
+  assert.ok(requests[1].url.endsWith('/definitions/'+id+'/members'));
+  assert.deepEqual(requests[1].body,{revision:0,grants:input.grants,confirm:true});
+});
+
+test('project summary returns capability metadata without requesting source',async()=>{
+  let requested;
+  const result=await executeWorkerTool('get_worker_project_summary',{id},{workspace_id:id},
+    {agentsUrl:'http://hambaft_agents:8030'},'caller',async url=>{
+      requested=url; return new Response('{"version":2,"capabilities":{}}');
+    });
+  assert.ok(MANAGEMENT_TOOLS.includes('get_worker_project_summary'));
+  assert.ok(requested.endsWith('/projects/'+id+'/summary'));
+  assert.equal(result.version,2);
+});

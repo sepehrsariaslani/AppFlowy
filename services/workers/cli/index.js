@@ -12,6 +12,7 @@ import { cliText, cliError, formatCliError } from './messages.js';
 const { values, positionals } = parseArgs({ allowPositionals:true, options:{
   kind:{type:'string',default:'tool'}, example:{type:'string'}, id:{type:'string'}, version:{type:'string'},
   'target-type':{type:'string'}, 'target-id':{type:'string'}, placement:{type:'string'}, 'row-id':{type:'string'}, port:{type:'string',default:'8041'},
+  members:{type:'boolean'}, project:{type:'boolean'}, grants:{type:'string'},
   shared:{type:'boolean'}, private:{type:'boolean'}, bundle:{type:'boolean'}, json:{type:'boolean'}, from:{type:'string'}, to:{type:'string'},
   input:{type:'string'}, body:{type:'string'}, 'body-file':{type:'string'}, workspace:{type:'string'}, url:{type:'string'},
   capability:{type:'string'},
@@ -287,16 +288,27 @@ async function main() {
     return print(result);
   }
   if (!validId(id)) throw cliError('workerId');
+  if (command==='share' && values.members) {
+    const route=(values.project || meta.type==='project' ? 'projects/' : 'definitions/') + id + '/members';
+    if (values.grants===undefined) return print(await api(route));
+    if (!values.confirm) throw cliError('memberSharing');
+    let data;
+    try { data=JSON.parse(await readFile(path.resolve(values.grants),'utf8')); } catch { throw cliError('memberSharing'); }
+    if (!Number.isSafeInteger(data?.revision) || data.revision<0 || !Array.isArray(data.grants) || data.grants.length>500 ||
+        data.grants.some(g=>!validId(g?.user_id) || !['connect','manage'].includes(g.level) || typeof g.source_access!=='boolean'))
+      throw cliError('memberSharing');
+    return print(await api(route,'POST',{revision:data.revision,grants:data.grants,confirm:true}));
+  }
   if (meta.type==='project' || values.capability) {
     if (command==='rollback') {
-      const current=await api('projects/' + id);
+      const current=await api('projects/' + id + '/summary');
       const result=await api('projects/' + id + '/restore','POST',{
         version:Number(values.version),expectedVersion:current.version,idempotencyKey:randomUUID(),
       });
       if (meta.id===id) await writeFile(path.join(dir,'.hambaft.json'),pretty({...result,type:'project'}) + '\n');
       return print(result);
     }
-    const current=await api('projects/' + id);
+    const current=await api('projects/' + id + '/summary');
     const cap=current.capabilities[values.capability];
     if (!values.capability || !cap) throw cliError('projectCapability');
     if (command==='run') {
@@ -318,7 +330,8 @@ async function main() {
     return print(await api('definitions/' + id + '/share','POST',{shared:Boolean(values.shared)}));
   }
   if (command==='rollback') {
-    const currentVersion=meta.id===id ? meta.version : (await api('definitions/' + id)).version;
+    const currentVersion=meta.id===id ? meta.version : (await api('definitions')).find(worker=>worker.id===id)?.current_version;
+    if (!Number.isSafeInteger(currentVersion) || currentVersion<1) throw cliError('workerId');
     const result=await api('definitions/' + id + '/rollback','POST',{
       version:Number(values.version),expectedVersion:currentVersion,
     });

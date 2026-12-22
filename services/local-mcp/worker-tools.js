@@ -16,7 +16,16 @@ export const workerDefinitions = [
   spec('list_worker_runs','گزارش اجراهای متعلق به کاربر را می‌خواند.','read',{},[]),
   spec('share_worker','اشتراک ورکر متعلق به کاربر را در فضای کاری تغییر می‌دهد.','write',
     { id:uuid, shared:{type:'boolean'} },['id','shared']),
+  spec('get_worker_members','دسترسی اعضای منتخب ورکر یا پروژه را می‌خواند.','read',
+    {id:uuid,type:{type:'string',enum:['worker','project']}},['id','type']),
+  spec('set_worker_members','دسترسی اعضای منتخب را با تأیید و شمارهٔ نسخه تغییر می‌دهد.','write',
+    {id:uuid,type:{type:'string',enum:['worker','project']},revision:{type:'integer',minimum:0},
+      grants:{type:'array',maxItems:500,items:{type:'object',properties:{user_id:uuid,
+        level:{type:'string',enum:['connect','manage']},source_access:{type:'boolean'}},
+        required:['user_id','level','source_access'],additionalProperties:false}},confirm:{type:'boolean'}},
+    ['id','type','revision','grants','confirm']),
   spec('list_worker_projects','پروژه‌های ورکر متعلق به کاربر را می‌خواند.','read',{},[]),
+  spec('get_worker_project_summary','مشخصات و شناسهٔ قابلیت‌های پروژه را بدون کد می‌خواند.','read',{id:uuid},['id']),
   spec('get_worker_project','منبع و قابلیت‌های نسخهٔ پروژهٔ ورکر را می‌خواند.','read',
     { id:uuid, version:{type:'integer',minimum:1} },['id']),
   spec('deploy_worker_project','قابلیت‌های نام‌دار پروژهٔ ورکر را در یک نسخه منتشر می‌کند. برای تلاش مجدد همان کلید را بفرستید.','write',
@@ -56,12 +65,25 @@ export async function executeWorkerTool(name,args,session,config,token,fetchImpl
       !/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(args.binding) || typeof args.databaseId!=='string' ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(args.databaseId)))
     throw new ToolError('VALIDATION_ERROR','بازنشانی به اتصال، پایگاه معتبر و تأیید صریح نیاز دارد.');
+  if (['get_worker_members','set_worker_members'].includes(name) && !['worker','project'].includes(args.type))
+    throw new ToolError('VALIDATION_ERROR','نوع دسترسی معتبر نیست.');
+  if (name==='set_worker_members' && (args.confirm!==true || !Number.isSafeInteger(args.revision) || args.revision<0 ||
+      !Array.isArray(args.grants) || args.grants.length>500 || args.grants.some(g=>!g ||
+        typeof g.user_id!=='string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(g.user_id) ||
+        !['connect','manage'].includes(g.level) || typeof g.source_access!=='boolean' ||
+        Object.keys(g).some(k=>!['user_id','level','source_access'].includes(k))) ||
+      new Set(args.grants.map(g=>g.user_id.toLowerCase())).size!==args.grants.length))
+    throw new ToolError('VALIDATION_ERROR','تغییر دسترسی به تأیید و فهرست معتبر اعضا نیاز دارد.');
+  const memberPath=(args.type==='project' ? 'projects/' : 'definitions/') + id + '/members';
   const routes = {
     list_workers:['definitions','GET'], get_worker:['definitions/' + id,'GET'],
     deploy_worker:[id ? 'definitions/' + id : 'definitions',id ? 'PUT' : 'POST',
       { ...args.package, ...(id ? { expectedVersion:args.expectedVersion } : {}) }],
     run_worker:['run/' + id,'POST',{ version:args.version, input:args.input ?? {}, bindings:args.bindings }],
     list_worker_runs:['runs','GET'], share_worker:['definitions/' + id + '/share','POST',{ shared:args.shared }],
+    get_worker_members:[memberPath,'GET'], set_worker_members:[memberPath,'POST',
+      {revision:args.revision,grants:args.grants,confirm:true}],
+    get_worker_project_summary:['projects/' + id + '/summary','GET'],
     list_worker_projects:['projects','GET'], get_worker_project:['projects/' + id,'GET'],
     deploy_worker_project:[id ? 'projects/' + id : 'projects',id ? 'PUT' : 'POST',
       {...args.package,...(id ? {expectedVersion:args.expectedVersion} : {}),idempotencyKey:args.idempotencyKey}],

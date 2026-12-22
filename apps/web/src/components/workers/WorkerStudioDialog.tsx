@@ -40,6 +40,10 @@ const projectLabels = [
   'removeBindingNotice','removeOriginNotice',
   'syncSettings','syncMode','syncMode_legacy','syncMode_incremental','syncMode_replace','syncNeedsWrite',
   'syncReplaceNotice','syncAllowDelete','syncDeleteNotice','syncContractNotice','syncCycles','syncReset','syncResetNotice','syncPreview',
+  'memberAccess','memberAccessNotice','memberLoading','memberLoadError','memberSearch','memberAdd','memberEmpty',
+  'memberEmptyGrants','memberLevel','memberConnect','memberManage','memberSource','memberRemove','memberSave',
+  'memberReload','memberDiscard','memberConfirm','memberConfirmNotice','memberCancel','memberConflict','memberSaveError',
+  'openConnection','sourceView','connectionNotice',
   'syncNoCycles','syncPhase_idle','syncPhase_pages','syncPhase_sweep','syncPhase_unknown','syncPages','syncVersion','syncUpdated',
 ] as const;
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -122,6 +126,12 @@ async function studioRequest(workspace: string, operation: string, value: unknow
     case 'deploy': return v.id ? call('definitions/' + id(v.id),'PUT',{ ...(record(v.package) ? v.package : {}), expectedVersion:v.expectedVersion })
       : call('definitions','POST',v.package);
     case 'share': return call('definitions/' + id(v.id) + '/share','POST',{ shared:v.shared });
+    case 'memberAccessGet':
+    case 'memberAccessSet': {
+      if (v.type !== 'worker' && v.type !== 'project') throw new Error();
+      const path=(v.type==='worker' ? 'definitions/' : 'projects/') + id(v.id) + '/members';
+      return operation==='memberAccessGet' ? call(path) : call(path,'POST',v);
+    }
     case 'shareSource': return call('definitions/' + id(v.id) + '/share-source','POST',{ shared:v.shared });
     case 'rollback': return call('definitions/' + id(v.id) + '/rollback','POST',{ version:v.version,expectedVersion:v.expectedVersion });
     case 'run': return call('run/' + id(v.id),'POST',{ version:v.version,bindings:v.bindings,input:v.input });

@@ -151,3 +151,16 @@ BEGIN
     UPDATE hambaft_workers.definitions SET source_shared=shared;
   END IF;
 END $$;
+ALTER TABLE hambaft_workers.definitions ADD COLUMN IF NOT EXISTS share_revision bigint NOT NULL DEFAULT 0;
+ALTER TABLE hambaft_workers.projects ADD COLUMN IF NOT EXISTS share_revision bigint NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS hambaft_workers.worker_member_grants (
+  worker_id uuid NOT NULL REFERENCES hambaft_workers.definitions(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL, level text NOT NULL CHECK (level IN ('connect','manage')),
+  source_access boolean NOT NULL DEFAULT false, PRIMARY KEY(worker_id,user_id)
+);
+CREATE TABLE IF NOT EXISTS hambaft_workers.project_member_grants (
+  project_id uuid NOT NULL REFERENCES hambaft_workers.projects(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL, level text NOT NULL CHECK (level IN ('connect','manage')),
+  source_access boolean NOT NULL DEFAULT false, PRIMARY KEY(project_id,user_id)
+);
+ALTER TABLE hambaft_workers.runs ADD COLUMN IF NOT EXISTS member_required boolean NOT NULL DEFAULT false;

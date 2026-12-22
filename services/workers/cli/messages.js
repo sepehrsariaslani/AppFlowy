@@ -1,5 +1,6 @@
 const messages = {
   en: {
+    memberSharing:'Provide a valid grants JSON file and --confirm to change member access.',
     syncConfirm:'Specify the required binding, database or job and use --confirm for this operation.',
     syncInterval:'Use an interval from 60 to 31536000 seconds.',
     projectType:'The deployed worker type differs from this directory. Use a new directory.',
@@ -37,6 +38,7 @@ const messages = {
     previewUpdated:'پیش‌نمایش به‌روز شد', buildVerified:'ساخت بررسی شد', preview:'پیش‌نمایش',
     usage:'روش استفاده: hambaft init|dev|deploy|list|run|logs|share|rollback [directory] [--bundle] [--json] [options]؛ hambaft api METHOD /api/<مسیر-فضای-کاری> [--body JSON | --body-file PATH|-]؛ hambaft skills analytics [--from YYYY-MM-DD --to YYYY-MM-DD]',
     workerId:'گزینهٔ --id را مشخص کنید یا ابتدا پروژه را منتشر کنید.',
+    memberSharing:'برای تغییر دسترسی اعضا، فایل JSON معتبر و گزینهٔ --confirm را وارد کنید.',
     sharing:'فقط یکی از گزینه‌های --shared و --private را انتخاب کنید.',
     worker_denied:'دسترسی رد شد. مجوزهای فضای کاری و پایگاه را بررسی کنید.',
     worker_runner_unavailable:'اجرای ایزوله در دسترس نیست. پیکربندی آن را بررسی کنید.',

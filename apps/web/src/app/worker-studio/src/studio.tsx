@@ -14,6 +14,7 @@ import { ChatGPTModelSelector, type ChatGPTSelectorStatus } from '../../../compo
 import { browserKind, capabilitySource, editProject, projectCapabilityPackage, projectFiles, projectManifest, projectStarter,
   validCapabilityKey, validProjectFile, type ProjectCapability, type ProjectPublication, type ProjectResult, type PublishedCapability } from './project-editor';
 import { ProjectCapabilitySettings } from './project-capability-settings';
+import { MemberAccess } from './member-access';
 import { SyncProgressList, SyncSettings, type SyncProgress } from './sync-settings';
 
 export type StudioInit = {
@@ -24,8 +25,9 @@ export type StudioInit = {
   projectLabels?: Record<string,string>;
 };
 type Definition = { id: string; name: string; kind: string; current_version: number; shared: boolean;
-  source_shared: boolean; can_manage: boolean; project_id?:string | null };
-type ProjectSummary = { id:string; name:string; current_version:number };
+  source_shared: boolean; can_manage: boolean; is_owner?:boolean; can_read_source?:boolean;
+  manifest?:BrowserManifest; project_id?:string | null };
+type ProjectSummary = { id:string; name:string; current_version:number; is_owner?:boolean; can_manage?:boolean; can_read_source?:boolean };
 type Request = (operation: string, value?: unknown) => Promise<unknown>;
 
 export function request(operation: string, value?: unknown): Promise<unknown> {
@@ -122,7 +124,9 @@ export function Studio({ init }: { init: StudioInit }) {
   const l = (key: string) => init.labels[key] || key;
   const pl = (key: string) => init.projectLabels?.[key] || key;
   const [section,setSection] = useState<'editor'|'execution'|'connections'>('editor');
-  const showEditor = !init.workspaceSettings || section === 'editor';
+  const [connectionOnly,setConnectionOnly]=useState(false);
+  const [shareDirty,setShareDirty]=useState(false);
+  const showEditor = !connectionOnly && (!init.workspaceSettings || section === 'editor');
   const showExecution = !init.workspaceSettings || section === 'execution';
   const showConnections = !init.workspaceSettings || section === 'connections';
   const [definitions,setDefinitions] = useState<Definition[]>([]);
@@ -174,7 +178,7 @@ export function Studio({ init }: { init: StudioInit }) {
   const [prompt,setPrompt] = useState('');
   const [baseline,setBaseline] = useState(() => ({ source:pretty(starter()), prompt:'' }));
   const sourceDirty = source !== baseline.source;
-  const dirty = sourceDirty || prompt !== baseline.prompt;
+  const dirty = sourceDirty || shareDirty || prompt !== baseline.prompt;
   useEffect(() => {
     if (init.workspaceSettings) parent.postMessage({ type:'worker-studio-dirty', dirty }, location.origin);
   }, [dirty, init.workspaceSettings]);
@@ -199,12 +203,17 @@ export function Studio({ init }: { init: StudioInit }) {
     } catch { return undefined; }
   },[source,projectMode,project,activeKey]);
   const syncManifest = useMemo((): ProjectCapability | undefined => {
+    if (connectionOnly) {
+      const value=definitions.find(d=>d.id===selected)?.manifest as ProjectCapability | undefined;
+      return value?.kind==='sync' ? value : undefined;
+    }
     if (projectMode) return project?.capabilities[activeKey]?.kind==='sync' ? project.capabilities[activeKey] : undefined;
     try {
       const value=(JSON.parse(source) as {manifest?:ProjectCapability}).manifest;
       return value?.kind==='sync' && typeof value.entry==='string' ? value : undefined;
     } catch { return undefined; }
-  },[source,projectMode,project,activeKey]);
+  },[source,projectMode,project,activeKey,connectionOnly,definitions,selected]);
+  const executionManifest=connectionOnly ? definitions.find(d=>d.id===selected)?.manifest : manifest;
   const boundDatabases = useMemo((): Record<string,string> => {
     try {
       const value=JSON.parse(bindings) as Record<string,string>;
@@ -300,7 +309,7 @@ export function Studio({ init }: { init: StudioInit }) {
     finally { if (current === owner.current) setBusy(false); }
   };
   const refresh = async () => {
-    const list = (await rpc('list') as Definition[]).filter(d => d.can_manage || d.source_shared);
+    const list = await rpc('list') as Definition[];
     setDefinitions(list);
     try {
       setProjects(await rpc('projectList') as ProjectSummary[]);
@@ -345,7 +354,7 @@ export function Studio({ init }: { init: StudioInit }) {
     setSource(next); setBaseline({ source:next, prompt });
   };
   const load = (id: string) => {
-    if (sourceDirty && !window.confirm(l('discardDraftNotice'))) return;
+    if ((sourceDirty || shareDirty) && !window.confirm(l('discardDraftNotice'))) return;
     void run(() => loadDefinition(id));
   };
   useEffect(() => {
@@ -353,8 +362,11 @@ export function Studio({ init }: { init: StudioInit }) {
     void run(async () => {
       const list = await refresh();
       if (!active || !init.workerId) return;
-      if (!list.some(d => d.id === init.workerId && d.can_manage)) { setError(true); return; }
-      await loadDefinition(init.workerId);
+      const item=list.find(d=>d.id===init.workerId);
+      if (!item) { setError(true); return; }
+      if (!item.can_manage || item.can_read_source===false) {
+        setConnectionOnly(true); setSection('execution'); setSelected(item.id); setVersion(item.current_version); setKind(item.kind);
+      } else await loadDefinition(init.workerId);
     });
     return () => { active = false; owner.current++; };
   }, [init.workerId]);
@@ -391,8 +403,10 @@ export function Studio({ init }: { init: StudioInit }) {
     </LayoutHeader>} content={<LayoutContent isScrollable={false} padding={2}>
     <VStack gap={4}>
       {init.workspaceSettings && <TabList role='tablist' aria-label={l('studio')} value={section}
-        onChange={value => { if (value === 'editor' || value === 'execution' || value === 'connections') setSection(value); }}>
-        <Tab value='editor' label={l('editorTab')} panelId='worker-editor-panel' />
+        onChange={value => { if (value !== 'editor' && value !== 'execution' && value !== 'connections') return;
+          if (shareDirty && value!==section && !window.confirm(l('discardDraftNotice'))) return;
+          setShareDirty(false); setSection(value); }}>
+        {!connectionOnly && <Tab value='editor' label={l('editorTab')} panelId='worker-editor-panel' />}
         <Tab value='execution' label={l('executionTab')} panelId='worker-execution-panel' />
         <Tab value='connections' label={l('connections')} panelId='worker-connections-panel' />
       </TabList>}
@@ -407,8 +421,8 @@ export function Studio({ init }: { init: StudioInit }) {
           onChange={changeName} isDisabled={!manifest || busy} />}
         <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')} label={l('component')}
           options={[{ value:'',label:l('newWorker') },{ value:'newProject',label:pl('newProject') },
-            ...projects.map(p => ({ value:'project:' + p.id,label:p.name })),
-            ...definitions.filter(d => !d.project_id).map(d => ({ value:d.id,label:d.name }))]}
+            ...projects.filter(p=>p.can_manage!==false && p.can_read_source!==false).map(p => ({ value:'project:' + p.id,label:p.name })),
+            ...definitions.filter(d => !d.project_id && d.can_manage && d.can_read_source!==false).map(d => ({ value:d.id,label:d.name }))]}
           value={projectMode ? projectId ? 'project:' + projectId : 'newProject' : selected}
           onChange={v => void load(v ?? '')} isDisabled={busy} />
         {projectListError && <Banner title={pl('projectListError')} status='error' />}
@@ -490,12 +504,12 @@ export function Studio({ init }: { init: StudioInit }) {
           onClick={() => setAdvanced(value => !value)} />}
         <HStack gap={2}>
           <Button label={l('publish')} variant='primary' isLoading={busy} onClick={() => void publish()} />
-          {selected && <Button label={l('share')} onClick={() => {
+          {!projectMode && selected && definitions.find(d=>d.id===selected)?.is_owner!==false && <Button label={l('share')} onClick={() => {
             if (window.confirm(l('shareComponentNotice'))) void run(async () => {
               await rpc('share',{ id:selected,shared:!definitions.find(d => d.id===selected)?.shared }); await refresh();
             });
           }} />}
-          {!projectMode && selected && definitions.find(d => d.id === selected)?.shared && <Button label={l('shareSource')} onClick={() => {
+          {!projectMode && selected && definitions.find(d=>d.id===selected)?.is_owner!==false && definitions.find(d => d.id === selected)?.shared && <Button label={l('shareSource')} onClick={() => {
             if (window.confirm(l('shareSourceNotice'))) void run(async () => {
               await rpc('shareSource',{id:selected,shared:!definitions.find(d => d.id === selected)?.source_shared}); await refresh();
             });
@@ -503,6 +517,10 @@ export function Studio({ init }: { init: StudioInit }) {
           {projectId ? <Button label={l('reload')} onClick={() => void load('project:' + projectId)} />
             : selected && <Button label={l('reload')} onClick={() => void load(selected)} />}
         </HStack>
+        {projectMode && projectId && projects.find(p=>p.id===projectId)?.is_owner===true &&
+          <MemberAccess key={'project:'+projectId} type='project' id={projectId} l={pl} onDirty={setShareDirty} />}
+        {!projectMode && selected && definitions.find(d=>d.id===selected)?.is_owner===true &&
+          <MemberAccess key={'worker:'+selected} type='worker' id={selected} l={pl} onDirty={setShareDirty} />}
         {(selected || projectId) && <HStack gap={2}>
           <TextInput label={l('version')} value={rollback} onChange={setRollback} />
           <Button label={l('rollback')} onClick={() => void run(async () => {
@@ -597,9 +615,18 @@ export function Studio({ init }: { init: StudioInit }) {
       {showExecution && <div id='worker-execution-panel' role={init.workspaceSettings ? 'tabpanel' : undefined}
         aria-label={init.workspaceSettings ? l('executionTab') : undefined}>
       <VStack gap={4}>
+      {connectionOnly && <Card><VStack gap={3}>
+        <Text>{pl('connectionNotice')}</Text>
+        <Selector label={l('component')} value={selected} options={definitions.map(d=>({value:d.id,label:d.name}))}
+          onChange={value=>{ const item=definitions.find(d=>d.id===value); if (item) {
+            setSelected(item.id); setVersion(item.current_version); setKind(item.kind); setBindings('{}'); setInput('{}'); setOutput('');
+          } }} />
+        {definitions.find(d=>d.id===selected)?.can_read_source && <Button variant='secondary' label={pl('sourceView')}
+          onClick={()=>void show('get',{id:selected})} />}
+      </VStack></Card>}
       {selected && !['customBlock','customView','customPage'].includes(kind) && <Card><VStack gap={3}>
         <Heading level={2}>{l('run')}</Heading>
-        {syncManifest?.sync && Object.keys(syncManifest.databases ?? {}).map(name => <CatalogSelect key={name}
+        {Object.keys(executionManifest?.databases ?? {}).map(name => <CatalogSelect key={name}
           type='database' value={boundDatabases[name] ?? ''} label={name} l={l} onChange={value =>
             setBindings(pretty({...boundDatabases,[name]:value}))} />)}
         <TextArea label={l('bindings')} value={bindings} onChange={setBindings} />
