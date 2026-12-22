@@ -1,7 +1,7 @@
 ARG NODE_IMAGE=node:24-bookworm-slim
 FROM ${NODE_IMAGE}
 USER root
-RUN apt-get update && apt-get install -y --no-install-recommends libnss3 libexpat1 fonts-noto-core ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends libnss3 libexpat1 fonts-dejavu-core ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY services/agent-browser/package.json services/agent-browser/package-lock.json services/agent-browser/prepare-browser.js ./
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
