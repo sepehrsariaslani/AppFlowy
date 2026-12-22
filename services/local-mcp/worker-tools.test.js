@@ -46,3 +46,21 @@ test('project tools preserve caller scope, revision and retry key',async()=>{
   await assert.rejects(executeWorkerTool('deploy_worker_project',{package:packageValue,idempotencyKey:'bad'},
     session,config,'caller',fetchImpl),{code:'VALIDATION_ERROR'});
 });
+
+test('sync tools use scoped routes and require confirmation for resetting',async()=>{
+  const requests=[], session={workspace_id:id}, config={agentsUrl:'http://hambaft_agents:8030'};
+  const fetchImpl=async(url,options)=>{
+    requests.push({url,method:options.method,body:options.body && JSON.parse(options.body)});
+    return new Response('{"ok":true}');
+  };
+  for (const name of ['get_worker_sync_status','preview_worker_sync','reset_worker_sync'])
+    assert.ok(MANAGEMENT_TOOLS.includes(name) && isWorkerTool(name));
+  await executeWorkerTool('get_worker_sync_status',{id},session,config,'caller',fetchImpl);
+  await executeWorkerTool('preview_worker_sync',{id,bindings:{target:id}},session,config,'caller',fetchImpl);
+  await assert.rejects(executeWorkerTool('reset_worker_sync',{id,binding:'target',databaseId:id,confirm:false},
+    session,config,'caller',fetchImpl),{code:'VALIDATION_ERROR'});
+  await executeWorkerTool('reset_worker_sync',{id,binding:'target',databaseId:id,confirm:true},session,config,'caller',fetchImpl);
+  assert.ok(requests[0].url.endsWith('/sync/'+id+'/cycles'));
+  assert.deepEqual(requests[1].body,{bindings:{target:id},input:{}});
+  assert.deepEqual(requests[2].body,{binding:'target',databaseId:id,confirm:true});
+});

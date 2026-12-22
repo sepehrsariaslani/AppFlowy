@@ -99,7 +99,42 @@ await databases.update('tasks', 'ROW_ID', { FIELD_ID: true }, row.revision);
 
 برای محدودکردن نرخ، در manifest مبدأ را در `origins` و مثلاً `"pacers":{"api":{"origin":"https://api.example.com","intervalMs":1000}}` را تعریف کنید. `pacer.wait('api')` زمان انتظار را بررسی می‌کند. خود درخواست HTTP یا OAuth سهمیه را به‌صورت اتمی می‌گیرد و در صورت محدودیت رد می‌شود. زمان انتظار ممکن است با درخواست هم‌زمان تغییر کند. اجرای سرور محدودیت زمانی دارد.
 
-همگام‌سازی با `sync.reconcile(binding, records, 'incremental')` انجام می‌شود. هر رکورد `{key,cells}` دارد. حالت `replace` نیازمند `allowReplace:true` و حداکثر ۲۰ رکورد مدیریت‌شده است. پیش از بازیابی، وضعیت واقعی Cloud را بررسی کنید. در بخش نگهداری استودیو، ورودی بازیابی شامل `binding`، `databaseId`، `key`، `action` با مقدار `keep` یا `forget` و برای `keep` شناسهٔ `rowId` است. اتصال پایگاه مدیریت‌شده به `binding`، `databaseId` و `viewId` نیاز دارد. ساخت آن به `binding`، `parentId`، `name` و فهرست اختیاری `fields` نیاز دارد.
+### همگام‌سازی چندبخشی
+
+در تنظیمات ورکر همگام‌سازی، یک اتصال پایگاه با دسترسی نوشتن انتخاب کنید. نمونهٔ بخش مربوط به manifest در حالت افزایشی چنین است.
+
+```json
+{"kind":"sync","databases":{"target":"write"},"sync":{"binding":"target","mode":"incremental","allowDelete":true}}
+```
+
+تابع ورکر مکان‌نمای آخر را در `state` دریافت می‌کند و تغییرات صفحه را برمی‌گرداند. کلید هر ردیف باید شناسهٔ پایدار منبع باشد. کلیدهای `properties` شناسهٔ فیلدهای پایگاه مقصد هستند.
+
+```ts
+export default async function run({ state }: { state: { cursor?: string } | null }) {
+  const page = await fetchPage(state?.cursor);
+  return {
+    changes: page.items.map(item => ({ type:'upsert', key:item.id, properties:item.cells })),
+    hasMore: Boolean(page.nextCursor),
+    ...(page.nextCursor ? { nextState:{cursor:page.nextCursor} } : {}),
+  };
+}
+```
+
+`fetchPage` در این نمونه باید با تابع منبع خودتان جایگزین شود. هر صفحه تا ۲۰ تغییر و مکان‌نما تا ۱۶ کیلوبایت پشتیبانی می‌شود. `type:'delete'` فقط در حالت افزایشی با `allowDelete:true` پذیرفته می‌شود. برای جایگزینی کامل، `sync.mode` را `replace` و `allowReplace` را `true` کنید. حذف ردیف‌های ثبت‌شده و دیده‌نشده پس از آخرین صفحه آغاز می‌شود. تغییر هم‌زمان ردیف باعث توقف حذف می‌شود. هر چرخه حداکثر ۱۰۰۰ صفحه و ۱۰٬۰۰۰ کلید دارد.
+
+اجرای دستی کار را در صف قرار می‌دهد. پیشرفت و خطا از تنظیمات یا CLI قابل بررسی است. پیش‌نمایش فقط صفحهٔ بعد را اجرا می‌کند و به نوشتن پایگاه، تغییر وضعیت و درخواست شبکهٔ غیر `GET/HEAD` اجازه نمی‌دهد. اجرای واقعی صفحه نیز همین محدودیت‌های ابزار را دارد و تغییرات مقصد را میزبان پس از اعتبارسنجی اعمال می‌کند. برای بازنشانی مکان‌نما، کار فعال را متوقف کنید. داده و نگاشت ردیف‌ها حفظ می‌شوند. پس از خطای نامطمئن Cloud ابتدا نگاشت ناتمام را بررسی و بازیابی کنید.
+
+```bash
+hambaft sync status --id WORKER_UUID
+hambaft sync preview --id WORKER_UUID --bindings '{"target":"DATABASE_UUID"}'
+hambaft sync trigger --id WORKER_UUID --bindings '{"target":"DATABASE_UUID"}'
+hambaft sync schedule --id WORKER_UUID --bindings '{"target":"DATABASE_UUID"}' --interval 1800 --confirm
+hambaft sync pause --id WORKER_UUID --job JOB_UUID
+hambaft sync resume --id WORKER_UUID --job JOB_UUID --confirm
+hambaft sync reset --id WORKER_UUID --binding target --database DATABASE_UUID --confirm
+```
+
+ورکرهای قدیمی همچنان با `sync.reconcile(binding, records, 'incremental')` کار می‌کنند. حالت قدیمی `replace` نیازمند `allowReplace:true` و حداکثر ۲۰ رکورد مدیریت‌شده است. در بخش نگهداری استودیو، ورودی بازیابی شامل `binding`، `databaseId`، `key`، `action` با مقدار `keep` یا `forget` و برای `keep` شناسهٔ `rowId` است. اتصال پایگاه مدیریت‌شده به `binding`، `databaseId` و `viewId` نیاز دارد. ساخت آن به `binding`، `parentId`، `name` و فهرست اختیاری `fields` نیاز دارد.
 
 ## راه‌اندازی سرویس
 

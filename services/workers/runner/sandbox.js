@@ -61,7 +61,7 @@ async function start(message) {
   if (message.mode !== 'execute' || typeof message.bundle !== 'string') throw new Error('invalid_request');
   const module = await import('data:text/javascript;base64,' + Buffer.from(message.bundle).toString('base64'));
   if (typeof module.default !== 'function') throw new Error('missing_entry');
-  return await module.default({ input:message.input, kind:message.kind });
+  return await module.default({ input:message.input, kind:message.kind, state:message.state ?? null });
 }
 lines.on('line', line => {
   let message;

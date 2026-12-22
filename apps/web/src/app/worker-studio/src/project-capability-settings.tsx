@@ -8,6 +8,7 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { useState } from 'react';
 
 import { browserKind, validCapabilityKey, type ProjectCapability } from './project-editor';
+import { SyncSettings } from './sync-settings';
 
 type Labels = (key:string) => string;
 type Props = { value:ProjectCapability; onChange:(value:ProjectCapability) => void; l:Labels; platform:Labels };
@@ -120,9 +121,12 @@ export function ProjectCapabilitySettings({ value, onChange, l, platform }: Prop
       onChange={databases => {
         const properties = {...value.properties};
         const removed = Object.keys(properties).some(key => !Object.hasOwn(databases,key));
-        if (removed && !window.confirm(l('removeBindingNotice'))) return;
+        const removeSync = Boolean(value.sync && databases[value.sync.binding]!=='write');
+        if ((removed || removeSync) && !window.confirm(l('removeBindingNotice'))) return;
         for (const key of Object.keys(properties)) if (!Object.hasOwn(databases,key)) delete properties[key];
-        onChange({...value,databases,...(browser ? {properties} : {})});
+        const next={...value,databases,...(browser ? {properties} : {})};
+        if (removeSync) { delete next.sync; next.allowReplace=false; }
+        onChange(next);
       }} />
     {browser ? <>
       <Bindings title={l('pageBindings')} value={value.pages} l={l} onChange={pages => onChange({...value,pages})} />
@@ -146,8 +150,7 @@ export function ProjectCapabilitySettings({ value, onChange, l, platform }: Prop
       }} />
       <StringList title={platform('oauth')} value={value.oauth} l={l} limit={10} onChange={oauth => onChange({...value,oauth})} />
       <Pacers value={value.pacers} origins={value.origins} l={l} onChange={pacers => onChange({...value,pacers})} />
-      {value.kind === 'sync' && <CheckboxInput label={l('allowReplace')} value={value.allowReplace === true}
-        onChange={allowReplace => onChange({...value,allowReplace})} />}
+      {value.kind === 'sync' && <SyncSettings value={value} onChange={onChange} l={l} />}
     </>}
   </VStack></Card>;
 }

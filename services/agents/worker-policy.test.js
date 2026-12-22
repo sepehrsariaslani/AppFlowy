@@ -19,7 +19,7 @@ function fixture() {
     if (sql.includes('INSERT INTO hambaft_workers.workspace_policy')) {
       policies.set(params[0],params[1]); assert.equal(params[2],user); return { rowCount:1 };
     }
-    if (sql.includes("j.kind='schedule'")) return { rows:claim ? [{ id:job,principal:p }] : [] };
+    if (sql.includes("j.kind IN ('schedule','sync_run')")) return { rows:claim ? [{ id:job,principal:p,kind:'schedule' }] : [] };
     if (sql.includes("j.kind='webhook'")) return { rows:[] };
     if (sql.includes('SET lease_until=NULL')) return { rowCount:1 };
     if (sql.includes('UPDATE hambaft_workers.runs SET call_count')) return { rows:[{ principal:p,worker_id:job,version:1 }] };

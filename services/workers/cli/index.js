@@ -15,6 +15,8 @@ const { values, positionals } = parseArgs({ allowPositionals:true, options:{
   shared:{type:'boolean'}, private:{type:'boolean'}, bundle:{type:'boolean'}, json:{type:'boolean'}, from:{type:'string'}, to:{type:'string'},
   input:{type:'string'}, body:{type:'string'}, 'body-file':{type:'string'}, workspace:{type:'string'}, url:{type:'string'},
   capability:{type:'string'},
+  bindings:{type:'string'}, binding:{type:'string'}, database:{type:'string'}, job:{type:'string'},
+  interval:{type:'string'}, confirm:{type:'boolean'},
 } });
 const [command,location='.',target] = positionals;
 const dir = path.resolve(location);
@@ -91,9 +93,10 @@ async function init() {
   const browser=['customBlock','customView','customPage'].includes(kind);
   const manifest=multi ? {schemaVersion:2,name:path.basename(dir),capabilities:{
     tool:{kind:'tool',entry:'tool.ts'},webhook:{kind:'webhook',entry:'webhook.ts'},
-  }} : {name:path.basename(dir),kind,entry:'index.ts',databases:browser ? { source:'read' } : {},
+  }} : {name:path.basename(dir),kind,entry:'index.ts',databases:browser ? { source:'read' } : kind==='sync' ? {source:'write'} : {},
+    ...(kind==='sync' ? {sync:{binding:'source',mode:'incremental'}} : {}),
     secrets:[],origins:[],oauth:[]};
-  const source=browser ?
+  const source=kind==='sync' ? "export default async function run({ state }: { state: unknown }) {\n  return { changes: [], hasMore: false };\n}\n" : browser ?
     "import { databases } from '@hambaft/workers';\nexport default function mount(root: HTMLElement) {\n  return databases.subscribe('source', {}, data => {\n    root.textContent = JSON.stringify(data.rows, null, 2);\n  });\n}\n" :
     "export default async function run({ input }: { input: unknown }) {\n  return { input };\n}\n";
   const files=multi ? {'tool.ts':source,'webhook.ts':source} : {'index.ts':source};
@@ -103,7 +106,7 @@ async function init() {
   await mkdir(path.join(dir,'src')); await mkdir(path.join(dir,'types'));
   await writeFile(path.join(dir,'manifest.json'),pretty(manifest) + '\n',{flag:'wx'});
   for (const [file,contents] of Object.entries(files)) await writeFile(path.join(dir,'src',file),contents,{flag:'wx'});
-  await writeFile(path.join(dir,'bindings.json'),pretty(multi ? {tool:{},webhook:{}} : browser ? {source:''} : {}) + '\n',{flag:'wx'});
+  await writeFile(path.join(dir,'bindings.json'),pretty(multi ? {tool:{},webhook:{}} : browser || kind==='sync' ? {source:''} : {}) + '\n',{flag:'wx'});
   const types=await readFile(new URL('../sdk/index.d.ts',import.meta.url),'utf8');
   if (browser || multi) {
     const configuration={pages:{},properties:{}};
@@ -174,7 +177,7 @@ async function dev(api) {
 }
 async function main() {
   if (command==='init') return init();
-  if (!['dev','deploy','list','projects','run','logs','share','rollback','skills','api'].includes(command))
+  if (!['dev','deploy','list','projects','run','logs','share','rollback','skills','api','sync'].includes(command))
     throw cliError('usage');
   const api=configuration();
   if (command==='api') {
@@ -219,6 +222,43 @@ async function main() {
   if (command==='projects') return print(await api('projects'));
   if (command==='logs') return print(await api('runs'));
   const meta=await metadata(), id=values.id ?? meta.id, version=Number(values.version ?? meta.version);
+  if (command==='sync') {
+    if (!validId(id)) throw cliError('workerId');
+    const syncVersion=values.version === undefined ? (meta.id===id && meta.type!=='project' ? meta.version : undefined) : Number(values.version);
+    if (syncVersion!==undefined && (!Number.isSafeInteger(syncVersion) || syncVersion<1)) throw cliError('invalid_worker');
+    const action=location;
+    if (action==='status') {
+      const cycles=await api('sync/' + id + '/cycles');
+      const jobs=(await api('jobs')).filter(job => job.worker_id===id);
+      return print({cycles,jobs});
+    }
+    if (['trigger','preview','schedule'].includes(action)) {
+      let bindings,input;
+      try { bindings=JSON.parse(values.bindings ?? '{}'); input=JSON.parse(values.input ?? '{}'); }
+      catch { throw cliError('apiBody'); }
+      if (action==='preview') return print(await api('sync/' + id + '/preview','POST',{
+        version:syncVersion,bindings,input }));
+      if (action==='trigger') return print(await api('run/' + id,'POST',{version:syncVersion,bindings,input}));
+      if (!values.confirm) throw cliError('syncConfirm');
+      const intervalSeconds=Number(values.interval ?? 1800);
+      if (!Number.isSafeInteger(intervalSeconds) || intervalSeconds<60 || intervalSeconds>31536000) throw cliError('syncInterval');
+      return print(await api('jobs','POST',{workerId:id,version:syncVersion,kind:'schedule',
+        intervalSeconds,bindings,input,consent:true}));
+    }
+    if (action==='reset') {
+      if (!values.confirm || !/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(values.binding ?? '') || !validId(values.database))
+        throw cliError('syncConfirm');
+      return print(await api('sync/' + id + '/reset','POST',{binding:values.binding,databaseId:values.database,confirm:true}));
+    }
+    if (['pause','resume'].includes(action)) {
+      if (!validId(values.job) || action==='resume' && !values.confirm) throw cliError('syncConfirm');
+      const job=(await api('jobs')).find(item => item.id===values.job && item.worker_id===id &&
+        (item.kind==='schedule' || action==='pause' && item.kind==='sync_run'));
+      if (!job) throw cliError('syncConfirm');
+      return print(await api('jobs/' + values.job,'POST',{enabled:action==='resume',consent:values.confirm===true}));
+    }
+    throw cliError('usage');
+  }
   if (command==='deploy') {
     const pkg=await project();
     if (pkg.manifest.schemaVersion===2) {

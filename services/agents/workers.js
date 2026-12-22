@@ -8,6 +8,8 @@ import { Problem, requireId, hash, random } from './security.js';
 import { publicWorkerUrl, workerFetch } from './worker-http.js';
 import { makeWorkerOAuth } from './worker-oauth.js';
 import { makeWorkerSync } from './worker-sync.js';
+import { makeWorkerSyncJobs } from './worker-sync-jobs.js';
+import { syncPage } from './worker-sync-cycle.js';
 import { makeWorkerManaged } from './worker-managed.js';
 import { makeWorkerPacer } from './worker-pacer.js';
 import { makeWorkerAdmin } from './worker-admin.js';
@@ -50,6 +52,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
   const policy = makeWorkerPolicy({ pool, auth });
   const oauth = makeWorkerOAuth({ pool, auth, vault, env, requireEnabled:policy.requireEnabled });
   const sync = makeWorkerSync({ pool, auth });
+  const syncJobs = makeWorkerSyncJobs({ pool, auth, sync });
   const managed = makeWorkerManaged({ pool, auth });
   const pacer = makeWorkerPacer({ pool });
   const admin = makeWorkerAdmin({ pool, auth, policy });
@@ -302,7 +305,10 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     }
     if (!runId) denied();
     if (method === 'pacer.status') return pacer.status(p,def,args.name);
-    if (method === 'sync.reconcile') return sync.reconcile(p,def,bindings,args);
+    if (method === 'sync.reconcile') {
+      if (manifest.sync) denied();
+      return sync.reconcile(p,def,bindings,args);
+    }
     if (method === 'state.get') {
       const result = await pool.query(`SELECT value,revision FROM hambaft_workers.state
         WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3 AND key=$4`,[p.workspace,p.user,def.id,keyValue(args.key)]);
@@ -342,27 +348,33 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     }
     denied();
   }
-  async function execute(p,id,input={},bindingInput={},version) {
-    await policy.requireEnabled(p);
-    const def = await definition(p,id,false,version);
-    if (['customBlock','customView','customPage'].includes(def.kind)) denied();
-    if (def.owner_id !== p.user && def.manifest.secrets.length) denied();
-    const bindings = await authorizeBindings(p,def.manifest,bindingInput);
+  async function executeOnce(p,def,bindings,input,state,internal=false,readOnly=false) {
     const runId = randomUUID(), token = random();
     await pool.query(`INSERT INTO hambaft_workers.runs
-      (id,workspace_id,user_id,session_id,principal,worker_id,version,bindings,broker_hash,expires_at,status)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now()+interval '90 seconds','running')`,
-      [runId,p.workspace,p.user,p.session,p,def.id,def.version,bindings,hash(token)]);
+      (id,workspace_id,user_id,session_id,principal,worker_id,version,bindings,broker_hash,expires_at,status,read_only)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now()+interval '90 seconds','running',$10)`,
+      [runId,p.workspace,p.user,p.session,p,def.id,def.version,bindings,hash(token),readOnly]);
     try {
-      const response = await runner('/execute',{ bundle:def.bundle, brokerToken:token, input:safeJson(input), kind:def.kind });
-      const result = redactWorkerValue(safeJson(response.result),await secretValues(p,def));
+      const response = await runner('/execute',{ bundle:def.bundle, brokerToken:token, input:safeJson(input),
+        kind:def.kind, ...(state !== undefined ? { state:safeJson(state,16384) } : {}) });
+      const raw = safeJson(response.result);
+      const result = redactWorkerValue(raw,await secretValues(p,def));
       await pool.query("UPDATE hambaft_workers.runs SET status='completed',result=$2,broker_hash=NULL,finished_at=now() WHERE id=$1",
         [runId,JSON.stringify(result)]);
-      return { runId, result };
+      return { runId, result:internal ? raw : result };
     } catch (e) {
       await pool.query("UPDATE hambaft_workers.runs SET status='uncertain',broker_hash=NULL,finished_at=now() WHERE id=$1",[runId]);
       throw e;
     }
+  }
+  async function execute(p,id,input={},bindingInput={},version) {
+    await policy.requireEnabled(p);
+    const def = await definition(p,id,false,version);
+    if (['customBlock','customView','customPage'].includes(def.kind)) denied();
+    if (def.owner_id !== p.user && (def.manifest.secrets.length || def.manifest.sync)) denied();
+    const bindings = await authorizeBindings(p,def.manifest,bindingInput);
+    if (def.manifest.sync) return { runId:null,result:await syncJobs.enqueue(p,def,bindings,safeJson(input)) };
+    return executeOnce(p,def,bindings,input);
   }
   async function broker(token,input) {
     if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token) || typeof input.method !== 'string') denied();
@@ -371,6 +383,12 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     if (!run) denied();
     const p = run.principal, def = await definition(p,run.worker_id,false,run.version);
     await access(p);
+    if (run.read_only) {
+      const readMethods=['database.schema','database.query','database.get','state.get','secret.get','pacer.status','log'];
+      const fetchRead=['http.fetch','oauth.fetch'].includes(input.method) &&
+        ['GET','HEAD'].includes(input.args?.method ?? 'GET') && input.args?.body === undefined;
+      if (!readMethods.includes(input.method) && !fetchRead) denied();
+    }
     return rpc(p,def,run.bindings,input.method,input.args,run.id);
   }
   async function instance(p,id) {
@@ -505,16 +523,33 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
   async function tick() {
     // Claim and advance the schedule before execution. A crashed run is never replayed automatically.
     const job = (await pool.query(`UPDATE hambaft_workers.jobs SET
-      next_at=now()+(interval_seconds * interval '1 second'),lease_until=now()+interval '2 minutes'
-      WHERE id=(SELECT j.id FROM hambaft_workers.jobs j WHERE j.enabled AND j.kind='schedule' AND j.next_at<=now()
+      next_at=now()+(interval_seconds * interval '1 second'),
+      lease_until=now()+CASE WHEN kind='sync_run' THEN interval '15 minutes' ELSE interval '2 minutes' END
+      WHERE id=(SELECT j.id FROM hambaft_workers.jobs j WHERE j.enabled AND j.kind IN ('schedule','sync_run') AND j.next_at<=now()
         AND NOT EXISTS (SELECT 1 FROM hambaft_workers.workspace_policy p WHERE p.workspace_id=j.workspace_id AND NOT p.enabled)
         AND (j.lease_until IS NULL OR j.lease_until<now()) ORDER BY j.next_at FOR UPDATE SKIP LOCKED LIMIT 1)
       RETURNING *`)).rows[0];
     if (!job) return;
     try {
-      await execute(job.principal,job.worker_id,job.input,job.bindings,job.version);
-      await pool.query('UPDATE hambaft_workers.jobs SET lease_until=NULL,last_error=NULL WHERE id=$1',[job.id]);
+      if (job.kind==='sync_run') {
+        await policy.requireEnabled(job.principal);
+        const def=await definition(job.principal,job.worker_id,true,job.version);
+        const bindings=await authorizeBindings(job.principal,def.manifest,job.bindings);
+        const step=await syncJobs.process(job.principal,def,bindings,job.id,async state=>
+          (await executeOnce(job.principal,def,bindings,job.input,state,true,true)).result);
+        await pool.query(`UPDATE hambaft_workers.jobs SET lease_until=NULL,last_error=NULL,next_at=now(),
+          enabled=CASE WHEN $2 THEN enabled ELSE false END,finished_at=CASE WHEN $2 THEN NULL ELSE now() END WHERE id=$1`,
+          [job.id,step.hasMore]);
+      } else {
+        await execute(job.principal,job.worker_id,job.input,job.bindings,job.version);
+        await pool.query('UPDATE hambaft_workers.jobs SET lease_until=NULL,last_error=NULL WHERE id=$1',[job.id]);
+      }
+      return true;
     } catch (e) {
+      if (job.kind==='sync_run' && e.code==='worker_sync_busy') {
+        await pool.query("UPDATE hambaft_workers.jobs SET lease_until=NULL,next_at=now()+interval '5 seconds' WHERE id=$1",[job.id]);
+        return;
+      }
       if (e.code === 'worker_workspace_disabled') {
         await pool.query('UPDATE hambaft_workers.jobs SET lease_until=NULL WHERE id=$1',[job.id]);
         return;
@@ -705,6 +740,23 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
       if (def.kind !== 'sync') denied();
       return sync.status(p,def.id);
     }
+    if (resource === 'sync' && id && action === 'cycles' && method === 'GET') {
+      const def=await definition(p,id,true);
+      return syncJobs.status(p,def);
+    }
+    if (resource === 'sync' && id && action === 'preview' && method === 'POST') {
+      const def=await definition(p,id,true,input.version);
+      if (!def.manifest.sync) denied();
+      const bindings=await authorizeBindings(p,def.manifest,input.bindings,false);
+      const state=await syncJobs.previewState(p,def,bindings);
+      const {runId,result}=await executeOnce(p,def,bindings,input.input ?? {},state,true,true);
+      syncPage(result,def.manifest.sync.mode,def.manifest.sync.allowDelete === true);
+      return {runId,result:redactWorkerValue(result,await secretValues(p,def))};
+    }
+    if (resource === 'sync' && id && action === 'reset' && method === 'POST') {
+      const def=await definition(p,id,true);
+      return syncJobs.reset(p,def,input.binding,requireId(input.databaseId),input.confirm);
+    }
     if (resource === 'sync' && id && action === 'recover' && method === 'POST') {
       const def = await definition(p,id,true);
       if (def.kind !== 'sync' || def.manifest.databases[input.binding] !== 'write') denied();
@@ -712,7 +764,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     }
     if (resource === 'jobs' && !id && method === 'POST') return createJob(p,input);
     if (resource === 'jobs' && !id && method === 'GET')
-      return (await pool.query(`SELECT id,worker_id,version,kind,interval_seconds,next_at,enabled,last_error,admin_paused
+      return (await pool.query(`SELECT id,worker_id,version,kind,interval_seconds,next_at,enabled,last_error,admin_paused,finished_at
         FROM hambaft_workers.jobs WHERE workspace_id=$1 AND user_id=$2 ORDER BY created_at DESC LIMIT 100`,
         [p.workspace,p.user])).rows;
     if (resource === 'jobs' && id && !action && method === 'POST') {
@@ -721,12 +773,13 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
       await access(p);
       const result = await pool.query(`UPDATE hambaft_workers.jobs SET enabled=$4,principal=$5,lease_until=NULL,
         last_error=NULL,next_at=now() WHERE id=$1 AND workspace_id=$2 AND user_id=$3
-        AND (NOT $4 OR NOT admin_paused) RETURNING id`,
+        AND (NOT $4 OR (NOT admin_paused AND kind<>'sync_run')) RETURNING id`,
         [id,p.workspace,p.user,input.enabled,p]);
       if (!result.rowCount) {
-        if (input.enabled && (await pool.query(`SELECT admin_paused FROM hambaft_workers.jobs
-          WHERE id=$1 AND workspace_id=$2 AND user_id=$3`, [id,p.workspace,p.user])).rows[0]?.admin_paused)
-          throw new Problem(403,'worker_admin_paused');
+        const job=input.enabled && (await pool.query(`SELECT kind,admin_paused FROM hambaft_workers.jobs
+          WHERE id=$1 AND workspace_id=$2 AND user_id=$3`,[id,p.workspace,p.user])).rows[0];
+        if (job?.admin_paused) throw new Problem(403,'worker_admin_paused');
+        if (job?.kind==='sync_run') throw new Problem(409,'worker_sync_conflict');
         missing();
       }
       return { ok:true };

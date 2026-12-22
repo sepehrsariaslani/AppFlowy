@@ -5,6 +5,7 @@
   "databases": {
     "target": "write"
   },
+  "sync": { "binding": "target", "mode": "incremental" },
   "secrets": [],
   "origins": [],
   "oauth": []

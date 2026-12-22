@@ -30,6 +30,23 @@ test('replace is opt-in and limited to sync workers',()=>{
   assert.equal(validatePackage(p).manifest.allowReplace,true);
 });
 
+test('validates paginated sync configuration and keeps legacy packages unchanged',()=>{
+  const p=pkg(); p.manifest.kind='sync'; p.manifest.databases={source:'write'};
+  assert.equal(validatePackage(p).manifest.sync,undefined);
+  p.manifest.sync={binding:'source',mode:'incremental',allowDelete:true};
+  assert.deepEqual(validatePackage(p).manifest.sync,p.manifest.sync);
+  p.manifest.sync={binding:'source',mode:'replace'};
+  assert.throws(()=>validatePackage(p));
+  p.manifest.allowReplace=true;
+  assert.deepEqual(validatePackage(p).manifest.sync,p.manifest.sync);
+  for (const mutate of [
+    m=>{m.kind='tool';},m=>{m.databases.source='read';},m=>{m.sync.binding='missing';},
+    m=>{m.sync.allowDelete=true;},m=>{m.sync.extra=true;},m=>{m.sync.mode='other';},
+  ]) {
+    const value=structuredClone(p);mutate(value.manifest);assert.throws(()=>validatePackage(value));
+  }
+});
+
 test('validates outbound pacers and forbids them in browser components',()=>{
   const p=pkg();p.manifest.kind='tool';p.manifest.origins=['https://example.com'];
   p.manifest.pacers={api:{origin:'https://example.com',intervalMs:500}};

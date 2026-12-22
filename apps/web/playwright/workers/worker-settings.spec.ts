@@ -4,9 +4,12 @@ const workerId = '11111111-1111-4111-8111-111111111111';
 const projectId = '22222222-2222-4222-8222-222222222222';
 const toolId = '33333333-3333-4333-8333-333333333333';
 const webhookId = '44444444-4444-4444-8444-444444444444';
+const syncId = '55555555-5555-4555-8555-555555555555';
+const databaseId = '66666666-6666-4666-8666-666666666666';
 
 async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark') {
   const projectRequests:Array<{path:string;body:unknown}> = [];
+  const syncRequests:Array<{path:string;body:unknown}> = [];
   let project: { manifest:unknown;files:unknown } | undefined;
   const capabilities = { tool:{id:toolId,version:1,kind:'tool'},webhook:{id:webhookId,version:1,kind:'webhook'} };
   await page.addInitScript(() => {
@@ -44,9 +47,16 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
   await page.route('**/agent-api/**', async route => {
     const path = new URL(route.request().url()).pathname.split('/').slice(4).join('/');
     let body: unknown = [];
-    if (path === 'workers/definitions') body = [
+    if (path === 'workers/definitions' && route.request().method() === 'GET') body = [
       { id:workerId, name:'Alpha', kind:'tool', current_version:2, can_manage:true, shared:false, source_shared:false },
     ];
+    if (path === 'workers/definitions' && route.request().method() === 'POST') {
+      syncRequests.push({path,body:route.request().postDataJSON()}); body={id:syncId,version:1};
+    }
+    if (path.startsWith('workers/sync/' + syncId + '/')) {
+      if (path.endsWith('/cycles')) body=[{binding:'source',database_id:databaseId,phase:'pages',pages:'2',version:'1',updated_at:'2026-12-22T00:00:00Z'}];
+      else { syncRequests.push({path,body:route.request().postDataJSON()}); body={ok:true}; }
+    }
     if (path === 'workers/definitions/' + workerId) body = {
       version:2, canManage:true, manifest:{ name:'Alpha', kind:'tool', entry:'index.ts', databases:{}, secrets:[], origins:[], oauth:[] },
       files:{ 'index.ts':'export default async function run() { return 1; }' },
@@ -76,8 +86,8 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
     if (path === 'workers/workspace-admin/creation-access') body = { restricted:false, revision:0, userIds:[], members:[] };
     await route.fulfill({ json:body });
   });
-  await page.goto('/worker-settings-test-host?lang=' + language + '&mode=' + mode);
-  return { projectRequests };
+  await page.goto('/worker-settings-test-host?lang=' + language + '&mode=' + mode,{waitUntil:'commit'});
+  return { projectRequests,syncRequests };
 }
 
 test('worker editing and workspace controls stay inside settings', async ({ page }, testInfo) => {
@@ -141,4 +151,32 @@ test('publishes a project and runs the selected named capability', async ({ page
   await frame.getByRole('button', {name:'Run',exact:true}).click();
   await expect.poll(() => projectRequests.length).toBe(2);
   expect(projectRequests[1]).toMatchObject({path:'workers/run/' + webhookId,body:{version:1}});
+});
+
+test('configures paginated sync and previews or resets from settings', async ({page})=>{
+  test.setTimeout(180_000);
+  const {syncRequests}=await openSettings(page,'en','light');
+  await page.getByRole('button',{name:'Create worker'}).click({timeout:120000});
+  const frame=page.frameLocator('iframe[title="Worker Studio"]:visible');
+  await frame.getByRole('textbox',{name:'Worker name'}).fill('Contacts sync');
+  await frame.getByRole('combobox',{name:'Type'}).click();
+  await frame.getByRole('option',{name:'Sync',exact:true}).click();
+  await expect(frame.getByRole('combobox',{name:'Sync mode'})).toBeVisible();
+  await frame.getByRole('combobox',{name:'Sync mode'}).click();
+  page.once('dialog',dialog=>dialog.accept());
+  await frame.getByRole('option',{name:'Full replacement'}).click();
+  await frame.getByRole('button',{name:'Publish version'}).click();
+  await expect.poll(()=>syncRequests.length).toBe(1);
+  expect(syncRequests[0].body).toMatchObject({manifest:{kind:'sync',allowReplace:true,sync:{binding:'source',mode:'replace'}}});
+  await frame.getByRole('tab',{name:'Execution and jobs'}).click();
+  await frame.getByRole('textbox',{name:'Database bindings (JSON)'}).fill(JSON.stringify({source:databaseId}));
+  await frame.getByRole('button',{name:'Sync progress'}).click();
+  await expect(frame.getByText('Reading pages')).toBeVisible();
+  await frame.getByRole('button',{name:'Preview next page without writing'}).click();
+  await expect.poll(()=>syncRequests.length).toBe(2);
+  expect(syncRequests[1].path).toBe('workers/sync/'+syncId+'/preview');
+  page.once('dialog',dialog=>dialog.accept());
+  await frame.getByRole('button',{name:'Reset sync cursor'}).click();
+  await expect.poll(()=>syncRequests.length).toBe(3);
+  expect(syncRequests[2].body).toMatchObject({binding:'source',databaseId,confirm:true});
 });

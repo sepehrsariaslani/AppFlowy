@@ -12,8 +12,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { ChatGPTModelSelector, type ChatGPTSelectorStatus } from '../../../components/app/agents/ChatGPTModelSelector';
 import { browserKind, capabilitySource, editProject, projectCapabilityPackage, projectFiles, projectManifest, projectStarter,
-  validCapabilityKey, validProjectFile, type ProjectPublication, type ProjectResult, type PublishedCapability } from './project-editor';
+  validCapabilityKey, validProjectFile, type ProjectCapability, type ProjectPublication, type ProjectResult, type PublishedCapability } from './project-editor';
 import { ProjectCapabilitySettings } from './project-capability-settings';
+import { SyncProgressList, SyncSettings, type SyncProgress } from './sync-settings';
 
 export type StudioInit = {
   type: 'worker-studio-init'; language: 'fa' | 'en'; mode: 'light' | 'dark'; labels: Record<string,string>;
@@ -103,13 +104,20 @@ function PropertySelect({ databaseId, properties, value, onChange, l }: {
 function starter(kind='tool') {
   const browser = ['customBlock','customView','customPage'].includes(kind);
   return {
-    manifest:{ name:'',kind,entry:'index.ts',databases:browser ? { source:'read' } : {},secrets:[],origins:[],oauth:[] },
+    manifest:{ name:'',kind,entry:'index.ts',databases:browser ? { source:'read' } : kind==='sync' ? { source:'write' } : {},
+      ...(kind==='sync' ? { sync:{binding:'source',mode:'incremental' as const} } : {}),secrets:[],origins:[],oauth:[] },
     files:{ 'index.ts':browser
       ? "import { databases } from '@hambaft/workers';\nexport default function mount(root: HTMLElement) {\n  const stop = databases.subscribe('source', {}, result => {\n    root.textContent = JSON.stringify(result.rows, null, 2);\n  });\n  return stop;\n}\n"
-      : "export default async function run({ input }: { input: unknown }) {\n  return { input };\n}\n" },
+      : kind==='sync' ? capabilitySource('sync') : "export default async function run({ input }: { input: unknown }) {\n  return { input };\n}\n" },
   };
 }
 const pretty = (value: unknown) => JSON.stringify(value,null,2);
+function matchesStarter(source:string,kind:string) {
+  try {
+    const parsed=JSON.parse(source) as ReturnType<typeof starter>;
+    return pretty({...parsed,manifest:{...parsed.manifest,name:''}})===pretty(starter(kind));
+  } catch { return false; }
+}
 export function Studio({ init }: { init: StudioInit }) {
   const l = (key: string) => init.labels[key] || key;
   const pl = (key: string) => init.projectLabels?.[key] || key;
@@ -142,7 +150,9 @@ export function Studio({ init }: { init: StudioInit }) {
   const [bindings,setBindings] = useState('{}');
   const [input,setInput] = useState('{}');
   const [output,setOutput] = useState('');
+  const [syncProgress,setSyncProgress] = useState<SyncProgress[] | null>(null);
   const [error,setError] = useState(false);
+  useEffect(() => { setSyncProgress(null); },[selected]);
   const [creationDenied,setCreationDenied] = useState(false);
   const [projectConflict,setProjectConflict] = useState(false);
   const [busy,setBusy] = useState(false);
@@ -150,7 +160,7 @@ export function Studio({ init }: { init: StudioInit }) {
   const [secretValue,setSecretValue] = useState('');
   const [provider,setProvider] = useState('');
   const [authUrl,setAuthUrl] = useState('');
-  const [interval,setIntervalValue] = useState('3600');
+  const [interval,setIntervalValue] = useState('1800');
   const [rollback,setRollback] = useState('');
   const [jobId,setJobId] = useState('');
   const [maintenance,setMaintenance] = useState('{}');
@@ -188,6 +198,19 @@ export function Studio({ init }: { init: StudioInit }) {
       return value && typeof value === 'object' && !Array.isArray(value) ? value : undefined;
     } catch { return undefined; }
   },[source,projectMode,project,activeKey]);
+  const syncManifest = useMemo((): ProjectCapability | undefined => {
+    if (projectMode) return project?.capabilities[activeKey]?.kind==='sync' ? project.capabilities[activeKey] : undefined;
+    try {
+      const value=(JSON.parse(source) as {manifest?:ProjectCapability}).manifest;
+      return value?.kind==='sync' && typeof value.entry==='string' ? value : undefined;
+    } catch { return undefined; }
+  },[source,projectMode,project,activeKey]);
+  const boundDatabases = useMemo((): Record<string,string> => {
+    try {
+      const value=JSON.parse(bindings) as Record<string,string>;
+      return value && typeof value==='object' && !Array.isArray(value) ? value : {};
+    } catch { return {}; }
+  },[bindings]);
   useEffect(() => {
     if (!projectMode) return;
     const published = projectCaps[activeKey];
@@ -212,7 +235,8 @@ export function Studio({ init }: { init: StudioInit }) {
       setInvalidProjectEdit(true); return;
     }
     if (changeProject(p => {
-      p.manifest.capabilities[key] = { kind:newKind,entry };
+      p.manifest.capabilities[key] = { kind:newKind,entry,...(newKind==='sync'
+        ? {databases:{source:'write'},sync:{binding:'source',mode:'incremental'}} : {}) };
       p.files[entry] = capabilitySource(newKind);
     })) { setCapability(key); setFile(''); setNewCapability(''); setAddingCapability(false); }
   };
@@ -402,8 +426,9 @@ export function Studio({ init }: { init: StudioInit }) {
                   const cap = project.capabilities[activeKey];
                   if (!window.confirm(pl('kindNotice'))) return;
                   changeProject(p => {
+                    const {sync,allowReplace,...rest}=cap;
                     p.manifest.capabilities[activeKey] = browserKind(cap.kind) === browserKind(v)
-                      ? {...cap,kind:v,...(v === 'sync' ? {} : {allowReplace:false})}
+                      ? {...rest,kind:v,...(v === 'sync' && cap.kind==='sync' ? {sync,allowReplace} : {})}
                       : {kind:v,entry:cap.entry,databases:cap.databases};
                   });
                   setCapabilitySettings(false);
@@ -439,8 +464,9 @@ export function Studio({ init }: { init: StudioInit }) {
         </>}
         {!projectMode && !selected && <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')} label={l('kind')} options={kinds.map(k => ({ value:k,label:l(k) }))}
           value={kind} onChange={v => {
-          if (v && v !== kind && (!sourceDirty || window.confirm(l('discardDraftNotice')))) {
-            setKind(v); setSource(pretty(starter(v)));
+          if (v && v !== kind && (matchesStarter(source,kind) || window.confirm(l('discardDraftNotice')))) {
+            const next=starter(v);
+            setKind(v); setSource(pretty({...next,manifest:{...next.manifest,name:manifest?.name ?? ''}}));
           }
         }} />}
         {projectMode && project && !advanced ? <>
@@ -456,6 +482,10 @@ export function Studio({ init }: { init: StudioInit }) {
             </HStack>
           </VStack> : <Button label={pl('addFile')} variant='secondary' onClick={() => setAddingFile(true)} />}
         </> : <div className='worker-source'><TextArea label={l('package')} value={source} onChange={setSource} rows={16} /></div>}
+        {!projectMode && syncManifest && <Card><SyncSettings value={syncManifest} l={pl} onChange={value => {
+          try { const pkg=JSON.parse(source) as {manifest:ProjectCapability}; setSource(pretty({...pkg,manifest:value})); }
+          catch { setError(true); }
+        }} /></Card>}
         {projectMode && <Button variant='secondary' label={advanced || !project ? pl('visualEditor') : pl('advancedEditor')}
           onClick={() => setAdvanced(value => !value)} />}
         <HStack gap={2}>
@@ -569,11 +599,17 @@ export function Studio({ init }: { init: StudioInit }) {
       <VStack gap={4}>
       {selected && !['customBlock','customView','customPage'].includes(kind) && <Card><VStack gap={3}>
         <Heading level={2}>{l('run')}</Heading>
+        {syncManifest?.sync && Object.keys(syncManifest.databases ?? {}).map(name => <CatalogSelect key={name}
+          type='database' value={boundDatabases[name] ?? ''} label={name} l={l} onChange={value =>
+            setBindings(pretty({...boundDatabases,[name]:value}))} />)}
         <TextArea label={l('bindings')} value={bindings} onChange={setBindings} />
         <TextArea label={l('input')} value={input} onChange={setInput} />
         <Button label={l('run')} onClick={() => void run(async () => {
           setOutput(pretty(await rpc('run',{ id:selected,version,bindings:JSON.parse(bindings),input:JSON.parse(input) })));
         })} />
+        {syncManifest?.sync && <Button variant='secondary' label={pl('syncPreview')} onClick={() => void run(async () => {
+          setOutput(pretty(await rpc('syncPreview',{ id:selected,version,bindings:JSON.parse(bindings),input:JSON.parse(input) })));
+        })} />}
         {kind === 'sync' && <HStack gap={2}>
           <TextInput label={l('interval')} value={interval} onChange={setIntervalValue} />
           <Button label={l('schedule')} onClick={() => {
@@ -608,12 +644,24 @@ export function Studio({ init }: { init: StudioInit }) {
         </HStack>
         {kind === 'sync' && <HStack gap={2}>
           <Button label={l('syncStatus')} onClick={() => void show('syncStatus',{id:selected})} />
+          {syncManifest?.sync && <>
+            <Button label={pl('syncCycles')} onClick={() => void run(async () => {
+              setSyncProgress(await rpc('syncCycles',{id:selected}) as SyncProgress[]);
+            })} />
+            <Button label={pl('syncReset')} isDisabled={!boundDatabases[syncManifest.sync.binding]} onClick={() => {
+              const binding=syncManifest.sync!.binding;
+              if (window.confirm(pl('syncResetNotice'))) void run(async () => setOutput(pretty(await rpc('syncReset',{
+                id:selected,data:{binding,databaseId:boundDatabases[binding],confirm:true}
+              }))));
+            }} />
+          </>}
           <Button label={l('syncRecover')} onClick={() => {
             if (window.confirm(l('jobConsent'))) void run(async () => setOutput(pretty(await rpc('syncRecover',{
               id:selected,data:{...JSON.parse(maintenance),confirm:true}
             }))));
           }} />
         </HStack>}
+        {kind==='sync' && syncProgress && <SyncProgressList rows={syncProgress} l={pl} language={init.language} />}
       </VStack></Card>}
       <Card><VStack gap={3}>
         <HStack gap={2}>

@@ -38,6 +38,9 @@ const projectLabels = [
   'settingName','origin','rateLimits','selectSetting','intervalMs','properties','propertyKey','propertyName','propertyType',
   'pageBindings','placements','rowAccess','origins','allowReplace',
   'removeBindingNotice','removeOriginNotice',
+  'syncSettings','syncMode','syncMode_legacy','syncMode_incremental','syncMode_replace','syncNeedsWrite',
+  'syncReplaceNotice','syncAllowDelete','syncDeleteNotice','syncContractNotice','syncCycles','syncReset','syncResetNotice','syncPreview',
+  'syncNoCycles','syncPhase_idle','syncPhase_pages','syncPhase_sweep','syncPhase_unknown','syncPages','syncVersion','syncUpdated',
 ] as const;
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const id = (value: unknown) => {
@@ -146,6 +149,9 @@ async function studioRequest(workspace: string, operation: string, value: unknow
     case 'provision': return call('managed/' + id(v.id) + '/provision','POST',v.data);
     case 'attach': return call('managed/' + id(v.id) + '/attach','POST',v.data);
     case 'syncStatus': return call('sync/' + id(v.id) + '/status');
+    case 'syncCycles': return call('sync/' + id(v.id) + '/cycles');
+    case 'syncPreview': return call('sync/' + id(v.id) + '/preview','POST',{version:v.version,bindings:v.bindings,input:v.input});
+    case 'syncReset': return call('sync/' + id(v.id) + '/reset','POST',v.data);
     case 'syncRecover': return call('sync/' + id(v.id) + '/recover','POST',v.data);
     case 'secretList': return call('secrets');
     case 'secretDelete': return call('secrets/' + name(v.name),'DELETE',{});

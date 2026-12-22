@@ -16,6 +16,13 @@ function build(manifest,files) {
   assert.equal(result.status,0,result.stderr);
   return JSON.parse(result.stdout.trim());
 }
+test('passes persisted sync state to the worker entry',{skip:!installed},()=>{
+  const result=spawnSync(process.execPath,[runner],{input:JSON.stringify({mode:'execute',kind:'sync',
+    bundle:'export default async ({state,input}) => ({state,input})',state:{cursor:'next'},input:{limit:10}})+'\n',
+    encoding:'utf8',timeout:30000});
+  assert.equal(result.status,0,result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout.trim()).result,{state:{cursor:'next'},input:{limit:10}});
+});
 test('compiles browser TSX and CSS without executing the source',{skip:!installed},()=>{
   const result=build({name:'Example',kind:'customView',entry:'index.tsx'},{
     'index.tsx':"import React from 'react'; import './style.css'; throw new Error('must not execute'); export default () => <div>Hello</div>;",

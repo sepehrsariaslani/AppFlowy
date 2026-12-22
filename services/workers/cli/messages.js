@@ -1,5 +1,7 @@
 const messages = {
   en: {
+    syncConfirm:'Specify the required binding, database or job and use --confirm for this operation.',
+    syncInterval:'Use an interval from 60 to 31536000 seconds.',
     projectType:'The deployed worker type differs from this directory. Use a new directory.',
     projectCapability:'Choose an existing project capability with --capability NAME.',
     pendingProject:'A previous project publication is unresolved. Retry the original source before changing it.',
@@ -24,6 +26,8 @@ const messages = {
     unavailable:'The worker operation failed. Check the connection, permissions and project settings.',
   },
   fa: {
+    syncConfirm:'اتصال، پایگاه یا کار لازم را مشخص کنید و برای این عملیات --confirm بفرستید.',
+    syncInterval:'فاصله را بین ۶۰ و ۳۱۵۳۶۰۰۰ ثانیه وارد کنید.',
     projectType:'نوع ورکر منتشرشده با این پوشه تفاوت دارد. از پوشهٔ تازه استفاده کنید.',
     projectCapability:'قابلیت موجود پروژه را با --capability NAME انتخاب کنید.',
     pendingProject:'نتیجهٔ انتشار قبلی مشخص نیست. پیش از تغییر کد، انتشار نسخهٔ قبلی را دوباره امتحان کنید.',

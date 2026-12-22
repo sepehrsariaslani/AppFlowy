@@ -63,11 +63,12 @@ test('owner pauses persist and release leaves jobs stopped until their owner con
       enabled = false; blocked = params[2]; return { rowCount: 1 };
     }
     if (sql.includes('SET enabled=$4')) {
-      assert.match(sql, /NOT \$4 OR NOT admin_paused/);
+      assert.match(sql, /NOT \$4 OR \(NOT admin_paused AND kind<>'sync_run'\)/);
       if (params[3] && blocked) return { rowCount: 0 };
       enabled = params[3]; return { rowCount: 1 };
     }
-    if (sql.includes('SELECT admin_paused')) return { rows: [{ admin_paused: blocked }] };
+    if (sql.includes('SELECT kind,admin_paused FROM hambaft_workers.jobs'))
+      return { rows: [{ kind:'schedule',admin_paused:blocked }] };
     throw new Error('Unexpected query');
   } };
   const auth = { token: async () => 'token', workspace: async () => 'token',

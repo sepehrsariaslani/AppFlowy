@@ -51,12 +51,20 @@ export function validatePackage(input) {
   if (!record(pacers) || Object.keys(pacers).length > 20 || Object.entries(pacers).some(([name,p]) =>
     !isName(name) || !record(p) || !origins.includes(p.origin) || !Number.isSafeInteger(p.intervalMs) ||
     p.intervalMs < 100 || p.intervalMs > 60000) || new Set(Object.values(pacers).map(p=>p.origin)).size !== Object.keys(pacers).length) fail();
+  if (m.sync !== undefined && (m.kind !== 'sync' || !record(m.sync) ||
+      Object.keys(m.sync).some(key => !['binding','mode','allowDelete'].includes(key)) ||
+      !isName(m.sync.binding) || databases[m.sync.binding] !== 'write' ||
+      !['incremental','replace'].includes(m.sync.mode) ||
+      m.sync.allowDelete !== undefined && typeof m.sync.allowDelete !== 'boolean' ||
+      m.sync.mode === 'replace' && (m.allowReplace !== true || m.sync.allowDelete === true))) fail();
   if (['customBlock','customView','customPage'].includes(m.kind) && (secrets.length || origins.length || oauth.length || Object.keys(pacers).length)) fail();
   return { manifest: { name:m.name.trim(), kind:m.kind, entry:m.entry, databases,
     ...(browser ? { placements:m.placements ?? [defaultPlacement[m.kind]],
       ...((m.placements ?? []).includes('row') ? { rowAccess:m.rowAccess ?? 'read' } : {}), pages, properties } : {}),
     secrets:[...new Set(secrets)], origins:[...new Set(origins)], oauth:[...new Set(oauth)], pacers,
-    allowReplace:m.kind === 'sync' && m.allowReplace === true }, files: { ...input.files } };
+    allowReplace:m.kind === 'sync' && m.allowReplace === true,
+    ...(m.sync !== undefined ? { sync:{ binding:m.sync.binding,mode:m.sync.mode,
+      ...(m.sync.mode === 'incremental' ? { allowDelete:m.sync.allowDelete === true } : {}) } } : {}) }, files: { ...input.files } };
 }
 
 // A project keeps independently authorized capabilities in one versioned source package.

@@ -180,7 +180,9 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
         }
         const input=['POST','PUT','DELETE','GET'].includes(req.method) && req.method!=='GET' ? await body(req) :
           Object.fromEntries(url.searchParams);
-        return json(res,200,await workers.handle(p,parts.slice(4),req.method,input));
+        const result=await workers.handle(p,parts.slice(4),req.method,input);
+        if (id==='run' && result?.result?.queued) tickWorkers();
+        return json(res,200,result);
       }
       if (resource==='search-console') {
         const route=parts.slice(4);
@@ -570,8 +572,13 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
       json(res,e instanceof Problem ? e.status : mapped?.[0] ?? 500,{error:e instanceof Problem ? e.code : mapped?.[1] ?? 'internal_error'});
     }
   });
+  const tickWorkers=()=>{
+    if (workerTick) return;
+    workerTick=(async()=>{ for (let i=0;i<10;i++) if (!await workers.tick()) break; })()
+      .catch(()=>{}).finally(()=>{workerTick=undefined;});
+  };
   return {server,startWorker:()=>{ worker.start(); searchConsole.start();
-      workerTimer=setInterval(()=>{ if (!workerTick) workerTick=workers.tick().catch(()=>{}).finally(()=>{workerTick=undefined;}); },30000);
+      workerTimer=setInterval(tickWorkers,30000); tickWorkers();
       workerTimer.unref();
     },
     stopWorker:async()=>{ clearInterval(workerTimer); await Promise.all([worker.stop(),searchConsole.stop(),workerTick]); },closeCodex:()=>codex.close()};

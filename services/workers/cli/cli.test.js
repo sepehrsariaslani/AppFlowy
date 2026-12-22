@@ -10,6 +10,33 @@ import { promisify } from 'node:util';
 import { cliText } from './messages.js';
 
 const cli=fileURLToPath(new URL('./index.js',import.meta.url));
+test('sync CLI scaffolds pagination and routes explicit operations',async()=>{
+  const tmp=await mkdtemp(path.join(tmpdir(),'hambaft-sync-test-')), dir=path.join(tmp,'sync');
+  const id='12345678-1234-4234-8234-123456789abc', job='22345678-1234-4234-8234-123456789abc';
+  const requests=[];
+  const server=createServer(async(req,res)=>{
+    let raw=''; for await (const chunk of req) raw+=chunk;
+    requests.push({url:req.url,method:req.method,body:raw ? JSON.parse(raw) : undefined});
+    res.setHeader('content-type','application/json');
+    res.end(JSON.stringify(req.url.endsWith('/jobs') ? [{id:job,worker_id:id,kind:'schedule'}] : {ok:true}));
+  });
+  try {
+    assert.equal(spawnSync(process.execPath,[cli,'init',dir,'--kind','sync'],{encoding:'utf8'}).status,0);
+    assert.deepEqual(JSON.parse(await readFile(path.join(dir,'manifest.json'),'utf8')).sync,{binding:'source',mode:'incremental'});
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    const run=(...args)=>promisify(execFile)(process.execPath,[cli,...args],{env:{...process.env,
+      HAMBAFT_URL:'http://127.0.0.1:'+server.address().port,HAMBAFT_WORKSPACE_ID:id,HAMBAFT_ACCESS_TOKEN:'test'}});
+    await run('sync','preview','--id',id,'--bindings',JSON.stringify({source:id}));
+    assert.ok(requests.at(-1).url.endsWith('/sync/'+id+'/preview'));
+    await run('sync','trigger','--id',id,'--bindings',JSON.stringify({source:id}));
+    assert.ok(requests.at(-1).url.endsWith('/run/'+id));
+    await assert.rejects(run('sync','reset','--id',id,'--binding','source','--database',id));
+    await run('sync','reset','--id',id,'--binding','source','--database',id,'--confirm');
+    assert.deepEqual(requests.at(-1).body,{binding:'source',databaseId:id,confirm:true});
+    await run('sync','pause','--id',id,'--job',job);
+    assert.deepEqual(requests.at(-1).body,{enabled:false,consent:false});
+  } finally { server.close(); await rm(tmp,{recursive:true,force:true}); }
+});
 test('CLI messages support Persian and English',()=>{
   assert.notEqual(cliText('worker_conflict','fa-IR'),cliText('worker_conflict','en-US'));
   assert.equal(cliText('unknown','fa'),cliText('unavailable','fa'));

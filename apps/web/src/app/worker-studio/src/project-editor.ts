@@ -11,6 +11,7 @@ export type ProjectCapability = {
   pacers?: Record<string,{origin:string;intervalMs:number}>;
   rowAccess?: string;
   allowReplace?: boolean;
+  sync?: { binding:string; mode:'incremental'|'replace'; allowDelete?:boolean };
 };
 export type ProjectManifest = { schemaVersion:2; name:string; capabilities:Record<string,ProjectCapability> };
 export type PublishedCapability = { id:string; version:number; kind:string };
@@ -38,6 +39,9 @@ export function projectManifest(source:string): ProjectManifest | undefined {
         ['databases','pages'].some(k => cap[k] !== undefined && !stringMap(cap[k])) ||
         cap.rowAccess !== undefined && typeof cap.rowAccess !== 'string' ||
         cap.allowReplace !== undefined && typeof cap.allowReplace !== 'boolean' ||
+        cap.sync !== undefined && (!record(cap.sync) || typeof cap.sync.binding !== 'string' ||
+          !['incremental','replace'].includes(String(cap.sync.mode)) ||
+          cap.sync.allowDelete !== undefined && typeof cap.sync.allowDelete !== 'boolean') ||
         cap.pacers !== undefined && (!record(cap.pacers) || Object.values(cap.pacers).some(p =>
           !record(p) || typeof p.origin !== 'string' || typeof p.intervalMs !== 'number')) ||
         cap.properties !== undefined && (!record(cap.properties) || Object.values(cap.properties).some(fields =>
@@ -94,6 +98,7 @@ export const validProjectFile = (value:string) =>
   /^([a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.(ts|tsx|js|jsx|mjs|css)$/.test(value);
 export const browserKind = (kind:string) => ['customBlock','customView','customPage'].includes(kind);
 export function capabilitySource(kind:string) {
+  if (kind==='sync') return "export default async function run({ state }: { state: unknown }) {\n  return { changes: [], hasMore: false };\n}\n";
   return browserKind(kind)
     ? "export default function mount(root: HTMLElement) {\n  return () => { root.replaceChildren(); };\n}\n"
     : "export default async function run({ input }: { input: unknown }) {\n  return { input };\n}\n";

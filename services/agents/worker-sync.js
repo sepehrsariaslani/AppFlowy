@@ -10,7 +10,7 @@ const invalid = () => { throw new Problem(400,'invalid_worker'); };
 const conflict = () => { throw new Problem(409,'worker_sync_conflict'); };
 
 export function makeWorkerSync({ pool, auth }) {
-  async function reconcile(p,def,bindings,args) {
+  async function reconcile(p,def,bindings,args,internal = {}) {
     const { binding,records,mode } = args;
     if (def.manifest.kind !== 'sync' || !isName(binding) || def.manifest.databases[binding] !== 'write' ||
         !bindings[binding] || !['incremental','replace'].includes(mode) ||
@@ -36,6 +36,7 @@ export function makeWorkerSync({ pool, auth }) {
       if (!Array.isArray(state.rows) || state.pending) conflict();
       const map=new Map(state.rows.map(row=>[row.key,row]));
       if (map.size>10000 || mode==='replace' && map.size>20) invalid();
+      if (map.size + records.filter(record=>!map.has(record.key)).length>10000) invalid();
       const persist=async()=>client.query(`INSERT INTO hambaft_workers.sync_state
         (workspace_id,user_id,worker_id,binding,database_id,value) VALUES($1,$2,$3,$4,$5,$6)
         ON CONFLICT(workspace_id,user_id,worker_id,binding,database_id) DO UPDATE SET value=EXCLUDED.value`,
@@ -77,11 +78,38 @@ export function makeWorkerSync({ pool, auth }) {
           map.delete(key); state.pending=null; await persist(); count.removed++;
         }
       }
+      // Only the cycle coordinator supplies these keys. A sweep also supplies the
+      // original mapping so a concurrent change cannot be deleted.
+      for (const candidate of internal.remove ?? []) {
+        const row=map.get(candidate.key);
+        if (!row) continue;
+        if (candidate.rowId && (candidate.rowId!==row.rowId || candidate.revision!==row.revision)) conflict();
+        await verify(row);
+        const writable=await readNativeRow({ ...native,rowId:row.rowId,write:true });
+        try { if (writable.revision!==row.revision) conflict(); } finally { writable.doc.destroy(); }
+        const database=await readNativeDatabase(native);
+        const revision=database.revision; database.doc.destroy();
+        state.pending={operation:'remove',key:row.key,rowId:row.rowId}; await persist();
+        await updateRowOrders(native,[row.rowId],true,revision);
+        map.delete(row.key); state.pending=null; await persist(); count.removed++;
+      }
       return count;
     } finally {
       if (held) await client.query('SELECT pg_advisory_unlock(hashtextextended($1,0))',[lock]).catch(()=>{});
       client.release();
     }
+  }
+  async function snapshot(p,def,binding,db) {
+    const row=(await pool.query(`SELECT value FROM hambaft_workers.sync_state
+      WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3 AND binding=$4 AND database_id=$5`,
+      [p.workspace,p.user,def.id,binding,db])).rows[0];
+    if (!row) return [];
+    if (!Array.isArray(row.value?.rows) || row.value.pending) conflict();
+    return row.value.rows.map(({key,rowId,revision})=>({key,rowId,revision}));
+  }
+  async function remove(p,def,bindings,binding,keys) {
+    if (!Array.isArray(keys) || keys.length>20) invalid();
+    return reconcile(p,def,bindings,{ binding,records:[],mode:'incremental' },{ remove:keys });
   }
   async function status(p,workerId) {
     return (await pool.query(`SELECT binding,database_id,value FROM hambaft_workers.sync_state
@@ -117,5 +145,5 @@ export function makeWorkerSync({ pool, auth }) {
       client.release();
     }
   }
-  return { reconcile,status,recover };
+  return { reconcile,snapshot,remove,status,recover };
 }

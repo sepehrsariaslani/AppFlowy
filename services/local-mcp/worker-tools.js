@@ -24,6 +24,11 @@ export const workerDefinitions = [
   spec('restore_worker_project','نسخهٔ سازگار پروژهٔ ورکر را به عنوان نسخه‌ای تازه بازیابی می‌کند.','write',
     { id:uuid, version:{type:'integer',minimum:1}, expectedVersion:{type:'integer',minimum:1}, idempotencyKey:uuid },
     ['id','version','expectedVersion','idempotencyKey']),
+  spec('get_worker_sync_status','پیشرفت چرخه‌های همگام‌سازی ورکر را می‌خواند.','read',{id:uuid},['id']),
+  spec('preview_worker_sync','صفحهٔ بعد همگام‌سازی را بدون نوشتن در پایگاه اجرا می‌کند.','write',
+    {id:uuid,version:{type:'integer',minimum:1},bindings:object,input:object},['id','bindings']),
+  spec('reset_worker_sync','پس از تأیید صریح مکان‌نمای همگام‌سازی را بازنشانی می‌کند. ردیف‌ها حفظ می‌شوند.','write',
+    {id:uuid,binding:string,databaseId:uuid,confirm:{type:'boolean'}},['id','binding','databaseId','confirm']),
 ];
 const names = new Set(workerDefinitions.map(d => d.name));
 export const isWorkerTool = name => names.has(name);
@@ -47,6 +52,10 @@ export async function executeWorkerTool(name,args,session,config,token,fetchImpl
     throw new ToolError('VALIDATION_ERROR','کلید تلاش مجدد معتبر نیست.');
   if (name === 'deploy_worker_project' && id && !Number.isSafeInteger(args.expectedVersion))
     throw new ToolError('VALIDATION_ERROR','نسخهٔ جاری پروژه را مشخص کنید.');
+  if (name==='reset_worker_sync' && (args.confirm!==true || typeof args.binding!=='string' ||
+      !/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(args.binding) || typeof args.databaseId!=='string' ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(args.databaseId)))
+    throw new ToolError('VALIDATION_ERROR','بازنشانی به اتصال، پایگاه معتبر و تأیید صریح نیاز دارد.');
   const routes = {
     list_workers:['definitions','GET'], get_worker:['definitions/' + id,'GET'],
     deploy_worker:[id ? 'definitions/' + id : 'definitions',id ? 'PUT' : 'POST',
@@ -59,6 +68,9 @@ export async function executeWorkerTool(name,args,session,config,token,fetchImpl
     restore_worker_project:['projects/' + id + '/restore','POST',{
       version:args.version,expectedVersion:args.expectedVersion,idempotencyKey:args.idempotencyKey,
     }],
+    get_worker_sync_status:['sync/' + id + '/cycles','GET'],
+    preview_worker_sync:['sync/' + id + '/preview','POST',{version:args.version,bindings:args.bindings,input:args.input ?? {}}],
+    reset_worker_sync:['sync/' + id + '/reset','POST',{binding:args.binding,databaseId:args.databaseId,confirm:true}],
   };
   const [path,method,body] = routes[name];
   const query = ['get_worker','get_worker_project'].includes(name) && args.version !== undefined

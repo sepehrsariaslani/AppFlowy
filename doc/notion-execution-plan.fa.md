@@ -1,3 +1,11 @@
+## همگام‌سازی چندبخشی ورکرها — ۲۰۲۶-۱۲-۲۲
+
+- ورکرهای همگام‌سازی می‌توانند تغییرات صفحه‌ای و مکان‌نما برگردانند. صف پایدار، پیش‌نمایش بدون نوشتن، وضعیت، بازنشانی با حفظ ردیف‌ها و توقف کارهای زمان‌بندی‌شده در دسترس است. جایگزینی پس از تکمیل همهٔ صفحه‌ها فقط ردیف‌های ثبت‌شده و بدون تغییر هم‌زمان را حذف می‌کند.
+- فایل‌های `services/agents/{worker-sync-cycle.js,worker-sync-cycle.test.js,worker-sync-jobs.js,worker-sync.pg.test.js,worker-sync.js,workers.js,workers-schema.sql,server.js,worker-policy.test.js,worker-admin.test.js}` و قرارداد و runner در `services/workers/{sdk/contract.js,sdk/contract.test.js,runner/sandbox.js,runner/server.js,runner/sandbox.test.js}` تغییر کردند.
+- تنظیمات در `apps/web/src/app/worker-studio/src/{sync-settings.tsx,studio.tsx,project-editor.ts,project-capability-settings.tsx}` و پل `WorkerStudioDialog.tsx` با ترجمه‌های `en.json/fa.json` و آزمون `worker-settings.spec.ts` به‌روز شدند. CLI، نمونهٔ `services/workers/examples/sync`، ابزارهای `services/local-mcp/{worker-tools.js,worker-tools.test.js,tool-profiles.js}` و راهنمای `services/workers/README.fa.md` نیز تغییر کردند.
+- آزمون سرویس ۱۵۳ موفق و ۴ ردشده، آزمون MCP برابر ۲۱۹ موفق و ۳ ردشده و آزمون‌های هدف ۲۳ موفق بودند. بررسی نوع استودیو و ساخت کامل وب موفق شدند و ورودی استودیو با خروجی ساخته‌شده تطبیق داشت. هر ۱۰ آزمون Chromium تنظیمات پس از ساخت موفق بود. مهاجرت و صف با PostgreSQL موقت WASM و Cloud شبیه‌سازی‌شده بررسی شدند. آزمون PostgreSQL واقعی به پایگاه آزمایشی نیاز دارد و پذیرش با Cloud و runner واقعی باقی است.
+- خروجی فعلی هر صفحه به ۲۰ تغییر محدود است. فرادادهٔ تصویر و محتوای صفحه، قفل بومی ستون‌های همگام‌شده و اشتراک نگاشت میان چند ورکر هنوز پشتیبانی نمی‌شوند. اقدام بعد تکمیل اشتراک با اعضای مشخص و آزمون لغو مجوز است.
+
 ## پروژهٔ چندقابلیتی ورکر — ۲۰۲۶-۱۲-۲۲
 
 - پروژهٔ نسخه‌دار تا هشت قابلیت نام‌دار دارد. انتشار همهٔ قابلیت‌ها در یک تراکنش انجام می‌شود و شناسه و مجوز هر قابلیت مستقل می‌ماند. ورکرهای قبلی بدون تبدیل داده کار می‌کنند. تلاش مجدد با همان کلید نتیجهٔ ثبت‌شده را برمی‌گرداند.

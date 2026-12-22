@@ -107,7 +107,8 @@ createServer(async (req,res) => {
     }
     if (typeof data.bundle !== 'string' || Buffer.byteLength(data.bundle) > 2 * 1024 * 1024 ||
         typeof data.brokerToken !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(data.brokerToken)) throw new Error();
-    return reply(200,{ result:await sandbox({ mode:'execute', bundle:data.bundle, input:data.input, kind:data.kind },data.brokerToken) });
+    return reply(200,{ result:await sandbox({ mode:'execute', bundle:data.bundle, input:data.input, kind:data.kind,
+      state:data.state ?? null },data.brokerToken) });
   } catch { return reply(502,{ error:'sandbox_failed' }); }
   finally { active--; }
 }).listen(Number(env.WORKER_RUNNER_PORT ?? 8040),env.WORKER_RUNNER_HOST ?? '127.0.0.1');
