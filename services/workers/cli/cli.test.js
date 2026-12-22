@@ -251,3 +251,28 @@ test('project execution uses metadata without requiring source access',async()=>
     assert.deepEqual(requests[1].body,{version:3,bindings:{},input:{}});
   } finally { server.close(); await rm(tmp,{recursive:true,force:true}); }
 });
+
+test('webhook CLI scaffolds managed endpoints and requires consent for retries',async()=>{
+  const tmp=await mkdtemp(path.join(tmpdir(),'hambaft-webhook-test-')), dir=path.join(tmp,'events');
+  const id='12345678-1234-4234-8234-123456789abc', requests=[];
+  const server=createServer(async(req,res)=>{
+    let raw=''; for await (const chunk of req) raw+=chunk;
+    requests.push({url:req.url,method:req.method,body:raw ? JSON.parse(raw) : undefined});
+    res.setHeader('content-type','application/json'); res.end(JSON.stringify({ok:true}));
+  });
+  try {
+    assert.equal(spawnSync(process.execPath,[cli,'init',dir,'--kind','webhook'],{encoding:'utf8'}).status,0);
+    assert.deepEqual(JSON.parse(await readFile(path.join(dir,'manifest.json'),'utf8')).webhook,{ratePerMinute:60,retrySafe:false});
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    const run=(...args)=>promisify(execFile)(process.execPath,[cli,...args],{env:{...process.env,
+      HAMBAFT_URL:'http://127.0.0.1:'+server.address().port,HAMBAFT_WORKSPACE_ID:id,HAMBAFT_ACCESS_TOKEN:'test'}});
+    await assert.rejects(run('webhook','create','--id',id));
+    await run('webhook','create','--id',id,'--confirm');
+    assert.deepEqual(requests.at(-1).body,{workerId:id,kind:'webhook',bindings:{},consent:true});
+    await run('webhook','status','--job',id);
+    assert.ok(requests.at(-1).url.endsWith('/webhook-deliveries/'+id));
+    await assert.rejects(run('webhook','retry','--job',id,'--delivery',id));
+    await run('webhook','retry','--job',id,'--delivery',id,'--confirm');
+    assert.deepEqual(requests.at(-1).body,{confirm:true});
+  } finally { server.close(); await rm(tmp,{recursive:true,force:true}); }
+});

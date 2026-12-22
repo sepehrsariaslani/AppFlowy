@@ -38,6 +38,11 @@ export const workerDefinitions = [
     {id:uuid,version:{type:'integer',minimum:1},bindings:object,input:object},['id','bindings']),
   spec('reset_worker_sync','پس از تأیید صریح مکان‌نمای همگام‌سازی را بازنشانی می‌کند. ردیف‌ها حفظ می‌شوند.','write',
     {id:uuid,binding:string,databaseId:uuid,confirm:{type:'boolean'}},['id','binding','databaseId','confirm']),
+  spec('create_worker_webhook','پس از تأیید، ورودی وب‌هوک ورکر را می‌سازد. نشانی بازگشتی محرمانه است.','write',
+    {id:uuid,version:{type:'integer',minimum:1},bindings:object,confirm:{type:'boolean'}},['id','bindings','confirm']),
+  spec('list_worker_webhook_deliveries','وضعیت تحویل‌های وب‌هوک متعلق به کاربر را می‌خواند.','read',{id:uuid},['id']),
+  spec('retry_worker_webhook_delivery','پس از تأیید، تحویل ناموفق یا نامشخص وب‌هوک را دوباره اجرا می‌کند.','write',
+    {id:uuid,deliveryId:uuid,confirm:{type:'boolean'}},['id','deliveryId','confirm']),
 ];
 const names = new Set(workerDefinitions.map(d => d.name));
 export const isWorkerTool = name => names.has(name);
@@ -65,6 +70,10 @@ export async function executeWorkerTool(name,args,session,config,token,fetchImpl
       !/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(args.binding) || typeof args.databaseId!=='string' ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(args.databaseId)))
     throw new ToolError('VALIDATION_ERROR','بازنشانی به اتصال، پایگاه معتبر و تأیید صریح نیاز دارد.');
+  if (['create_worker_webhook','retry_worker_webhook_delivery'].includes(name) && args.confirm!==true ||
+      name==='retry_worker_webhook_delivery' && (typeof args.deliveryId!=='string' ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(args.deliveryId)))
+    throw new ToolError('VALIDATION_ERROR','شناسهٔ تحویل معتبر و تأیید صریح لازم است.');
   if (['get_worker_members','set_worker_members'].includes(name) && !['worker','project'].includes(args.type))
     throw new ToolError('VALIDATION_ERROR','نوع دسترسی معتبر نیست.');
   if (name==='set_worker_members' && (args.confirm!==true || !Number.isSafeInteger(args.revision) || args.revision<0 ||
@@ -93,6 +102,9 @@ export async function executeWorkerTool(name,args,session,config,token,fetchImpl
     get_worker_sync_status:['sync/' + id + '/cycles','GET'],
     preview_worker_sync:['sync/' + id + '/preview','POST',{version:args.version,bindings:args.bindings,input:args.input ?? {}}],
     reset_worker_sync:['sync/' + id + '/reset','POST',{binding:args.binding,databaseId:args.databaseId,confirm:true}],
+    create_worker_webhook:['jobs','POST',{workerId:id,version:args.version,kind:'webhook',bindings:args.bindings,consent:true}],
+    list_worker_webhook_deliveries:['webhook-deliveries/' + id,'GET'],
+    retry_worker_webhook_delivery:['webhook-deliveries/' + id + '/' + args.deliveryId + '/retry','POST',{confirm:true}],
   };
   const [path,method,body] = routes[name];
   const query = ['get_worker','get_worker_project'].includes(name) && args.version !== undefined

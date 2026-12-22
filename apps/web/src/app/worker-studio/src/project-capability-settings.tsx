@@ -9,6 +9,7 @@ import { useState } from 'react';
 
 import { browserKind, validCapabilityKey, type ProjectCapability } from './project-editor';
 import { SyncSettings } from './sync-settings';
+import { WebhookSettings } from './webhook-settings';
 
 type Labels = (key:string) => string;
 type Props = { value:ProjectCapability; onChange:(value:ProjectCapability) => void; l:Labels; platform:Labels };
@@ -141,7 +142,13 @@ export function ProjectCapabilitySettings({ value, onChange, l, platform }: Prop
       {selected.includes('row') && <Selector label={l('rowAccess')} value={value.rowAccess ?? 'read'}
         options={accessOptions(l)} onChange={v => { if (v) onChange({...value,rowAccess:v}); }} />}
     </> : <>
-      <StringList title={platform('secrets')} value={value.secrets} l={l} onChange={secrets => onChange({...value,secrets})} />
+      <StringList title={platform('secrets')} value={value.secrets} l={l} onChange={secrets => {
+        if (value.webhook?.signature && !secrets.includes(value.webhook.signature.secret)) {
+          if (!window.confirm(l('webhookRemoveSecretNotice'))) return;
+          const {signature:old,...webhook}=value.webhook;
+          onChange({...value,secrets,webhook});
+        } else onChange({...value,secrets});
+      }} />
       <StringList title={l('origins')} value={value.origins} l={l} origin onChange={origins => {
         const pacers = Object.fromEntries(Object.entries(value.pacers ?? {}).filter(([,p]) => origins.includes(p.origin)));
         if (Object.keys(pacers).length !== Object.keys(value.pacers ?? {}).length &&
@@ -151,6 +158,7 @@ export function ProjectCapabilitySettings({ value, onChange, l, platform }: Prop
       <StringList title={platform('oauth')} value={value.oauth} l={l} limit={10} onChange={oauth => onChange({...value,oauth})} />
       <Pacers value={value.pacers} origins={value.origins} l={l} onChange={pacers => onChange({...value,pacers})} />
       {value.kind === 'sync' && <SyncSettings value={value} onChange={onChange} l={l} />}
+      {value.kind === 'webhook' && <WebhookSettings value={value} onChange={onChange} l={l} />}
     </>}
   </VStack></Card>;
 }

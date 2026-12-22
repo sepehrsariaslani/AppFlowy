@@ -1,3 +1,13 @@
+## وب‌هوک مدیریت‌شده و تحویل پایدار — ۲۰۲۶-۱۲-۲۲
+
+- در تنظیمات یکپارچه، سقف ورودی، بررسی امضای HMAC-SHA256، راز امضا، شناسهٔ جلوگیری از تکرار و سیاست تلاش مجدد تنظیم می‌شوند. راز امضا را می‌توان پیش از ساخت ورودی در همان بخش اجرا ذخیره کرد. نشانی محرمانه تنها هنگام ساخت نشان داده می‌شود. نسخه‌های قدیمی همچنان ورودی توکن سربرگ دارند.
+- درخواست با بدنهٔ اصلی UTF-8 و سرآیندهای پالایش‌شده وارد صف رمزگذاری‌شده می‌شود. تحویل تکراری با شناسه و بدنهٔ یکسان دوباره اجرا نمی‌شود. وضعیت و تلاش مجدد از تنظیمات، CLI و MCP در دسترس است. تلاش خودکار تنها با رضایت صریح و حداکثر سه بار انجام می‌شود. لغو دسترسی، توقف کار و اعتبار نشست پیش از اجرا بررسی می‌شوند. صف با اجاره و تمدید آن از اجرای هم‌زمان محافظت می‌شود.
+- سرویس در `services/agents/{server.js,workers.js,workers-schema.sql,worker-webhooks.js,worker-webhooks.test.js,worker-webhooks.pg.test.js,fixtures/worker-webhook-scenario.js,fixtures/worker-webhook-http-scenario.js}` و قرارداد در `services/workers/sdk/{contract.js,index.d.ts}` تغییر کرد. آزمون اجرای `services/workers/runner/sandbox.test.js`، CLI در `services/workers/cli/{index.js,messages.js,cli.test.js}` و MCP در `services/local-mcp/{worker-tools.js,worker-tools.test.js,tool-profiles.js}` به‌روز شدند.
+- رابط در `apps/web/src/app/worker-studio/src/{project-capability-settings.tsx,project-editor.ts,studio.tsx,webhook-settings.tsx,webhook-deliveries.tsx}`، پل `apps/web/src/components/workers/WorkerStudioDialog.tsx`، ترجمه‌های `apps/web/src/@types/translations/{en,fa}.json` و آزمون `apps/web/playwright/workers/worker-settings.spec.ts` تغییر کرد. راهنما در `services/workers/README.fa.md` به‌روز شد.
+- ساخت کامل وب و بررسی نوع استودیو موفق شدند. هر ۱۳ آزمون Chromium و ۷ آزمون runner گذشتند. آزمون سرویس ۱۵۷ موفق و ۶ ردشده و آزمون MCP برابر ۲۲۲ موفق و ۳ ردشده بود. آزمون PostgreSQL موقت با مهاجرت تکراری، امضا، تکرار، توقف حین آماده‌سازی، تلاش مجدد، لغو دسترسی و مسیر HTTP با بدنهٔ عادی و تکه‌ای موفق بود. فرض قدیمی فهرست فرمان‌های CLI در اجرای اول اصلاح و آزمون‌های CLI دوباره موفق شدند.
+- آزمون PostgreSQL چنداتصالی و پذیرش Cloud و runner واقعی باقی است. پیش‌نمایش Vite روی پورت ۸۰۰۳ فعال است. سرویس محلی پورت ۸۰۳۰ در این محیط گوش نمی‌دهد و پذیرش یکپارچهٔ حساب واقعی به پیکربندی همان سرویس نیاز دارد. هیچ استقرار محیطی انجام نشد.
+- اقدام بعد پاسخ هم‌زمان سفارشی وب‌هوک برای چالش ارائه‌دهنده، شامل GET و HEAD، با اجرای ایزوله و سقف زمان مشخص است.
+
 ## اشتراک ورکر با اعضای منتخب — ۲۰۲۶-۱۲-۲۲
 
 - مالک می‌تواند از همان تنظیمات ورکر یا پروژه، اعضا را برای اتصال یا مدیریت و انتشار انتخاب کند. مجوز خواندن کد جداگانه است. پروژه مجوز را به همهٔ قابلیت‌های خود می‌دهد. کاربر متصل می‌تواند ورکر را با مجوز داده‌های خودش اجرا کند و بدون مجوز کد وارد ویرایشگر منبع نمی‌شود.

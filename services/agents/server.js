@@ -19,6 +19,7 @@ import { validateAttachments } from './attachments.js';
 import { executeBlockAction } from './block-actions.js';
 import { makeSearchConsole } from './search-console.js';
 import { makeWorkers } from './workers.js';
+import { WEBHOOK_BODY_LIMIT } from './worker-webhooks.js';
 import { parseWorkerDraft, workerDraftInstructions } from './worker-generation.js';
 import { parsePageConversation } from './page-conversation.js';
 import { validatePackage } from '../workers/sdk/contract.js';
@@ -42,6 +43,16 @@ async function body(req,limit=1024*1024) {
     if (!value || Array.isArray(value) || typeof value!=='object') throw new Error();
     return value;
   } catch { throw new Problem(400,'invalid_json'); }
+}
+async function webhookBody(req) {
+  if (Number(req.headers['content-length'])>WEBHOOK_BODY_LIMIT) throw new Problem(413,'body_too_large');
+  let size=0; const chunks=[];
+  for await (const chunk of req.iterator({destroyOnReturn:false})) {
+    size+=chunk.length;
+    if (size>WEBHOOK_BODY_LIMIT) { req.pause(); throw new Problem(413,'body_too_large'); }
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
 }
 function json(res,status,data,headers={}) {
   res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff',...headers});
@@ -160,6 +171,13 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
         if (!bearer?.startsWith('Bearer ')) throw new Problem(403,'worker_denied');
         return json(res,200,await workers.broker(bearer.slice(7),await body(req)));
       }
+      if (parts[0]==='agent-api' && parts[1]==='worker-hooks' && parts.length===4) {
+        const result=await workers.webhookRequest(parts[2],parts[3],{
+          method:req.method,headers:req.headers,readBody:()=>webhookBody(req)
+        });
+        tickWorkers();
+        return json(res,202,result,{'referrer-policy':'no-referrer'});
+      }
       if (parts[0]==='agent-api' && parts[1]==='worker-hooks' && parts[2] && parts.length===3 && req.method==='POST') {
         const bearer=req.headers.authorization;
         if (!bearer?.startsWith('Bearer ')) throw new Problem(403,'worker_denied');
@@ -181,7 +199,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
         const input=['POST','PUT','DELETE','GET'].includes(req.method) && req.method!=='GET' ? await body(req) :
           Object.fromEntries(url.searchParams);
         const result=await workers.handle(p,parts.slice(4),req.method,input);
-        if (id==='run' && result?.result?.queued) tickWorkers();
+        if (id==='run' && result?.result?.queued || id==='webhook-deliveries' && req.method==='POST') tickWorkers();
         return json(res,200,result);
       }
       if (resource==='search-console') {
@@ -569,12 +587,16 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
       const toolErrors={PERMISSION_DENIED:[403,'access_denied'],RESOURCE_NOT_FOUND:[404,'resource_missing'],
         VERSION_CONFLICT:[409,'version_conflict'],VALIDATION_ERROR:[400,'invalid_mapping'],PARTIAL_FAILURE:[409,'search_console_provision']};
       const mapped=toolErrors[e?.code];
-      json(res,e instanceof Problem ? e.status : mapped?.[0] ?? 500,{error:e instanceof Problem ? e.code : mapped?.[1] ?? 'internal_error'});
+      json(res,e instanceof Problem ? e.status : mapped?.[0] ?? 500,{error:e instanceof Problem ? e.code : mapped?.[1] ?? 'internal_error'},
+        e instanceof Problem && e.code==='body_too_large' ? {connection:'close'} : {});
     }
   });
   const tickWorkers=()=>{
     if (workerTick) return;
-    workerTick=(async()=>{ for (let i=0;i<10;i++) if (!await workers.tick()) break; })()
+    workerTick=(async()=>{ for (let i=0;i<10;i++) {
+      const scheduled=await workers.tick(), delivered=await workers.tickWebhooks();
+      if (!scheduled && !delivered) break;
+    } })()
       .catch(()=>{}).finally(()=>{workerTick=undefined;});
   };
   return {server,startWorker:()=>{ worker.start(); searchConsole.start();

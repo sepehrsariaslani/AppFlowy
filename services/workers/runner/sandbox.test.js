@@ -86,3 +86,15 @@ test('interactive examples mount with real React and populated data',{skip:!inst
     }
   } finally { globalThis.document = priorDocument; delete globalThis.__exampleHtml; }
 });
+
+test('compiles and executes a managed webhook without exposing its payload',{skip:!installed},()=>{
+  const result=build({name:'Events',kind:'webhook',entry:'index.ts',webhook:{ratePerMinute:60,retrySafe:false}},{
+    'index.ts':"import type { WebhookEvent } from '@hambaft/workers'; export default async function run({ input }: { input: WebhookEvent[] }) { return { received: input.length }; }",
+  });
+  assert.equal(result.type,'result');
+  const run=spawnSync(process.execPath,[runner],{input:JSON.stringify({mode:'execute',kind:'webhook',
+    bundle:result.result.bundle,input:[{deliveryId:'id',method:'POST',body:{private:true},rawBody:'private',headers:{}}]})+'\n',
+    encoding:'utf8',timeout:30000});
+  assert.equal(run.status,0,run.stderr);
+  assert.deepEqual(JSON.parse(run.stdout.trim()),{type:'result',result:{received:1}});
+});

@@ -6,6 +6,8 @@ const toolId = '33333333-3333-4333-8333-333333333333';
 const webhookId = '44444444-4444-4444-8444-444444444444';
 const syncId = '55555555-5555-4555-8555-555555555555';
 const databaseId = '66666666-6666-4666-8666-666666666666';
+const deliveryId = '88888888-8888-4888-8888-888888888888';
+const jobId = '99999999-9999-4999-8999-999999999999';
 
 async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark', sharing?:'owner'|'connect') {
   const projectRequests:Array<{path:string;body:unknown}> = [];
@@ -66,6 +68,18 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
     }
     if (path === 'workers/definitions' && route.request().method() === 'POST') {
       syncRequests.push({path,body:route.request().postDataJSON()}); body={id:syncId,version:1};
+    }
+    if (path==='workers/jobs' && route.request().method()==='POST') {
+      syncRequests.push({path,body:route.request().postDataJSON()});
+      body={id:jobId,hookUrl:'https://example.test/agent-api/worker-hooks/'+jobId+'/private'};
+    }
+    if (path==='workers/secrets/webhookSigning') {
+      syncRequests.push({path,body:route.request().postDataJSON()}); body={ok:true};
+    }
+    if (path==='workers/webhook-deliveries/'+jobId)
+      body=[{id:deliveryId,status:'uncertain',attempts:1,created_at:'2026-12-22T00:00:00Z'}];
+    if (path==='workers/webhook-deliveries/'+jobId+'/'+deliveryId+'/retry') {
+      syncRequests.push({path,body:route.request().postDataJSON()}); body={ok:true};
     }
     if (path.startsWith('workers/sync/' + syncId + '/')) {
       if (path.endsWith('/cycles')) body=[{binding:'source',database_id:databaseId,phase:'pages',pages:'2',version:'1',updated_at:'2026-12-22T00:00:00Z'}];
@@ -193,6 +207,36 @@ test('configures paginated sync and previews or resets from settings', async ({p
   await frame.getByRole('button',{name:'Reset sync cursor'}).click();
   await expect.poll(()=>syncRequests.length).toBe(3);
   expect(syncRequests[2].body).toMatchObject({binding:'source',databaseId,confirm:true});
+});
+
+test('configures signed webhooks and retries a delivery inside settings',async ({page})=>{
+  test.setTimeout(180_000);
+  const {syncRequests}=await openSettings(page,'en','light');
+  await page.getByRole('button',{name:'Create worker'}).click({timeout:120000});
+  const frame=page.frameLocator('iframe[title="Worker Studio"]:visible');
+  await frame.getByRole('textbox',{name:'Worker name'}).fill('Events');
+  await frame.getByRole('combobox',{name:'Type'}).click();
+  await frame.getByRole('option',{name:'Webhook',exact:true}).click();
+  await frame.getByRole('checkbox',{name:'Verify the request signature'}).check();
+  await frame.getByRole('checkbox',{name:'Deduplicate provider retries'}).check();
+  await frame.getByRole('button',{name:'Publish version'}).click();
+  await expect.poll(()=>syncRequests.length).toBe(1);
+  expect(syncRequests[0].body).toMatchObject({manifest:{kind:'webhook',secrets:['webhookSigning'],
+    webhook:{dedupeHeader:'x-github-delivery',signature:{header:'x-hub-signature-256',secret:'webhookSigning'}}}});
+  await frame.getByRole('tab',{name:'Execution and jobs'}).click();
+  await frame.getByLabel('Secret value').fill('private signing value');
+  await frame.getByRole('button',{name:'Save secret'}).click();
+  await expect.poll(()=>syncRequests.length).toBe(2);
+  expect(syncRequests[1]).toMatchObject({path:'workers/secrets/webhookSigning',body:{value:'private signing value'}});
+  page.once('dialog',dialog=>dialog.accept());
+  await frame.getByRole('button',{name:'Create webhook'}).click();
+  await expect(frame.getByRole('textbox',{name:'Webhook URL'})).toBeVisible();
+  await frame.getByRole('button',{name:'Delivery history'}).click();
+  await expect(frame.getByText('Outcome uncertain')).toBeVisible();
+  page.once('dialog',dialog=>dialog.accept());
+  await frame.getByRole('button',{name:'Retry delivery'}).click();
+  await expect.poll(()=>syncRequests.length).toBe(4);
+  expect(syncRequests[3]).toMatchObject({path:'workers/webhook-deliveries/'+jobId+'/'+deliveryId+'/retry',body:{confirm:true}});
 });
 
 test('owners grant and revoke member access inside settings',async ({page})=>{

@@ -45,6 +45,13 @@ const projectLabels = [
   'memberReload','memberDiscard','memberConfirm','memberConfirmNotice','memberCancel','memberConflict','memberSaveError',
   'openConnection','sourceView','connectionNotice',
   'syncNoCycles','syncPhase_idle','syncPhase_pages','syncPhase_sweep','syncPhase_unknown','syncPages','syncVersion','syncUpdated',
+  'webhookSettings','webhookManaged','webhookLegacyNotice','webhookRate','webhookRetrySafe','webhookRetryNotice',
+  'webhookSigned','webhookHeader','webhookSecret','webhookPrefix','webhookNoPrefix','webhookSecretNotice','webhookSecretMissing',
+  'webhookPayloadNotice','webhookRemoveSecretNotice','webhookUrl','webhookUrlNotice','webhookDeliveries',
+  'webhookDedupe','webhookDedupeHeader','webhookDedupeNotice',
+  'webhookNoDeliveries','webhookDeliveryError','webhookAttempts','webhookRetry',
+  'webhookStatus_pending','webhookStatus_running','webhookStatus_completed','webhookStatus_failed',
+  'webhookStatus_uncertain','webhookStatus_unknown',
 ] as const;
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const id = (value: unknown) => {
@@ -139,6 +146,9 @@ async function studioRequest(workspace: string, operation: string, value: unknow
     case 'jobs': return call('jobs');
     case 'jobCreate': return call('jobs','POST',v);
     case 'jobToggle': return call('jobs/' + id(v.id),'POST',{ enabled:v.enabled,consent:v.consent });
+    case 'webhookDeliveries': return call('webhook-deliveries/' + id(v.jobId));
+    case 'webhookRetry': return call('webhook-deliveries/' + id(v.jobId) + '/' + id(v.deliveryId) + '/retry',
+      'POST',{confirm:v.confirm===true});
     case 'adminSummary': return call('workspace-admin');
     case 'adminJobs': return call('workspace-admin/jobs' + (v.before === undefined ? '' : '?before=' + id(v.before)));
     case 'adminPolicy': {

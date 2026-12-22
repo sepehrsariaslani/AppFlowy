@@ -16,6 +16,8 @@ import { browserKind, capabilitySource, editProject, projectCapabilityPackage, p
 import { ProjectCapabilitySettings } from './project-capability-settings';
 import { MemberAccess } from './member-access';
 import { SyncProgressList, SyncSettings, type SyncProgress } from './sync-settings';
+import { WebhookSettings } from './webhook-settings';
+import { WebhookDeliveries } from './webhook-deliveries';
 
 export type StudioInit = {
   type: 'worker-studio-init'; language: 'fa' | 'en'; mode: 'light' | 'dark'; labels: Record<string,string>;
@@ -107,10 +109,11 @@ function starter(kind='tool') {
   const browser = ['customBlock','customView','customPage'].includes(kind);
   return {
     manifest:{ name:'',kind,entry:'index.ts',databases:browser ? { source:'read' } : kind==='sync' ? { source:'write' } : {},
-      ...(kind==='sync' ? { sync:{binding:'source',mode:'incremental' as const} } : {}),secrets:[],origins:[],oauth:[] },
+      ...(kind==='sync' ? { sync:{binding:'source',mode:'incremental' as const} } : {}),
+      ...(kind==='webhook' ? {webhook:{ratePerMinute:60,retrySafe:false}} : {}),secrets:[],origins:[],oauth:[] },
     files:{ 'index.ts':browser
       ? "import { databases } from '@hambaft/workers';\nexport default function mount(root: HTMLElement) {\n  const stop = databases.subscribe('source', {}, result => {\n    root.textContent = JSON.stringify(result.rows, null, 2);\n  });\n  return stop;\n}\n"
-      : kind==='sync' ? capabilitySource('sync') : "export default async function run({ input }: { input: unknown }) {\n  return { input };\n}\n" },
+      : ['sync','webhook'].includes(kind) ? capabilitySource(kind) : "export default async function run({ input }: { input: unknown }) {\n  return { input };\n}\n" },
   };
 }
 const pretty = (value: unknown) => JSON.stringify(value,null,2);
@@ -159,6 +162,7 @@ export function Studio({ init }: { init: StudioInit }) {
   useEffect(() => { setSyncProgress(null); },[selected]);
   const [creationDenied,setCreationDenied] = useState(false);
   const [projectConflict,setProjectConflict] = useState(false);
+  const [webhookSecretMissing,setWebhookSecretMissing] = useState(false);
   const [busy,setBusy] = useState(false);
   const [secretName,setSecretName] = useState('');
   const [secretValue,setSecretValue] = useState('');
@@ -167,6 +171,9 @@ export function Studio({ init }: { init: StudioInit }) {
   const [interval,setIntervalValue] = useState('1800');
   const [rollback,setRollback] = useState('');
   const [jobId,setJobId] = useState('');
+  const [hookUrl,setHookUrl] = useState('');
+  const [webhookSecretValue,setWebhookSecretValue] = useState('');
+  const [webhookSecretSaved,setWebhookSecretSaved] = useState(false);
   const [maintenance,setMaintenance] = useState('{}');
   const [models,setModels] = useState<Resource[]>([]);
   const [modelAccount,setModelAccount] = useState('');
@@ -213,6 +220,18 @@ export function Studio({ init }: { init: StudioInit }) {
       return value?.kind==='sync' && typeof value.entry==='string' ? value : undefined;
     } catch { return undefined; }
   },[source,projectMode,project,activeKey,connectionOnly,definitions,selected]);
+  const webhookManifest=useMemo(():ProjectCapability|undefined=>{
+    if (projectMode || connectionOnly) return undefined;
+    try {
+      const value=(JSON.parse(source) as {manifest?:ProjectCapability}).manifest;
+      return value?.kind==='webhook' && typeof value.entry==='string' ? value : undefined;
+    } catch { return undefined; }
+  },[source,projectMode,connectionOnly]);
+  const signingSecret=(projectMode ? project?.capabilities[activeKey] : webhookManifest)?.webhook?.signature?.secret;
+  useEffect(()=>{
+    setWebhookSecretValue(''); setWebhookSecretSaved(false);
+  },[signingSecret]);
+  useEffect(()=>{setHookUrl('');},[selected]);
   const executionManifest=connectionOnly ? definitions.find(d=>d.id===selected)?.manifest : manifest;
   const boundDatabases = useMemo((): Record<string,string> => {
     try {
@@ -245,7 +264,8 @@ export function Studio({ init }: { init: StudioInit }) {
     }
     if (changeProject(p => {
       p.manifest.capabilities[key] = { kind:newKind,entry,...(newKind==='sync'
-        ? {databases:{source:'write'},sync:{binding:'source',mode:'incremental'}} : {}) };
+        ? {databases:{source:'write'},sync:{binding:'source',mode:'incremental'}} : {}),
+        ...(newKind==='webhook' ? {webhook:{ratePerMinute:60,retrySafe:false}} : {}) };
       p.files[entry] = capabilitySource(newKind);
     })) { setCapability(key); setFile(''); setNewCapability(''); setAddingCapability(false); }
   };
@@ -298,12 +318,13 @@ export function Studio({ init }: { init: StudioInit }) {
   const owner = useRef(0);
   const run = async (action: () => Promise<void>) => {
     const current = ++owner.current;
-    setBusy(true); setError(false); setCreationDenied(false); setProjectConflict(false);
+    setBusy(true); setError(false); setCreationDenied(false); setProjectConflict(false); setWebhookSecretMissing(false);
     try { await action(); } catch (error) {
       if (current === owner.current) {
         setError(true);
         setCreationDenied(error instanceof Error && error.message === 'worker_creation_denied');
         setProjectConflict(projectMode && error instanceof Error && error.message === 'worker_conflict');
+        setWebhookSecretMissing(error instanceof Error && error.message === 'webhook_secret_missing');
       }
     }
     finally { if (current === owner.current) setBusy(false); }
@@ -440,9 +461,10 @@ export function Studio({ init }: { init: StudioInit }) {
                   const cap = project.capabilities[activeKey];
                   if (!window.confirm(pl('kindNotice'))) return;
                   changeProject(p => {
-                    const {sync,allowReplace,...rest}=cap;
+                    const {sync,allowReplace,webhook,...rest}=cap;
                     p.manifest.capabilities[activeKey] = browserKind(cap.kind) === browserKind(v)
-                      ? {...rest,kind:v,...(v === 'sync' && cap.kind==='sync' ? {sync,allowReplace} : {})}
+                      ? {...rest,kind:v,...(v === 'sync' && cap.kind==='sync' ? {sync,allowReplace} : {}),
+                        ...(v==='webhook' ? {webhook:webhook ?? {ratePerMinute:60,retrySafe:false}} : {})}
                       : {kind:v,entry:cap.entry,databases:cap.databases};
                   });
                   setCapabilitySettings(false);
@@ -497,6 +519,10 @@ export function Studio({ init }: { init: StudioInit }) {
           </VStack> : <Button label={pl('addFile')} variant='secondary' onClick={() => setAddingFile(true)} />}
         </> : <div className='worker-source'><TextArea label={l('package')} value={source} onChange={setSource} rows={16} /></div>}
         {!projectMode && syncManifest && <Card><SyncSettings value={syncManifest} l={pl} onChange={value => {
+          try { const pkg=JSON.parse(source) as {manifest:ProjectCapability}; setSource(pretty({...pkg,manifest:value})); }
+          catch { setError(true); }
+        }} /></Card>}
+        {webhookManifest && <Card><WebhookSettings value={webhookManifest} l={pl} onChange={value=>{
           try { const pkg=JSON.parse(source) as {manifest:ProjectCapability}; setSource(pretty({...pkg,manifest:value})); }
           catch { setError(true); }
         }} /></Card>}
@@ -646,10 +672,23 @@ export function Studio({ init }: { init: StudioInit }) {
             });
           }} />
         </HStack>}
+        {kind==='webhook' && signingSecret && <VStack gap={2}>
+          <Text>{pl('webhookSecretNotice')}</Text>
+          <Text><bdi dir='auto'>{signingSecret}</bdi></Text>
+          <TextInput label={l('secretValue')} value={webhookSecretValue} onChange={v=>{
+            setWebhookSecretValue(v); setWebhookSecretSaved(false);
+          }} type='password' />
+          <Button variant='secondary' label={l('saveSecret')} isDisabled={!webhookSecretValue || busy} onClick={()=>void run(async()=>{
+            await rpc('secretSet',{name:signingSecret,value:webhookSecretValue});
+            setWebhookSecretValue(''); setWebhookSecretSaved(true);
+          })} />
+          {webhookSecretSaved && <Text>{l('saved')}</Text>}
+        </VStack>}
         {kind === 'webhook' && <Button label={l('webhookJob')} onClick={() => {
           if (window.confirm(l('jobConsent'))) void run(async () => {
-            setOutput(pretty(await rpc('jobCreate',{ workerId:selected,version,kind:'webhook',
-              bindings:JSON.parse(bindings),consent:true })));
+            const job=await rpc('jobCreate',{ workerId:selected,version,kind:'webhook',
+              bindings:JSON.parse(bindings),consent:true }) as {id:string;hookUrl?:string};
+            setJobId(job.id); setHookUrl(job.hookUrl ?? ''); setOutput(job.hookUrl ? '' : pretty(job));
           });
         }} />}
       </VStack></Card>}
@@ -691,11 +730,18 @@ export function Studio({ init }: { init: StudioInit }) {
         {kind==='sync' && syncProgress && <SyncProgressList rows={syncProgress} l={pl} language={init.language} />}
       </VStack></Card>}
       <Card><VStack gap={3}>
+        {hookUrl && <>
+          <Heading level={3}>{pl('webhookUrl')}</Heading>
+          <Text>{pl('webhookUrlNotice')}</Text>
+          <TextInput label={pl('webhookUrl')} value={hookUrl} onChange={()=>{}} isReadOnly />
+          <Button variant='secondary' label={l('cancel')} onClick={()=>setHookUrl('')} />
+        </>}
         <HStack gap={2}>
           <Button label={l('runs')} onClick={() => void show('runs')} />
           <Button label={l('jobs')} onClick={() => void show('jobs')} />
         </HStack>
         <TextInput label={l('jobId')} value={jobId} onChange={setJobId} />
+        <WebhookDeliveries key={jobId} jobId={jobId} l={pl} language={init.language} />
         <HStack gap={2}>
           <Button label={l('pause')} onClick={() => void show('jobToggle',{ id:jobId,enabled:false })} />
           <Button label={l('resume')} onClick={() => {
@@ -734,7 +780,7 @@ export function Studio({ init }: { init: StudioInit }) {
       </VStack></Card>
       </div>}
       {(error || output) && <Card><VStack gap={3}>
-        {error && <Banner title={creationDenied ? init.creationLabels?.denied ?? l('unavailable') : projectConflict ? pl('projectConflict') : l('unavailable')} status='error' />}
+        {error && <Banner title={webhookSecretMissing ? pl('webhookSecretMissing') : creationDenied ? init.creationLabels?.denied ?? l('unavailable') : projectConflict ? pl('projectConflict') : l('unavailable')} status='error' />}
         {output && <pre className='worker-result' dir='ltr' aria-live='polite'>{output}</pre>}
       </VStack></Card>}
     </VStack>

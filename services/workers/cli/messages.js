@@ -1,5 +1,6 @@
 const messages = {
   en: {
+    webhookConfirm:'Use webhook create --id ID --confirm, status --job ID, or retry --job ID --delivery ID --confirm.',
     memberSharing:'Provide a valid grants JSON file and --confirm to change member access.',
     syncConfirm:'Specify the required binding, database or job and use --confirm for this operation.',
     syncInterval:'Use an interval from 60 to 31536000 seconds.',
@@ -10,7 +11,7 @@ const messages = {
     configuration:'Set HAMBAFT_WORKSPACE_ID, HAMBAFT_ACCESS_TOKEN and a valid HAMBAFT_URL.',
     example:'Unknown example.', previewTarget:'Set --target-type and --target-id for preview.',
     previewUpdated:'Preview updated', buildVerified:'Build verified', preview:'Preview',
-    usage:'Usage: hambaft init|dev|deploy|list|run|logs|share|rollback [directory] [--bundle] [--json] [options]; hambaft api METHOD /api/<workspace-scoped-route> [--body JSON | --body-file PATH|-]; hambaft skills analytics [--from YYYY-MM-DD --to YYYY-MM-DD]',
+    usage:'Usage: hambaft init|dev|deploy|list|run|logs|share|rollback|sync|webhook [directory] [--bundle] [--json] [options]; hambaft api METHOD /api/<workspace-scoped-route> [--body JSON | --body-file PATH|-]; hambaft skills analytics [--from YYYY-MM-DD --to YYYY-MM-DD]',
     workerId:'Set --id or deploy this project first.', sharing:'Choose exactly one of --shared or --private.',
     worker_denied:'Access was denied. Check workspace and database permissions.',
     worker_runner_unavailable:'The worker runner is unavailable. Check its configuration.',
@@ -27,6 +28,7 @@ const messages = {
     unavailable:'The worker operation failed. Check the connection, permissions and project settings.',
   },
   fa: {
+    webhookConfirm:'برای ساخت وب‌هوک --id و --confirm، برای وضعیت --job و برای تلاش دوباره --job و --delivery و --confirm را وارد کنید.',
     syncConfirm:'اتصال، پایگاه یا کار لازم را مشخص کنید و برای این عملیات --confirm بفرستید.',
     syncInterval:'فاصله را بین ۶۰ و ۳۱۵۳۶۰۰۰ ثانیه وارد کنید.',
     projectType:'نوع ورکر منتشرشده با این پوشه تفاوت دارد. از پوشهٔ تازه استفاده کنید.',
@@ -36,7 +38,7 @@ const messages = {
     configuration:'متغیرهای HAMBAFT_WORKSPACE_ID و HAMBAFT_ACCESS_TOKEN و نشانی معتبر HAMBAFT_URL را تنظیم کنید.',
     example:'نمونه شناخته نشد.', previewTarget:'برای پیش‌نمایش، --target-type و --target-id را مشخص کنید.',
     previewUpdated:'پیش‌نمایش به‌روز شد', buildVerified:'ساخت بررسی شد', preview:'پیش‌نمایش',
-    usage:'روش استفاده: hambaft init|dev|deploy|list|run|logs|share|rollback [directory] [--bundle] [--json] [options]؛ hambaft api METHOD /api/<مسیر-فضای-کاری> [--body JSON | --body-file PATH|-]؛ hambaft skills analytics [--from YYYY-MM-DD --to YYYY-MM-DD]',
+    usage:'روش استفاده: hambaft init|dev|deploy|list|run|logs|share|rollback|sync|webhook [directory] [--bundle] [--json] [options]؛ hambaft api METHOD /api/<مسیر-فضای-کاری> [--body JSON | --body-file PATH|-]؛ hambaft skills analytics [--from YYYY-MM-DD --to YYYY-MM-DD]',
     workerId:'گزینهٔ --id را مشخص کنید یا ابتدا پروژه را منتشر کنید.',
     memberSharing:'برای تغییر دسترسی اعضا، فایل JSON معتبر و گزینهٔ --confirm را وارد کنید.',
     sharing:'فقط یکی از گزینه‌های --shared و --private را انتخاب کنید.',

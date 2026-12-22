@@ -1,4 +1,7 @@
 export const KINDS = ['database', 'sync', 'tool', 'webhook', 'oauth', 'pacer', 'customBlock', 'customView', 'customPage'];
+export const isWebhookHeader = value => typeof value==='string' && /^[a-z][a-z0-9-]{0,63}$/.test(value) &&
+  !/(^|-)(authorization|cookie|cookies|token|tokens|secret|password|key|forwarded|proxy|connection|host|transfer-encoding)(-|$)/.test(value) &&
+  !['constructor','prototype','sec','content-length'].includes(value) && !value.startsWith('sec-');
 export const PLACEMENTS = ['block', 'view', 'page', 'row'];
 const defaultPlacement = { customBlock:'block', customView:'view', customPage:'page' };
 export const placementsFor = manifest => manifest.placements ?? (defaultPlacement[manifest.kind] ? [defaultPlacement[manifest.kind]] : []);
@@ -51,6 +54,16 @@ export function validatePackage(input) {
   if (!record(pacers) || Object.keys(pacers).length > 20 || Object.entries(pacers).some(([name,p]) =>
     !isName(name) || !record(p) || !origins.includes(p.origin) || !Number.isSafeInteger(p.intervalMs) ||
     p.intervalMs < 100 || p.intervalMs > 60000) || new Set(Object.values(pacers).map(p=>p.origin)).size !== Object.keys(pacers).length) fail();
+  if (m.webhook !== undefined) {
+    const w=m.webhook, sig=w?.signature;
+    if (m.kind!=='webhook' || !record(w) || Object.keys(w).some(k=>!['ratePerMinute','retrySafe','signature','dedupeHeader'].includes(k)) ||
+        !Number.isSafeInteger(w.ratePerMinute) || w.ratePerMinute<1 || w.ratePerMinute>600 ||
+        typeof w.retrySafe!=='boolean' || w.dedupeHeader!==undefined && (!isWebhookHeader(w.dedupeHeader) || w.dedupeHeader===sig?.header) ||
+        sig!==undefined && (!record(sig) ||
+          Object.keys(sig).some(k=>!['header','secret','prefix'].includes(k)) ||
+          !isWebhookHeader(sig.header) ||
+          !isName(sig.secret) || !secrets.includes(sig.secret) || !['','sha256='].includes(sig.prefix))) fail();
+  }
   if (m.sync !== undefined && (m.kind !== 'sync' || !record(m.sync) ||
       Object.keys(m.sync).some(key => !['binding','mode','allowDelete'].includes(key)) ||
       !isName(m.sync.binding) || databases[m.sync.binding] !== 'write' ||
@@ -63,6 +76,9 @@ export function validatePackage(input) {
       ...((m.placements ?? []).includes('row') ? { rowAccess:m.rowAccess ?? 'read' } : {}), pages, properties } : {}),
     secrets:[...new Set(secrets)], origins:[...new Set(origins)], oauth:[...new Set(oauth)], pacers,
     allowReplace:m.kind === 'sync' && m.allowReplace === true,
+    ...(m.webhook !== undefined ? { webhook:{ ratePerMinute:m.webhook.ratePerMinute,retrySafe:m.webhook.retrySafe,
+      ...(m.webhook.dedupeHeader ? {dedupeHeader:m.webhook.dedupeHeader} : {}),
+      ...(m.webhook.signature ? {signature:{...m.webhook.signature}} : {}) } } : {}),
     ...(m.sync !== undefined ? { sync:{ binding:m.sync.binding,mode:m.sync.mode,
       ...(m.sync.mode === 'incremental' ? { allowDelete:m.sync.allowDelete === true } : {}) } } : {}) }, files: { ...input.files } };
 }

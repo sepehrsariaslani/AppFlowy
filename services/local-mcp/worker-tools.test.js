@@ -95,3 +95,26 @@ test('project summary returns capability metadata without requesting source',asy
   assert.ok(requested.endsWith('/projects/'+id+'/summary'));
   assert.equal(result.version,2);
 });
+
+test('webhook tools require consent and preserve the caller scope',async()=>{
+  const requests=[];
+  const fetchImpl=async(url,options)=>{
+    requests.push({url,method:options.method,body:options.body && JSON.parse(options.body),auth:options.headers.authorization});
+    return new Response('{"ok":true}');
+  };
+  const session={workspace_id:id}, config={agentsUrl:'http://hambaft_agents:8030'};
+  await assert.rejects(executeWorkerTool('create_worker_webhook',{id,bindings:{},confirm:false},session,config,'caller',fetchImpl),
+    {code:'VALIDATION_ERROR'});
+  await assert.rejects(executeWorkerTool('retry_worker_webhook_delivery',{id,deliveryId:'../bad',confirm:true},session,config,'caller',fetchImpl),
+    {code:'VALIDATION_ERROR'});
+  await executeWorkerTool('create_worker_webhook',{id,bindings:{},confirm:true},session,config,'caller',fetchImpl);
+  assert.ok(requests[0].url.endsWith('/workers/jobs'));
+  assert.deepEqual(requests[0].body,{workerId:id,kind:'webhook',bindings:{},consent:true});
+  await executeWorkerTool('list_worker_webhook_deliveries',{id},session,config,'caller',fetchImpl);
+  assert.ok(requests[1].url.endsWith('/webhook-deliveries/'+id));
+  await executeWorkerTool('retry_worker_webhook_delivery',{id,deliveryId:id,confirm:true},session,config,'caller',fetchImpl);
+  assert.ok(requests[2].url.endsWith('/webhook-deliveries/'+id+'/'+id+'/retry'));
+  assert.deepEqual(requests[2].body,{confirm:true});
+  assert.ok(requests.every(r=>r.auth==='Bearer caller'));
+  assert.ok(MANAGEMENT_TOOLS.includes('retry_worker_webhook_delivery'));
+});

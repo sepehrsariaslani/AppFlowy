@@ -164,3 +164,21 @@ CREATE TABLE IF NOT EXISTS hambaft_workers.project_member_grants (
   source_access boolean NOT NULL DEFAULT false, PRIMARY KEY(project_id,user_id)
 );
 ALTER TABLE hambaft_workers.runs ADD COLUMN IF NOT EXISTS member_required boolean NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS hambaft_workers.webhook_limits (
+  job_id uuid PRIMARY KEY REFERENCES hambaft_workers.jobs(id) ON DELETE CASCADE,
+  window_start timestamptz NOT NULL, count integer NOT NULL
+);
+CREATE TABLE IF NOT EXISTS hambaft_workers.webhook_deliveries (
+  id uuid PRIMARY KEY, job_id uuid NOT NULL REFERENCES hambaft_workers.jobs(id) ON DELETE CASCADE,
+  sealed text NOT NULL, retry_safe boolean NOT NULL DEFAULT false,
+  status text NOT NULL DEFAULT 'pending', attempts integer NOT NULL DEFAULT 0,
+  next_at timestamptz NOT NULL DEFAULT now(), lease_until timestamptz,
+  run_id uuid, error_code text, created_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS worker_webhook_due ON hambaft_workers.webhook_deliveries(next_at)
+  WHERE status IN ('pending','running');
+ALTER TABLE hambaft_workers.webhook_deliveries ADD COLUMN IF NOT EXISTS lease_token uuid;
+ALTER TABLE hambaft_workers.webhook_deliveries ADD COLUMN IF NOT EXISTS dedupe_hash text;
+CREATE UNIQUE INDEX IF NOT EXISTS worker_webhook_dedupe ON hambaft_workers.webhook_deliveries(job_id,dedupe_hash)
+  WHERE dedupe_hash IS NOT NULL;
+CREATE INDEX IF NOT EXISTS worker_webhook_history ON hambaft_workers.webhook_deliveries(job_id,created_at DESC);

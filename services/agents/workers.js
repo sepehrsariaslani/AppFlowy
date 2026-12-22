@@ -16,6 +16,7 @@ import { makeWorkerAdmin } from './worker-admin.js';
 import { makeWorkerPolicy } from './worker-policy.js';
 import { makeWorkerProjects } from './worker-projects.js';
 import { makeWorkerSharing } from './worker-sharing.js';
+import { makeWorkerWebhooks } from './worker-webhooks.js';
 import { redactWorkerValue, workerRowCells } from './worker-values.js';
 
 const jsonSize = value => Buffer.byteLength(JSON.stringify(value ?? null));
@@ -59,6 +60,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
   const admin = makeWorkerAdmin({ pool, auth, policy });
   const sharing = makeWorkerSharing({pool,policy});
   const projects = makeWorkerProjects({ pool, policy, sharing, runner, priorOperation, rememberOperation });
+  const webhooks = makeWorkerWebhooks({pool,auth,vault,policy,personalDefinition,execute,env});
   // Placement routes verify the host and each bound resource through Cloud permissions.
   const access = p => p.placementOnly ? auth.token(p) : auth.workspace(p);
   async function secretValues(p,def) {
@@ -393,16 +395,18 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
       return { runId, result:internal ? raw : result };
     } catch (e) {
       await pool.query("UPDATE hambaft_workers.runs SET status='uncertain',broker_hash=NULL,finished_at=now() WHERE id=$1",[runId]);
+      if (e && typeof e==='object') e.runId=runId;
       throw e;
     }
   }
-  async function execute(p,id,input={},bindingInput={},version,memberRequired=false) {
+  async function execute(p,id,input={},bindingInput={},version,memberRequired=false,beforeRun) {
     await policy.requireEnabled(p);
     const def = await definition(p,id,false,version);
     if (['customBlock','customView','customPage'].includes(def.kind)) denied();
     if (memberRequired && def.owner_id!==p.user && !def.member_level) denied();
     if (def.owner_id !== p.user && (def.manifest.secrets.length || def.manifest.sync && !def.member_level)) denied();
     const bindings = await authorizeBindings(p,def.manifest,bindingInput);
+    if (beforeRun) await beforeRun();
     if (def.manifest.sync) return { runId:null,result:await syncJobs.enqueue(p,def,bindings,safeJson(input)) };
     return executeOnce(p,def,bindings,input,undefined,false,false,memberRequired);
   }
@@ -544,12 +548,18 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     const interval = input.kind === 'webhook' ? 10 : input.intervalSeconds;
     if (!Number.isSafeInteger(interval) || interval < 60 && input.kind === 'schedule' || interval > 31536000) invalid();
     const bindings = await authorizeBindings(p,def.manifest,input.bindings);
+    if (input.kind==='webhook' && def.manifest.webhook?.signature) {
+      const secret=await pool.query(`SELECT 1 FROM hambaft_workers.secrets
+        WHERE workspace_id=$1 AND user_id=$2 AND name=$3`,[p.workspace,p.user,def.manifest.webhook.signature.secret]);
+      if (!secret.rowCount) throw new Problem(409,'webhook_secret_missing');
+    }
     const id = randomUUID(), hook = input.kind === 'webhook' ? random() : null;
+    const hookUrl = hook && def.manifest.webhook ? webhooks.url(id,hook) : null;
     await pool.query(`INSERT INTO hambaft_workers.jobs
       (id,workspace_id,user_id,principal,worker_id,version,bindings,input,interval_seconds,next_at,enabled,kind,hook_hash)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now(),true,$10,$11)`,
       [id,p.workspace,p.user,p,def.id,def.version,bindings,JSON.stringify(safeJson(input.input)),interval,input.kind,hook ? hash(hook) : null]);
-    return { id, ...(hook ? { hookToken:hook } : {}) };
+    return { id, ...(hookUrl ? { hookUrl } : hook ? { hookToken:hook } : {}) };
   }
   async function tick() {
     // Claim and advance the schedule before execution. A crashed run is never replayed automatically.
@@ -598,6 +608,8 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     const job = (await pool.query(`UPDATE hambaft_workers.jobs j SET
       next_at=now()+(interval_seconds * interval '1 second'),lease_until=now()+interval '2 minutes'
       WHERE j.id=$1 AND j.hook_hash=$2 AND j.kind='webhook' AND j.enabled AND j.next_at<=now()
+        AND NOT EXISTS (SELECT 1 FROM hambaft_workers.versions v WHERE v.worker_id=j.worker_id
+          AND v.version=j.version AND v.manifest ? 'webhook')
         AND NOT EXISTS (SELECT 1 FROM hambaft_workers.workspace_policy p WHERE p.workspace_id=j.workspace_id AND NOT p.enabled)
         AND (j.lease_until IS NULL OR j.lease_until<now()) RETURNING j.*`,[id,hash(token)])).rows[0];
     if (!job) denied();
@@ -622,7 +634,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     const [resource,id,action] = route;
     if (resource === 'workspace-admin') return admin.handle(p,route.slice(1),method,input);
     // Keep history, credentials revocation and pausing available while workers are disabled.
-    const readOnly = method === 'GET' && ['definitions','projects','jobs','runs','secrets','creation-access'].includes(resource) ||
+    const readOnly = method === 'GET' && ['definitions','projects','jobs','runs','secrets','creation-access','webhook-deliveries'].includes(resource) ||
       method === 'GET' && resource === 'oauth' && id === 'connections';
     const revoke = resource === 'secrets' && method === 'DELETE' ||
       resource === 'oauth' && id === 'disconnect' && method === 'POST' ||
@@ -820,6 +832,9 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
       return sync.recover(p,def,{[input.binding]:requireId(input.databaseId)},input);
     }
     if (resource === 'jobs' && !id && method === 'POST') return createJob(p,input);
+    if (resource === 'webhook-deliveries' && id && route.length===2 && method==='GET') return webhooks.list(p,id);
+    if (resource === 'webhook-deliveries' && id && action && route.length===4 && route[3]==='retry' && method==='POST')
+      return webhooks.retry(p,id,action,input.confirm);
     if (resource === 'jobs' && !id && method === 'GET')
       return (await pool.query(`SELECT id,worker_id,version,kind,interval_seconds,next_at,enabled,last_error,admin_paused,finished_at
         FROM hambaft_workers.jobs WHERE workspace_id=$1 AND user_id=$2 ORDER BY created_at DESC LIMIT 100`,
@@ -953,5 +968,6 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     }
     missing();
   }
-  return { handle, broker, execute, tick, webhook, oauth, requireEnabled:policy.requireEnabled };
+  return { handle, broker, execute, tick, webhook, webhookRequest:webhooks.ingest,
+    tickWebhooks:webhooks.process, oauth, requireEnabled:policy.requireEnabled };
 }

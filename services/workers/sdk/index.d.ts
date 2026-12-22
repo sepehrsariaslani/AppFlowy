@@ -1,5 +1,13 @@
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export type Cells = Record<string, Json>;
+/** One item in the input array for each managed webhook invocation. */
+export interface WebhookEvent {
+  deliveryId: string;
+  method: 'POST';
+  headers: Record<string, string>;
+  body: { [key: string]: Json };
+  rawBody: string;
+}
 export interface Query { limit?: number; cursor?: string; search?: string;
   filters?: { operator: 'and' | 'or'; conditions: { field_id: string; operator: string; value?: Json }[] };
   sorts?: { field_id: string; direction: 'asc' | 'desc' }[] }

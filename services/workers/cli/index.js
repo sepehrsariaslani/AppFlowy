@@ -16,7 +16,7 @@ const { values, positionals } = parseArgs({ allowPositionals:true, options:{
   shared:{type:'boolean'}, private:{type:'boolean'}, bundle:{type:'boolean'}, json:{type:'boolean'}, from:{type:'string'}, to:{type:'string'},
   input:{type:'string'}, body:{type:'string'}, 'body-file':{type:'string'}, workspace:{type:'string'}, url:{type:'string'},
   capability:{type:'string'},
-  bindings:{type:'string'}, binding:{type:'string'}, database:{type:'string'}, job:{type:'string'},
+  bindings:{type:'string'}, binding:{type:'string'}, database:{type:'string'}, job:{type:'string'}, delivery:{type:'string'},
   interval:{type:'string'}, confirm:{type:'boolean'},
 } });
 const [command,location='.',target] = positionals;
@@ -93,14 +93,16 @@ async function init() {
   const multi=kind==='project';
   const browser=['customBlock','customView','customPage'].includes(kind);
   const manifest=multi ? {schemaVersion:2,name:path.basename(dir),capabilities:{
-    tool:{kind:'tool',entry:'tool.ts'},webhook:{kind:'webhook',entry:'webhook.ts'},
+    tool:{kind:'tool',entry:'tool.ts'},webhook:{kind:'webhook',entry:'webhook.ts',webhook:{ratePerMinute:60,retrySafe:false}},
   }} : {name:path.basename(dir),kind,entry:'index.ts',databases:browser ? { source:'read' } : kind==='sync' ? {source:'write'} : {},
     ...(kind==='sync' ? {sync:{binding:'source',mode:'incremental'}} : {}),
+    ...(kind==='webhook' ? {webhook:{ratePerMinute:60,retrySafe:false}} : {}),
     secrets:[],origins:[],oauth:[]};
-  const source=kind==='sync' ? "export default async function run({ state }: { state: unknown }) {\n  return { changes: [], hasMore: false };\n}\n" : browser ?
+  const webhookSource="import type { WebhookEvent } from '@hambaft/workers';\nexport default async function run({ input }: { input: WebhookEvent[] }) {\n  return { received: input.length };\n}\n";
+  const source=kind==='webhook' ? webhookSource : kind==='sync' ? "export default async function run({ state }: { state: unknown }) {\n  return { changes: [], hasMore: false };\n}\n" : browser ?
     "import { databases } from '@hambaft/workers';\nexport default function mount(root: HTMLElement) {\n  return databases.subscribe('source', {}, data => {\n    root.textContent = JSON.stringify(data.rows, null, 2);\n  });\n}\n" :
     "export default async function run({ input }: { input: unknown }) {\n  return { input };\n}\n";
-  const files=multi ? {'tool.ts':source,'webhook.ts':source} : {'index.ts':source};
+  const files=multi ? {'tool.ts':source,'webhook.ts':webhookSource} : {'index.ts':source};
   if (multi) validateProject({manifest,files}); else validatePackage({manifest,files});
   // Never overwrite an existing project.
   await mkdir(dir,{recursive:false});
@@ -178,7 +180,7 @@ async function dev(api) {
 }
 async function main() {
   if (command==='init') return init();
-  if (!['dev','deploy','list','projects','run','logs','share','rollback','skills','api','sync'].includes(command))
+  if (!['dev','deploy','list','projects','run','logs','share','rollback','skills','api','sync','webhook'].includes(command))
     throw cliError('usage');
   const api=configuration();
   if (command==='api') {
@@ -222,6 +224,21 @@ async function main() {
   if (command==='list') return print(await api('definitions'));
   if (command==='projects') return print(await api('projects'));
   if (command==='logs') return print(await api('runs'));
+  if (command==='webhook') {
+    if (location==='create') {
+      if (!validId(values.id) || !values.confirm) throw cliError('webhookConfirm');
+      const version=values.version===undefined ? undefined : Number(values.version);
+      if (version!==undefined && (!Number.isSafeInteger(version) || version<1)) throw cliError('invalid_worker');
+      let bindings;
+      try { bindings=JSON.parse(values.bindings ?? '{}'); } catch { throw cliError('apiBody'); }
+      return print(await api('jobs','POST',{workerId:values.id,version,kind:'webhook',bindings,consent:true}));
+    }
+    if (!validId(values.job)) throw cliError('webhookConfirm');
+    if (location==='status') return print(await api('webhook-deliveries/' + values.job));
+    if (location==='retry' && validId(values.delivery) && values.confirm)
+      return print(await api('webhook-deliveries/' + values.job + '/' + values.delivery + '/retry','POST',{confirm:true}));
+    throw cliError('webhookConfirm');
+  }
   const meta=await metadata(), id=values.id ?? meta.id, version=Number(values.version ?? meta.version);
   if (command==='sync') {
     if (!validId(id)) throw cliError('workerId');

@@ -12,6 +12,8 @@ export type ProjectCapability = {
   rowAccess?: string;
   allowReplace?: boolean;
   sync?: { binding:string; mode:'incremental'|'replace'; allowDelete?:boolean };
+  webhook?: { ratePerMinute:number; retrySafe:boolean; dedupeHeader?:string;
+    signature?: { header:string; secret:string; prefix:''|'sha256=' } };
 };
 export type ProjectManifest = { schemaVersion:2; name:string; capabilities:Record<string,ProjectCapability> };
 export type PublishedCapability = { id:string; version:number; kind:string };
@@ -42,6 +44,11 @@ export function projectManifest(source:string): ProjectManifest | undefined {
         cap.sync !== undefined && (!record(cap.sync) || typeof cap.sync.binding !== 'string' ||
           !['incremental','replace'].includes(String(cap.sync.mode)) ||
           cap.sync.allowDelete !== undefined && typeof cap.sync.allowDelete !== 'boolean') ||
+        cap.webhook !== undefined && (!record(cap.webhook) || !Number.isSafeInteger(cap.webhook.ratePerMinute) ||
+          typeof cap.webhook.retrySafe !== 'boolean' || cap.webhook.dedupeHeader !== undefined &&
+          typeof cap.webhook.dedupeHeader !== 'string' || cap.webhook.signature !== undefined &&
+          (!record(cap.webhook.signature) || typeof cap.webhook.signature.header !== 'string' ||
+            typeof cap.webhook.signature.secret !== 'string' || !['','sha256='].includes(String(cap.webhook.signature.prefix)))) ||
         cap.pacers !== undefined && (!record(cap.pacers) || Object.values(cap.pacers).some(p =>
           !record(p) || typeof p.origin !== 'string' || typeof p.intervalMs !== 'number')) ||
         cap.properties !== undefined && (!record(cap.properties) || Object.values(cap.properties).some(fields =>
@@ -56,11 +63,11 @@ export function projectStarter() {
   return {
     manifest:{ schemaVersion:2, name:'', capabilities:{
       tool:{ kind:'tool', entry:'tool.ts' },
-      webhook:{ kind:'webhook', entry:'webhook.ts' },
+      webhook:{ kind:'webhook', entry:'webhook.ts',webhook:{ratePerMinute:60,retrySafe:false} },
     } },
     files:{
       'tool.ts':"export default async function run({ input }: { input: unknown }) {\n  return { input };\n}\n",
-      'webhook.ts':"export default async function run({ input }: { input: unknown }) {\n  return { input };\n}\n",
+      'webhook.ts':capabilitySource('webhook'),
     },
   };
 }
@@ -99,6 +106,7 @@ export const validProjectFile = (value:string) =>
 export const browserKind = (kind:string) => ['customBlock','customView','customPage'].includes(kind);
 export function capabilitySource(kind:string) {
   if (kind==='sync') return "export default async function run({ state }: { state: unknown }) {\n  return { changes: [], hasMore: false };\n}\n";
+  if (kind==='webhook') return "import type { WebhookEvent } from '@hambaft/workers';\nexport default async function run({ input }: { input: WebhookEvent[] }) {\n  return { received: input.length };\n}\n";
   return browserKind(kind)
     ? "export default function mount(root: HTMLElement) {\n  return () => { root.replaceChildren(); };\n}\n"
     : "export default async function run({ input }: { input: unknown }) {\n  return { input };\n}\n";
