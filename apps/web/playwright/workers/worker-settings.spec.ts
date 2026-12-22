@@ -1,8 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const workerId = '11111111-1111-4111-8111-111111111111';
+const projectId = '22222222-2222-4222-8222-222222222222';
+const toolId = '33333333-3333-4333-8333-333333333333';
+const webhookId = '44444444-4444-4444-8444-444444444444';
 
 async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark') {
+  const projectRequests:Array<{path:string;body:unknown}> = [];
+  let project: { manifest:unknown;files:unknown } | undefined;
+  const capabilities = { tool:{id:toolId,version:1,kind:'tool'},webhook:{id:webhookId,version:1,kind:'webhook'} };
   await page.addInitScript(() => {
     localStorage.setItem('token', JSON.stringify({
       access_token:'test-access', refresh_token:'test-refresh',
@@ -47,6 +53,20 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
     };
     if (path === 'workers/workspace-admin/access') body = { allowed:true };
     if (path === 'workers/creation-access') body = { canCreate:true };
+    if (path === 'workers/projects' && route.request().method() === 'POST') {
+      const input = route.request().postDataJSON() as { manifest:unknown;files:unknown };
+      project = { manifest:input.manifest,files:input.files };
+      projectRequests.push({path,body:input});
+      body = { id:projectId,version:1,capabilities };
+    } else if (path === 'workers/projects') {
+      body = project ? [{id:projectId,name:'CRM',current_version:1}] : [];
+    }
+    if (path === 'workers/projects/' + projectId && project)
+      body = { id:projectId,version:1,currentVersion:1,capabilities,...project };
+    if (path === 'workers/run/' + webhookId) {
+      projectRequests.push({path,body:route.request().postDataJSON()});
+      body = { result:'ok' };
+    }
     if (path === 'status') body = { activeChatgptId:null, connections:[] };
     if (path === 'models') body = [{ id:'model', name:'Model' }];
     if (path === 'workers/workspace-admin') body = {
@@ -57,6 +77,7 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
     await route.fulfill({ json:body });
   });
   await page.goto('/worker-settings-test-host?lang=' + language + '&mode=' + mode);
+  return { projectRequests };
 }
 
 test('worker editing and workspace controls stay inside settings', async ({ page }, testInfo) => {
@@ -96,4 +117,28 @@ test('Persian settings and studio fit a narrow dark screen', async ({ page }, te
   await frame.getByRole('tab', { name:'اجرا و کارها' }).click();
   await expect(frame.getByRole('button', { name:'کارها', exact:true })).toBeVisible();
   await page.screenshot({ path:testInfo.outputPath('worker-settings-persian-dark.png') });
+});
+
+test('publishes a project and runs the selected named capability', async ({ page }) => {
+  const { projectRequests } = await openSettings(page,'en','light');
+  await page.getByRole('button', {name:'Create worker'}).click({timeout:60000});
+  const frame = page.frameLocator('iframe[title="Worker Studio"]:visible');
+  await frame.getByRole('combobox', {name:'Component'}).click();
+  await frame.getByRole('option', {name:'New worker project'}).click();
+  await frame.getByRole('textbox', {name:'Worker name'}).fill('CRM');
+  await expect(frame.getByRole('combobox', {name:'Capability'})).toBeVisible();
+  await frame.getByRole('button', {name:'Capability settings'}).click();
+  await frame.getByRole('textbox', {name:'Binding name'}).fill('contacts');
+  await frame.getByRole('button', {name:'Add',exact:true}).first().click();
+  await frame.getByRole('button', {name:'Hide capability settings'}).click();
+  await frame.getByRole('button', {name:'Publish version'}).click();
+  await expect.poll(() => projectRequests.length).toBe(1);
+  expect(projectRequests[0].body).toMatchObject({manifest:{schemaVersion:2,name:'CRM',
+    capabilities:{tool:{kind:'tool',databases:{contacts:'read'}},webhook:{kind:'webhook'}}}});
+  await frame.getByRole('combobox', {name:'Capability'}).click();
+  await frame.getByRole('option', {name:'webhook'}).click();
+  await frame.getByRole('tab', {name:'Execution and jobs'}).click();
+  await frame.getByRole('button', {name:'Run',exact:true}).click();
+  await expect.poll(() => projectRequests.length).toBe(2);
+  expect(projectRequests[1]).toMatchObject({path:'workers/run/' + webhookId,body:{version:1}});
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validatePackage, validateBindings } from './contract.js';
+import { capabilityPackage, validatePackage, validateBindings, validateProject } from './contract.js';
 
 const id='11111111-1111-4111-8111-111111111111';
 const pkg=()=>({manifest:{name:'Example',kind:'customView',entry:'index.ts',databases:{source:'read'}},
@@ -38,4 +38,28 @@ test('validates outbound pacers and forbids them in browser components',()=>{
   p.manifest.pacers.api.intervalMs=500;p.manifest.pacers.second=p.manifest.pacers.api;
   assert.throws(()=>validatePackage(p));
   p.manifest.kind='customPage';assert.throws(()=>validatePackage(p));
+});
+
+test('validates named project capabilities independently and preserves shared sources',()=>{
+  const input={manifest:{schemaVersion:2,name:'CRM',capabilities:{
+    lookup:{kind:'tool',entry:'tool.ts',databases:{source:'read'}},
+    page:{kind:'customPage',entry:'page.tsx',databases:{source:'read'}},
+  }},files:{'tool.ts':'export default () => 1','page.tsx':'export default () => null'}};
+  const project=validateProject(input);
+  assert.equal(project.manifest.schemaVersion,2);
+  assert.deepEqual(capabilityPackage(project,'lookup').manifest.databases,{source:'read'});
+  assert.equal(capabilityPackage(project,'page').manifest.kind,'customPage');
+  assert.equal(capabilityPackage(project,'page').manifest.name,'CRM · page');
+  assert.throws(()=>capabilityPackage(project,'missing'));
+  for (const change of [
+    p=>{p.manifest.schemaVersion=1;},
+    p=>{p.manifest.capabilities={};},
+    p=>{p.manifest.capabilities.lookup.entry='../tool.ts';},
+    p=>{p.manifest.capabilities.page.secrets=['secret'];},
+    p=>{p.manifest.capabilities.constructor={kind:'tool',entry:'tool.ts'};},
+    p=>{p.files['tool.ts']='x'.repeat(600000);},
+  ]) {
+    const changed=structuredClone(input); change(changed);
+    assert.throws(()=>validateProject(changed));
+  }
 });

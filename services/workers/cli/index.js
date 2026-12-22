@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
 import { watch } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { validatePackage } from '../sdk/contract.js';
+import { capabilityPackage, validatePackage, validateProject } from '../sdk/contract.js';
 import { previewHost } from './preview.js';
 import { cliText, cliError, formatCliError } from './messages.js';
 
@@ -13,6 +14,7 @@ const { values, positionals } = parseArgs({ allowPositionals:true, options:{
   'target-type':{type:'string'}, 'target-id':{type:'string'}, placement:{type:'string'}, 'row-id':{type:'string'}, port:{type:'string',default:'8041'},
   shared:{type:'boolean'}, private:{type:'boolean'}, bundle:{type:'boolean'}, json:{type:'boolean'}, from:{type:'string'}, to:{type:'string'},
   input:{type:'string'}, body:{type:'string'}, 'body-file':{type:'string'}, workspace:{type:'string'}, url:{type:'string'},
+  capability:{type:'string'},
 } });
 const [command,location='.',target] = positionals;
 const dir = path.resolve(location);
@@ -56,9 +58,23 @@ async function project() {
     }
   }
   await visit(path.join(dir,'src'));
-  const pkg=validatePackage({manifest,files});
+  const multi=manifest.schemaVersion===2;
+  const pkg=multi ? validateProject({manifest,files}) : validatePackage({manifest,files});
   if (values.bundle) {
     const { bundleProject }=await import('./bundle.js');
+    if (multi) {
+      const bundled=structuredClone(pkg);
+      for (const [key,cap] of Object.entries(pkg.manifest.capabilities)) {
+        if (!['customBlock','customView','customPage'].includes(cap.kind)) continue;
+        const result=await bundleProject(dir,{...cap,name:pkg.manifest.name});
+        const entry='bundle_' + key + '.js', css='bundle_' + key + '.css';
+        if (Object.hasOwn(bundled.files,entry) || Object.hasOwn(bundled.files,css)) throw cliError('bundleCollision');
+        bundled.files[entry]=result.files['index.js'].replace("import './style.css';","import './" + css + "';");
+        if (result.files['style.css']) bundled.files[css]=result.files['style.css'];
+        bundled.manifest.capabilities[key].entry=entry;
+      }
+      return validateProject(bundled);
+    }
     return bundleProject(dir,pkg.manifest);
   }
   return pkg;
@@ -71,22 +87,27 @@ async function init() {
     return values.json ? print({ directory:dir }) : console.log(dir);
   }
   const kind=values.kind;
+  const multi=kind==='project';
   const browser=['customBlock','customView','customPage'].includes(kind);
-  const manifest={name:path.basename(dir),kind,entry:'index.ts',databases:browser ? { source:'read' } : {},
+  const manifest=multi ? {schemaVersion:2,name:path.basename(dir),capabilities:{
+    tool:{kind:'tool',entry:'tool.ts'},webhook:{kind:'webhook',entry:'webhook.ts'},
+  }} : {name:path.basename(dir),kind,entry:'index.ts',databases:browser ? { source:'read' } : {},
     secrets:[],origins:[],oauth:[]};
   const source=browser ?
     "import { databases } from '@hambaft/workers';\nexport default function mount(root: HTMLElement) {\n  return databases.subscribe('source', {}, data => {\n    root.textContent = JSON.stringify(data.rows, null, 2);\n  });\n}\n" :
     "export default async function run({ input }: { input: unknown }) {\n  return { input };\n}\n";
-  validatePackage({manifest,files:{'index.ts':source}});
+  const files=multi ? {'tool.ts':source,'webhook.ts':source} : {'index.ts':source};
+  if (multi) validateProject({manifest,files}); else validatePackage({manifest,files});
   // Never overwrite an existing project.
   await mkdir(dir,{recursive:false});
   await mkdir(path.join(dir,'src')); await mkdir(path.join(dir,'types'));
   await writeFile(path.join(dir,'manifest.json'),pretty(manifest) + '\n',{flag:'wx'});
-  await writeFile(path.join(dir,'src/index.ts'),source,{flag:'wx'});
-  await writeFile(path.join(dir,'bindings.json'),pretty(browser ? {source:''} : {}) + '\n',{flag:'wx'});
+  for (const [file,contents] of Object.entries(files)) await writeFile(path.join(dir,'src',file),contents,{flag:'wx'});
+  await writeFile(path.join(dir,'bindings.json'),pretty(multi ? {tool:{},webhook:{}} : browser ? {source:''} : {}) + '\n',{flag:'wx'});
   const types=await readFile(new URL('../sdk/index.d.ts',import.meta.url),'utf8');
-  if (browser) {
-    await writeFile(path.join(dir,'configuration.json'),pretty({pages:{},properties:{}}) + '\n',{flag:'wx'});
+  if (browser || multi) {
+    const configuration={pages:{},properties:{}};
+    await writeFile(path.join(dir,'configuration.json'),pretty(multi ? {tool:configuration,webhook:configuration} : configuration) + '\n',{flag:'wx'});
     const reactTypes=(await readFile(new URL('../sdk/react.d.ts',import.meta.url),'utf8')).replaceAll("'./index'","'@hambaft/workers'");
     await writeFile(path.join(dir,'types/react.d.ts'),"declare module '@hambaft/workers/react' {\n" + reactTypes + '\n}\n',{flag:'wx'});
   }
@@ -99,17 +120,31 @@ async function init() {
 async function metadata() { try { return await read('.hambaft.json'); } catch (e) { if (e.code==='ENOENT') return {}; throw e; } }
 async function dev(api) {
   const host=previewHost({call:api,port:Number(values.port)});
+  const selectedProject = async () => {
+    const pkg=await project();
+    if (pkg.manifest.schemaVersion!==2) {
+      if (values.capability) throw cliError('projectCapability');
+      return pkg;
+    }
+    if (!values.capability) return pkg;
+    if (!Object.hasOwn(pkg.manifest.capabilities,values.capability)) throw cliError('projectCapability');
+    return capabilityPackage(pkg,values.capability);
+  };
   let timer,active=false,again=false;
   async function refresh() {
     if (active) { again=true; return; }
     active=true;
     try {
-      const pkg=await project();
-      if (['customBlock','customView','customPage'].includes(pkg.manifest.kind)) {
+      const pkg=await selectedProject();
+      if (pkg.manifest.schemaVersion===2) {
+        await api('projects/build','POST',pkg); event('buildVerified');
+      } else if (['customBlock','customView','customPage'].includes(pkg.manifest.kind)) {
         if (!values['target-type'] || !validId(values['target-id'])) throw cliError('previewTarget');
-        const bindings=await read('bindings.json');
+        const allBindings=await read('bindings.json');
+        const bindings=values.capability ? allBindings[values.capability] ?? {} : allBindings;
         let configuration;
         try { configuration=await read('configuration.json'); } catch (e) { if (e.code!=='ENOENT') throw e; }
+        if (values.capability) configuration=configuration?.[values.capability];
         if (values.placement==='row' && !validId(values['row-id'])) throw cliError('previewTarget');
         const result=await api('previews','POST',{package:pkg,targetType:values['target-type'],targetId:values['target-id'],
           placement:values.placement,bindings,configuration});
@@ -125,7 +160,7 @@ async function dev(api) {
     }
     finally { active=false; if (again) { again=false; void refresh(); } }
   }
-  const pkg=await project();
+  const pkg=await selectedProject();
   if (['customBlock','customView','customPage'].includes(pkg.manifest.kind)) {
     await host.listen(); event('preview',{ url:'http://127.0.0.1:' + values.port });
   }
@@ -139,7 +174,7 @@ async function dev(api) {
 }
 async function main() {
   if (command==='init') return init();
-  if (!['dev','deploy','list','run','logs','share','rollback','skills','api'].includes(command))
+  if (!['dev','deploy','list','projects','run','logs','share','rollback','skills','api'].includes(command))
     throw cliError('usage');
   const api=configuration();
   if (command==='api') {
@@ -181,16 +216,60 @@ async function main() {
   }
   if (command==='dev') return dev(api);
   if (command==='list') return print(await api('definitions'));
+  if (command==='projects') return print(await api('projects'));
   if (command==='logs') return print(await api('runs'));
   const meta=await metadata(), id=values.id ?? meta.id, version=Number(values.version ?? meta.version);
   if (command==='deploy') {
     const pkg=await project();
+    if (pkg.manifest.schemaVersion===2) {
+      if (meta.id && meta.type!=='project') throw cliError('projectType');
+      const pendingPath=path.join(dir,'.hambaft-pending.json');
+      const signature=createHash('sha256').update(JSON.stringify({id:id ?? null,version:version || null,pkg})).digest('hex');
+      let pending;
+      try { pending=JSON.parse(await readFile(pendingPath,'utf8')); }
+      catch (error) { if (error.code!=='ENOENT') throw error; }
+      if (pending && pending.signature!==signature) throw cliError('pendingProject');
+      if (!pending) {
+        pending={signature,key:randomUUID()};
+        await writeFile(pendingPath,pretty(pending) + '\n',{flag:'wx',mode:0o600});
+      }
+      const result=await api('projects' + (id ? '/' + id : ''),id ? 'PUT' : 'POST',{
+        ...pkg,...(id ? {expectedVersion:version} : {}),idempotencyKey:pending.key,
+      });
+      await writeFile(path.join(dir,'.hambaft.json'),pretty({...result,type:'project'}) + '\n');
+      await rm(pendingPath);
+      return print(result);
+    }
+    if (meta.type==='project') throw cliError('projectType');
     const result=await api('definitions' + (id ? '/' + id : ''),id ? 'PUT' : 'POST',
       {...pkg,...(id ? {expectedVersion:version} : {})});
     await writeFile(path.join(dir,'.hambaft.json'),pretty(result) + '\n');
     return print(result);
   }
   if (!validId(id)) throw cliError('workerId');
+  if (meta.type==='project' || values.capability) {
+    if (command==='rollback') {
+      const current=await api('projects/' + id);
+      const result=await api('projects/' + id + '/restore','POST',{
+        version:Number(values.version),expectedVersion:current.version,idempotencyKey:randomUUID(),
+      });
+      if (meta.id===id) await writeFile(path.join(dir,'.hambaft.json'),pretty({...result,type:'project'}) + '\n');
+      return print(result);
+    }
+    const current=await api('projects/' + id);
+    const cap=current.capabilities[values.capability];
+    if (!values.capability || !cap) throw cliError('projectCapability');
+    if (command==='run') {
+      const bindings=await read('bindings.json');
+      return print(await api('run/' + cap.id,'POST',{version:cap.version,bindings:bindings[values.capability] ?? {},
+        input:values.input ? JSON.parse(values.input) : {}}));
+    }
+    if (command==='share') {
+      if (Boolean(values.shared)===Boolean(values.private)) throw cliError('sharing');
+      return print(await api('definitions/' + cap.id + '/share','POST',{shared:Boolean(values.shared)}));
+    }
+    throw cliError('projectCapability');
+  }
   if (command==='run') return print(await api('run/' + id,'POST',{
     version:version || undefined,bindings:await read('bindings.json'),input:values.input ? JSON.parse(values.input) : {},
   }));

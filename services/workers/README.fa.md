@@ -2,6 +2,36 @@
 
 این پیاده‌سازی برای وب و سرویس‌های JavaScript هامبافت است. کد، نسخه‌ها، داده‌ها و مجوزها در زیرساخت خود هامبافت نگهداری می‌شوند. اجرای آن به حساب، کلید یا سرویس Notion نیاز ندارد. راهنمای [معماری ورکرها](https://developers.notion.com/workers/get-started/overview)، [رابط‌های سفارشی](https://www.notion.com/help/custom-blocks) و [جداسازی اجرا](https://developers.notion.com/custom-blocks/guides/security) مرجع بررسی رفتار محصول بودند.
 
+## پروژهٔ چندقابلیتی
+
+پروژه با `schemaVersion: 2` چند قابلیت نام‌دار و فایل‌های مشترک دارد. هر قابلیت شناسهٔ ورکر، نسخه و مجوزهای مستقل دارد. انتشار پروژه همهٔ قابلیت‌ها را در یک تراکنش ثبت می‌کند. شناسهٔ قابلیت هنگام انتشار نسخهٔ بعد ثابت می‌ماند. ورکرهای تک‌قابلیتی موجود همچنان قابل استفاده‌اند.
+
+```json
+{
+  "schemaVersion": 2,
+  "name": "CRM",
+  "capabilities": {
+    "lookup": { "kind": "tool", "entry": "lookup.ts" },
+    "events": { "kind": "webhook", "entry": "events.ts" }
+  }
+}
+```
+
+حداکثر هشت قابلیت در هر پروژه مجاز است. فایل‌ها در `src` قرار می‌گیرند. اتصال‌ها و تنظیمات CLI در `bindings.json` و `configuration.json` با کلید نام قابلیت ثبت می‌شوند. برای اجرای یک قابلیت، آن را با `--capability` مشخص کنید. برای پیش‌نمایش یک قابلیت رابط سفارشی، شناسه و نوع مقصد را نیز بدهید.
+
+```sh
+node services/workers/cli/index.js init /tmp/crm-worker --kind project
+node services/workers/cli/index.js dev /tmp/crm-worker
+node services/workers/cli/index.js deploy /tmp/crm-worker
+node services/workers/cli/index.js run /tmp/crm-worker --capability lookup
+node services/workers/cli/index.js share /tmp/crm-worker --capability lookup --shared
+node services/workers/cli/index.js rollback /tmp/crm-worker --version 1
+```
+
+تغییر نام، نوع یا حذف قابلیت منتشرشده در این نسخه پشتیبانی نمی‌شود. بازگردانی فقط زمانی انجام می‌شود که نسخهٔ مقصد همهٔ نام‌ها و نوع‌های کنونی را داشته باشد. بازگردانی نسخهٔ جدیدی می‌سازد و فایل‌های محلی را تغییر نمی‌دهد. اشتراک در سطح هر قابلیت انجام می‌شود. اشتراک کد منبع پروژه با دیگران فعلاً بسته است، زیرا فایل‌های پروژه مشترک‌اند. انتشار CLI پس از قطع پاسخ از کلید ذخیره‌شده در `.hambaft-pending.json` استفاده می‌کند.
+
+ابزارهای MCP با نام‌های `list_worker_projects`، `get_worker_project`، `deploy_worker_project` و `restore_worker_project` از مجوز همان کاربر استفاده می‌کنند. برای انتشار یا بازگردانی، کلید یکتای تلاش مجدد را ارائه کنید.
+
 ## قابلیت‌ها
 
 - ورکرهای `database`، `sync`، `tool`، `webhook`، `oauth` و `pacer` از کد TypeScript یا JavaScript ساخته و نسخه‌بندی می‌شوند. اجرای دستی، گزارش، اشتراک در فضای کاری و بازگردانی نسخه در استودیو و CLI در دسترس است.

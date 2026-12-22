@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { workerExample, workerExamples } from '../../agents/worker-generation.js';
+import { capabilityPackage, validateProject } from '../sdk/contract.js';
 
 const require=createRequire(import.meta.url);
 let installed=true;
@@ -28,6 +29,18 @@ test('rejects filesystem and package imports outside the submitted sources',{ski
   const manifest={name:'Example',kind:'tool',entry:'index.ts'};
   assert.equal(build(manifest,{'index.ts':"import fs from 'node:fs'; export default () => fs;"}).type,'failure');
   assert.equal(build(manifest,{'index.ts':"import x from '../outside'; export default () => x;"}).type,'failure');
+});
+
+test('compiles named project capabilities independently without bundling unrelated source',{skip:!installed},()=>{
+  const project=validateProject({manifest:{schemaVersion:2,name:'CRM',capabilities:{
+    lookup:{kind:'tool',entry:'lookup.ts'}, page:{kind:'customPage',entry:'page.tsx'},
+  }},files:{'lookup.ts':"export default () => 'private server implementation'",
+    'page.tsx':"export default () => <div>Page</div>"}});
+  const tool=capabilityPackage(project,'lookup'), page=capabilityPackage(project,'page');
+  const server=build(tool.manifest,tool.files), browser=build(page.manifest,page.files);
+  assert.equal(server.type,'result'); assert.equal(browser.type,'result');
+  assert.match(server.result.bundle,/private server implementation/);
+  assert.doesNotMatch(browser.result.bundle,/private server implementation/);
 });
 test('compiles every bundled interactive example with the React SDK',{skip:!installed},async()=>{
   for (const name of workerExamples()) {

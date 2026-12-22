@@ -1,0 +1,153 @@
+import { Button } from '@astryxdesign/core/Button';
+import { Card } from '@astryxdesign/core/Card';
+import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
+import { Selector } from '@astryxdesign/core/Selector';
+import { HStack, VStack } from '@astryxdesign/core/Stack';
+import { Heading, Text } from '@astryxdesign/core/Text';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { useState } from 'react';
+
+import { browserKind, validCapabilityKey, type ProjectCapability } from './project-editor';
+
+type Labels = (key:string) => string;
+type Props = { value:ProjectCapability; onChange:(value:ProjectCapability) => void; l:Labels; platform:Labels };
+const placements = ['block','view','page','row'];
+const defaults:Record<string,string> = {customBlock:'block',customView:'view',customPage:'page'};
+const accessOptions = (l:Labels) => ['read','write'].map(value => ({value,label:l(value)}));
+const originValid = (value:string) => {
+  try { const url = new URL(value); return url.protocol === 'https:' && url.origin === value && !url.username && !url.password; }
+  catch { return false; }
+};
+
+function Bindings({ title, value = {}, onChange, l }: {
+  title:string; value?:Record<string,string>; onChange:(value:Record<string,string>) => void; l:Labels;
+}) {
+  const [name,setName] = useState(''), [access,setAccess] = useState('read');
+  const key = name.trim(), valid = validCapabilityKey(key) && !Object.hasOwn(value,key);
+  return <VStack gap={2}>
+    <Heading level={3}>{title}</Heading>
+    {Object.entries(value).map(([key,level]) => <HStack key={key} gap={2}>
+      <Text><bdi dir='auto'>{key}</bdi></Text>
+      <Selector label={l('accessLevel')} value={level} options={accessOptions(l)}
+        onChange={v => { if (v) onChange({...value,[key]:v}); }} />
+      <Button variant='secondary' label={l('removeSetting')} onClick={() => {
+        const next = {...value}; delete next[key]; onChange(next);
+      }} />
+    </HStack>)}
+    <TextInput label={l('bindingName')} value={name} onChange={setName} />
+    <Selector label={l('accessLevel')} value={access} options={accessOptions(l)} onChange={v => { if (v) setAccess(v); }} />
+    <Button variant='secondary' label={l('addSetting')} isDisabled={!valid || Object.keys(value).length >= 20}
+      onClick={() => { onChange({...value,[key]:access}); setName(''); }} />
+  </VStack>;
+}
+
+function StringList({ title, value = [], onChange, l, origin = false, limit = 20 }: {
+  title:string; value?:string[]; onChange:(value:string[]) => void; l:Labels; origin?:boolean; limit?:number;
+}) {
+  const [input,setInput] = useState('');
+  const item = input.trim(), valid = (origin ? originValid(item) : validCapabilityKey(item)) && !value.includes(item);
+  return <VStack gap={2}>
+    <Heading level={3}>{title}</Heading>
+    {value.map(item => <HStack key={item} gap={2}><Text><bdi dir='auto'>{item}</bdi></Text>
+      <Button variant='secondary' label={l('removeSetting')} onClick={() => onChange(value.filter(x => x !== item))} />
+    </HStack>)}
+    <TextInput label={origin ? l('origin') : l('settingName')} value={input} onChange={setInput} />
+    <Button variant='secondary' label={l('addSetting')} isDisabled={!valid || value.length >= limit}
+      onClick={() => { onChange([...value,item]); setInput(''); }} />
+  </VStack>;
+}
+
+function Pacers({ value = {}, origins = [], onChange, l }: {
+  value?:ProjectCapability['pacers']; origins?:string[]; onChange:(value:NonNullable<ProjectCapability['pacers']>) => void; l:Labels;
+}) {
+  const [name,setName] = useState(''), [origin,setOrigin] = useState(''), [interval,setInterval] = useState('1000');
+  const key = name.trim(), ms = Number(interval);
+  const valid = validCapabilityKey(key) && !Object.hasOwn(value,key) && origins.includes(origin) &&
+    !Object.values(value).some(p => p.origin === origin) && Number.isSafeInteger(ms) && ms >= 100 && ms <= 60000;
+  return <VStack gap={2}>
+    <Heading level={3}>{l('rateLimits')}</Heading>
+    {Object.entries(value).map(([key,pacer]) => <HStack key={key} gap={2}>
+      <Text><bdi dir='auto'>{key + ' · ' + pacer.origin + ' · ' + pacer.intervalMs}</bdi></Text>
+      <Button variant='secondary' label={l('removeSetting')} onClick={() => {
+        const next = {...value}; delete next[key]; onChange(next);
+      }} />
+    </HStack>)}
+    <TextInput label={l('settingName')} value={name} onChange={setName} />
+    <Selector label={l('origin')} value={origin} options={origins.map(value => ({value,label:value}))}
+      placeholder={l('selectSetting')} emptyText={l('selectSetting')} emptySearchText={l('selectSetting')}
+      onChange={v => setOrigin(v ?? '')} />
+    <TextInput label={l('intervalMs')} value={interval} onChange={setInterval} />
+    <Button variant='secondary' label={l('addSetting')} isDisabled={!valid || Object.keys(value).length >= 20}
+      onClick={() => { onChange({...value,[key]:{origin,intervalMs:ms}}); setName(''); setOrigin(''); }} />
+  </VStack>;
+}
+
+function Properties({ value = {}, databases = {}, onChange, l }: {
+  value?:ProjectCapability['properties']; databases?:Record<string,string>;
+  onChange:(value:NonNullable<ProjectCapability['properties']>) => void; l:Labels;
+}) {
+  const [binding,setBinding] = useState(''), [key,setKey] = useState(''), [name,setName] = useState(''), [type,setType] = useState('');
+  const valid = Object.hasOwn(databases,binding) && validCapabilityKey(key.trim()) &&
+    !Object.hasOwn(value[binding] ?? {},key.trim()) && Boolean(name.trim()) && /^[a-zA-Z]{1,32}$/.test(type);
+  return <VStack gap={2}>
+    <Heading level={3}>{l('properties')}</Heading>
+    {Object.entries(value).flatMap(([binding,fields]) => Object.entries(fields).map(([key,field]) =>
+      <HStack key={binding + ':' + key} gap={2}><Text><bdi dir='auto'>{binding + ' · ' + key + ' · ' + field.name + ' · ' + field.type}</bdi></Text>
+        <Button variant='secondary' label={l('removeSetting')} onClick={() => {
+          const next = {...value,[binding]:{...value[binding]}}; delete next[binding][key];
+          if (!Object.keys(next[binding]).length) delete next[binding]; onChange(next);
+        }} />
+      </HStack>))}
+    <Selector label={l('bindingName')} value={binding} options={Object.keys(databases).map(value => ({value,label:value}))}
+      placeholder={l('selectSetting')} emptyText={l('selectSetting')} emptySearchText={l('selectSetting')}
+      onChange={v => setBinding(v ?? '')} />
+    <TextInput label={l('propertyKey')} value={key} onChange={setKey} />
+    <TextInput label={l('propertyName')} value={name} onChange={setName} />
+    <TextInput label={l('propertyType')} value={type} onChange={setType} />
+    <Button variant='secondary' label={l('addSetting')} isDisabled={!valid || Object.keys(value[binding] ?? {}).length >= 50}
+      onClick={() => {
+        onChange({...value,[binding]:{...value[binding],[key.trim()]:{name:name.trim(),type}}});
+        setKey(''); setName(''); setType('');
+      }} />
+  </VStack>;
+}
+
+export function ProjectCapabilitySettings({ value, onChange, l, platform }: Props) {
+  const browser = browserKind(value.kind);
+  const selected = value.placements ?? (defaults[value.kind] ? [defaults[value.kind]] : []);
+  return <Card><VStack gap={4}>
+    <Bindings title={platform('database')} value={value.databases} l={l}
+      onChange={databases => {
+        const properties = {...value.properties};
+        const removed = Object.keys(properties).some(key => !Object.hasOwn(databases,key));
+        if (removed && !window.confirm(l('removeBindingNotice'))) return;
+        for (const key of Object.keys(properties)) if (!Object.hasOwn(databases,key)) delete properties[key];
+        onChange({...value,databases,...(browser ? {properties} : {})});
+      }} />
+    {browser ? <>
+      <Bindings title={l('pageBindings')} value={value.pages} l={l} onChange={pages => onChange({...value,pages})} />
+      <Properties value={value.properties} databases={value.databases} l={l} onChange={properties => onChange({...value,properties})} />
+      <Heading level={3}>{l('placements')}</Heading>
+      {placements.map(place => <CheckboxInput key={place} label={platform(place)} value={selected.includes(place)}
+        isDisabled={selected.length === 1 && selected.includes(place)} onChange={checked => {
+          const next = checked ? [...selected,place] : selected.filter(p => p !== place);
+          const { rowAccess, ...rest } = value;
+          onChange({...rest,placements:next,...(next.includes('row') ? {rowAccess:rowAccess ?? 'read'} : {})});
+        }} />)}
+      {selected.includes('row') && <Selector label={l('rowAccess')} value={value.rowAccess ?? 'read'}
+        options={accessOptions(l)} onChange={v => { if (v) onChange({...value,rowAccess:v}); }} />}
+    </> : <>
+      <StringList title={platform('secrets')} value={value.secrets} l={l} onChange={secrets => onChange({...value,secrets})} />
+      <StringList title={l('origins')} value={value.origins} l={l} origin onChange={origins => {
+        const pacers = Object.fromEntries(Object.entries(value.pacers ?? {}).filter(([,p]) => origins.includes(p.origin)));
+        if (Object.keys(pacers).length !== Object.keys(value.pacers ?? {}).length &&
+            !window.confirm(l('removeOriginNotice'))) return;
+        onChange({...value,origins,pacers});
+      }} />
+      <StringList title={platform('oauth')} value={value.oauth} l={l} limit={10} onChange={oauth => onChange({...value,oauth})} />
+      <Pacers value={value.pacers} origins={value.origins} l={l} onChange={pacers => onChange({...value,pacers})} />
+      {value.kind === 'sync' && <CheckboxInput label={l('allowReplace')} value={value.allowReplace === true}
+        onChange={allowReplace => onChange({...value,allowReplace})} />}
+    </>}
+  </VStack></Card>;
+}

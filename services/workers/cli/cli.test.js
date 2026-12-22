@@ -28,6 +28,43 @@ test('scaffolds a custom page without overwriting an existing project',async()=>
   } finally { await rm(tmp,{recursive:true,force:true}); }
 });
 
+test('scaffolds and retries a multi-capability project with the same publication key',async()=>{
+  const tmp=await mkdtemp(path.join(tmpdir(),'hambaft-project-test-')), dir=path.join(tmp,'crm');
+  const id='12345678-1234-4234-8234-123456789abc', child='12345678-1234-4234-8234-123456789abd';
+  const keys=[], requests=[];
+  const server=createServer(async(req,res)=>{
+    let raw=''; for await (const chunk of req) raw+=chunk;
+    const body=raw ? JSON.parse(raw) : undefined;
+    requests.push({url:req.url,body});
+    res.setHeader('content-type','application/json');
+    if (req.url.endsWith('/projects') && req.method==='POST') {
+      keys.push(body.idempotencyKey);
+      if (keys.length===1) { res.statusCode=502; return res.end(JSON.stringify({error:'unavailable'})); }
+      return res.end(JSON.stringify({id,version:1,capabilities:{tool:{id:child,version:1,kind:'tool'}}}));
+    }
+    if (req.url.endsWith('/projects/'+id))
+      return res.end(JSON.stringify({id,version:1,capabilities:{tool:{id:child,version:1,kind:'tool'}}}));
+    res.end(JSON.stringify({ok:true}));
+  });
+  try {
+    assert.equal(spawnSync(process.execPath,[cli,'init',dir,'--kind','project'],{encoding:'utf8'}).status,0);
+    const manifest=JSON.parse(await readFile(path.join(dir,'manifest.json'),'utf8'));
+    assert.equal(manifest.schemaVersion,2);
+    assert.deepEqual(Object.keys(manifest.capabilities),['tool','webhook']);
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    const run=(...args)=>promisify(execFile)(process.execPath,[cli,...args],{env:{...process.env,
+      HAMBAFT_URL:'http://127.0.0.1:'+server.address().port,HAMBAFT_WORKSPACE_ID:id,HAMBAFT_ACCESS_TOKEN:'test'}});
+    await assert.rejects(run('deploy',dir));
+    await run('deploy',dir);
+    assert.equal(keys.length,2); assert.equal(keys[0],keys[1]);
+    assert.equal(JSON.parse(await readFile(path.join(dir,'.hambaft.json'),'utf8')).type,'project');
+    await run('run',dir,'--capability','tool','--input','{"query":"a"}');
+    assert.deepEqual(requests.at(-1),{url:'/agent-api/w/'+id+'/workers/run/'+child,
+      body:{version:1,bindings:{},input:{query:'a'}}});
+    await assert.rejects(run('run',dir));
+  } finally { server.close(); await rm(tmp,{recursive:true,force:true}); }
+});
+
 test('rollback updates the local version for the next deployment',async()=>{
   const tmp=await mkdtemp(path.join(tmpdir(),'hambaft-workers-test-'));
   const id='12345678-1234-4234-8234-123456789abc';

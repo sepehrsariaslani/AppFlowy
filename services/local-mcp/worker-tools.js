@@ -16,6 +16,14 @@ export const workerDefinitions = [
   spec('list_worker_runs','گزارش اجراهای متعلق به کاربر را می‌خواند.','read',{},[]),
   spec('share_worker','اشتراک ورکر متعلق به کاربر را در فضای کاری تغییر می‌دهد.','write',
     { id:uuid, shared:{type:'boolean'} },['id','shared']),
+  spec('list_worker_projects','پروژه‌های ورکر متعلق به کاربر را می‌خواند.','read',{},[]),
+  spec('get_worker_project','منبع و قابلیت‌های نسخهٔ پروژهٔ ورکر را می‌خواند.','read',
+    { id:uuid, version:{type:'integer',minimum:1} },['id']),
+  spec('deploy_worker_project','قابلیت‌های نام‌دار پروژهٔ ورکر را در یک نسخه منتشر می‌کند. برای تلاش مجدد همان کلید را بفرستید.','write',
+    { package:object, id:uuid, expectedVersion:{type:'integer',minimum:1}, idempotencyKey:uuid },['package','idempotencyKey']),
+  spec('restore_worker_project','نسخهٔ سازگار پروژهٔ ورکر را به عنوان نسخه‌ای تازه بازیابی می‌کند.','write',
+    { id:uuid, version:{type:'integer',minimum:1}, expectedVersion:{type:'integer',minimum:1}, idempotencyKey:uuid },
+    ['id','version','expectedVersion','idempotencyKey']),
 ];
 const names = new Set(workerDefinitions.map(d => d.name));
 export const isWorkerTool = name => names.has(name);
@@ -34,18 +42,30 @@ export async function executeWorkerTool(name,args,session,config,token,fetchImpl
   const id = args.id;
   if (id !== undefined && (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)))
     throw new ToolError('VALIDATION_ERROR','شناسه ورکر معتبر نیست.');
+  if (args.idempotencyKey !== undefined && (typeof args.idempotencyKey !== 'string' ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(args.idempotencyKey)))
+    throw new ToolError('VALIDATION_ERROR','کلید تلاش مجدد معتبر نیست.');
+  if (name === 'deploy_worker_project' && id && !Number.isSafeInteger(args.expectedVersion))
+    throw new ToolError('VALIDATION_ERROR','نسخهٔ جاری پروژه را مشخص کنید.');
   const routes = {
     list_workers:['definitions','GET'], get_worker:['definitions/' + id,'GET'],
     deploy_worker:[id ? 'definitions/' + id : 'definitions',id ? 'PUT' : 'POST',
       { ...args.package, ...(id ? { expectedVersion:args.expectedVersion } : {}) }],
     run_worker:['run/' + id,'POST',{ version:args.version, input:args.input ?? {}, bindings:args.bindings }],
     list_worker_runs:['runs','GET'], share_worker:['definitions/' + id + '/share','POST',{ shared:args.shared }],
+    list_worker_projects:['projects','GET'], get_worker_project:['projects/' + id,'GET'],
+    deploy_worker_project:[id ? 'projects/' + id : 'projects',id ? 'PUT' : 'POST',
+      {...args.package,...(id ? {expectedVersion:args.expectedVersion} : {}),idempotencyKey:args.idempotencyKey}],
+    restore_worker_project:['projects/' + id + '/restore','POST',{
+      version:args.version,expectedVersion:args.expectedVersion,idempotencyKey:args.idempotencyKey,
+    }],
   };
   const [path,method,body] = routes[name];
-  const query = name === 'get_worker' && args.version !== undefined ? '?version=' + encodeURIComponent(args.version) : '';
+  const query = ['get_worker','get_worker_project'].includes(name) && args.version !== undefined
+    ? '?version=' + encodeURIComponent(args.version) : '';
   try {
     const response = await fetchImpl(origin.origin + '/agent-api/w/' + session.workspace_id + '/workers/' + path + query,
-      { method, redirect:'error', signal:AbortSignal.timeout(60000),
+      { method, redirect:'error', signal:AbortSignal.timeout(['deploy_worker_project','restore_worker_project'].includes(name) ? 300000 : 60000),
         headers:{ authorization:'Bearer ' + token,'content-type':'application/json' },
         ...(body === undefined ? {} : { body:JSON.stringify(body) }) });
     if (!response.ok) throw new Error();

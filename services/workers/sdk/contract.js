@@ -59,6 +59,31 @@ export function validatePackage(input) {
     allowReplace:m.kind === 'sync' && m.allowReplace === true }, files: { ...input.files } };
 }
 
+// A project keeps independently authorized capabilities in one versioned source package.
+export function capabilityPackage(project, key) {
+  const capability = project.manifest.capabilities[key];
+  if (!Object.hasOwn(project.manifest.capabilities,key) || !capability) fail();
+  const suffix = ' · ' + key;
+  return validatePackage({ manifest:{ ...capability,
+    name:project.manifest.name.slice(0,100-suffix.length) + suffix }, files:project.files });
+}
+
+export function validateProject(input) {
+  if (!record(input) || !record(input.manifest) || !record(input.files)) fail();
+  const { schemaVersion, name, capabilities } = input.manifest;
+  if (schemaVersion !== 2 || typeof name !== 'string' || !name.trim() || name.length > 100 ||
+      !record(capabilities) || !Object.keys(capabilities).length || Object.keys(capabilities).length > 8) fail();
+  const normalized = {};
+  for (const [key, value] of Object.entries(capabilities)) {
+    if (!isName(key) || !record(value)) fail();
+    const { name:ignored, ...capability } = capabilityPackage({
+      manifest:{ name:name.trim(), capabilities }, files:input.files,
+    },key).manifest;
+    normalized[key] = capability;
+  }
+  return { manifest:{ schemaVersion:2, name:name.trim(), capabilities:normalized }, files:{ ...input.files } };
+}
+
 // Field IDs are opaque AppFlowy identifiers, including short IDs.
 export function validateConfiguration(manifest, value = {}) {
   if (!record(value) || Object.keys(value).some(key => !['pages','properties'].includes(key))) fail();

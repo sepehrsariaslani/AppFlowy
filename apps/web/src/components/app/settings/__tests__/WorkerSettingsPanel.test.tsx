@@ -69,6 +69,19 @@ test('shows accessible workers, filters them, and pauses a real job', async () =
   await waitFor(() => expect(api).toHaveBeenCalledWith('ws', 'workers/jobs/j1', 'POST', { enabled: false }));
 });
 
+test('groups project capabilities into one workspace row and opens the project editor', async () => {
+  const implementation = api.getMockImplementation()!;
+  api.mockImplementation((workspace, path, ...args) => path === 'workers/definitions' ? Promise.resolve([
+    {id:'c1',name:'CRM · lookup',kind:'tool',current_version:4,can_manage:true,project_id:'p1',project_name:'CRM',project_version:2},
+    {id:'c2',name:'CRM · events',kind:'webhook',current_version:4,can_manage:true,project_id:'p1',project_name:'CRM',project_version:2},
+  ]) : implementation(workspace, path, ...args));
+  render(<WorkerSettingsPanel workspaceId='ws' onManageAIAccount={jest.fn()} />);
+  expect(await screen.findByRole('cell', {name:'CRM'})).toBeTruthy();
+  expect(screen.getAllByRole('button', {name:'workerSettings.manageWorker'})).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', {name:'workerSettings.manageWorker'}));
+  expect(screen.getByTestId('studio-surface').getAttribute('data-worker')).toBe('c1');
+});
+
 test('shows a retry when the service is unavailable', async () => {
   const implementation = api.getMockImplementation()!;
   let failed = false;

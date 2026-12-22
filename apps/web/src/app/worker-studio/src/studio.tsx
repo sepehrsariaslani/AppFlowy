@@ -11,21 +11,27 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { ChatGPTModelSelector, type ChatGPTSelectorStatus } from '../../../components/app/agents/ChatGPTModelSelector';
+import { browserKind, capabilitySource, editProject, projectCapabilityPackage, projectFiles, projectManifest, projectStarter,
+  validCapabilityKey, validProjectFile, type ProjectPublication, type ProjectResult, type PublishedCapability } from './project-editor';
+import { ProjectCapabilitySettings } from './project-capability-settings';
 
 export type StudioInit = {
   type: 'worker-studio-init'; language: 'fa' | 'en'; mode: 'light' | 'dark'; labels: Record<string,string>;
   workerId?: string;
   workspaceAdmin?: boolean; workspaceSettings?: boolean; workspaceVisible?: boolean; adminLabels?: Record<string,string>;
   creationLabels?: Record<string,string>;
+  projectLabels?: Record<string,string>;
 };
 type Definition = { id: string; name: string; kind: string; current_version: number; shared: boolean;
-  source_shared: boolean; can_manage: boolean };
+  source_shared: boolean; can_manage: boolean; project_id?:string | null };
+type ProjectSummary = { id:string; name:string; current_version:number };
 type Request = (operation: string, value?: unknown) => Promise<unknown>;
 
 export function request(operation: string, value?: unknown): Promise<unknown> {
   const id = crypto.randomUUID();
   return new Promise((resolve,reject) => {
-    const timer = setTimeout(() => { removeEventListener('message',receive); reject(new Error('timeout')); },65000);
+    const timer = setTimeout(() => { removeEventListener('message',receive); reject(new Error('timeout')); },
+      ['projectDeploy','projectRestore'].includes(operation) ? 300000 : 65000);
     function receive(event: MessageEvent) {
       if (event.source !== parent || event.origin !== location.origin ||
           event.data?.type !== 'worker-studio-response' || event.data.id !== id) return;
@@ -106,11 +112,29 @@ function starter(kind='tool') {
 const pretty = (value: unknown) => JSON.stringify(value,null,2);
 export function Studio({ init }: { init: StudioInit }) {
   const l = (key: string) => init.labels[key] || key;
+  const pl = (key: string) => init.projectLabels?.[key] || key;
   const [section,setSection] = useState<'editor'|'execution'|'connections'>('editor');
   const showEditor = !init.workspaceSettings || section === 'editor';
   const showExecution = !init.workspaceSettings || section === 'execution';
   const showConnections = !init.workspaceSettings || section === 'connections';
   const [definitions,setDefinitions] = useState<Definition[]>([]);
+  const [projects,setProjects] = useState<ProjectSummary[]>([]);
+  const [projectListError,setProjectListError] = useState(false);
+  const [projectMode,setProjectMode] = useState(false);
+  const [projectId,setProjectId] = useState('');
+  const [projectVersion,setProjectVersion] = useState(0);
+  const [projectCaps,setProjectCaps] = useState<Record<string,PublishedCapability>>({});
+  const [capability,setCapability] = useState('');
+  const [newCapability,setNewCapability] = useState('');
+  const [newKind,setNewKind] = useState('tool');
+  const [file,setFile] = useState('');
+  const [newFile,setNewFile] = useState('');
+  const [addingCapability,setAddingCapability] = useState(false);
+  const [addingFile,setAddingFile] = useState(false);
+  const [advanced,setAdvanced] = useState(false);
+  const [invalidProjectEdit,setInvalidProjectEdit] = useState(false);
+  const [capabilitySettings,setCapabilitySettings] = useState(false);
+  const projectOperation = useRef<{ signature:string; key:string } | undefined>(undefined);
   const [selected,setSelected] = useState('');
   const [kind,setKind] = useState('tool');
   const [version,setVersion] = useState(0);
@@ -120,6 +144,7 @@ export function Studio({ init }: { init: StudioInit }) {
   const [output,setOutput] = useState('');
   const [error,setError] = useState(false);
   const [creationDenied,setCreationDenied] = useState(false);
+  const [projectConflict,setProjectConflict] = useState(false);
   const [busy,setBusy] = useState(false);
   const [secretName,setSecretName] = useState('');
   const [secretValue,setSecretValue] = useState('');
@@ -149,19 +174,52 @@ export function Studio({ init }: { init: StudioInit }) {
   const [previewBindings,setPreviewBindings] = useState<Record<string,string>>({});
   const [previewPages,setPreviewPages] = useState<Record<string,string>>({});
   const [previewProperties,setPreviewProperties] = useState<Record<string,Record<string,string>>>({});
+  const project = useMemo(() => projectMode ? projectManifest(source) : undefined,[source,projectMode]);
+  const activeKey = project && Object.hasOwn(project.capabilities,capability) ? capability
+    : Object.keys(project?.capabilities ?? {})[0] ?? '';
+  const files = useMemo(() => projectMode ? projectFiles(source) : {},[source,projectMode]);
+  const activeFile = Object.hasOwn(files,file) ? file
+    : project?.capabilities[activeKey]?.entry ?? Object.keys(files)[0] ?? '';
   const manifest = useMemo((): BrowserManifest | undefined => {
+    if (projectMode) return project?.capabilities[activeKey];
     try {
       const parsed = JSON.parse(source) as { manifest?: BrowserManifest } | null;
       const value = parsed?.manifest;
       return value && typeof value === 'object' && !Array.isArray(value) ? value : undefined;
     } catch { return undefined; }
-  },[source]);
+  },[source,projectMode,project,activeKey]);
+  useEffect(() => {
+    if (!projectMode) return;
+    const published = projectCaps[activeKey];
+    setSelected(published?.id ?? '');
+    setVersion(published?.version ?? 0);
+    setKind(published?.kind ?? project?.capabilities[activeKey]?.kind ?? 'tool');
+  }, [projectMode,projectCaps,activeKey,project]);
   const changeName = (name: string) => {
     if (!manifest) return;
     try {
       const pkg = JSON.parse(source) as { manifest: BrowserManifest };
       setSource(pretty({ ...pkg, manifest:{ ...pkg.manifest, name } }));
     } catch { setError(true); }
+  };
+  const changeProject = (change:Parameters<typeof editProject>[1]) => {
+    try { setSource(editProject(source,change)); setInvalidProjectEdit(false); return true; }
+    catch { setInvalidProjectEdit(true); return false; }
+  };
+  const addCapability = () => {
+    const key = newCapability.trim(), entry = key + '.ts';
+    if (!validCapabilityKey(key) || !project || Object.hasOwn(project.capabilities,key) || Object.hasOwn(files,entry)) {
+      setInvalidProjectEdit(true); return;
+    }
+    if (changeProject(p => {
+      p.manifest.capabilities[key] = { kind:newKind,entry };
+      p.files[entry] = capabilitySource(newKind);
+    })) { setCapability(key); setFile(''); setNewCapability(''); setAddingCapability(false); }
+  };
+  const addFile = () => {
+    const name = newFile.trim();
+    if (!validProjectFile(name) || Object.hasOwn(files,name)) { setInvalidProjectEdit(true); return; }
+    if (changeProject(p => { p.files[name] = ''; })) { setFile(name); setNewFile(''); setAddingFile(false); }
   };
   const placements = manifest && placementKinds[manifest.kind]
     ? manifest.placements ?? [placementKinds[manifest.kind]] : [];
@@ -207,11 +265,12 @@ export function Studio({ init }: { init: StudioInit }) {
   const owner = useRef(0);
   const run = async (action: () => Promise<void>) => {
     const current = ++owner.current;
-    setBusy(true); setError(false); setCreationDenied(false);
+    setBusy(true); setError(false); setCreationDenied(false); setProjectConflict(false);
     try { await action(); } catch (error) {
       if (current === owner.current) {
         setError(true);
         setCreationDenied(error instanceof Error && error.message === 'worker_creation_denied');
+        setProjectConflict(projectMode && error instanceof Error && error.message === 'worker_conflict');
       }
     }
     finally { if (current === owner.current) setBusy(false); }
@@ -219,16 +278,42 @@ export function Studio({ init }: { init: StudioInit }) {
   const refresh = async () => {
     const list = (await rpc('list') as Definition[]).filter(d => d.can_manage || d.source_shared);
     setDefinitions(list);
+    try {
+      setProjects(await rpc('projectList') as ProjectSummary[]);
+      setProjectListError(false);
+    } catch { setProjectListError(true); }
     return list;
+  };
+  const loadProject = async (id:string, preferredWorker?:string) => {
+    const result = await rpc('projectGet',{id}) as ProjectResult;
+    const key = Object.keys(result.capabilities).find(k => result.capabilities[k].id === preferredWorker)
+      ?? Object.keys(result.manifest.capabilities)[0] ?? '';
+    const next = pretty({ manifest:result.manifest,files:result.files });
+    setProjectMode(true); setProjectId(id); setProjectVersion(result.version); setProjectCaps(result.capabilities);
+    setCapability(key); setSource(next); setBaseline({ source:next,prompt });
+    setFile(''); setInvalidProjectEdit(false);
+    setOutput(''); setAuthUrl(''); projectOperation.current = undefined;
+  };
+  const newProject = () => {
+    const next = pretty(projectStarter());
+    setProjectMode(true); setProjectId(''); setProjectVersion(0); setProjectCaps({}); setCapability('tool');
+    setSelected(''); setVersion(0); setSource(next); setBaseline({ source:next,prompt });
+    setFile(''); setInvalidProjectEdit(false); setAdvanced(false);
+    setOutput(''); projectOperation.current = undefined;
   };
   const loadDefinition = async (id: string) => {
     setOutput(''); setAuthUrl('');
+    if (id === 'newProject') { newProject(); return; }
+    if (id.startsWith('project:')) { await loadProject(id.slice(8)); return; }
     if (!id) {
+      setProjectMode(false); setProjectId(''); setProjectCaps({}); setProjectVersion(0);
       const next = pretty(starter(kind));
       setSelected(''); setVersion(0); setSource(next); setBaseline({ source:next, prompt });
       return;
     }
-    const result = await rpc('get',{ id }) as { version:number; manifest: { kind:string }; files: unknown; canManage:boolean };
+    const result = await rpc('get',{ id }) as { version:number; manifest: { kind:string }; files: unknown; canManage:boolean; projectId?:string };
+    if (result.projectId && result.canManage) { await loadProject(result.projectId,id); return; }
+    setProjectMode(false); setProjectId(''); setProjectCaps({}); setProjectVersion(0);
     if (!result.canManage) { setSelected(''); setVersion(0); }
     else { setSelected(id); setVersion(result.version); }
     setKind(result.manifest.kind);
@@ -251,6 +336,16 @@ export function Studio({ init }: { init: StudioInit }) {
   }, [init.workerId]);
   const publish = () => run(async () => {
     const pkg: unknown = JSON.parse(source);
+    if (projectMode) {
+      const signature = JSON.stringify({ source,projectId,projectVersion });
+      if (projectOperation.current?.signature !== signature)
+        projectOperation.current = { signature,key:crypto.randomUUID() };
+      const result = await rpc('projectDeploy',{ package:pkg,...(projectId ? { id:projectId,expectedVersion:projectVersion } : {}),
+        idempotencyKey:projectOperation.current.key }) as ProjectPublication;
+      setProjectId(result.id); setProjectVersion(result.version); setProjectCaps(result.capabilities);
+      setBaseline({ source,prompt }); setOutput(pretty(result)); projectOperation.current = undefined;
+      await refresh(); return;
+    }
     const result = await rpc('deploy',{ package:pkg,...(selected ? { id:selected,expectedVersion:version } : {}) }) as {id:string;version:number};
     setSelected(result.id); setVersion(result.version); setBaseline({ source, prompt });
     setOutput(pretty(result)); await refresh();
@@ -284,16 +379,85 @@ export function Studio({ init }: { init: StudioInit }) {
       <div className='worker-studio-source-card'>
       <Card><VStack gap={3}>
         {init.workspaceSettings && <TextInput label={l('workerName')}
-          value={typeof manifest?.name === 'string' ? manifest.name : ''} onChange={changeName} isDisabled={!manifest || busy} />}
-        <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')} label={l('component')} options={[{ value:'',label:l('newWorker') },...definitions.map(d => ({ value:d.id,label:d.name }))]}
-          value={selected} onChange={v => void load(v ?? '')} isDisabled={busy} />
-        {!selected && <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')} label={l('kind')} options={kinds.map(k => ({ value:k,label:l(k) }))}
+          value={projectMode ? project?.name ?? '' : typeof manifest?.name === 'string' ? manifest.name : ''}
+          onChange={changeName} isDisabled={!manifest || busy} />}
+        <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')} label={l('component')}
+          options={[{ value:'',label:l('newWorker') },{ value:'newProject',label:pl('newProject') },
+            ...projects.map(p => ({ value:'project:' + p.id,label:p.name })),
+            ...definitions.filter(d => !d.project_id).map(d => ({ value:d.id,label:d.name }))]}
+          value={projectMode ? projectId ? 'project:' + projectId : 'newProject' : selected}
+          onChange={v => void load(v ?? '')} isDisabled={busy} />
+        {projectListError && <Banner title={pl('projectListError')} status='error' />}
+        {projectMode && <>
+          <Text>{pl('projectNotice')}</Text>
+          {projectId && <Text>{l('version')} · {new Intl.NumberFormat(init.language).format(projectVersion)}</Text>}
+          <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')}
+            label={pl('capability')} value={activeKey} onChange={v => { setCapability(v ?? ''); setFile(''); setCapabilitySettings(false); }}
+            options={Object.keys(project?.capabilities ?? {}).map(key => ({ value:key,label:key }))} />
+          {project?.capabilities[activeKey] && <>
+            <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')}
+              label={l('kind')} value={project.capabilities[activeKey].kind} isDisabled={Boolean(projectCaps[activeKey])}
+              options={kinds.map(k => ({value:k,label:l(k)}))} onChange={v => {
+                if (v && !projectCaps[activeKey] && v !== project.capabilities[activeKey].kind) {
+                  const cap = project.capabilities[activeKey];
+                  if (!window.confirm(pl('kindNotice'))) return;
+                  changeProject(p => {
+                    p.manifest.capabilities[activeKey] = browserKind(cap.kind) === browserKind(v)
+                      ? {...cap,kind:v,...(v === 'sync' ? {} : {allowReplace:false})}
+                      : {kind:v,entry:cap.entry,databases:cap.databases};
+                  });
+                  setCapabilitySettings(false);
+                }
+              }} />
+            <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')}
+              label={pl('entryFile')} value={project.capabilities[activeKey].entry}
+              options={Object.keys(files).filter(f => !f.endsWith('.css')).map(f => ({value:f,label:f}))}
+              onChange={v => {
+                if (v && changeProject(p => { p.manifest.capabilities[activeKey].entry = v; })) setFile(v);
+              }} />
+            <Button variant='secondary' label={capabilitySettings ? pl('hideSettings') : pl('showSettings')}
+              onClick={() => setCapabilitySettings(value => !value)} />
+            {capabilitySettings && <ProjectCapabilitySettings key={activeKey} value={project.capabilities[activeKey]}
+              l={pl} platform={l} onChange={value => changeProject(p => { p.manifest.capabilities[activeKey] = value; })} />}
+            {!projectCaps[activeKey] && Object.keys(project.capabilities).length > 1 &&
+              <Button variant='secondary' label={pl('removeCapability')} onClick={() => {
+                if (window.confirm(pl('removeNotice')) && changeProject(p => { delete p.manifest.capabilities[activeKey]; })) {
+                  setCapability(''); setFile('');
+                }
+              }} />}
+          </>}
+          {addingCapability ? <VStack gap={2}>
+            <TextInput label={pl('capabilityKey')} value={newCapability} onChange={setNewCapability} />
+            <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')}
+              label={pl('newCapabilityKind')} value={newKind} options={kinds.map(k => ({value:k,label:l(k)}))}
+              onChange={v => { if (v) setNewKind(v); }} />
+            <HStack gap={2}><Button label={pl('addCapability')} isDisabled={!newCapability.trim() || !project}
+              onClick={addCapability} /><Button label={l('cancel')} variant='secondary'
+              onClick={() => { setAddingCapability(false); setInvalidProjectEdit(false); }} /></HStack>
+          </VStack> : <Button label={pl('addCapability')} variant='secondary' onClick={() => setAddingCapability(true)} />}
+          {invalidProjectEdit && <Banner title={pl('invalidEdit')} status='error' />}
+        </>}
+        {!projectMode && !selected && <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')} label={l('kind')} options={kinds.map(k => ({ value:k,label:l(k) }))}
           value={kind} onChange={v => {
           if (v && v !== kind && (!sourceDirty || window.confirm(l('discardDraftNotice')))) {
             setKind(v); setSource(pretty(starter(v)));
           }
         }} />}
-        <div className='worker-source'><TextArea label={l('package')} value={source} onChange={setSource} rows={16} /></div>
+        {projectMode && project && !advanced ? <>
+          <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')}
+            label={pl('sourceFile')} value={activeFile} onChange={v => setFile(v ?? '')}
+            options={Object.keys(files).map(f => ({value:f,label:f}))} />
+          <div className='worker-source'><TextArea label={pl('sourceCode')} value={files[activeFile] ?? ''} rows={16}
+            onChange={value => changeProject(p => { p.files[activeFile] = value; })} /></div>
+          {addingFile ? <VStack gap={2}>
+            <TextInput label={pl('newFile')} value={newFile} onChange={setNewFile} />
+            <HStack gap={2}><Button label={pl('addFile')} isDisabled={!newFile.trim()} onClick={addFile} />
+              <Button label={l('cancel')} variant='secondary' onClick={() => { setAddingFile(false); setInvalidProjectEdit(false); }} />
+            </HStack>
+          </VStack> : <Button label={pl('addFile')} variant='secondary' onClick={() => setAddingFile(true)} />}
+        </> : <div className='worker-source'><TextArea label={l('package')} value={source} onChange={setSource} rows={16} /></div>}
+        {projectMode && <Button variant='secondary' label={advanced || !project ? pl('visualEditor') : pl('advancedEditor')}
+          onClick={() => setAdvanced(value => !value)} />}
         <HStack gap={2}>
           <Button label={l('publish')} variant='primary' isLoading={busy} onClick={() => void publish()} />
           {selected && <Button label={l('share')} onClick={() => {
@@ -301,16 +465,25 @@ export function Studio({ init }: { init: StudioInit }) {
               await rpc('share',{ id:selected,shared:!definitions.find(d => d.id===selected)?.shared }); await refresh();
             });
           }} />}
-          {selected && definitions.find(d => d.id === selected)?.shared && <Button label={l('shareSource')} onClick={() => {
+          {!projectMode && selected && definitions.find(d => d.id === selected)?.shared && <Button label={l('shareSource')} onClick={() => {
             if (window.confirm(l('shareSourceNotice'))) void run(async () => {
               await rpc('shareSource',{id:selected,shared:!definitions.find(d => d.id === selected)?.source_shared}); await refresh();
             });
           }} />}
-          {selected && <Button label={l('reload')} onClick={() => void load(selected)} />}
+          {projectId ? <Button label={l('reload')} onClick={() => void load('project:' + projectId)} />
+            : selected && <Button label={l('reload')} onClick={() => void load(selected)} />}
         </HStack>
-        {selected && <HStack gap={2}>
+        {(selected || projectId) && <HStack gap={2}>
           <TextInput label={l('version')} value={rollback} onChange={setRollback} />
           <Button label={l('rollback')} onClick={() => void run(async () => {
+            if (projectMode) {
+              const signature = JSON.stringify({ projectId,projectVersion,restore:rollback });
+              if (projectOperation.current?.signature !== signature)
+                projectOperation.current = { signature,key:crypto.randomUUID() };
+              await rpc('projectRestore',{ id:projectId,version:Number(rollback),expectedVersion:projectVersion,
+                idempotencyKey:projectOperation.current.key });
+              await loadProject(projectId,selected); await refresh(); return;
+            }
             await rpc('rollback',{ id:selected,version:Number(rollback),expectedVersion:version }); await refresh();
             const r = await rpc('get',{id:selected}) as {version:number;manifest:unknown;files:unknown};
             setVersion(r.version); setSource(pretty({manifest:r.manifest,files:r.files}));
@@ -328,6 +501,7 @@ export function Studio({ init }: { init: StudioInit }) {
         <Button label={l('loadExample')} isDisabled={busy || !example} onClick={() => {
           if (window.confirm(l('replaceDraftNotice'))) void run(async () => {
             const draft = await rpc('example',{name:example}) as { manifest: BrowserManifest };
+            setProjectMode(false); setProjectId(''); setProjectCaps({}); setProjectVersion(0);
             setSelected(''); setVersion(0); setKind(draft.manifest.kind); setSource(pretty(draft)); setOutput('');
           });
         }} />
@@ -354,6 +528,7 @@ export function Studio({ init }: { init: StudioInit }) {
           if (sourceDirty && !window.confirm(l('discardDraftNotice'))) return;
           void run(async () => {
             const draft = await rpc('generate',{model,prompt}) as { manifest: BrowserManifest };
+            setProjectMode(false); setProjectId(''); setProjectCaps({}); setProjectVersion(0);
             setSelected(''); setVersion(0); setKind(draft.manifest.kind); setSource(pretty(draft)); setOutput('');
           });
         }} />
@@ -380,11 +555,12 @@ export function Studio({ init }: { init: StudioInit }) {
           value={previewProperties[name] ?? {}} onChange={value => setPreviewProperties(previous => ({...previous,[name]:value}))} l={l} />)}
         <Button label={l('preview')} isDisabled={busy || !target || activePlacement === 'row' && !rowId}
           onClick={() => void run(async () => {
-            await rpc('preview',{package:JSON.parse(source),placement:activePlacement,targetType,targetId:target,
+            await rpc('preview',{package:projectMode ? projectCapabilityPackage(source,activeKey) : JSON.parse(source),
+              placement:activePlacement,targetType,targetId:target,
               rowId,bindings:previewBindings,configuration:{pages:previewPages,
                 properties:Object.fromEntries(Object.keys(manifest?.properties ?? {}).map(name => [name,previewProperties[name] ?? {}]))}});
           })} />
-        {error && <Banner title={creationDenied ? init.creationLabels?.denied ?? l('unavailable') : l('unavailable')} status='error' />}
+        {error && <Banner title={creationDenied ? init.creationLabels?.denied ?? l('unavailable') : projectConflict ? pl('projectConflict') : l('unavailable')} status='error' />}
       </VStack></Card>}
       </VStack>
       </div>}
@@ -483,7 +659,7 @@ export function Studio({ init }: { init: StudioInit }) {
       </VStack></Card>
       </div>}
       {(error || output) && <Card><VStack gap={3}>
-        {error && <Banner title={creationDenied ? init.creationLabels?.denied ?? l('unavailable') : l('unavailable')} status='error' />}
+        {error && <Banner title={creationDenied ? init.creationLabels?.denied ?? l('unavailable') : projectConflict ? pl('projectConflict') : l('unavailable')} status='error' />}
         {output && <pre className='worker-result' dir='ltr' aria-live='polite'>{output}</pre>}
       </VStack></Card>}
     </VStack>

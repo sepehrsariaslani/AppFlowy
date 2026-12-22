@@ -1,5 +1,9 @@
 const messages = {
   en: {
+    projectType:'The deployed worker type differs from this directory. Use a new directory.',
+    projectCapability:'Choose an existing project capability with --capability NAME.',
+    pendingProject:'A previous project publication is unresolved. Retry the original source before changing it.',
+    bundleCollision:'A generated bundle name conflicts with an existing source file.',
     configuration:'Set HAMBAFT_WORKSPACE_ID, HAMBAFT_ACCESS_TOKEN and a valid HAMBAFT_URL.',
     example:'Unknown example.', previewTarget:'Set --target-type and --target-id for preview.',
     previewUpdated:'Preview updated', buildVerified:'Build verified', preview:'Preview',
@@ -20,6 +24,10 @@ const messages = {
     unavailable:'The worker operation failed. Check the connection, permissions and project settings.',
   },
   fa: {
+    projectType:'نوع ورکر منتشرشده با این پوشه تفاوت دارد. از پوشهٔ تازه استفاده کنید.',
+    projectCapability:'قابلیت موجود پروژه را با --capability NAME انتخاب کنید.',
+    pendingProject:'نتیجهٔ انتشار قبلی مشخص نیست. پیش از تغییر کد، انتشار نسخهٔ قبلی را دوباره امتحان کنید.',
+    bundleCollision:'نام فایل ساخته‌شده با یکی از فایل‌های منبع تداخل دارد.',
     configuration:'متغیرهای HAMBAFT_WORKSPACE_ID و HAMBAFT_ACCESS_TOKEN و نشانی معتبر HAMBAFT_URL را تنظیم کنید.',
     example:'نمونه شناخته نشد.', previewTarget:'برای پیش‌نمایش، --target-type و --target-id را مشخص کنید.',
     previewUpdated:'پیش‌نمایش به‌روز شد', buildVerified:'ساخت بررسی شد', preview:'پیش‌نمایش',

@@ -1,0 +1,100 @@
+export type ProjectCapability = {
+  kind: string;
+  entry: string;
+  placements?: string[];
+  databases?: Record<string,string>;
+  pages?: Record<string,string>;
+  properties?: Record<string,Record<string,{ name:string; type:string }>>;
+  secrets?: string[];
+  origins?: string[];
+  oauth?: string[];
+  pacers?: Record<string,{origin:string;intervalMs:number}>;
+  rowAccess?: string;
+  allowReplace?: boolean;
+};
+export type ProjectManifest = { schemaVersion:2; name:string; capabilities:Record<string,ProjectCapability> };
+export type PublishedCapability = { id:string; version:number; kind:string };
+export type ProjectResult = {
+  id:string; version:number; manifest:ProjectManifest; files:Record<string,string>;
+  capabilities:Record<string,PublishedCapability>;
+};
+export type ProjectPublication = Pick<ProjectResult,'id'|'version'|'capabilities'>;
+
+const record = (value:unknown): value is Record<string,unknown> =>
+  Boolean(value && typeof value === 'object' && !Array.isArray(value));
+
+export function projectManifest(source:string): ProjectManifest | undefined {
+  try {
+    const parsed = JSON.parse(source) as {manifest?:unknown;files?:unknown};
+    const value = parsed?.manifest;
+    if (!record(value) || value.schemaVersion !== 2 || typeof value.name !== 'string' || !record(value.capabilities))
+      return undefined;
+    if (!record(parsed.files) || Object.values(parsed.files).some(file => typeof file !== 'string')) return undefined;
+    const strings = (v:unknown) => Array.isArray(v) && v.every(item => typeof item === 'string');
+    const stringMap = (v:unknown) => record(v) && Object.values(v).every(item => typeof item === 'string');
+    if (Object.entries(value.capabilities).some(([key,cap]) => !validCapabilityKey(key) || !record(cap) ||
+        typeof cap.kind !== 'string' || typeof cap.entry !== 'string' ||
+        ['placements','secrets','origins','oauth'].some(k => cap[k] !== undefined && !strings(cap[k])) ||
+        ['databases','pages'].some(k => cap[k] !== undefined && !stringMap(cap[k])) ||
+        cap.rowAccess !== undefined && typeof cap.rowAccess !== 'string' ||
+        cap.allowReplace !== undefined && typeof cap.allowReplace !== 'boolean' ||
+        cap.pacers !== undefined && (!record(cap.pacers) || Object.values(cap.pacers).some(p =>
+          !record(p) || typeof p.origin !== 'string' || typeof p.intervalMs !== 'number')) ||
+        cap.properties !== undefined && (!record(cap.properties) || Object.values(cap.properties).some(fields =>
+          !record(fields) || Object.values(fields).some(field => !record(field) ||
+            typeof field.name !== 'string' || typeof field.type !== 'string')))))
+      return undefined;
+    return value as ProjectManifest;
+  } catch { return undefined; }
+}
+
+export function projectStarter() {
+  return {
+    manifest:{ schemaVersion:2, name:'', capabilities:{
+      tool:{ kind:'tool', entry:'tool.ts' },
+      webhook:{ kind:'webhook', entry:'webhook.ts' },
+    } },
+    files:{
+      'tool.ts':"export default async function run({ input }: { input: unknown }) {\n  return { input };\n}\n",
+      'webhook.ts':"export default async function run({ input }: { input: unknown }) {\n  return { input };\n}\n",
+    },
+  };
+}
+
+export function projectCapabilityPackage(source:string,key:string) {
+  const manifest = projectManifest(source);
+  if (!manifest || !Object.hasOwn(manifest.capabilities,key)) throw new Error('invalid_worker');
+  const suffix = ' · ' + key;
+  return { manifest:{ ...manifest.capabilities[key], name:manifest.name.slice(0,100-suffix.length) + suffix },
+    files:(JSON.parse(source) as { files:Record<string,string> }).files };
+}
+
+export function projectFiles(source:string): Record<string,string> {
+  try {
+    const files = (JSON.parse(source) as { files?:unknown }).files;
+    if (!record(files) || Object.values(files).some(value => typeof value !== 'string')) return {};
+    return files as Record<string,string>;
+  } catch { return {}; }
+}
+
+export function editProject(source:string, change:(project:{
+  manifest:ProjectManifest; files:Record<string,string>;
+}) => void): string {
+  const manifest = projectManifest(source);
+  if (!manifest) throw new Error('invalid_worker');
+  const parsed = JSON.parse(source) as { manifest:ProjectManifest; files:Record<string,string> };
+  if (!record(parsed.files)) throw new Error('invalid_worker');
+  change(parsed);
+  return JSON.stringify(parsed,null,2);
+}
+
+export const validCapabilityKey = (value:string) => /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(value) &&
+  !['constructor','prototype','__proto__'].includes(value);
+export const validProjectFile = (value:string) =>
+  /^([a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.(ts|tsx|js|jsx|mjs|css)$/.test(value);
+export const browserKind = (kind:string) => ['customBlock','customView','customPage'].includes(kind);
+export function capabilitySource(kind:string) {
+  return browserKind(kind)
+    ? "export default function mount(root: HTMLElement) {\n  return () => { root.replaceChildren(); };\n}\n"
+    : "export default async function run({ input }: { input: unknown }) {\n  return { input };\n}\n";
+}

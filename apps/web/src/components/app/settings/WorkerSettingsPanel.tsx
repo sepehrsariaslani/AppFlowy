@@ -18,7 +18,8 @@ interface WorkerSettingsPanelProps {
   onDirtyChange?: (dirty: boolean) => void;
 }
 
-type Worker = { id: string; name: string; kind: string; current_version: number; shared: boolean; can_manage: boolean };
+type Worker = { id: string; name: string; kind: string; current_version: number; shared: boolean; can_manage: boolean;
+  project_id?:string | null; project_name?:string | null; project_version?:number | null };
 type Job = { id: string; worker_id: string; enabled: boolean; kind: string; last_error: string | null; admin_paused: boolean };
 
 export function WorkerSettingsPanel({ workspaceId, onManageAIAccount, onClose, onDirtyChange, visible = true }: WorkerSettingsPanelProps) {
@@ -116,7 +117,16 @@ export function WorkerSettingsPanel({ workspaceId, onManageAIAccount, onClose, o
     } catch { setState('error'); } finally { setPending(''); }
   };
 
-  const visibleWorkers = workers.filter(worker => worker.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  const matching = workers.filter(worker => [worker.name,worker.project_name ?? '']
+    .some(name => name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())));
+  const seenProjects = new Set<string>();
+  const visibleWorkers = matching.flatMap(worker => {
+    if (!worker.project_id) return [worker];
+    if (seenProjects.has(worker.project_id)) return [];
+    seenProjects.add(worker.project_id);
+    return [{...worker,name:worker.project_name ?? worker.name,kind:'project',
+      current_version:worker.project_version ?? worker.current_version}];
+  });
 
   return (
     <div className='flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden' data-testid='worker-settings-panel'>
@@ -167,7 +177,8 @@ export function WorkerSettingsPanel({ workspaceId, onManageAIAccount, onClose, o
                 <tbody className='max-md:block'>{visibleWorkers.map(worker => <tr key={worker.id} className='border-b border-border-primary last:border-0 max-md:grid max-md:grid-cols-2 max-md:gap-x-3 max-md:p-3'>
                   <td className='px-3 py-3 font-medium text-text-primary max-md:col-span-2 max-md:px-0 max-md:py-1'><bdi>{worker.name}</bdi></td>
                   <td className='px-3 py-3 text-text-secondary max-md:px-0 max-md:py-1'>
-                    <span className='hidden text-xs md:hidden max-md:block'>{t('workerSettings.type')}</span>{t(`workerPlatform.${worker.kind}`)}
+                    <span className='hidden text-xs md:hidden max-md:block'>{t('workerSettings.type')}</span>
+                    {t(worker.project_id ? 'workerProjects.project' : `workerPlatform.${worker.kind}`)}
                   </td>
                   <td className='px-3 py-3 text-text-secondary max-md:px-0 max-md:py-1'>
                     <span className='hidden text-xs max-md:block'>{t('workerSettings.version')}</span>{worker.current_version}

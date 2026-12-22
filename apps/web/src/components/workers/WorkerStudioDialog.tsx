@@ -30,6 +30,15 @@ const creationLabels = [
   'title','description','restrict','allMembers','selectedMembers','search','noMembers','save','confirmTitle','confirmNotice',
   'conflict','loadError','denied','actionError','ownerAlways',
 ] as const;
+const projectLabels = [
+  'newProject','project','capability','projectNotice','projectListError','projectConflict','entryFile',
+  'removeCapability','removeNotice','capabilityKey','newCapabilityKind','addCapability','invalidEdit',
+  'sourceFile','sourceCode','newFile','addFile','visualEditor','advancedEditor',
+  'showSettings','hideSettings','kindNotice','accessLevel','read','write','removeSetting','bindingName','addSetting',
+  'settingName','origin','rateLimits','selectSetting','intervalMs','properties','propertyKey','propertyName','propertyType',
+  'pageBindings','placements','rowAccess','origins','allowReplace',
+  'removeBindingNotice','removeOriginNotice',
+] as const;
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const id = (value: unknown) => {
   if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) throw new Error();
@@ -77,6 +86,15 @@ async function studioRequest(workspace: string, operation: string, value: unknow
 
   switch (operation) {
     case 'list': return call('definitions');
+    case 'projectList': return call('projects');
+    case 'projectGet': return call('projects/' + id(v.id));
+    case 'projectDeploy': return v.id
+      ? call('projects/' + id(v.id),'PUT',{ ...(record(v.package) ? v.package : {}),
+        expectedVersion:v.expectedVersion,idempotencyKey:id(v.idempotencyKey) })
+      : call('projects','POST',{ ...(record(v.package) ? v.package : {}),idempotencyKey:id(v.idempotencyKey) });
+    case 'projectRestore': return call('projects/' + id(v.id) + '/restore','POST',{
+      version:v.version,expectedVersion:v.expectedVersion,idempotencyKey:id(v.idempotencyKey),
+    });
     case 'models': {
       const [models,accountName] = await Promise.all([
         boundedRequest(signal => agentApi<Resource[]>(workspace,'models','GET',undefined,signal),30000),
@@ -164,6 +182,7 @@ export function WorkerStudioSurface({ workspaceId, onManageAI, workerId, workspa
         ...Object.fromEntries(['active','paused','jobError','manage'].map(key => [key, latest.current.t('workerSettings.' + key)])),
       },
       creationLabels:Object.fromEntries(creationLabels.map(key => [key, latest.current.t('workerCreation.' + key)])),
+      projectLabels:Object.fromEntries(projectLabels.map(key => [key, latest.current.t('workerProjects.' + key)])),
     },location.origin);
     const receive = (event: MessageEvent<unknown>) => {
       if (event.source !== frame.current?.contentWindow || event.origin !== location.origin || !record(event.data)) return;

@@ -33,6 +33,22 @@ CREATE TABLE IF NOT EXISTS hambaft_workers.versions (
   bundle text NOT NULL, digest text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY(worker_id,version)
 );
+CREATE TABLE IF NOT EXISTS hambaft_workers.projects (
+  id uuid PRIMARY KEY, workspace_id uuid NOT NULL, owner_id uuid NOT NULL,
+  name text NOT NULL, current_version integer NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS worker_projects_owner ON hambaft_workers.projects(workspace_id,owner_id);
+CREATE TABLE IF NOT EXISTS hambaft_workers.project_capabilities (
+  project_id uuid NOT NULL REFERENCES hambaft_workers.projects(id) ON DELETE CASCADE,
+  key text NOT NULL, worker_id uuid NOT NULL UNIQUE REFERENCES hambaft_workers.definitions(id),
+  PRIMARY KEY(project_id,key)
+);
+CREATE TABLE IF NOT EXISTS hambaft_workers.project_versions (
+  project_id uuid NOT NULL REFERENCES hambaft_workers.projects(id) ON DELETE CASCADE,
+  version integer NOT NULL, manifest jsonb NOT NULL, files jsonb NOT NULL,
+  capabilities jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(project_id,version)
+);
 CREATE TABLE IF NOT EXISTS hambaft_workers.instances (
   id uuid PRIMARY KEY, workspace_id uuid NOT NULL, owner_id uuid NOT NULL,
   worker_id uuid NOT NULL REFERENCES hambaft_workers.definitions(id), version integer NOT NULL,
