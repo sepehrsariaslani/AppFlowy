@@ -19,6 +19,7 @@ import { makeWorkerPacer } from './worker-pacer.js';
 import { makeWorkerAdmin } from './worker-admin.js';
 import { makeWorkerPolicy } from './worker-policy.js';
 import { makeWorkerProjects } from './worker-projects.js';
+import { makeWorkerPublishCredentials } from './worker-publish-credentials.js';
 import { makeWorkerSharing } from './worker-sharing.js';
 import { makeWorkerWebhooks } from './worker-webhooks.js';
 import { makeWorkerSecrets } from './worker-secrets.js';
@@ -69,6 +70,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
   const oauth = makeWorkerOAuth({ pool, auth, vault, env, requireEnabled:policy.requireEnabled,
     resolveDefinition:personalDefinition,secretStore,fetchWorker:oauthFetchWorker });
   const projects = makeWorkerProjects({ pool, policy, sharing, runner, build:buildWorker, priorOperation, rememberOperation, secretStore, oauth });
+  const publishCredentials = makeWorkerPublishCredentials({pool,auth,policy,sharing,projects});
   const webhooks = makeWorkerWebhooks({pool,auth,vault,policy,personalDefinition,execute,env,secretStore,budgets,
     verify:async(bundle,request,secrets)=>(await runner('/verify',{bundle,request,secrets})).result});
   // Placement routes verify the host and each bound resource through Cloud permissions.
@@ -763,6 +765,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
     const readOnly = method === 'GET' && ['definitions','projects','jobs','runs','secrets','secret-scopes','creation-access','webhook-deliveries'].includes(resource) ||
       method === 'GET' && resource === 'oauth' && id === 'connections';
     const revoke = ['secrets','secret-scopes'].includes(resource) && method === 'DELETE' ||
+      resource === 'projects' && action === 'publish-credentials' && route.length===4 && method==='DELETE' ||
       resource === 'oauth' && id === 'disconnect' && method === 'POST' ||
       resource === 'instances' && action === 'grants' && method === 'DELETE' ||
       ['definitions','projects'].includes(resource) && action === 'members' && method === 'POST' && Array.isArray(input.grants) && input.grants.length===0 ||
@@ -777,6 +780,11 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
     if (resource === 'projects' && id && route.length === 2 && method === 'GET') return projects.get(p,id,queryVersion(input.version));
     if (resource === 'projects' && id && route.length === 2 && method === 'PUT') return projects.publish(p,input,id);
     if (resource === 'projects' && id && action === 'summary' && route.length===3 && method==='GET') return projects.summary(p,id);
+    if (resource === 'projects' && id && action === 'publish-credentials') {
+      if (route.length===3 && method==='GET') return publishCredentials.list(p,id);
+      if (route.length===3 && method==='POST') return publishCredentials.create(p,id,input);
+      if (route.length===4 && method==='DELETE') return publishCredentials.revoke(p,id,route[3],input);
+    }
     if (resource === 'projects' && id && action === 'restore' && route.length === 3 && method === 'POST') return projects.restore(p,id,input);
     if (resource === 'page-drafts' && id && action === 'versions' && method === 'GET') {
       await target(p,'page',id,true);
@@ -1110,5 +1118,5 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
     missing();
   }
   return { handle, broker, execute, toolCatalog, executeAgentTool, tick, webhook, webhookRequest:webhooks.ingest,
-    tickWebhooks:webhooks.process, oauth, requireEnabled:policy.requireEnabled };
+    tickWebhooks:webhooks.process, oauth, requireEnabled:policy.requireEnabled, publishProject:publishCredentials.publish };
 }

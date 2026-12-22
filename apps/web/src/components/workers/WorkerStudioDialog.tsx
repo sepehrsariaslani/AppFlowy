@@ -64,6 +64,12 @@ const projectLabels = [
   'scopedSecretTitle','scopedSecretNotice','scopedSecretScope','scopedSecretEmpty','scopedSecretLegacy',
   'scopedSecretMigrate','scopedSecretMigrateNotice','scopedSecretDeleteNotice','scopedSecretNoNames',
   'scopedSecretError','scopedSecretSaved',
+  'publishCredentials','publishCredentialsNotice','publishProjectId','publishCredentialError','publishTokenNotice','publishToken',
+  'publishTokenCopy','publishTokenDismiss','publishTokenCopyError','publishCredentialName','publishCredentialExpiry',
+  'publishDays1','publishDays7','publishDays30','publishCredentialCreate','publishCredentialCreateNotice',
+  'publishCredentialsEmpty','publishCredentialRevoked','publishCredentialExpired','publishCredentialExpires',
+  'publishCredentialRevoke','publishCredentialRevokeNotice','publishAudit','publishAuditEmpty',
+  'publishChannelCi','publishChannelSession','publishActor',
   'newProject','project','capability','projectNotice','projectListError','projectConflict','entryFile',
   'removeCapability','removeNotice','capabilityKey','newCapabilityKind','addCapability','invalidEdit',
   'sourceFile','sourceCode','newFile','addFile','visualEditor','advancedEditor',
@@ -144,6 +150,12 @@ async function studioRequest(workspace: string, operation: string, value: unknow
     case 'list': return call('definitions');
     case 'projectList': return call('projects');
     case 'projectGet': return call('projects/' + id(v.id));
+    case 'projectPublishCredentials': return call('projects/' + id(v.id) + '/publish-credentials');
+    case 'projectCreatePublishCredential': return call('projects/' + id(v.id) + '/publish-credentials','POST',{
+      name:v.name,days:v.days,confirm:v.confirm===true,
+    });
+    case 'projectRevokePublishCredential': return call('projects/' + id(v.id) + '/publish-credentials/' + id(v.credentialId),
+      'DELETE',{confirm:v.confirm===true});
     case 'projectDeploy': return v.id
       ? call('projects/' + id(v.id),'PUT',{ ...(record(v.package) ? v.package : {}),
         expectedVersion:v.expectedVersion,idempotencyKey:id(v.idempotencyKey) })

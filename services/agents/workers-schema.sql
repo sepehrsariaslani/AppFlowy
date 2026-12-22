@@ -276,3 +276,21 @@ BEGIN
   RETURN 0;
 END;
 $$;
+
+CREATE TABLE IF NOT EXISTS hambaft_workers.project_publish_credentials (
+  id uuid PRIMARY KEY, workspace_id uuid NOT NULL,
+  project_id uuid NOT NULL REFERENCES hambaft_workers.projects(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL, session_id uuid NOT NULL, role text NOT NULL, audience text NOT NULL,
+  name text NOT NULL, token_hash text NOT NULL UNIQUE,
+  created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL, revoked_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS worker_publish_credentials_project
+  ON hambaft_workers.project_publish_credentials(workspace_id,project_id,created_at DESC);
+CREATE TABLE IF NOT EXISTS hambaft_workers.project_publish_events (
+  workspace_id uuid NOT NULL, project_id uuid NOT NULL,
+  credential_id uuid REFERENCES hambaft_workers.project_publish_credentials(id),
+  actor_id uuid NOT NULL, channel text NOT NULL CHECK (channel IN ('session','ci')),
+  version integer NOT NULL, digest text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(project_id,version),
+  FOREIGN KEY(project_id,version) REFERENCES hambaft_workers.project_versions(project_id,version) ON DELETE CASCADE
+);

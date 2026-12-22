@@ -66,7 +66,7 @@ export function makeWorkerProjects({ pool, policy, sharing, runner, build:buildW
     const { pkg } = await compile(p,input);
     return { digest:hash(JSON.stringify(pkg)), capabilities:Object.keys(pkg.manifest.capabilities) };
   }
-  async function publish(p,input,id) {
+  async function publish(p,input,id,hooks) {
     const pkg = projectValue(input);
     if (id) {
       const project=await sharing.projectAccess(p,id);
@@ -76,10 +76,12 @@ export function makeWorkerProjects({ pool, policy, sharing, runner, build:buildW
     const operation = { id:id ?? null, expectedVersion:input.expectedVersion ?? null, package:pkg };
     // A completed retry can return before compiling every capability again.
     if (input.idempotencyKey !== undefined) {
+      if (hooks) await hooks.revalidate();
       const probe = await pool.connect();
       try {
         await probe.query('BEGIN');
         const prior = await priorOperation(probe,p,'project-publish',input.idempotencyKey,operation);
+        if (hooks) await hooks.authorize(probe);
         await probe.query('COMMIT');
         if (prior?.result) return prior.result;
       } catch (error) {
@@ -87,11 +89,13 @@ export function makeWorkerProjects({ pool, policy, sharing, runner, build:buildW
       } finally { probe.release(); }
     }
     const { compiled } = await compile(p,pkg);
+    if (hooks) await hooks.revalidate();
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
       await policy.lockCreation(client,p.workspace);
       const prior = await priorOperation(client,p,'project-publish',input.idempotencyKey,operation);
+      if (hooks) await hooks.authorize(client);
       if (prior?.result) { await client.query('COMMIT'); return prior.result; }
       let projectId = id, number = 1, existing = new Map();
       if (id) {
@@ -150,6 +154,9 @@ export function makeWorkerProjects({ pool, policy, sharing, runner, build:buildW
         VALUES($1,$2,$3,$4,$5)`,[projectId,number,pkg.manifest,pkg.files,capabilities]);
       const result = { id:projectId, version:number, capabilities };
       await rememberOperation(client,p,'project-publish',input.idempotencyKey,prior,result);
+      await client.query(`INSERT INTO hambaft_workers.project_publish_events
+        (workspace_id,project_id,credential_id,actor_id,channel,version,digest) VALUES($1,$2,$3,$4,$5,$6,$7)`,
+      [p.workspace,projectId,hooks?.credentialId ?? null,p.user,hooks ? 'ci' : 'session',number,hash(JSON.stringify(pkg))]);
       await client.query('COMMIT');
       return result;
     } catch (error) {

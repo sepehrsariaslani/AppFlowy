@@ -5,15 +5,15 @@ const isOwner = value => value === 1 || role(value) === 'owner';
 const isMember = value => value === 2 || role(value) === 'member' || isOwner(value);
 
 export function makeWorkerPolicy({ pool, auth }) {
-  async function status(workspace) {
-    const row = (await pool.query(`SELECT enabled FROM hambaft_workers.workspace_policy
+  async function status(workspace,db=pool) {
+    const row = (await db.query(`SELECT enabled FROM hambaft_workers.workspace_policy
       WHERE workspace_id=$1`, [workspace])).rows[0];
     // Existing workspaces retain their current behavior until an owner changes it.
     return row?.enabled ?? true;
   }
 
-  async function requireEnabled(p) {
-    if (!await status(p.workspace)) throw new Problem(403, 'worker_workspace_disabled');
+  async function requireEnabled(p,db=pool) {
+    if (!await status(p.workspace,db)) throw new Problem(403, 'worker_workspace_disabled');
   }
 
   async function set(p, enabled) {

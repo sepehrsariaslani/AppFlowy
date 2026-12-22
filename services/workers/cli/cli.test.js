@@ -11,6 +11,38 @@ import { cliText, formatCliError } from './messages.js';
 
 const cli=fileURLToPath(new URL('./index.js',import.meta.url));
 
+test('CI deploy uses only the project publishing credential and preserves retries',async()=>{
+  const tmp=await mkdtemp(path.join(tmpdir(),'hambaft-ci-cli-')), dir=path.join(tmp,'project');
+  const workspace='12345678-1234-4234-8234-123456789abc', project='22345678-1234-4234-8234-123456789abc';
+  const token='hbf_ci_'+'a'.repeat(43), requests=[];
+  const server=createServer(async(req,res)=>{
+    let raw='';for await (const chunk of req) raw+=chunk;
+    requests.push({path:req.url,authorization:req.headers.authorization,body:JSON.parse(raw)});
+    res.setHeader('content-type','application/json');
+    if (requests.length===1) {res.statusCode=502;return res.end(JSON.stringify({error:'unavailable'}));}
+    res.end(JSON.stringify({id:project,version:2,capabilities:{}}));
+  });
+  try {
+    assert.equal(spawnSync(process.execPath,[cli,'init',dir,'--kind','project'],{encoding:'utf8'}).status,0);
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    const run=(...args)=>promisify(execFile)(process.execPath,[cli,...args],{env:{...process.env,
+      HAMBAFT_URL:'http://127.0.0.1:'+server.address().port,HAMBAFT_WORKSPACE_ID:workspace,
+      HAMBAFT_ACCESS_TOKEN:'',HAMBAFT_PUBLISH_TOKEN:token,HAMBAFT_LOCALE:'en'}});
+    await assert.rejects(run('deploy',dir));
+    await assert.rejects(run('deploy',dir,'--id',project));
+    assert.equal(requests.length,0);
+    await assert.rejects(run('deploy',dir,'--id',project,'--version','1'));
+    const result=await run('deploy',dir,'--id',project,'--version','1');
+    assert.ok(!result.stdout.includes(token));
+    assert.equal(requests.length,2);
+    assert.equal(requests[0].path,'/agent-api/worker-publish/'+workspace+'/'+project);
+    assert.equal(requests[0].authorization,'Bearer '+token);
+    assert.equal(requests[0].body.expectedVersion,1);
+    assert.equal(requests[0].body.idempotencyKey,requests[1].body.idempotencyKey);
+    assert.equal(JSON.parse(await readFile(path.join(dir,'.hambaft.json'),'utf8')).version,2);
+  } finally {server.close();await rm(tmp,{recursive:true,force:true});}
+});
+
 test('managed database CLI requires confirmation and reuses a saved plan',async()=>{
   const tmp=await mkdtemp(path.join(tmpdir(),'hambaft-managed-cli-'));
   const id='12345678-1234-4234-8234-123456789abc', hash='a'.repeat(64), requests=[];

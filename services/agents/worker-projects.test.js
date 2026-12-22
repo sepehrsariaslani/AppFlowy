@@ -10,7 +10,7 @@ const pkg = () => ({ manifest:{schemaVersion:2,name:'CRM',capabilities:{
 }}, files:{'lookup.ts':'export default () => 1','events.ts':'export default () => 2','page.tsx':'export default () => null'} });
 
 function fixture() {
-  let state = { projects:new Map(), children:new Map(), snapshots:new Map(), operations:new Map() }, backup;
+  let state = { projects:new Map(), children:new Map(), snapshots:new Map(), operations:new Map(), events:[] }, backup;
   let allowed = true, failVersion = false, builds = [];
   const result = rows => ({ rows, rowCount:rows.length });
   async function query(sql,args=[]) {
@@ -72,6 +72,9 @@ function fixture() {
     if (sql.startsWith('INSERT INTO hambaft_workers.project_versions')) {
       state.snapshots.set(a+':'+b,{manifest:c,files:d,capabilities:e}); return result([]);
     }
+    if (sql.startsWith('INSERT INTO hambaft_workers.project_publish_events')) {
+      state.events.push(args); return result([]);
+    }
     throw new Error('Unexpected SQL: '+sql);
   }
   const pool={query,connect:async()=>({query,release(){}})};
@@ -97,12 +100,15 @@ test('publishes capabilities together, preserves IDs and restores compatible ver
   assert.deepEqual(f.builds,['tool','webhook']);
   assert.deepEqual(await f.service.publish(owner,{...pkg(),idempotencyKey:'one'}),first);
   assert.deepEqual(f.builds,['tool','webhook']);
+  assert.equal(f.state.events.length,1);
+  assert.deepEqual(f.state.events[0].slice(0,6),[owner.workspace,first.id,null,owner.user,'session',1]);
   await assert.rejects(f.service.get(other,first.id),{code:'worker_missing'});
   const next=pkg(); next.manifest.name='CRM 2'; next.manifest.capabilities.page={kind:'customPage',entry:'page.tsx'};
   const second=await f.service.publish(owner,{...next,expectedVersion:1},first.id);
   assert.equal(second.version,2);
   assert.equal(second.capabilities.lookup.id,first.capabilities.lookup.id);
   assert.equal(second.capabilities.lookup.version,2);
+  assert.equal(f.state.events.length,2);
   await assert.rejects(f.service.publish(owner,{...next,expectedVersion:1},first.id),{code:'worker_conflict'});
   await assert.rejects(f.service.restore(owner,first.id,{version:1,expectedVersion:2}),{code:'worker_conflict'});
   const restored=await f.service.restore(owner,first.id,{version:2,expectedVersion:2});

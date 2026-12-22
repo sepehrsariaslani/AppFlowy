@@ -9,8 +9,10 @@ const databaseId = '66666666-6666-4666-8666-666666666666';
 const deliveryId = '88888888-8888-4888-8888-888888888888';
 const jobId = '99999999-9999-4999-8999-999999999999';
 
-async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark', sharing?:'owner'|'connect',legacySecrets=false,customOAuth=false,definitionFailure=false,rateLimited=false,managedFixture=false,typeChangeFixture=false,removalFixture=false,shell=false,typeDataFixture:false|'url'|'number'|'checkbox'|'date'|'select'|'multi_select'=false) {
+async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark', sharing?:'owner'|'connect',legacySecrets=false,customOAuth=false,definitionFailure=false,rateLimited=false,managedFixture=false,typeChangeFixture=false,removalFixture=false,shell=false,typeDataFixture:false|'url'|'number'|'checkbox'|'date'|'select'|'multi_select'=false,publishFixture=false) {
   const projectRequests:Array<{path:string;body:unknown}> = [];
+  const publishRequests:Array<{method:string;body:unknown}> = [];
+  let publishCredential:{id:string;name:string;created_at:string;expires_at:string;revoked_at:string|null}|undefined;
   const syncRequests:Array<{path:string;body:unknown}> = [];
   const sharingRequests:Array<{path:string;body:unknown}> = [];
   const secretRequests:Array<{path:string;method:string;body:unknown}> = [];
@@ -200,7 +202,23 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
       projectRequests.push({path,body:input});
       body = { id:projectId,version:1,capabilities };
     } else if (path === 'workers/projects') {
-      body = project ? [{id:projectId,name:'CRM',current_version:1,is_owner:true}] : [];
+      body = project ? [{id:projectId,name:'CRM',current_version:1,is_owner:true,can_manage:publishFixture}] : [];
+    }
+    if (publishFixture && path.startsWith('workers/projects/'+projectId+'/publish-credentials')) {
+      const method=route.request().method();
+      const input=method==='GET' ? null : route.request().postDataJSON();
+
+      publishRequests.push({method,body:input});
+      if (method==='POST') {
+        publishCredential={id:jobId,name:input.name,created_at:'2026-12-22T00:00:00Z',
+          expires_at:'2099-01-01T00:00:00Z',revoked_at:null};
+        body={credential:publishCredential,token:'hbf_ci_'+'a'.repeat(43)};
+      } else if (method==='DELETE') {
+        if (publishCredential) publishCredential.revoked_at='2026-12-22T00:00:00Z';
+        body={revoked:true};
+      } else body={credentials:publishCredential ? [publishCredential] : [],events:[{
+        credential_id:null,actor_id:workerId,channel:'session',version:1,digest:'a'.repeat(64),created_at:'2026-12-22T00:00:00Z',
+      }]};
     }
     if (path === 'workers/projects/' + projectId && project)
       body = { id:projectId,version:1,currentVersion:1,capabilities,...project };
@@ -218,7 +236,7 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
     await route.fulfill({ json:body });
   });
   await page.goto('/worker-settings-test-host?lang=' + language + '&mode=' + mode + (shell ? '&shell=1' : ''),{waitUntil:'commit'});
-    return { projectRequests,syncRequests,sharingRequests,secretRequests,oauthRequests,managedRequests,
+    return { projectRequests,publishRequests,syncRequests,sharingRequests,secretRequests,oauthRequests,managedRequests,
     completeOAuth:()=>{connected=true;} };
 }
 
@@ -709,4 +727,29 @@ test('shows the scalar conversion guidance in Persian and dark mode',async ({pag
   await frame.getByRole('checkbox',{name:/تغییر نوع ویژگی.*Status/}).check();
   await frame.getByRole('button',{name:'پیش‌نمایش تغییرات'}).click();
   await expect(frame.getByText(/ردیف.*۲/)).toBeVisible();
+});
+
+for (const locale of ['en','fa'] as const) test('manages scoped CI publishing credentials in '+locale,async({page})=>{
+  test.setTimeout(420_000);
+  const fa=locale==='fa';
+  const {publishRequests}=await openSettings(page,locale,fa ? 'dark' : 'light',undefined,false,false,false,false,true,
+    false,false,false,false,true);
+  await page.getByRole('button',{name:fa ? 'تنظیمات CRM' : 'Settings for CRM'}).click({timeout:240000});
+  const frame=page.frameLocator(fa ? 'iframe[title="استودیوی ورکر"]:visible' : 'iframe[title="Worker Studio"]:visible');
+  await frame.getByRole('link',{name:fa ? 'اتصالات' : 'Connections'}).click();
+  await expect(frame.getByRole('heading',{name:fa ? 'اعتبارنامه‌های انتشار CI' : 'CI publishing credentials'})).toBeVisible();
+  await expect(frame.getByRole('heading',{name:fa ? 'تاریخچهٔ انتشار پروژه' : 'Project publication history'})).toBeVisible();
+  await expect(frame.getByText(fa ? 'شناسهٔ منتشرکننده' : 'Published by',{exact:false})).toBeVisible();
+  await frame.getByRole('textbox',{name:fa ? 'نام اعتبارنامه' : 'Credential name'}).fill('Release CI');
+  await frame.getByRole('button',{name:fa ? 'ساخت اعتبارنامهٔ انتشار' : 'Create publishing credential'}).click();
+  await frame.getByRole('button',{name:fa ? 'تأیید' : 'Confirm',exact:true}).click();
+  const token=frame.getByRole('textbox',{name:fa ? 'اعتبارنامهٔ انتشار' : 'Publishing credential'});
+  await expect(token).toHaveValue('hbf_ci_'+'a'.repeat(43));
+  await frame.getByRole('button',{name:fa ? 'پنهان کردن اعتبارنامه' : 'Hide credential'}).click();
+  await expect(token).toHaveCount(0);
+  await frame.getByRole('button',{name:fa ? 'لغو اعتبارنامه' : 'Revoke credential'}).click();
+  await frame.getByRole('button',{name:fa ? 'تأیید' : 'Confirm',exact:true}).click();
+  await expect.poll(()=>publishRequests.filter(item=>item.method!=='GET').length).toBe(2);
+  expect(publishRequests.find(item=>item.method==='POST')?.body).toMatchObject({name:'Release CI',days:7,confirm:true});
+  expect(publishRequests.find(item=>item.method==='DELETE')?.body).toMatchObject({confirm:true});
 });

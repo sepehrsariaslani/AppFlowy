@@ -29,9 +29,9 @@ const print = value => console.log(values.json ? JSON.stringify(value) : pretty(
 const event = (name, data={}) => values.json ? print({ event:name, ...data }) : console.log(cliText(name) + (data.url ? ' ' + data.url : ''));
 const read = async file => JSON.parse(await readFile(path.join(dir,file),'utf8'));
 const validId = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
-function configuration() {
+function configuration(publishOnly=false) {
   const workspace = values.workspace ?? process.env.HAMBAFT_WORKSPACE_ID;
-  const token = process.env.HAMBAFT_ACCESS_TOKEN;
+  const token = publishOnly ? process.env.HAMBAFT_PUBLISH_TOKEN : process.env.HAMBAFT_ACCESS_TOKEN;
   const url = new URL(values.url ?? process.env.HAMBAFT_URL ?? 'http://127.0.0.1:8003');
   if (!validId(workspace) || !token || url.username || url.password || url.search || url.hash || url.pathname !== '/' ||
       url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost','127.0.0.1'].includes(url.hostname)))
@@ -39,11 +39,13 @@ function configuration() {
   const request = async (route,method='GET',body) => {
     const managed=route.includes('/workers/managed/');
     const mutation=managed && /\/(provision|attach|migrate|detach|recover|restore)$/.test(route);
+    const projectWrite=route.startsWith('/agent-api/worker-publish/') ||
+      /\/workers\/projects(?:\/[0-9a-f-]+)?$/i.test(route) && ['POST','PUT'].includes(method);
     let response;
     try {
       response=await fetch(url.origin + route,{
         method,redirect:'error',headers:{ authorization:'Bearer ' + token,'content-type':'application/json' },
-        ...(body === undefined ? {} : {body:JSON.stringify(body)}),signal:AbortSignal.timeout(managed ? 300000 : 60000),
+        ...(body === undefined ? {} : {body:JSON.stringify(body)}),signal:AbortSignal.timeout(managed || projectWrite ? 300000 : 60000),
       });
     } catch (error) {if (mutation) throw cliError('managedUncertain');throw error;}
     let data;
@@ -60,6 +62,7 @@ function configuration() {
   const api = (route,method='GET',body) => request('/agent-api/w/' + workspace + '/workers/' + route,method,body);
   api.native = (route,method='GET',body) => request('/agent-api/w/' + workspace + '/' + route,method,body);
   api.cloud = (route,method='GET',body) => request(route,method,body);
+  api.publish = (id,body) => request('/agent-api/worker-publish/' + workspace + '/' + id,'POST',body);
   api.workspace = workspace;
   return api;
 }
@@ -197,7 +200,8 @@ async function main() {
   if (command==='init') return init();
   if (!['dev','deploy','list','projects','run','logs','share','rollback','skills','api','sync','webhook','env','databases'].includes(command))
     throw cliError('usage');
-  const api=configuration();
+  const publishOnly=command==='deploy' && Boolean(process.env.HAMBAFT_PUBLISH_TOKEN);
+  const api=configuration(publishOnly);
   if (command==='env') {
     if (!['list','set','delete','migrate'].includes(location) || !validId(values.id)) throw cliError('secretScope');
     const route='secret-scopes/'+(values.project ? 'project' : 'worker')+'/'+values.id;
@@ -383,6 +387,9 @@ async function main() {
   }
   if (command==='deploy') {
     const pkg=await project();
+    if (publishOnly && (pkg.manifest.schemaVersion!==2 || !validId(values.id) ||
+        !Number.isSafeInteger(Number(values.version)) || Number(values.version)<1 ||
+        !/^hbf_ci_[A-Za-z0-9_-]{43}$/.test(process.env.HAMBAFT_PUBLISH_TOKEN ?? ''))) throw cliError('publishCredential');
     if (pkg.manifest.schemaVersion===2) {
       if (meta.id && meta.type!=='project') throw cliError('projectType');
       const pendingPath=path.join(dir,'.hambaft-pending.json');
@@ -395,9 +402,9 @@ async function main() {
         pending={signature,key:randomUUID()};
         await writeFile(pendingPath,pretty(pending) + '\n',{flag:'wx',mode:0o600});
       }
-      const result=await api('projects' + (id ? '/' + id : ''),id ? 'PUT' : 'POST',{
-        ...pkg,...(id ? {expectedVersion:version} : {}),idempotencyKey:pending.key,
-      });
+      const body={...pkg,...(id ? {expectedVersion:version} : {}),idempotencyKey:pending.key};
+      const result=publishOnly ? await api.publish(id,body) :
+        await api('projects' + (id ? '/' + id : ''),id ? 'PUT' : 'POST',body);
       await writeFile(path.join(dir,'.hambaft.json'),pretty({...result,type:'project'}) + '\n');
       await rm(pendingPath);
       return print(result);
