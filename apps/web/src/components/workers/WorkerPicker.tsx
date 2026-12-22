@@ -65,12 +65,15 @@ function generatedPackage(value: unknown, kind: WorkerKind, placement: WorkerPla
 
 function aiErrorKey(error: unknown) {
   const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+  const name = error && typeof error === 'object' && 'name' in error ? String(error.name) : '';
 
+  if (name === 'AbortError' || name === 'TimeoutError') return 'workerPlatform.aiGenerationTimedOut';
   if (code === 'worker_workspace_disabled') return 'workerAdmin.policyDisabled';
   if (code === 'chatgpt_disconnected') return 'workerPlatform.aiConnectionRequired';
   if (code === 'provider_reconnect' || code === 'codex_unavailable') return 'workerPlatform.aiReconnectRequired';
   if (code === 'budget_exhausted') return 'workerPlatform.aiBudgetExhausted';
-  if (code === 'model_unavailable') return 'workerPlatform.aiModelsUnavailable';
+  if (code === 'model_unavailable' || code === 'model_required') return 'workerPlatform.aiModelsUnavailable';
+  if (code === 'codex_failed') return 'workerPlatform.aiGenerationFailed';
   if (code === 'no_available_model') return 'workerPlatform.aiModelsEmpty';
   if (code === 'invalid_output') return 'workerPlatform.generatedCodeInvalid';
   if (code === 'session_expired') return 'workerPlatform.sessionExpired';
@@ -253,7 +256,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
       const model = available.find(candidate => candidate.isDefault) ?? available[0];
 
       if (!model) throw Object.assign(new Error('no_available_model'),{ code:'no_available_model' });
-      const value = await withTimeout(120000,signal => agentApi<unknown>(workspaceId,'worker-generation','POST',{
+      const value = await withTimeout(180000,signal => agentApi<unknown>(workspaceId,'worker-generation','POST',{
         model:model.id,prompt:buildPrompt.trim().slice(0,4000),kind,placement,
       },signal));
 

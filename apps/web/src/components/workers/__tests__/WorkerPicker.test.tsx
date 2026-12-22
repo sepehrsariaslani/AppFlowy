@@ -25,6 +25,21 @@ const definition = {
 
 beforeEach(() => { api.mockReset(); stream.mockReset(); });
 
+it.each([
+  [Object.assign(new Error('codex_failed'),{code:'codex_failed'}),'workerPlatform.aiGenerationFailed'],
+  [Object.assign(new Error('model_required'),{code:'model_required'}),'workerPlatform.aiModelsUnavailable'],
+  [Object.assign(new Error('aborted'),{name:'AbortError'}),'workerPlatform.aiGenerationTimedOut'],
+  [new Error('network failure'),'workerPlatform.aiGenerationUnavailable'],
+])('shows a readable generation error for %s',async (error,key) => {
+  api.mockResolvedValueOnce([]).mockResolvedValueOnce([{id:'model'}]).mockRejectedValueOnce(error);
+  render(<WorkerPicker open onClose={jest.fn()} workspaceId='workspace' kind='customBlock'
+    targetType='page' targetId='page-id' onCreated={jest.fn()} />);
+  fireEvent.change(await screen.findByRole('textbox',{name:'workerPlatform.describeWhatToBuild'}),
+    {target:{value:'A habit tracker'}});
+  fireEvent.click(screen.getByRole('button',{name:'workerPlatform.generateCustomDraft'}));
+  expect(await screen.findByText(key)).toBeTruthy();
+});
+
 it('lists only existing pages without showing source or generation controls in library mode',async () => {
   api.mockResolvedValueOnce([
     {...definition,id:'page',name:'Sales',kind:'customPage',manifest:{databases:{},placements:['page']}},
