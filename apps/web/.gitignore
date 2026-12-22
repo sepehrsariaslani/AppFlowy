@@ -57,3 +57,6 @@ public/astryx-file-explorer/
 
 # Generated isolated Worker Studio build
 public/worker-studio/
+
+# Generated isolated Agent Studio build
+public/agent-studio/

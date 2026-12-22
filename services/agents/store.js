@@ -100,7 +100,7 @@ export class Store {
     const result = await this.pool.query('DELETE FROM hambaft_agents.objects WHERE id=$1 AND workspace_id=$2 AND owner_id=$3 AND kind=$4', [id,p.workspace,p.user,kind]);
     if (!result.rowCount) throw new Problem(404,'not_found');
   }
-  async createRun(p, { chatId, agentId, prompt, model, effort, mode='default', skillIds=[], attachments=[], triggerId, occurrence, autoTitle, workspaceAccess, approvalMode, workerDraft, requestId, requestHash }) {
+  async createRun(p, { chatId, agentId, prompt, model, effort, mode='default', skillIds=[], attachments=[], triggerId, occurrence, autoTitle, workspaceAccess, approvalMode, workerDraft, workspaceTask, requestId, requestHash }) {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
@@ -114,7 +114,7 @@ export class Store {
         ...(workspaceAccess===undefined ? {} : {workspaceAccess:workspaceAccess===true}),
         ...(approvalMode ? {approvalMode:['ask','run','always'].includes(approvalMode) ? approvalMode : 'ask'} : {}),
         triggerId: triggerId ?? null, autoTitle: autoTitle ?? (!triggerId && !priorRuns.rowCount),
-        ...(workerDraft ? {workerDraft} : {}), ...(requestId ? {requestHash} : {}) };
+        ...(workerDraft ? {workerDraft} : {}), ...(workspaceTask ? {workspaceTask} : {}), ...(requestId ? {requestHash} : {}) };
       const inserted=await client.query("INSERT INTO hambaft_agents.runs(id,workspace_id,owner_id,chat_id,agent_id,status,data) VALUES($1,$2,$3,$4,$5,'queued',$6)" +
         (requestId ? ' ON CONFLICT(id) DO NOTHING RETURNING id' : ''), [id,p.workspace,p.user,chatId,agentId ?? null,data]);
       if (requestId && !inserted.rowCount) {
@@ -198,7 +198,7 @@ export class Store {
          WHERE history_item.value->>'type'='function_call_output')) AS retryable,
       (SELECT coalesce(jsonb_agg(jsonb_build_object('name',a->>'name','mediaType',a->>'mediaType')),'[]'::jsonb)
        FROM jsonb_array_elements(coalesce(data->'attachments','[]'::jsonb)) a) AS attachments
-      FROM hambaft_agents.runs WHERE workspace_id=$1 AND owner_id=$2 AND ($3::uuid IS NULL OR chat_id=$3) ORDER BY created_at DESC LIMIT 200`,[p.workspace,p.user,chatId ?? null])).rows;
+      FROM hambaft_agents.runs WHERE workspace_id=$1 AND owner_id=$2 AND ($3::uuid IS NULL OR chat_id=$3) AND ($3::uuid IS NOT NULL OR NOT (data ? 'workspaceTask')) ORDER BY created_at DESC LIMIT 200`,[p.workspace,p.user,chatId ?? null])).rows;
   }
   async setFeedback(p,id,feedback) {
     requireId(id);
@@ -217,6 +217,7 @@ export class Store {
   }
   async retryRun(p,id,{model,effort,mode,skillIds,workspaceAccess,approvalMode}) {
     const original=await this.run(p,id);
+    if (original.data.workspaceTask) throw new Problem(409,'retry_unavailable');
 
     if (!['failed','cancelled'].includes(original.status)) throw new Problem(409,'retry_unavailable');
     if (!original.data?.prompt) throw new Problem(409,'retry_unavailable');

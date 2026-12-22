@@ -13,7 +13,7 @@
 
 ## سرویس و پایگاه
 
-مهاجرت‌های افزایشی `services/agents/schema.sql` و `services/agents/workers-schema.sql` را با نقش مالک schema اجرا کنید. نقش `hambaft_agents` به `USAGE` روی schemaها، دسترسی خواندن و نوشتن جدول‌ها، استفاده از sequenceها و اجرای `hambaft_agents.valid_session(uuid,uuid)` نیاز دارد. برای قفل‌ها مهلت کوتاه بگذارید. اعتبار index هم‌زمان `message_sender_latest` را طبق `services/agents/migrate.js` بررسی کنید.
+مهاجرت‌های افزایشی `services/agents/schema.sql`، `services/agents/workers-schema.sql` و `services/agents/agent-studio-schema.sql` را با نقش مالک schema اجرا کنید. نقش `hambaft_agents` به `USAGE` روی schemaها، دسترسی خواندن و نوشتن جدول‌ها، استفاده از sequenceها و اجرای `hambaft_agents.valid_session(uuid,uuid)` نیاز دارد. برای قفل‌ها مهلت کوتاه بگذارید. اعتبار index هم‌زمان `message_sender_latest` را طبق `services/agents/migrate.js` بررسی کنید.
 
 قبل از بازسازی Agent، تعداد اجراهای در صف یا در حال اجرا را بررسی کنید. پس از تغییر تصویر در `hambaft.stage.yml`، با فرمان Compose زیر پیکربندی را اعتبارسنجی و فقط سرویس موردنظر را بازسازی کنید.
 
@@ -30,6 +30,10 @@ docker compose -p hambaftstage --env-file .env.stage -f docker-compose.yml -f ha
 روی این میزبان، `hambaft-worker-containerd` و `hambaft-worker-docker` موتور جداگانهٔ محیط ایزوله را اجرا می‌کنند. سرویس `hambaft-worker-runner` با کاربر محدود به socket همان موتور وصل می‌شود. اجرای کد فقط با `runsc`، بدون شبکه و با محدودیت منابع انجام می‌شود. تنظیمات در `/etc/hambaft-worker` و واحدهای systemd نگهداری می‌شوند.
 
 تصویر محیط ایزوله باید با digest ثابت در موتور خصوصی موجود باشد. نشانی TLS داخلی روی درگاه ۸۰۴۱ گوش می‌دهد تا راه‌اندازی Nginx به شبکهٔ Docker وابسته نباشد. فایروال و Nginx دسترسی را به شبکهٔ Compose محدود می‌کنند. راز مشترک در فایل‌های خصوصی تنظیمات Agent و runner قرار دارد. الگوهای واحدها، Nginx و تنظیمات موتور در [پوشهٔ استقرار](../services/workers/deploy/hambaft/README.fa.md) هستند. پس از تغییر runner، ساخت آزمایشی مجاز و رد درخواست بدون مجوز را از شبکهٔ Agent بررسی کنید.
+
+## مرورگر خصوصی ایجنت‌ها
+
+تصویر مرورگر و کارگزار از [راهنمای مرورگر](../services/agent-browser/README.fa.md) ساخته می‌شوند. فعال‌سازی به تصویر با digest ثابت، راز مشترک، ورودی TLS محدود و آزمون واقعی gVisor نیاز دارد. تا موفقیت آزمون‌ها متغیرهای مرورگر در Agent فعال نمی‌شوند.
 
 ## وب و بازگشت
 

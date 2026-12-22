@@ -1,3 +1,72 @@
+## استودیوی ایجنت‌ها و مرورگر خصوصی — ۲۰۲۶-۱۲-۲۳
+
+- مدیریت ایجنت‌ها در وب با رابط مستقل React 19 و اجزای Astryx انجام می‌شود. گفتگوی موجود بدون تغییر مسیر و رفتار حفظ شده است. فهرست، ویرایش، اجرای مستقل، تیم‌های دارای یک ناظر و حداکثر سه عضو، تأیید ابزار و تاریخچه به API واقعی متصل‌اند.
+- برنامهٔ تیم با مجوز مشترک ناظر و عضو اجرا می‌شود. تغییر نسخهٔ ایجنت یا تیم اجرا را متوقف می‌کند. لغو اجرای در حال انجام می‌تواند نتیجهٔ نامعلوم داشته باشد و نیازمند بررسی است.
+- مرورگر با کارگزار خصوصی و gVisor بدون شبکه اجرا می‌شود. درخواست‌ها فقط به مبدأهای HTTPS تأییدشده و نشانی عمومی می‌روند. ورود دستی از نشست ایجنت جداست. نشست ذخیره‌شده برای کاربر، فضای کاری، ایجنت و مبدأ رمزگذاری می‌شود، پس از هفت روز منقضی می‌شود و قابل لغو است. هر اقدام مرورگر تأیید جداگانه می‌خواهد.
+- فایل‌های رابط در `apps/web/src/app/agent-studio/`، پل `apps/web/src/components/app/agents/AgentStudioSurface.tsx` و تغییر مسیر در `AgentStudio.tsx` قرار دارند. فایل‌های ساخت و ترجمه `apps/web/{.gitignore,package.json,tsconfig.web.json,scripts/build-isolated.mjs,scripts/build.mjs,docker/hambaft-static-proxy.conf,src/@types/translations/{en,fa}.json}` تغییر کردند. مجوز و منشأ اجزای اقتباسی در `apps/web/src/app/agent-studio/licenses/` ثبت شده‌اند.
+- سرویس‌ها در `services/agents/{agent-studio.js,agent-studio-policy.js,agent-studio-browser.js,agent-studio-schema.sql,server.js,runtime.js,store.js,migrate.js,Dockerfile}` و `services/agent-browser/` تغییر کردند. مهاجرت افزایشی جدول‌های تیم، اجرا و نشست را ایجاد می‌کند.
+- بررسی نوع و ساخت استودیوی مستقل، ۲ آزمون Chromium فارسی و انگلیسی با API آزمایشی، ۳۵ آزمون واحد سرویس و شبکه، آزمون Chromium مرورگر خصوصی و آزمون PostgreSQL ۱۷ مستقل موفق شدند. آزمون پایگاه، لغو تیم، مالکیت، رمزگذاری و لغو مجوز مرورگر را پوشش داد. ساخت کامل وب از درخت ثبت‌شدنی موفق شد و دربارهٔ اندازهٔ بسته و کلاس‌های CSS هشدار داشت. بررسی نوع کامل وب با خطای داخلی TypeScript از نوع `Map maximum size exceeded` متوقف شد. پذیرش حساب واقعی باقی است.
+- گام بعد ساخت تصویر مرورگر و آزمون واقعی gVisor، انتشار وب و Agent از کامیت و بررسی سایت است. ورود به سایت بیرونی، اتصال مدل واقعی و محدودیت سایت‌های نیازمند WebSocket یا سرویس‌ورکر به پذیرش محیط واقعی وابسته‌اند. راه‌اندازی در `services/agent-browser/README.fa.md` آمده است.
+
+فهرست دقیق فایل‌های این تغییر
+
+```text
+apps/web/.gitignore
+apps/web/docker/hambaft-static-proxy.conf
+apps/web/package.json
+apps/web/playwright/e2e/agents/studio.spec.ts
+apps/web/scripts/build-isolated.mjs
+apps/web/scripts/build.mjs
+apps/web/src/@types/translations/en.json
+apps/web/src/@types/translations/fa.json
+apps/web/src/app/agent-studio/index.html
+apps/web/src/app/agent-studio/licenses/SOURCES.md
+apps/web/src/app/agent-studio/licenses/nod/LICENSE
+apps/web/src/app/agent-studio/licenses/nod/NOTICE
+apps/web/src/app/agent-studio/licenses/openbot/LICENSE
+apps/web/src/app/agent-studio/licenses/openmausbot/LICENSE
+apps/web/src/app/agent-studio/licenses/openmausbot/NOTICE
+apps/web/src/app/agent-studio/package.json
+apps/web/src/app/agent-studio/pnpm-lock.yaml
+apps/web/src/app/agent-studio/src/labels.ts
+apps/web/src/app/agent-studio/src/main.tsx
+apps/web/src/app/agent-studio/src/rpc.ts
+apps/web/src/app/agent-studio/src/studio.tsx
+apps/web/src/app/agent-studio/src/styles.css
+apps/web/src/app/agent-studio/src/types.ts
+apps/web/src/app/agent-studio/src/upstream/action-card.tsx
+apps/web/src/app/agent-studio/src/upstream/agent-card.tsx
+apps/web/src/app/agent-studio/src/upstream/bot-picker.tsx
+apps/web/src/app/agent-studio/src/upstream/browser-screen.tsx
+apps/web/src/app/agent-studio/tsconfig.json
+apps/web/src/app/agent-studio/vite.config.ts
+apps/web/src/components/app/agents/AgentStudio.tsx
+apps/web/src/components/app/agents/AgentStudioSurface.tsx
+apps/web/tsconfig.web.json
+services/agent-browser/Dockerfile
+services/agent-browser/Dockerfile.browser
+services/agent-browser/README.fa.md
+services/agent-browser/prepare-browser.js
+services/agent-browser/browser.js
+services/agent-browser/browser.test.js
+services/agent-browser/deploy/hambaft-agent-browser.service
+services/agent-browser/network.js
+services/agent-browser/network.test.js
+services/agent-browser/package.json
+services/agent-browser/server.js
+services/agents/Dockerfile
+services/agents/agent-studio-browser.js
+services/agents/agent-studio-policy.js
+services/agents/agent-studio-policy.test.js
+services/agents/agent-studio-schema.sql
+services/agents/agent-studio.js
+services/agents/agent-studio.pg.test.js
+services/agents/migrate.js
+services/agents/runtime.js
+services/agents/server.js
+services/agents/store.js
+```
+
 ## خطای دریافت فایل‌ها و ساخت ورکر — ۲۰۲۶-۱۲-۲۲
 
 - مسیر فایل‌های استودیو به نمونهٔ انتقال مستقیم فایل‌های ثابت افزوده شد. نمونهٔ موجود فونت‌ها و فایل‌های وب را پوشش می‌داد و مسیر فایل‌های استودیو را پوشش نمی‌داد. این تغییر در مخزن است و اعمال آن در ورودی عمومی نیازمند انتشار تنظیم میزبان است.

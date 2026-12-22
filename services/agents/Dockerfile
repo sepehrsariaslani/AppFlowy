@@ -13,6 +13,7 @@ COPY services/agents/auth.js services/agents/integrations.js services/agents/mig
      services/agents/security.js services/agents/attachments.js services/agents/messaging.js services/agents/block-actions.js services/agents/page-conversation.js \
      services/agents/button-slack.js services/agents/button-webhook.js services/agents/button-recipients.js services/agents/server.js services/agents/store.js \
      services/agents/tools.js services/agents/worker.js services/agents/schema.sql \
+     services/agents/agent-studio.js services/agents/agent-studio-policy.js services/agents/agent-studio-browser.js services/agents/agent-studio-schema.sql \
      services/agents/workers.js services/agents/worker-placement.js services/agents/worker-generation.js services/agents/worker-http.js services/agents/worker-oauth.js services/agents/worker-sync.js services/agents/worker-managed.js services/agents/worker-values.js services/agents/worker-pacer.js services/agents/worker-admin.js services/agents/workers-schema.sql ./
 COPY services/agents/worker-policy.js services/agents/worker-agent-tools.js \
      services/agents/worker-publish-credentials.js services/agents/worker-publication-page.js \

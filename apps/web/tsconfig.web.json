@@ -24,7 +24,8 @@
     "src/components/app/agents/assistant-ui-elements/**/*",
     "src/components/app/agents/utils/**/*",
     "src/app/canvas-editor/**/*",
-    "src/app/worker-studio/**/*"
+    "src/app/worker-studio/**/*",
+    "src/app/agent-studio/**/*"
   ],
   "references": [
     {

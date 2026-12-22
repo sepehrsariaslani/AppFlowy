@@ -14,12 +14,13 @@ const projects = {
   'canvas-editor': 'astryx-print-editor',
   'file-explorer': 'astryx-file-explorer',
   'worker-studio': 'worker-studio',
+  'agent-studio': 'agent-studio',
 };
 
 async function buildIsolated() {
   if (!supportsVite8()) throw new Error('The isolated web builds require Node 20.19+ or 22.12+.');
   if (!Object.hasOwn(projects, project) || process.argv.length > (force ? 4 : 3)) {
-    throw new Error('Expected canvas-editor, file-explorer or worker-studio, optionally followed by --force.');
+    throw new Error('Expected canvas-editor, file-explorer, worker-studio or agent-studio, optionally followed by --force.');
   }
   const directory = path.join('src/app', project);
   const output = path.join('public', projects[project]);

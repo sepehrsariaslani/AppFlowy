@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from '@/components/ui/input';
 import { WorkerStudioDialog } from '@/components/workers/WorkerStudioDialog';
 
+import { AgentStudioSurface } from './AgentStudioSurface';
 import { AgentError, agentApi, type Agent, type AgentData, type AttachmentInfo, type ChatAttachment, type Connection, type Item, type Named, type Run, type RunEvent, type Status, type Trigger, notifyAgentsChanged, saveItem, streamRun } from './api';
 import { readChatAttachment } from './attachments';
 import { ChatComposerSurface, ChatPanelHeader, ChatPanelMark, ChatSidePanel } from './ChatPanelShell';
@@ -261,7 +262,10 @@ function ScopedAgentStudio({ userId }: { userId: string }) {
       </div>
     </div>}
     <div className={area === 'chats' ? 'flex min-h-0 flex-1 flex-col' : undefined} key={workspace + ':' + area + ':' + (item || '')}>
-      {area === 'agents' && (item ? <AgentEditor workspace={workspace} id={item} /> : <AgentDashboard workspace={workspace} revision={revision} />)}
+      {area === 'agents' && (item?.startsWith('advanced:')
+        ? <><Button variant='ghost' onClick={() => go('agents',item.slice(9))}>{t('agentStudioSurface.back')}</Button>
+          <AgentEditor workspace={workspace} id={item.slice(9)} /></>
+        : <AgentStudioSurface workspace={workspace} item={item} />)}
       {area === 'chats' && <ChatPanel workspace={workspace} userId={userId} id={item && item !== 'new' ? item : undefined} />}
       {area === 'skills' && <NamedEditor workspace={workspace} kind='skill' revision={revision} refresh={refresh} />}
       {area === 'triggers' && <TriggerEditor workspace={workspace} revision={revision} refresh={refresh} />}

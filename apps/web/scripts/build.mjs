@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const cacheDir = path.join(root, 'node_modules/.cache/appflowy-web-build');
 const manifestFile = path.join(cacheDir, 'manifest.json');
 const lockFile = path.join(cacheDir, 'build.lock');
-const outputs = ['dist', 'public/astryx-print-editor', 'public/astryx-file-explorer'];
+const outputs = ['dist', 'public/astryx-print-editor', 'public/astryx-file-explorer', 'public/worker-studio', 'public/agent-studio'];
 const generated = outputs.slice(1);
 const args = process.argv.slice(2);
 const force = args.includes('--force');
@@ -75,6 +75,8 @@ async function build(before) {
     }
     await run('pnpm', ['run', 'build:astryx-print-editor', ...(force ? ['--force'] : [])], isolatedEnv);
     await run('pnpm', ['run', 'build:astryx-file-explorer', ...(force ? ['--force'] : [])], isolatedEnv);
+    await run(process.execPath, ['scripts/build-isolated.mjs', 'worker-studio', ...(force ? ['--force'] : [])], isolatedEnv);
+    await run(process.execPath, ['scripts/build-isolated.mjs', 'agent-studio', ...(force ? ['--force'] : [])], isolatedEnv);
     await run(process.execPath, ['scripts/build-web.mjs', ...viteArgs]);
   } finally {
     if (snapshotFile) await unlink(snapshotFile).catch(() => undefined);

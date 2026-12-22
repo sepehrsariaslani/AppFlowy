@@ -4,8 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "node scripts/build-worker-studio.mjs && pnpm run build:astryx-print-editor && pnpm --dir src/app/file-explorer install --frozen-lockfile && vite",
-    "dev:coverage": "node scripts/build-worker-studio.mjs && pnpm run build:astryx-print-editor && pnpm --dir src/app/file-explorer install --frozen-lockfile && cross-env COVERAGE=true vite",
+    "dev": "node scripts/build-worker-studio.mjs && node scripts/build-isolated.mjs agent-studio && pnpm run build:astryx-print-editor && pnpm --dir src/app/file-explorer install --frozen-lockfile && vite",
+    "dev:coverage": "node scripts/build-worker-studio.mjs && node scripts/build-isolated.mjs agent-studio && pnpm run build:astryx-print-editor && pnpm --dir src/app/file-explorer install --frozen-lockfile && cross-env COVERAGE=true vite",
     "dev:server": "bun deploy/server.ts",
     "build": "node scripts/build-worker-studio.mjs && node scripts/build.mjs",
     "test:build-cache": "node --test scripts/cached-svgr.test.mjs scripts/build-snapshot.test.mjs scripts/build-dependencies.test.mjs scripts/precompress-assets.test.mjs scripts/precompress-cache.test.mjs",

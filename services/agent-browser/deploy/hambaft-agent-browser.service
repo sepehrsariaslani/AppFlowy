@@ -1,0 +1,23 @@
+[Unit]
+Description=Hambaft private agent browser broker
+After=network-online.target hambaft-worker-docker.service
+Requires=hambaft-worker-docker.service
+
+[Service]
+Type=simple
+User=hambaft-worker
+Group=hambaft-worker
+EnvironmentFile=/etc/hambaft-agent-browser/runner.env
+Environment=AGENT_BROWSER_HOST=127.0.0.1
+Environment=PORT=8042
+ExecStart=/usr/bin/node /opt/hambaft-agent-browser/server.js
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

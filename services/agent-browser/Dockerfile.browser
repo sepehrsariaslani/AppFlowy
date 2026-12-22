@@ -1,0 +1,12 @@
+ARG NODE_IMAGE=node:24-bookworm-slim
+FROM ${NODE_IMAGE}
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends libnss3 libexpat1 fonts-noto-core ca-certificates && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY services/agent-browser/package.json services/agent-browser/package-lock.json services/agent-browser/prepare-browser.js ./
+ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+RUN npm ci --include=dev --no-audit --no-fund && node prepare-browser.js && npm prune --omit=dev --no-audit --no-fund && npm cache clean --force
+COPY services/agent-browser/browser.js ./
+USER 65532:65532
+ENV HOME=/tmp AGENT_BROWSER_CHROMIUM=/app/chromium
+ENTRYPOINT ["node","browser.js"]

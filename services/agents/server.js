@@ -24,6 +24,8 @@ import { parseWorkerDraft, workerDraftInstructions, workerRevisionPrompt } from 
 import { parsePageConversation } from './page-conversation.js';
 import { placementsFor, validatePackage } from '../workers/sdk/contract.js';
 import { makeSkillsAnalytics } from './skills-analytics.js';
+import { makeAgentStudio } from './agent-studio.js';
+import { browserTool, makeStudioBrowser } from './agent-studio-browser.js';
 
 const kinds=['agent','skill','chat','connection','trigger','settings'];
 const terminal=['completed','failed','cancelled','uncertain','approval'];
@@ -102,11 +104,15 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
   const integrations=makeIntegrations({pool,store,vault:box,oauth,env,fetchImpl});
   const mailbox=makeMailbox({oauth,fetchImpl});
   const messaging=makeMessaging({pool,auth});
-  const runtime=makeRuntime({pool,store,auth,oauth,integrations,codex,workers,fetchImpl,
+  const browser=makeStudioBrowser({pool,store,vault:box,env,fetchImpl});
+  const runtime=makeRuntime({pool,store,auth,oauth,integrations,codex,workers,browser,fetchImpl,
     authorizeWorkerDraft:(principal,pageId)=>workers.handle(principal,['page-drafts',pageId],'GET')});
   const scheduler=makeScheduler({pool,store,auth,runtime});
   const events=makeEventHub();
-  const worker=makeWorker({store,runtime,scheduler,events});
+  const worker=makeWorker({store,runtime,events,scheduler:{tick:async()=>{
+    await Promise.all([scheduler.tick(),studio.tick()]);
+  }}});
+  const studio=makeAgentStudio({pool,store,auth,runtime,browser,wake:()=>worker.wake()});
   const secure=origin.startsWith('https:');
   const cookieName=secure ? '__Host-hambaft-agent-oauth' : 'hambaft-agent-oauth';
   const workerCookie=secure ? '__Host-hambaft-worker-oauth' : 'hambaft-worker-oauth';
@@ -206,6 +212,10 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
       const p=placementRoute ? await auth.authenticatePlacement(req.headers.authorization,parts[2])
         : await auth.authenticate(req.headers.authorization,parts[2]);
       const [, , ,resource, id, action] = parts;
+      if (resource==='studio' && ['GET','POST','PUT','DELETE'].includes(req.method)) {
+        const input=req.method==='GET' ? Object.fromEntries(url.searchParams) : await body(req);
+        return json(res,200,await studio.handle(p,req.method,parts.slice(4),input));
+      }
       if (resource==='workers') {
         if (id==='oauth' && action==='connect' && parts.length===7 && req.method==='POST') {
           const browser=random(), provider=parts[6];
@@ -305,7 +315,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
         const vm=await chatgptVmAccess(pool,p,env);
         return json(res,200,{chatgptAvailable,chatgptCodexAvailable:await codex.allowed(p),chatgptImportAvailable:vm.allowed,chatgptEnrollmentAvailable:vm.enrollment,activeChatgptId,
           googleAvailable,githubAvailable,slackAvailable,connections,mcpServers:allowedMcp(env).map(([name])=>name),
-          tools:[...toolCatalog,...await workers.toolCatalog(p)]});
+          tools:[...toolCatalog,...(browser.configured ? [browserTool] : []),...await workers.toolCatalog(p)]});
       }
       if (resource==='chatgpt' && req.method==='POST') {
         const input=await body(req);
