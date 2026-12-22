@@ -1,6 +1,6 @@
 import * as random from 'lib0/random';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import useWebSocket from 'react-use-websocket';
+import { useWebSocket } from './useWebSocket';
 
 import { CollabSendWindow } from '@/application/realtime/send-window';
 import { isAuthRefreshFailure } from '@/application/services/js-services/http/auth-refresh-error';

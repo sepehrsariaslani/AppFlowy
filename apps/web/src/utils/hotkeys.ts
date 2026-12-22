@@ -1,4 +1,4 @@
-import isHotkey from 'is-hotkey';
+import { isHotkey } from 'is-hotkey';
 
 export const isMac = () => {
   return navigator.userAgent.includes('Mac OS X');

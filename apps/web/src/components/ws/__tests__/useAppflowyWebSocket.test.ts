@@ -22,9 +22,8 @@ const mockUseWebSocket = jest.fn(() => ({
   getWebSocket: stableGetWebSocket,
 }));
 
-jest.mock('react-use-websocket', () => ({
-  __esModule: true,
-  default: (...args: unknown[]) => mockUseWebSocket(...(args as [])),
+jest.mock('../useWebSocket', () => ({
+  useWebSocket: (...args: unknown[]) => mockUseWebSocket(...(args as [])),
 }));
 
 jest.mock('@/application/services/js-services/http/auth-api', () => ({

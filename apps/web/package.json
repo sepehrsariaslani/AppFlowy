@@ -9,6 +9,7 @@
     "dev:server": "bun deploy/server.ts",
     "build": "node scripts/build-worker-studio.mjs && node scripts/build.mjs",
     "test:build-cache": "node --test scripts/cached-svgr.test.mjs scripts/build-snapshot.test.mjs scripts/build-dependencies.test.mjs scripts/precompress-assets.test.mjs scripts/precompress-cache.test.mjs",
+    "test:production-interop": "node scripts/test-production-interop.mjs",
     "build:astryx-print-editor": "node scripts/build-isolated.mjs canvas-editor",
     "clean": "rm -rf dist storybook-static coverage .nyc_output node_modules/.vite node_modules/.cache",
     "type-check": "tsc --noEmit --project tsconfig.web.json",
