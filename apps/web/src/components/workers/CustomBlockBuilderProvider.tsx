@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 
 import { useAppViewId } from '@/components/app/app.hooks';
 
-import { CustomBlockBuilderContext, type CustomBlockTarget } from './CustomBlockBuilderContext';
+import { CustomBlockBuilderContext, type CustomBuilderTarget } from './CustomBlockBuilderContext';
 
 const CustomBlockBuilder = lazy(() => import('./CustomBlockBuilder').then(module => ({ default: module.CustomBlockBuilder })));
 
@@ -12,7 +12,7 @@ export function CustomBlockBuilderProvider({ children, openModalViewId }: { chil
   const viewId = useAppViewId();
   const { t } = useTranslation();
   const dirty = useRef(false);
-  const [session, setSession] = useState<{ target: CustomBlockTarget; viewId?: string; modalId?: string }>();
+  const [session, setSession] = useState<{ target: CustomBuilderTarget; viewId?: string; modalId?: string }>();
   const mayDiscard = useCallback(() => !dirty.current || window.confirm(t('workerPlatform.blockBuilderCloseNotice')), [t]);
   const clear = useCallback(() => { dirty.current = false; setSession(undefined); }, []);
   const close = useCallback((force = false) => {
@@ -20,8 +20,9 @@ export function CustomBlockBuilderProvider({ children, openModalViewId }: { chil
     clear();
     return true;
   }, [clear,mayDiscard]);
-  const open = useCallback((target: CustomBlockTarget) => {
-    if (session?.target.blockId === target.blockId && session.target.pageId === target.pageId) return;
+  const open = useCallback((target: CustomBuilderTarget) => {
+    if (session?.target.workspaceId === target.workspaceId && session.target.blockId === target.blockId &&
+        session.target.pageId === target.pageId) return;
     if (!mayDiscard()) return;
     dirty.current = false;
     setSession({ target, viewId, modalId:openModalViewId });

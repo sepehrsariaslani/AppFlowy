@@ -15,6 +15,11 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react';
 const mockAddView = jest.fn();
 const mockCheckCreation = jest.fn(() => true);
 let mockDatabaseDoc: YDoc | undefined;
+let mockViewBuilder: { open: jest.Mock } | null = null;
+
+jest.mock('@/components/workers/CustomBlockBuilderContext', () => ({
+  useCustomBlockBuilder: () => mockViewBuilder,
+}));
 
 jest.mock('@/components/app/hooks/useDatabaseViewCreation', () => ({
   useDatabaseViewCreation: () => ({
@@ -83,12 +88,31 @@ describe('AddViewButton', () => {
       info: { enable_page_history: true, self_hosted: false },
     });
     mockDatabaseDoc = undefined;
+    mockViewBuilder = null;
     mockAddView.mockResolvedValue('list-view-id');
     jest.spyOn(Date, 'now').mockReturnValueOnce(0).mockReturnValueOnce(300);
   });
 
   afterEach(() => {
     jest.restoreAllMocks();
+  });
+
+  it('opens the custom view chat and creates the tab only after publication', async () => {
+    mockDatabaseDoc = new Y.Doc() as YDoc;
+    const database = new Y.Map() as YDatabase;
+    mockDatabaseDoc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database, database);
+    database.set(YjsDatabaseKey.id, 'database-id');
+    mockViewBuilder = { open:jest.fn() };
+    const onViewAdded = jest.fn();
+    render(<MemoryRouter><AddViewButton databasePageId='database-page' onViewAdded={onViewAdded} /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name:'workerPlatform.customView' }));
+    expect(mockViewBuilder.open).toHaveBeenCalledWith(expect.objectContaining({
+      workspaceId:'workspace-id',pageId:'database-page',kind:'customView',targetId:'database-id',placement:'view',
+    }));
+    expect(mockAddView).not.toHaveBeenCalled();
+    await mockViewBuilder.open.mock.calls[0][0].onCreated('instance','Sales');
+    expect(mockAddView).toHaveBeenCalledWith(DatabaseViewLayout.Grid,'Sales',{workerInstanceId:'instance'});
+    expect(onViewAdded).toHaveBeenCalledWith('list-view-id');
   });
 
   it('rejects custom-view installation if the creation gate blocks it', async () => {

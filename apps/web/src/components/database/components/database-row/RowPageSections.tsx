@@ -38,6 +38,7 @@ import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { WorkerFrame } from '@/components/workers/WorkerFrame';
 import { WorkerPicker } from '@/components/workers/WorkerPicker';
+import { useCustomBlockBuilder } from '@/components/workers/CustomBlockBuilderContext';
 
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 
@@ -479,6 +480,7 @@ export function RowPageSections({
 }) {
   const { t } = useTranslation();
   const navigation = useContext(RowPeekNavigationContext);
+  const builder = useCustomBlockBuilder();
   const context = useDatabaseContext();
   const relatedSubtableSnapshot = useDatabaseSelector(getRelatedSubtableSnapshot);
   const {
@@ -888,7 +890,11 @@ export function RowPageSections({
               {t('grid.rowPage.customizeLayout')}
             </Button>
             {databaseId && <Button type='button' variant='ghost' size='sm' disabled={!loaded || loadingError || saving}
-              onClick={() => setWorkerPicker(true)}>
+              onClick={() => {
+                if (!builder || !ownerViewId) { setWorkerPicker(true); return; }
+                builder.open({ workspaceId, pageId:ownerViewId, blockId:'row:' + rowId,
+                  kind:'customView', targetId:databaseId, placement:'row', rowId, onCreated:saveRowWorker });
+              }}>
               {t(rowWorker ? 'workerPlatform.replaceRow' : 'workerPlatform.customRow')}
             </Button>}
             {rowWorker && <Button type='button' variant='ghost' size='sm' onClick={() => {

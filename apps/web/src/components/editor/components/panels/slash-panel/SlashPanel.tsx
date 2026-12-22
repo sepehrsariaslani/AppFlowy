@@ -118,6 +118,7 @@ import { PanelType } from '@/components/editor/components/panels/PanelsContext';
 import { getRangeRect } from '@/components/editor/components/toolbar/selection-toolbar/utils';
 import { useEditorContext } from '@/components/editor/EditorContext';
 import { useCustomBlockBuilder } from '@/components/workers/CustomBlockBuilderContext';
+import { useCustomPageBuilder } from '@/components/workers/CustomPageBuilderContext';
 import { saveWorkerBlock } from '@/components/workers/worker-block-data';
 import { createSubpage } from '@/components/editor/subpage/create-subpage';
 import {
@@ -294,6 +295,7 @@ export function SlashPanel({
 
   const editor = useSlateStatic() as YjsEditor;
   const blockBuilder = useCustomBlockBuilder();
+  const pageBuilder = useCustomPageBuilder();
 
   const { t } = useTranslation();
   const optionsRef = useRef<HTMLDivElement>(null);
@@ -1210,6 +1212,26 @@ export function SlashPanel({
           }
         },
       },
+      ...(pageBuilder && workspaceId && editorContext.navigateToView ? [{
+        label: t('workerPlatform.customPage'),
+        key: 'hambaftCustomPage',
+        icon: <DocumentIcon />,
+        group: SlashMenuGroupKey.BasicBlocks,
+        keywords: ['custom page', 'custompage', 'صفحه سفارشی', 'صفحهٔ سفارشی'],
+        onClick: async () => {
+          try {
+            await createSubpage(editor, editorContext, {
+              name: t('menuAppHeader.defaultNewPageName'),
+              onCreated: async pageId => {
+                await editorContext.navigateToView!(pageId);
+                pageBuilder.open({ workspaceId, pageId });
+              },
+            });
+          } catch {
+            notify.error(t('document.plugins.subPage.errors.failedCreatePage'));
+          }
+        },
+      }] : []),
       {
         label: t('document.slashMenu.name.grid'),
         key: 'grid',
@@ -1991,6 +2013,7 @@ export function SlashPanel({
     turnInto,
     editorContext,
     blockBuilder,
+    pageBuilder,
     workspaceId,
     openPanel,
     documentId,

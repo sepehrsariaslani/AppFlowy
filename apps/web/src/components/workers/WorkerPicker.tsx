@@ -893,7 +893,8 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
           </div>
         </ChatPanelHeader>
         {(confirmation === 'close' || confirmation === 'reset') && <div role='alert' className='flex flex-wrap gap-2 border-b border-border-primary p-3'>
-          <p className='w-full text-sm'>{t(confirmation === 'close' ? 'workerPlatform.blockBuilderCloseNotice' : 'workerPlatform.blockBuilderResetNotice')}</p>
+          <p className='w-full text-sm'>{t(confirmation === 'close' ? 'workerPlatform.blockBuilderCloseNotice' :
+            kind === 'customView' ? 'workerPlatform.viewBuilderResetNotice' : 'workerPlatform.blockBuilderResetNotice')}</p>
           <Button type='button' onClick={() => { if (confirmation === 'close') onClose(); else { startOver(); setConfirmation(null); } }}>
             {t('button.confirm')}
           </Button>
@@ -903,7 +904,8 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
         <div className='mx-auto w-full max-w-3xl shrink-0 bg-background-primary px-3 pb-3 pt-2 md:px-8'>
           <ChatComposerSurface>
           <TextareaAutosize value={buildPrompt} onChange={event => setBuildPrompt(event.target.value)}
-            aria-label={t('workerPlatform.blockBuilderPrompt')} placeholder={t('workerPlatform.blockBuilderPrompt')}
+            aria-label={t(kind === 'customView' ? 'workerPlatform.viewBuilderPrompt' : 'workerPlatform.blockBuilderPrompt')}
+            placeholder={t(kind === 'customView' ? 'workerPlatform.viewBuilderPrompt' : 'workerPlatform.blockBuilderPrompt')}
             minRows={2} maxRows={6} maxLength={2900} autoFocus disabled={busy || generating || previewing}
             className='w-full resize-none bg-transparent px-4 pt-3 text-base text-text-primary outline-none placeholder:text-text-tertiary' />
           <TextareaAutosize value={excluded} onChange={event => setExcluded(event.target.value)}

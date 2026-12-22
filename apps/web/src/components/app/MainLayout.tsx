@@ -128,8 +128,8 @@ function MainLayoutContent() {
     <CustomPageBuilderContext.Provider value={builderContext}><div className={'h-screen w-screen'}>
       <GoogleCalendarIntegration />
       <RowPeekLayout
-        leftOffset={(drawerOpened && direction === 'ltr' ? drawerWidth : 0) + (direction === 'rtl' && !blockBuilder?.target ? builderWidth : 0) + (isPanelOpen && direction === 'rtl' ? INLINE_COMMENT_DRAWER_WIDTH : 0)}
-        rightOffset={(drawerOpened && direction === 'rtl' ? drawerWidth : 0) + (blockBuilder?.target || direction === 'ltr' ? builderWidth : 0) + (chatViewDrawerOpen ? openViewDrawerWidth : 0) + assistantChatDrawerWidth + (isPanelOpen && direction === 'ltr' ? INLINE_COMMENT_DRAWER_WIDTH : 0)}
+        leftOffset={(drawerOpened && direction === 'ltr' ? drawerWidth : 0) + (isPanelOpen && direction === 'rtl' ? INLINE_COMMENT_DRAWER_WIDTH : 0)}
+        rightOffset={(drawerOpened && direction === 'rtl' ? drawerWidth : 0) + builderWidth + (chatViewDrawerOpen ? openViewDrawerWidth : 0) + assistantChatDrawerWidth + (isPanelOpen && direction === 'ltr' ? INLINE_COMMENT_DRAWER_WIDTH : 0)}
         disabled={!!openPageModalViewId}
       >
         <AFScroller

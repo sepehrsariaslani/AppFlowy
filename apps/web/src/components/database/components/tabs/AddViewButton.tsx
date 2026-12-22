@@ -16,6 +16,7 @@ import { useDatabaseViewCreation } from '@/components/app/hooks/useDatabaseViewC
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Progress } from '@/components/ui/progress';
+import { useCustomBlockBuilder } from '@/components/workers/CustomBlockBuilderContext';
 import { WorkerPicker } from '@/components/workers/WorkerPicker';
 import { getErrorMessage } from '@/utils/errors';
 
@@ -227,6 +228,7 @@ export function AddViewButton({ databasePageId, onBeforeAddView, onAfterAddView,
 
   const database = useDatabase();
   const databaseId = database?.get(YjsDatabaseKey.id) as string | undefined;
+  const builder = useCustomBlockBuilder();
   const [workerOpen, setWorkerOpen] = useState(false);
 
   return (
@@ -268,7 +270,12 @@ export function AddViewButton({ databasePageId, onBeforeAddView, onAfterAddView,
             {label}
           </DatabaseViewCreationItem>
         ))}
-        {databaseId && <DropdownMenuItem onSelect={() => setWorkerOpen(true)}>
+        {databaseId && <DropdownMenuItem onSelect={() => {
+          if (!builder) { setWorkerOpen(true); return; }
+          builder.open({ workspaceId, pageId:databasePageId, blockId:'view:' + databaseId,
+            kind:'customView', targetId:databaseId, placement:'view',
+            onCreated:(id, name) => addView(DatabaseViewLayout.Grid, name, id) });
+        }}>
           {t('workerPlatform.customView')}
         </DropdownMenuItem>}
       </DropdownMenuContent>

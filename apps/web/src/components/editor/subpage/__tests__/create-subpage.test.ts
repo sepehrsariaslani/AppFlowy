@@ -49,6 +49,20 @@ function setup() {
   };
 }
 
+it('opens the custom page builder after inserting the child without opening a modal', async () => {
+  const f = setup();
+  const onCreated = jest.fn();
+  try {
+    const pending = createSubpage(f.editor, f.context, { name:'Custom page', onCreated });
+    expect(f.context.addPage).toHaveBeenCalledWith('parent', { layout:0, name:'Custom page' });
+    f.complete({ view_id:'child' });
+    await pending;
+    expect(f.editor.children[0]).toMatchObject({ type:'sub_page', data:{view_id:'child'} });
+    expect(onCreated).toHaveBeenCalledWith('child');
+    expect(f.context.openPageModal).not.toHaveBeenCalled();
+  } finally { f.dispose(); }
+});
+
 it('inserts at the original block when the selection changes while creating the child', async () => {
   const f = setup();
   try {

@@ -35,6 +35,7 @@ export const SLASH_MENU_GROUP_ORDER = [
 ] as const;
 
 export const SIMPLE_TABLE_EXCLUDED_OPTION_KEYS = new Set([
+  'hambaftCustomPage',
   'htmlEmbed',
   'tabsBlock',
   'templateButton',
@@ -65,6 +66,7 @@ export const SIMPLE_TABLE_EXCLUDED_OPTION_KEYS = new Set([
 ]);
 
 export const AI_MEETING_EXCLUDED_OPTION_KEYS = new Set([
+  'hambaftCustomPage',
   'htmlEmbed',
   'tabsBlock',
   'templateButton',

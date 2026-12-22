@@ -37,6 +37,9 @@ const mockBlur = jest.fn();
 const mockOpenBlockBuilder = jest.fn();
 const mockSaveWorkerBlock = jest.fn();
 let mockBlockBuilderAvailable = false;
+let mockPageBuilderAvailable = false;
+const mockOpenPageBuilder = jest.fn();
+const mockCreateSubpage = jest.fn();
 const mockEditorContext = {
   workspaceId: 'workspace',
   viewId: 'document',
@@ -69,6 +72,12 @@ jest.mock('@/components/_shared/popover', () => ({
 jest.mock('@/components/editor/EditorContext', () => ({ useEditorContext: () => mockEditorContext }));
 jest.mock('@/components/workers/CustomBlockBuilderContext', () => ({
   useCustomBlockBuilder: () => mockBlockBuilderAvailable ? {open:mockOpenBlockBuilder} : null,
+}));
+jest.mock('@/components/workers/CustomPageBuilderContext', () => ({
+  useCustomPageBuilder: () => mockPageBuilderAvailable ? {open:mockOpenPageBuilder} : null,
+}));
+jest.mock('@/components/editor/subpage/create-subpage', () => ({
+  createSubpage: (...args: unknown[]) => mockCreateSubpage(...args),
 }));
 jest.mock('@/components/workers/worker-block-data', () => ({
   saveWorkerBlock: (...args: unknown[]) => mockSaveWorkerBlock(...args),
@@ -512,5 +521,26 @@ it('opens the custom block side panel immediately after inserting a block', () =
     expect(mockSaveWorkerBlock).toHaveBeenCalledWith(mockEditor,'new-block',undefined,'instance');
   } finally {
     mockBlockBuilderAvailable=false; mockBlockEntry=undefined; mockFoundBlock=undefined; mockSearch=''; jest.restoreAllMocks();
+  }
+});
+
+it('creates a child and opens its custom page chat from the insert menu', async () => {
+  const navigate = jest.fn().mockResolvedValue(undefined);
+  mockSearch = 'custom page';
+  mockPageBuilderAvailable = true;
+  Object.assign(mockEditorContext, { navigateToView:navigate });
+  try {
+    render(<SlashPanel setEmojiPosition={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('slash-menu-hambaftCustomPage'));
+    expect(mockCreateSubpage).toHaveBeenCalledWith(mockEditor, mockEditorContext, expect.objectContaining({
+      name:'menuAppHeader.defaultNewPageName', onCreated:expect.any(Function),
+    }));
+    await mockCreateSubpage.mock.calls[0][2].onCreated('child');
+    expect(navigate).toHaveBeenCalledWith('child');
+    expect(mockOpenPageBuilder).toHaveBeenCalledWith({workspaceId:'workspace',pageId:'child'});
+  } finally {
+    mockPageBuilderAvailable = false; mockSearch = '';
+    delete (mockEditorContext as Record<string, unknown>).navigateToView;
+    jest.clearAllMocks();
   }
 });

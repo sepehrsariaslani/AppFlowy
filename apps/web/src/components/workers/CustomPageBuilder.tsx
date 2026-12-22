@@ -1,4 +1,3 @@
-import Drawer from '@mui/material/Drawer';
 import { ArrowUp, X } from 'lucide-react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -7,6 +6,7 @@ import { v4 as uuid } from 'uuid';
 
 import { executeAPIVoidRequest, getAxios, type APIResponse } from '@/application/services/js-services/http/core';
 import { AgentError, agentApi, type Named, type Run } from '@/components/app/agents/api';
+import { ChatComposerSurface, ChatPanelHeader, ChatPanelMark, ChatSidePanel } from '@/components/app/agents/ChatPanelShell';
 import { ChatGPTModelSelector, getChatGPTModelSelectorLabels } from '@/components/app/agents/ChatGPTModelSelector';
 import { ChatGptControls } from '@/components/app/agents/AgentStudio';
 import { MessageMarkdown } from '@/components/app/agents/MessageMarkdown';
@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { TextareaAutosize } from '@/components/ui/textarea-autosize';
+import { LocalModelDictation } from '@/components/shared/LocalModelDictation';
 
 import { useCustomPageBuilder, type CustomPageTarget } from './CustomPageBuilderContext';
 import { WorkerPropertyMapping, type WorkerProperty } from './WorkerPropertyMapping';
@@ -442,15 +443,15 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
 
   const disabled = loading || saving || working || building || publishing || Boolean(draft.pending) || blocked || error === 'customPageChat.loadError';
 
-  return <Drawer anchor={i18n.dir() === 'rtl' ? 'left' : 'right'} variant='persistent' open
-    PaperProps={{className:'flex h-full flex-col border-border-primary bg-background-primary text-text-primary',
-      sx:{width:'min(520px, 100vw)'}}}>
-    <aside dir={i18n.dir()} aria-label={t('workerPlatform.customPage')} className='flex h-full min-h-0 flex-col'>
-      <header className='flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-border-primary px-4'>
-        <h2 className='font-semibold'>{t('workerPlatform.customPage')}</h2>
+  return <ChatSidePanel direction={i18n.dir()} label={t('workerPlatform.customPage')} testId='custom-page-builder'>
+      <ChatPanelHeader>
+        <div className='flex min-w-0 items-center gap-2'>
+          <ChatPanelMark />
+          <h2 className='truncate text-base font-medium'>{t('workerPlatform.customPage')}</h2>
+        </div>
         <Button type='button' size='icon' variant='ghost' disabled={saving || building || publishing}
           aria-label={t('button.close')} onClick={() => void close()}><X size={20} /></Button>
-      </header>
+      </ChatPanelHeader>
       <div className='min-h-0 flex-1 overflow-y-auto p-4'>
         {loading && <p role='status'>{t('workerPlatform.loading')}</p>}
         {!loading && turns.length === 0 && <p className='text-sm text-text-secondary'>{t('customPageChat.intro')}</p>}
@@ -523,10 +524,11 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
             </Button>}
         </div>}
       </div>
-      <div className='flex shrink-0 flex-col gap-2 border-t border-border-primary p-3'>
+      <div className='mx-auto flex w-full max-w-3xl shrink-0 flex-col gap-2 bg-background-primary px-3 pb-3 pt-2 md:px-8'>
+        <ChatComposerSurface>
         <TextareaAutosize value={prompt} onChange={event => setPrompt(event.target.value)} minRows={2} maxRows={6} maxLength={4000}
           placeholder={t('customPageChat.placeholder')} aria-label={t('customPageChat.placeholder')} disabled={disabled}
-          className='w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 text-sm text-text-primary'
+          className='w-full bg-transparent px-3 py-2 text-sm text-text-primary focus:outline-none'
           onKeyDown={event => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault(); if (!disabled) void send();
@@ -539,9 +541,14 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
             modelStatus={modelStatus} onRetryModels={() => setModelRetry(value => value + 1)} dir={i18n.dir()}
             disabled={disabled || modelStatus !== 'ready'} onModelChange={model => { replace({...current.current,model}); setDirty(true); }}
             onEffortChange={() => undefined} />
-          <Button type='button' size='icon' disabled={disabled || !prompt.trim() || !selectedModel}
-            aria-label={t('customPageChat.send')} onClick={() => void send()}><ArrowUp size={19} /></Button>
+          <div className='flex items-center gap-1 px-2 pb-2'>
+            <LocalModelDictation disabled={disabled} onTranscript={text =>
+              setPrompt(previous => [previous, text].filter(Boolean).join(' ').slice(0, 4000))} />
+            <Button type='button' size='icon' disabled={disabled || !prompt.trim() || !selectedModel}
+              aria-label={t('customPageChat.send')} onClick={() => void send()}><ArrowUp size={19} /></Button>
+          </div>
         </div>
+        </ChatComposerSurface>
         {modelStatus !== 'ready' && <p role='status' className='text-xs text-text-secondary'>
           {t(modelStatus === 'loading' ? 'workerPlatform.aiModelsLoading' :
             modelStatus === 'empty' ? 'workerPlatform.aiModelsEmpty' : 'workerPlatform.aiModelsUnavailable')}
@@ -569,6 +576,5 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </aside>
-  </Drawer>;
+  </ChatSidePanel>;
 }

@@ -351,6 +351,8 @@
   "customPageChat": {"intro": "Describe the page you want to build. Ask for changes in this chat, then preview and publish it.", "placeholder": "Describe the page or request a change…", "send": "Send request", "publish": "Publish page", "published": "Custom page published.", "seedUnavailable": "The saved page changed or its source is unavailable. You can start a new draft without changing the published page.", "loadError": "Could not load the page draft. Try again.", "generationError": "The request could not be completed. Please try again.", "recoveryError": "Could not recover the request. Try again to resume it.", "publishError": "Could not publish the page. Check access and try again.", "edit": "Edit with AI", "editNotice": "Create a draft from this page. The published page changes only when you publish.", "chooseExisting": "Choose an existing page", "previewError": "Could not build the preview. Check the connected resources and permissions.", "restoreVersion": "Restore draft version"},
   "workerPlatform": {
     "blockBuilderIntro": "Describe your block. Request changes, edit its code and preview it before adding it.",
+    "viewBuilderPrompt": "What should this view show and do?",
+    "viewBuilderResetNotice": "Discard this draft and start a new view?",
     "blockBuilderPrompt": "What should the block do?",
     "blockBuilderAvoid": "What should it avoid? (Optional)",
     "blockBuilderCloseNotice": "Close this panel and discard its unpublished changes?",

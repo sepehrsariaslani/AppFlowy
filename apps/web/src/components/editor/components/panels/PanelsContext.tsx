@@ -18,7 +18,7 @@ export enum PanelType {
 }
 
 /** What the user typed to open a panel. */
-export type PanelTrigger = '/' | '@' | '+' | '[[';
+export type PanelTrigger = '/' | '\\' | '@' | '+' | '[[';
 
 type PanelTriggerCharacter = Exclude<PanelTrigger, '[['>;
 
@@ -42,6 +42,7 @@ export const PanelContext = createContext<PanelContextType | undefined>(undefine
 
 const panelTypeByTrigger: Record<PanelTriggerCharacter, PanelType> = {
   '/': PanelType.Slash,
+  '\\': PanelType.Slash,
   '+': PanelType.PageReference,
   '@': PanelType.Mention,
 };
@@ -192,7 +193,7 @@ export const PanelProvider = ({
         if (Text.isText(leaf) && (leaf.formula !== undefined || /(?:^|[^\\$])\${1,2}[^$\n]*$/.test(leaf.text.slice(0, selection.anchor.offset)))) return;
       }
 
-      if (triggerAtWordStart && triggerLength === 1) {
+      if ((triggerAtWordStart || trigger === '\\') && triggerLength === 1) {
         // The character before the trigger, which may sit in the previous
         // text run (e.g. right after bold text).
         const triggerStart = Editor.before(editor, selection.anchor, { unit: 'character' });

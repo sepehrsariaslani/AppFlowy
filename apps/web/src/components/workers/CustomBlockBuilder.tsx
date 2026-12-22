@@ -1,10 +1,14 @@
 import { WorkerPicker } from './WorkerPicker';
 
-import type { CustomBlockTarget } from './CustomBlockBuilderContext';
+import type { CustomBuilderTarget } from './CustomBlockBuilderContext';
 
 export function CustomBlockBuilder({ target, onClose, elevated, onDirtyChange }: {
-  target: CustomBlockTarget; onClose: () => void; elevated?: boolean; onDirtyChange: (dirty: boolean) => void;
+  target: CustomBuilderTarget; onClose: () => void; elevated?: boolean; onDirtyChange: (dirty: boolean) => void;
 }) {
+  const view = target.kind === 'customView' ? target : undefined;
+
   return <WorkerPicker open presentation='panel' elevated={elevated} onClose={onClose} onDirtyChange={onDirtyChange} workspaceId={target.workspaceId}
-    kind='customBlock' targetType='page' targetId={target.pageId} onCreated={target.onCreated} />;
+    kind={view ? 'customView' : 'customBlock'} placement={view?.placement}
+    targetType={view ? 'database' : 'page'} targetId={view?.targetId ?? target.pageId}
+    rowId={view?.rowId} onCreated={target.onCreated} />;
 }

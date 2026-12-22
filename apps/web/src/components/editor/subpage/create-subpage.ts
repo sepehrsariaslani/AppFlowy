@@ -10,7 +10,10 @@ import { EditorContextState } from '@/components/editor/EditorContext';
 
 const creating = new WeakSet<YjsEditor>();
 
-export async function createSubpage(editor: YjsEditor, context: EditorContextState) {
+export async function createSubpage(editor: YjsEditor, context: EditorContextState, options?: {
+  name?: string;
+  onCreated?: (viewId: string) => Promise<void> | void;
+}) {
   if (editor.readOnly || !editor.selection || !context.addPage || creating.has(editor)) return;
   const source = getBlockEntry(editor)?.[0];
   const blockId = source?.blockId;
@@ -42,6 +45,7 @@ export async function createSubpage(editor: YjsEditor, context: EditorContextSta
             },
           }
         : {}),
+      ...(pdf === undefined && equation === undefined && options?.name ? { name: options.name } : {}),
     });
     const entry = findSlateEntryByBlockId(editor, blockId);
 
@@ -78,7 +82,8 @@ export async function createSubpage(editor: YjsEditor, context: EditorContextSta
     const insertedEntry = findSlateEntryByBlockId(editor, inserted);
 
     if (insertedEntry) editor.select(editor.start(insertedEntry[1]));
-    context.openPageModal?.(view_id);
+    if (options?.onCreated) await options.onCreated(view_id);
+    else context.openPageModal?.(view_id);
   } finally {
     creating.delete(editor);
   }
