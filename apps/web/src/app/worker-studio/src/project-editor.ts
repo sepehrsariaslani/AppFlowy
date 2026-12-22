@@ -2,11 +2,17 @@ export type OAuthProviderConfig = {
   authorizationUrl:string; tokenUrl:string; clientIdSecret:string; clientSecret?:string;
   scopes:string[]; resourceOrigins:string[]; authorizationParams?:Record<string,string>; accessTokenExpireMs?:number;
 };
+export type ManagedFieldType = 'title'|'text'|'number'|'date'|'checkbox'|'url'|'select'|'multi_select'|'person'|'relation';
+export type ManagedField = {type:ManagedFieldType;options?:{name:string;color?:string}[];
+  target?:string;twoWay?:boolean;relatedPropertyName?:string;singlePerson?:boolean};
+export type ManagedDatabase = {type:'managed'|'attached';initialTitle:string;primaryKeyProperty:string;
+  schema:{properties:Record<string,ManagedField>}};
 export type ProjectCapability = {
   kind: string;
   entry: string;
   placements?: string[];
   databases?: Record<string,string>;
+  managedDatabases?: Record<string,ManagedDatabase>;
   pages?: Record<string,string>;
   properties?: Record<string,Record<string,{ name:string; type:string }>>;
   secrets?: string[];
@@ -32,6 +38,41 @@ export type ProjectPublication = Pick<ProjectResult,'id'|'version'|'capabilities
 
 const record = (value:unknown): value is Record<string,unknown> =>
   Boolean(value && typeof value === 'object' && !Array.isArray(value));
+export const managedFieldTypes:ManagedFieldType[] = ['title','text','number','date','checkbox','url','select','multi_select','person','relation'];
+export const validManagedName = (value:unknown):value is string => typeof value==='string' && value===value.trim() && value.length>0 && value.length<=100 &&
+  !/[\u0000-\u001f\u007f]/.test(value) && !['constructor','prototype','__proto__'].includes(value);
+export function validManagedDraft(cap:ProjectCapability) {
+  const declarations=cap.managedDatabases ?? {};
+  if (!record(declarations) || Object.keys(declarations).length>20 ||
+      Object.keys(declarations).length && !['database','sync'].includes(cap.kind)) return false;
+  return Object.entries(declarations).every(([binding,decl])=>{
+    if (!validCapabilityKey(binding) || cap.databases?.[binding]!=='write' || !record(decl) ||
+        !['managed','attached'].includes(decl.type) || !validManagedName(decl.initialTitle) ||
+        !validManagedName(decl.primaryKeyProperty) || !record(decl.schema) || !record(decl.schema.properties)) return false;
+    const entries=Object.entries(decl.schema.properties);
+    if (!entries.length || entries.length>20 || entries.filter(([,f])=>f?.type==='title').length!==1 ||
+        !['title','text'].includes(decl.schema.properties[decl.primaryKeyProperty]?.type)) return false;
+    return entries.every(([name,field])=>validManagedName(name) && record(field) && managedFieldTypes.includes(field.type) &&
+      (['select','multi_select'].includes(field.type) ? Array.isArray(field.options) && field.options.length<=100 &&
+        field.options.every(option=>record(option) && validManagedName(option.name) && (option.color===undefined || typeof option.color==='string')) &&
+        new Set(field.options.map(option=>option.name)).size===field.options.length : field.options===undefined) &&
+      (field.type==='relation' ? typeof field.target==='string' && Object.hasOwn(declarations,field.target) &&
+        (field.twoWay===undefined || typeof field.twoWay==='boolean') &&
+        (field.twoWay ? typeof field.relatedPropertyName==='string' && validManagedName(field.relatedPropertyName) : field.relatedPropertyName===undefined)
+        : field.target===undefined && field.twoWay===undefined && field.relatedPropertyName===undefined) &&
+      (field.singlePerson===undefined || field.type==='person' && typeof field.singlePerson==='boolean'));
+  });
+}
+const managedStructure = (value:unknown) => record(value) && Object.values(value).every(decl=>
+  record(decl) && ['managed','attached'].includes(String(decl.type)) && typeof decl.initialTitle==='string' &&
+  typeof decl.primaryKeyProperty==='string' && record(decl.schema) && record(decl.schema.properties) &&
+  Object.values(decl.schema.properties).every(field=>record(field) && managedFieldTypes.includes(field.type as ManagedFieldType) &&
+    (field.options===undefined || Array.isArray(field.options) && field.options.every(option=>
+      record(option) && typeof option.name==='string' && (option.color===undefined || typeof option.color==='string'))) &&
+    (field.target===undefined || typeof field.target==='string') &&
+    (field.twoWay===undefined || typeof field.twoWay==='boolean') &&
+    (field.relatedPropertyName===undefined || typeof field.relatedPropertyName==='string') &&
+    (field.singlePerson===undefined || typeof field.singlePerson==='boolean')));
 
 export function projectManifest(source:string): ProjectManifest | undefined {
   try {
@@ -44,6 +85,7 @@ export function projectManifest(source:string): ProjectManifest | undefined {
     const stringMap = (v:unknown) => record(v) && Object.values(v).every(item => typeof item === 'string');
     if (Object.entries(value.capabilities).some(([key,cap]) => !validCapabilityKey(key) || !record(cap) ||
         typeof cap.kind !== 'string' || typeof cap.entry !== 'string' ||
+        cap.managedDatabases !== undefined && !managedStructure(cap.managedDatabases) ||
         ['placements','secrets','origins','oauth'].some(k => cap[k] !== undefined && !strings(cap[k])) ||
         ['databases','pages'].some(k => cap[k] !== undefined && !stringMap(cap[k])) ||
         cap.rowAccess !== undefined && typeof cap.rowAccess !== 'string' ||

@@ -158,6 +158,12 @@ CREATE TABLE IF NOT EXISTS hambaft_workers.managed_databases (
   binding text NOT NULL, database_id uuid, view_id uuid, status text NOT NULL,
   PRIMARY KEY(workspace_id,user_id,worker_id,binding)
 );
+ALTER TABLE hambaft_workers.managed_databases ADD COLUMN IF NOT EXISTS declaration jsonb;
+ALTER TABLE hambaft_workers.managed_databases ADD COLUMN IF NOT EXISTS properties jsonb;
+ALTER TABLE hambaft_workers.managed_databases ADD COLUMN IF NOT EXISTS operation jsonb;
+ALTER TABLE hambaft_workers.managed_databases ADD COLUMN IF NOT EXISTS controlled boolean NOT NULL DEFAULT false;
+ALTER TABLE hambaft_workers.managed_databases ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
+CREATE INDEX IF NOT EXISTS worker_managed_database_owner ON hambaft_workers.managed_databases(workspace_id,database_id);
 CREATE TABLE IF NOT EXISTS hambaft_workers.pacers (
   workspace_id uuid NOT NULL, worker_id uuid NOT NULL, name text NOT NULL, next_at timestamptz NOT NULL,
   PRIMARY KEY(workspace_id,worker_id,name)

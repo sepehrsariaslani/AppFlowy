@@ -1,0 +1,148 @@
+import { AlertDialog } from '@astryxdesign/core/AlertDialog';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
+import { Card } from '@astryxdesign/core/Card';
+import { Collapsible, CollapsibleGroup } from '@astryxdesign/core/Collapsible';
+import { Selector } from '@astryxdesign/core/Selector';
+import { HStack, VStack } from '@astryxdesign/core/Stack';
+import { Heading, Text } from '@astryxdesign/core/Text';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { useEffect, useState } from 'react';
+
+import type { ManagedDatabase, ProjectCapability } from './project-editor';
+
+type Request = (operation:string,value?:unknown)=>Promise<unknown>;
+type Labels = (key:string)=>string;
+type Row = {binding:string;database_id:string|null;view_id:string|null;status:string;controlled:boolean;
+  declaration:ManagedDatabase|null;properties:Record<string,string>|null;operation:unknown};
+type Plan = {revision:string;planHash:string;additions:{property:string}[];renames:{from:string;to:string}[];
+  optionUpdates:{property:string}[];conflicts:{property?:string;reason:string}[];
+  fields:{id:string;name:string;field_type:string}[]};
+type Action = 'detach'|'recover'|'migrate';
+
+function BindingOperations({binding,decl,row,request,workerId,l,onRefresh,onBound}:{
+  binding:string;decl?:ManagedDatabase;row?:Row;request:Request;workerId:string;l:Labels;
+  onRefresh:()=>Promise<void>;onBound:(binding:string,id:string|null)=>void;
+}) {
+  const [parent,setParent]=useState(''), [database,setDatabase]=useState(''), [view,setView]=useState('');
+  const [renames,setRenames]=useState<Record<string,string>>({}), [adopt,setAdopt]=useState<Record<string,string>>({});
+  const [plan,setPlan]=useState<Plan|null>(null), [confirm,setConfirm]=useState<Action|null>(null);
+  const [busy,setBusy]=useState(false), [failed,setFailed]=useState(false);
+  const call=(action:string,data:unknown)=>request(
+    ['provision','attach'].includes(action) ? action : 'managedAction',
+    {id:workerId,action,data});
+  async function act(action:string,data:Record<string,unknown>={}) {
+    setBusy(true); setFailed(false);
+    try {
+      const result=await call(action,{binding,...data}) as {database_id?:string};
+      if (['provision','attach'].includes(action) && result.database_id) onBound(binding,result.database_id);
+      if (action==='detach') onBound(binding,null);
+      if (action==='plan') setPlan(result as Plan);
+      else {setPlan(null);setRenames({});setAdopt({});setConfirm(null);await onRefresh();}
+    } catch {setFailed(true);setConfirm(null);setPlan(null);if (action!=='plan') await onRefresh();}
+    finally {setBusy(false);}
+  }
+  const old=row?.declaration?.schema.properties ?? {};
+  const current=decl?.schema.properties ?? {};
+  const removed=Object.keys(old).filter(name=>!Object.hasOwn(current,name) && old[name].type!=='relation');
+  const ready=!!row?.database_id && ['ready','unconfigured'].includes(row.status);
+  const status=['pending','uncertain','migrating','ready','unconfigured','detached'].includes(row?.status ?? '') ? row!.status : 'none';
+  const usablePlan=!!plan && !plan.conflicts.length;
+  const confirmAction=()=> {
+    if (confirm==='migrate' && plan) void act('migrate',{confirm:true,revision:plan.revision,planHash:plan.planHash,renames,adopt});
+    else if (confirm) void act(confirm,{confirm:true});
+  };
+  return <VStack gap={3}>
+    <Text>{l('managedStatus_' + status)}</Text>
+    {row?.database_id && <Text><bdi dir='ltr'>{row.database_id}</bdi></Text>}
+    {failed && <Banner status='error' title={l('managedActionError')} />}
+    {decl && ['none','detached'].includes(status) && decl.type==='managed' && <>
+      <TextInput label={l('managedParent')} value={parent} onChange={setParent} />
+      <Button label={l('provision')} isDisabled={!parent.trim() || busy} onClick={()=>void act('provision',{parentId:parent.trim(),confirm:true})} />
+    </>}
+    {(decl?.type==='attached' && ['none','detached'].includes(status) ||
+      ['pending','uncertain'].includes(status) && !row?.database_id) && <>
+      <Text>{l('managedAttachNotice')}</Text>
+      <TextInput label={l('managedDatabaseId')} value={database} onChange={setDatabase} />
+      <TextInput label={l('managedViewId')} value={view} onChange={setView} />
+      <Button label={l('attach')} isDisabled={!database.trim() || busy} onClick={()=>
+        void act('attach',{databaseId:database.trim(),...(view.trim() ? {viewId:view.trim()} : {}),confirm:true})} />
+    </>}
+    {ready && decl && <>
+      {removed.map(from=><VStack key={from} gap={1}>
+        <Text><bdi dir='auto'>{from}</bdi></Text>
+        <Selector label={l('managedRenameTo')} value={renames[from] ?? ''}
+          options={[{value:'',label:l('managedNoRename')},...Object.keys(current).filter(to=>
+            !Object.hasOwn(old,to) && current[to].type===old[from].type &&
+            !Object.entries(renames).some(([key,val])=>key!==from && val===to)).map(value=>({value,label:value}))]}
+          onChange={to=>{setRenames(previous=>{const next={...previous}; if (to) next[from]=to; else delete next[from]; return next;});setPlan(null);}} />
+      </VStack>)}
+      {Object.entries(adopt).map(([name,id])=><HStack key={name} gap={2}>
+        <Text><bdi dir='auto'>{name}</bdi></Text>
+        <Button variant='secondary' label={l('removeSetting')} onClick={()=>{
+          setAdopt(previous=>{const next={...previous};delete next[name];return next;});setPlan(null);
+        }} />
+      </HStack>)}
+      <Button variant='secondary' label={l('managedReview')} isLoading={busy}
+        onClick={()=>void act('plan',{renames,adopt})} />
+      {plan && <Card><VStack gap={2}>
+        <Heading level={3}>{l('managedPlan')}</Heading>
+        {!plan.additions.length && !plan.renames.length && !plan.optionUpdates.length && !plan.conflicts.length &&
+          <Text>{l('managedNoChanges')}</Text>}
+        {plan.additions.map(item=><Text key={'add'+item.property}>{l('managedAddField')} · <bdi dir='auto'>{item.property}</bdi></Text>)}
+        {plan.renames.map(item=><Text key={'rename'+item.from}>{l('managedRenameTo')} · <bdi dir='auto'>{item.from + ' → ' + item.to}</bdi></Text>)}
+        {plan.optionUpdates.map(item=><Text key={'options'+item.property}>{l('managedOption')} · <bdi dir='auto'>{item.property}</bdi></Text>)}
+        {plan.conflicts.map((item,index)=><VStack key={index} gap={1}>
+          <Text>{l('managedConflict_' + item.reason)} {item.property && <bdi dir='auto'>{item.property}</bdi>}</Text>
+          {item.reason==='unmanaged_field' && plan.fields.some(field=>field.name===item.property) &&
+            <Button variant='secondary' label={l('managedAdopt')} onClick={()=>{
+              const field=plan.fields.find(field=>field.name===item.property);
+              if (field) setAdopt(old=>({...old,[field.name]:field.id}));
+              setPlan(null);
+            }} />}
+        </VStack>)}
+        <Button label={l('managedApply')} isDisabled={!usablePlan || busy} onClick={()=>setConfirm('migrate')} />
+      </VStack></Card>}
+    </>}
+    {['migrating','uncertain'].includes(status) && row?.database_id &&
+      <Button variant='secondary' label={l('managedRecover')} isDisabled={busy} onClick={()=>setConfirm('recover')} />}
+    {ready && <Button variant='secondary' label={l('managedDetach')} isDisabled={busy} onClick={()=>setConfirm('detach')} />}
+    <AlertDialog isOpen={!!confirm} onOpenChange={open=>{if (!open && !busy) setConfirm(null);}}
+      title={l('managedConfirm')} description={l(confirm==='detach' ? 'managedDetachNotice' :
+        confirm==='recover' ? 'managedRecoverNotice' : 'managedApplyNotice')}
+      actionLabel={l('confirm')} cancelLabel={l('cancel')} actionVariant={confirm==='detach' ? 'destructive' : 'primary'}
+      isActionLoading={busy} onAction={confirmAction} />
+  </VStack>;
+}
+
+export function ManagedOperations({workerId,declarations,request,l,onBound}:{
+  workerId:string;declarations:ProjectCapability['managedDatabases'];request:Request;l:Labels;
+  onBound:(binding:string,id:string|null)=>void;
+}) {
+  const [rows,setRows]=useState<Row[]|null>(null), [failed,setFailed]=useState(false);
+  const refresh=async()=>{
+    try {setRows(await request('managedStatus',{id:workerId}) as Row[]);setFailed(false);}
+    catch {setFailed(true);}
+  };
+  useEffect(()=>{
+    let active=true;
+    void request('managedStatus',{id:workerId}).then(result=>{if (active) {setRows(result as Row[]);setFailed(false);}})
+      .catch(()=>{if (active) setFailed(true);});
+    return ()=>{active=false;};
+  },[workerId,request]);
+  const bindings=[...new Set([...Object.keys(declarations ?? {}),...(rows ?? []).filter(row=>row.controlled).map(row=>row.binding)])];
+  if (!bindings.length && !failed) return null;
+  return <Card><VStack gap={3}>
+    <Heading level={2}>{l('managedSettings')}</Heading>
+    <Text>{l('managedOperationNotice')}</Text>
+    {failed && <><Banner status='error' title={l('managedActionError')} />
+      <Button variant='secondary' label={l('retry')} onClick={()=>void refresh()} /></>}
+    {!rows && !failed && <Text>{l('loading')}</Text>}
+    <CollapsibleGroup type='multiple' hasDividers>
+      {rows && bindings.map(binding=><Collapsible key={binding} value={binding} trigger={binding}>
+        <BindingOperations binding={binding} decl={declarations?.[binding]} row={rows?.find(row=>row.binding===binding)}
+          workerId={workerId} request={request} l={l} onRefresh={refresh} onBound={onBound} />
+      </Collapsible>)}
+    </CollapsibleGroup>
+  </VStack></Card>;
+}

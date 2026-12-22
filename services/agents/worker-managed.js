@@ -6,8 +6,10 @@ import { isName } from '../workers/sdk/contract.js';
 const deny = () => { throw new Problem(403,'worker_denied'); };
 const conflict = () => { throw new Problem(409,'worker_managed_conflict'); };
 
-export function makeWorkerManaged({pool,auth}) {
+export function makeWorkerManaged({pool,auth,schemas}) {
   async function handle(p,def,action,input) {
+    if (Object.hasOwn(def.manifest.managedDatabases ?? {},input.binding) ||
+        ['plan','migrate','detach','recover'].includes(action)) return schemas.handle(p,def,action,input);
     const binding=input.binding;
     if (def.owner_id!==p.user || !['database','sync'].includes(def.kind) || !isName(binding) ||
         def.manifest.databases[binding]!=='write' || input.confirm!==true) deny();
@@ -29,9 +31,11 @@ export function makeWorkerManaged({pool,auth}) {
         await databaseAccess(auth.cloud,token,base,db,true);
         const views=await executeExtended('list_database_views',{database_id:db},context);
         if (!views.some(v=>v.view_id===view)) deny();
-        const result=await client.query(`UPDATE hambaft_workers.managed_databases SET database_id=$5,view_id=$6,status='ready'
-          WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3 AND binding=$4 AND status IN ('pending','uncertain')`,[...keys,db,view]);
-        if (!result.rowCount) conflict();
+        await schemas.claim(client,keys,db,async()=>{
+          const result=await client.query(`UPDATE hambaft_workers.managed_databases SET database_id=$5,view_id=$6,status='ready'
+            WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3 AND binding=$4 AND status IN ('pending','uncertain')`,[...keys,db,view]);
+          if (!result.rowCount) conflict();
+        });
         return {database_id:db,view_id:view};
       }
       const args={parent_id:requireId(input.parentId),name:input.name,idempotency_key:randomUUID(),
@@ -48,8 +52,9 @@ export function makeWorkerManaged({pool,auth}) {
       if (!reserved.rowCount) conflict();
       try {
         const result=await executeExtended('create_database',args,context);
-        await client.query(`UPDATE hambaft_workers.managed_databases SET database_id=$5,view_id=$6,status='ready'
-          WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3 AND binding=$4`,[...keys,result.database_id,result.view_id]);
+        await schemas.claim(client,keys,result.database_id,()=>client.query(`UPDATE hambaft_workers.managed_databases
+          SET database_id=$5,view_id=$6,status='ready'
+          WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3 AND binding=$4`,[...keys,result.database_id,result.view_id]));
         return result;
       } catch {
         await client.query(`UPDATE hambaft_workers.managed_databases SET status='uncertain'
@@ -62,8 +67,9 @@ export function makeWorkerManaged({pool,auth}) {
     }
   }
   async function status(p,workerId) {
-    return (await pool.query(`SELECT binding,database_id,view_id,status FROM hambaft_workers.managed_databases
-      WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3`,[p.workspace,p.user,workerId])).rows;
+    return (await pool.query(`SELECT binding,database_id,view_id,status,declaration,properties,operation,controlled
+      FROM hambaft_workers.managed_databases WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3`,
+    [p.workspace,p.user,workerId])).rows;
   }
   return {handle,status};
 }

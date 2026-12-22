@@ -9,12 +9,17 @@ const databaseId = '66666666-6666-4666-8666-666666666666';
 const deliveryId = '88888888-8888-4888-8888-888888888888';
 const jobId = '99999999-9999-4999-8999-999999999999';
 
-async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark', sharing?:'owner'|'connect',legacySecrets=false,customOAuth=false,definitionFailure=false,rateLimited=false) {
+async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark', sharing?:'owner'|'connect',legacySecrets=false,customOAuth=false,definitionFailure=false,rateLimited=false,managedFixture=false) {
   const projectRequests:Array<{path:string;body:unknown}> = [];
   const syncRequests:Array<{path:string;body:unknown}> = [];
   const sharingRequests:Array<{path:string;body:unknown}> = [];
   const secretRequests:Array<{path:string;method:string;body:unknown}> = [];
   const oauthRequests:Array<{path:string;body:unknown}> = [];
+  const managedRequests:Array<{path:string;body:unknown}> = [];
+  const managedCapability={kind:'sync',entry:'sync.ts',databases:{source:'write'},
+    sync:{binding:'source',mode:'incremental'},managedDatabases:{source:{type:'managed',initialTitle:'Contacts',
+      primaryKeyProperty:'ID',schema:{properties:{Name:{type:'title'},ID:{type:'text'}}}}}};
+  let managedRows:Array<Record<string,unknown>>=[];
   let connected=false;
   const memberId='77777777-7777-4777-8777-777777777777';
   let grants:unknown[]=[], shareRevision=0;
@@ -23,8 +28,11 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
   let created: {name:string;kind:string}|undefined;
   let failDefinition = definitionFailure;
   const secretNames=new Map<string,string[]>(), migrated=new Set<string>();
-  let project: { manifest:unknown;files:unknown } | undefined;
-  const capabilities = { tool:{id:toolId,version:1,kind:'tool'},webhook:{id:webhookId,version:1,kind:'webhook'} };
+  let project: { manifest:unknown;files:unknown } | undefined=managedFixture ? {
+    manifest:{schemaVersion:2,name:'CRM',capabilities:{sync:managedCapability}},files:{'sync.ts':'export default () => null;'},
+  } : undefined;
+  const capabilities = managedFixture ? {sync:{id:syncId,version:1,kind:'sync'}}
+    : { tool:{id:toolId,version:1,kind:'tool'},webhook:{id:webhookId,version:1,kind:'webhook'} };
   await page.addInitScript(() => {
     localStorage.setItem('token', JSON.stringify({
       access_token:'test-access', refresh_token:'test-refresh',
@@ -64,7 +72,29 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
       { id:workerId, name:'Alpha', kind:'tool', current_version:2, can_manage:sharing!=='connect', shared:false, source_shared:false,
         is_owner:sharing!=='connect',can_read_source:sharing!=='connect' },
       ...(created ? [{id:syncId,name:created.name,kind:created.kind,current_version:1,can_manage:true,is_owner:true}] : []),
+      ...(managedFixture ? [{id:syncId,name:'CRM · sync',kind:'sync',current_version:1,can_manage:true,is_owner:true,
+        can_read_source:true,project_id:projectId,project_name:'CRM',project_version:1,
+        has_controlled_databases:managedRows.some(row=>row.controlled),manifest:managedCapability}] : []),
     ];
+    if (managedFixture && path.startsWith('workers/managed/'+syncId+'/')) {
+      const action=path.split('/').at(-1);
+      if (action==='status') body=managedRows;
+      else {
+        const input=route.request().postDataJSON() as Record<string,unknown>;
+        managedRequests.push({path,body:input});
+        if (action==='provision') {
+          managedRows=[{binding:'source',database_id:databaseId,view_id:workerId,status:'unconfigured',controlled:true}];
+          body={database_id:databaseId,view_id:workerId,status:'unconfigured'};
+        } else if (action==='plan') body={revision:'a'.repeat(64),planHash:'b'.repeat(64),
+          additions:[{property:'Name'}],renames:[],optionUpdates:[],conflicts:[],fields:[]};
+        else if (action==='migrate') {
+          managedRows=[{...managedRows[0],status:'ready',declaration:managedCapability.managedDatabases.source,
+            properties:{Name:'title',ID:'key'}}]; body={status:'ready'};
+        } else if (action==='detach') {
+          managedRows=[{...managedRows[0],status:'detached',controlled:true}]; body={status:'detached'};
+        } else body={ok:true};
+      }
+    }
     if (path === 'workers/definitions/' + workerId + '/members') {
       if (route.request().method()==='POST') {
         const input=route.request().postDataJSON() as {grants:unknown[]};
@@ -135,6 +165,8 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
         files:{ 'index.ts':'export default async function run() { return 1; }' },
       };
     }
+    if (managedFixture && path==='workers/definitions/'+syncId)
+      body={id:syncId,version:1,canManage:true,projectId,manifest:managedCapability,files:{'sync.ts':'export default () => null;'}};
     if (path==='workers/oauth/connections') body=connected ? ['example'] : [];
     if (path==='workers/oauth/connect/example') {
       oauthRequests.push({path,body:route.request().postDataJSON()});
@@ -169,7 +201,7 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
     await route.fulfill({ json:body });
   });
   await page.goto('/worker-settings-test-host?lang=' + language + '&mode=' + mode,{waitUntil:'commit'});
-  return { projectRequests,syncRequests,sharingRequests,secretRequests,oauthRequests,
+    return { projectRequests,syncRequests,sharingRequests,secretRequests,oauthRequests,managedRequests,
     completeOAuth:()=>{connected=true;} };
 }
 
@@ -485,4 +517,43 @@ test('publishes an agent tool contract from the same worker settings',async ({pa
   expect(syncRequests[0].body).toMatchObject({manifest:{kind:'tool',tool:{
     title:'Find customer',description:'Find a customer by name.',readOnlyHint:true,inputSchema:schema,outputSchema:{type:'string'},
   }}});
+});
+
+test('reviews managed database changes in the same settings page',async ({page})=>{
+  test.setTimeout(180_000);
+  const {managedRequests}=await openSettings(page,'en','light',undefined,false,false,false,false,true);
+  await page.getByRole('button',{name:'Settings for CRM'}).click({timeout:120000});
+  const frame=page.frameLocator('iframe[title="Worker Studio"]:visible');
+  await expect(page.getByRole('heading',{name:'Settings for CRM'})).toBeVisible();
+  await frame.getByRole('button',{name:'Managed databases',exact:true}).first().click();
+  await frame.getByRole('button',{name:'source',exact:true}).first().click();
+  if (process.env.WORKER_TEST_SCREENSHOT) await page.screenshot({path:process.env.WORKER_TEST_SCREENSHOT});
+  await frame.getByRole('button',{name:'Add property'}).click();
+  await expect(frame.getByRole('textbox',{name:'Property name'})).toBeVisible();
+  await frame.getByRole('button',{name:'Cancel',exact:true}).click();
+  await frame.getByRole('button',{name:'source',exact:true}).last().click();
+  await frame.getByRole('textbox',{name:'Parent page or space ID'}).fill(projectId);
+  await frame.getByRole('button',{name:'Create database'}).click();
+  await expect.poll(()=>managedRequests.length).toBe(1);
+  expect(managedRequests[0].body).toMatchObject({binding:'source',parentId:projectId,confirm:true});
+  await frame.getByRole('button',{name:'Review changes'}).click();
+  await expect(frame.getByRole('heading',{name:'Schema change plan'})).toBeVisible();
+  await frame.getByRole('button',{name:'Apply changes'}).click();
+  await frame.getByRole('button',{name:'Confirm',exact:true}).click();
+  await expect.poll(()=>managedRequests.length).toBe(3);
+  expect(managedRequests[2].body).toMatchObject({binding:'source',confirm:true,revision:'a'.repeat(64),planHash:'b'.repeat(64)});
+  await frame.getByRole('button',{name:'Detach database'}).click();
+  await frame.getByRole('button',{name:'Confirm',exact:true}).click();
+  await expect.poll(()=>managedRequests.length).toBe(4);
+  expect(managedRequests[3].path).toBe('workers/managed/'+syncId+'/detach');
+});
+
+test('shows managed database settings in Persian and dark mode',async ({page})=>{
+  test.setTimeout(180_000);
+  await openSettings(page,'fa','dark',undefined,false,false,false,false,true);
+  await page.getByRole('button',{name:'تنظیمات CRM'}).click({timeout:120000});
+  const frame=page.frameLocator('iframe[title="استودیوی ورکر"]:visible');
+  await frame.getByRole('button',{name:'پایگاه‌های مدیریت‌شده',exact:true}).first().click();
+  await frame.getByRole('button',{name:'source',exact:true}).last().click();
+  await expect(frame.getByRole('textbox',{name:'شناسهٔ صفحه یا فضای والد'})).toBeVisible();
 });

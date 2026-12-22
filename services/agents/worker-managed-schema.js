@@ -1,0 +1,416 @@
+import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { databaseAccess, executeExtended } from '../local-mcp/workspace-tools.js';
+import { describeNativeFields, readNativeDatabase } from '../local-mcp/native-database.js';
+import { managedFieldTypes, planManagedSchema, projectManagedRenames } from '../workers/sdk/managed-schema.js';
+import { isName } from '../workers/sdk/contract.js';
+import { Problem, hash, requireId } from './security.js';
+
+const denied = () => { throw new Problem(403,'worker_denied'); };
+const conflict = () => { throw new Problem(409,'worker_managed_conflict'); };
+const invalid = () => { throw new Problem(400,'invalid_worker'); };
+const nativeTypes = {0:'text',1:'number',2:'date',3:'SingleSelect',4:'MultiSelect',5:'checkbox',
+  6:'url',10:'Relation',14:'media',15:'person'};
+const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const lockKey = (workspace,owner,worker,binding) => JSON.stringify([workspace,owner,worker,binding]);
+const keysFor = (p,def,binding) => [p.workspace,def.owner_id,def.id,binding];
+const context = (auth,token,p,databaseId) => ({cloud:auth.cloud,token,workspaceId:p.workspace,databaseId});
+
+async function readSchema(native) {
+  const state=await readNativeDatabase(native);
+  try {
+    return {revision:state.revision,fields:describeNativeFields(state).map(field=>({
+      id:field.id,name:field.name,field_type:nativeTypes[field.type] ?? 'unsupported',
+      is_primary:field.is_primary,type_option:field.options,
+    }))};
+  } finally { state.doc.destroy(); }
+}
+
+export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExtended}) {
+  async function withLock(p,def,binding,shared,fn) {
+    if (!isName(binding)) denied();
+    const client=await pool.connect(), keys=keysFor(p,def,binding), lock=lockKey(...keys);
+    let held=false;
+    try {
+      const fnName=shared ? 'pg_try_advisory_lock_shared' : 'pg_try_advisory_lock';
+      held=(await client.query('SELECT '+fnName+'(hashtextextended($1,1)) AS locked',[lock])).rows[0].locked;
+      if (!held) conflict();
+      const get=async()=>(await client.query(`SELECT * FROM hambaft_workers.managed_databases
+        WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3 AND binding=$4`,keys)).rows[0];
+      return await fn({client,keys,get});
+    } finally {
+      if (held) await client.query('SELECT '+(shared ? 'pg_advisory_unlock_shared' : 'pg_advisory_unlock')+
+        '(hashtextextended($1,1))',[lock]).catch(()=>{});
+      client.release();
+    }
+  }
+  async function claim(client,keys,databaseId,fn) {
+    const lock=JSON.stringify([keys[0],databaseId]);
+    const held=(await client.query('SELECT pg_try_advisory_lock(hashtextextended($1,2)) AS locked',[lock])).rows[0].locked;
+    if (!held) conflict();
+    try {
+      const other=(await client.query(`SELECT 1 FROM hambaft_workers.managed_databases
+        WHERE workspace_id=$1 AND database_id=$5 AND status<>'detached'
+          AND NOT (user_id=$2 AND worker_id=$3 AND binding=$4) LIMIT 1`,[...keys,databaseId])).rowCount;
+      if (other) conflict();
+      return await fn();
+    } finally {
+      await client.query('SELECT pg_advisory_unlock(hashtextextended($1,2))',[lock]).catch(()=>{});
+    }
+  }
+  async function save(client,keys,patch) {
+    const allowed=['database_id','view_id','status','declaration','properties','operation','controlled'];
+    const entries=Object.entries(patch);
+    if (!entries.length || entries.some(([name])=>!allowed.includes(name))) invalid();
+    const values=entries.map(([name,value])=>['declaration','properties','operation'].includes(name) && value!==null
+      ? JSON.stringify(value) : value);
+    await client.query('UPDATE hambaft_workers.managed_databases SET '+
+      entries.map(([name],i)=>name+'=$'+(i+5)).join(',')+
+      ',updated_at=now() WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3 AND binding=$4',[...keys,...values]);
+  }
+  function declaration(p,def,binding,owner=true) {
+    if (owner && def.owner_id!==p.user || !['database','sync'].includes(def.kind) || !isName(binding) ||
+        def.manifest.databases[binding]!=='write' || !Object.hasOwn(def.manifest.managedDatabases ?? {},binding)) denied();
+    return def.manifest.managedDatabases[binding];
+  }
+  async function targetsFor(client,keys,decl) {
+    const targets={};
+    for (const field of Object.values(decl.schema.properties)) {
+      if (field.type!=='relation' || Object.hasOwn(targets,field.target)) continue;
+      const row=(await client.query(`SELECT database_id,status FROM hambaft_workers.managed_databases
+        WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3 AND binding=$4`,[...keys.slice(0,3),field.target])).rows[0];
+      if (row?.database_id && ['ready','unconfigured'].includes(row.status)) targets[field.target]=row.database_id;
+    }
+    return targets;
+  }
+  async function handle(p,def,action,input) {
+    const binding=input.binding;
+    if (def.owner_id!==p.user || !['database','sync'].includes(def.kind) || !isName(binding)) denied();
+    const decl=['detach','recover'].includes(action) ? null : declaration(p,def,binding);
+    if (action!=='plan' && input.confirm!==true) denied();
+    return withLock(p,def,binding,false,async({client,keys,get})=>{
+      let row=await get();
+      const token=await auth.workspace(p), base='/api/workspace/'+p.workspace;
+      const cloudContext={cloud:auth.cloud,token,workspaceId:p.workspace,userId:p.user,scope:'write'};
+      const saveRow=patch=>save(client,keys,patch);
+      if (action==='provision') {
+        if (decl.type!=='managed') denied();
+        const parent=requireId(input.parentId);
+        if (row && row.status!=='detached') {
+          if (['ready','unconfigured'].includes(row.status) && row.database_id)
+            return {database_id:row.database_id,view_id:row.view_id,status:row.status};
+          conflict();
+        }
+        await client.query(`INSERT INTO hambaft_workers.managed_databases
+          (workspace_id,user_id,worker_id,binding,status,controlled) VALUES($1,$2,$3,$4,'pending',true)
+          ON CONFLICT(workspace_id,user_id,worker_id,binding) DO UPDATE SET
+          database_id=NULL,view_id=NULL,status='pending',controlled=true,declaration=NULL,properties=NULL,operation=NULL,updated_at=now()`,keys);
+        try {
+          const title=Object.entries(decl.schema.properties).find(([,field])=>field.type==='title')[0];
+          const result=await execute('create_database',{parent_id:parent,name:decl.initialTitle,
+            primary_field:{name:title,type:'text'},create_default_fields:false,create_sample_rows:false,
+            idempotency_key:randomUUID()},cloudContext);
+          await databaseAccess(auth.cloud,token,base,result.database_id,true);
+          await claim(client,keys,result.database_id,()=>saveRow({database_id:result.database_id,
+            view_id:result.view_id,status:'unconfigured',declaration:null,properties:null,operation:null}));
+          return {database_id:result.database_id,view_id:result.view_id,status:'unconfigured'};
+        } catch (error) {
+          await saveRow({status:'uncertain',operation:{action:'provision'}}).catch(()=>{});
+          throw error instanceof Problem ? error : new Problem(409,'worker_managed_conflict');
+        }
+      }
+      if (action==='attach') {
+        // A managed declaration may attach only to recover an interrupted creation.
+        if (decl.type!=='attached' && !['pending','uncertain'].includes(row?.status)) denied();
+        if (row && !['detached','pending','uncertain'].includes(row.status)) conflict();
+        const db=requireId(input.databaseId);
+        await databaseAccess(auth.cloud,token,base,db,true);
+        const views=await execute('list_database_views',{database_id:db},cloudContext);
+        const view=input.viewId ? requireId(input.viewId) : views[0]?.view_id;
+        if (!view || !views.some(item=>item.view_id===view)) denied();
+        await claim(client,keys,db,async()=>{
+          await client.query(`INSERT INTO hambaft_workers.managed_databases
+            (workspace_id,user_id,worker_id,binding,database_id,view_id,status,controlled,properties)
+            VALUES($1,$2,$3,$4,$5,$6,'unconfigured',true,'{}'::jsonb)
+            ON CONFLICT(workspace_id,user_id,worker_id,binding) DO UPDATE SET
+            database_id=EXCLUDED.database_id,view_id=EXCLUDED.view_id,status='unconfigured',controlled=true,
+            declaration=NULL,properties='{}'::jsonb,operation=NULL,updated_at=now()`,[...keys,db,view]);
+        });
+        return {database_id:db,view_id:view,status:'unconfigured'};
+      }
+      if (!row || !row.database_id) conflict();
+      await databaseAccess(auth.cloud,token,base,row.database_id,true);
+      if (action==='recover') {
+        if (!['migrating','uncertain'].includes(row.status)) conflict();
+        // The operator must inspect the remote database before acknowledging the journal.
+        const current=await read(context(auth,token,p,row.database_id));
+        await saveRow({status:'unconfigured',operation:{...row.operation,recoveredRevision:current.revision}});
+        return {status:'unconfigured',revision:current.revision};
+      }
+      if (action==='detach') {
+        if (!['ready','unconfigured'].includes(row.status)) conflict();
+        await client.query('BEGIN');
+        try {
+          await client.query(`UPDATE hambaft_workers.jobs SET enabled=false,last_error='worker_database_detached'
+            WHERE workspace_id=$1 AND worker_id=$2 AND bindings->>$3::text=$4::text`,
+          [p.workspace,def.id,binding,row.database_id]);
+          for (const table of ['sync_state','sync_cycles'])
+            await client.query('DELETE FROM hambaft_workers.'+table+
+              ' WHERE workspace_id=$1 AND worker_id=$2 AND binding=$3 AND database_id=$4',
+            [p.workspace,def.id,binding,row.database_id]);
+          await saveRow({status:'detached',declaration:null,properties:null,operation:null});
+          await client.query('COMMIT');
+        } catch (error) { await client.query('ROLLBACK'); throw error; }
+        return {status:'detached',database_id:row.database_id};
+      }
+      if (!['plan','migrate'].includes(action) || !['ready','unconfigured'].includes(row.status)) conflict();
+      const adopted=input.adopt ?? {};
+      if (!record(adopted) || Object.entries(adopted).some(([name,id])=>
+        !Object.hasOwn(decl.schema.properties,name) || Object.hasOwn(row.properties ?? {},name) ||
+        typeof id!=='string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(id)) ||
+        new Set(Object.values(adopted)).size!==Object.keys(adopted).length) invalid();
+      if (Object.values(input.renames ?? {}).some(name=>Object.hasOwn(adopted,name))) invalid();
+      const targets=await targetsFor(client,keys,decl);
+      const native=context(auth,token,p,row.database_id), schema=await read(native);
+      if (Object.entries(adopted).some(([name,id])=>!schema.fields.some(field=>field.id===id && field.name===name))) invalid();
+      const previous=row.declaration || row.properties ? {
+        primaryKeyProperty:row.declaration?.primaryKeyProperty ?? decl.primaryKeyProperty,
+        properties:row.properties ?? {},declaration:row.declaration,
+      } : null;
+      let projected;
+      try { projected=projectManagedRenames(decl,schema.fields,previous,input.renames ?? {}); } catch { invalid(); }
+      const renames=projected.operations;
+      const plan=planManagedSchema(decl,projected.fields,projected.previous,targets,adopted);
+      const planHash=hash(JSON.stringify({declaration:decl,previous,targets,adopted,renames,revision:schema.revision,plan}));
+      if (action==='plan') return {...plan,renames,revision:schema.revision,planHash,adopted,
+        fields:schema.fields.map(({id,name,field_type,is_primary})=>({id,name,field_type,is_primary}))};
+      if (input.planHash!==planHash || input.revision!==schema.revision || plan.conflicts.length) conflict();
+      // Acquire target locks before modifying either side of a relation.
+      const targetLocks=[];
+      try {
+        for (const target of [...new Set(Object.keys(targets))].sort()) {
+          if (target===binding) continue;
+          const key=lockKey(p.workspace,def.owner_id,def.id,target);
+          const held=(await client.query('SELECT pg_try_advisory_lock(hashtextextended($1,1)) AS locked',[key])).rows[0].locked;
+          if (!held) conflict();
+          targetLocks.push(key);
+        }
+        // Check target bindings again after acquiring their locks.
+        if (!isDeepStrictEqual(targets,await targetsFor(client,keys,decl))) conflict();
+        const renamedTargets=new Set(renames.map(item=>item.to));
+        const tracked={...row.properties,...Object.fromEntries(Object.entries(plan.matches)
+          .filter(([name])=>!renamedTargets.has(name)))};
+        let savedDeclaration=row.declaration ? structuredClone(row.declaration) : null;
+        await claim(client,keys,row.database_id,()=>saveRow({status:'migrating',controlled:true,
+          properties:tracked,operation:{planHash,phase:'start'}}));
+        try {
+          const run=async(name,args,operation)=>{
+            await saveRow({operation:{planHash,...operation}});
+            const current=await read(native);
+            return execute(name,{...args,...(Object.hasOwn(args,'expected_revision') ? {expected_revision:current.revision} : {}),
+              idempotency_key:randomUUID()},cloudContext);
+          };
+          for (const rename of renames) {
+            const current=await read(native), field=current.fields.find(item=>item.id===rename.fieldId);
+            if (!field || ![rename.from,rename.to].includes(field.name) ||
+                current.fields.some(item=>item.id!==field.id && item.name===rename.to)) conflict();
+            if (field.name!==rename.to)
+              await run('update_database_field',{database_id:row.database_id,field_id:field.id,
+                name:rename.to,expected_revision:current.revision},{action:'rename',property:rename.from,target:rename.to});
+            const after=await read(native);
+            if (!after.fields.some(item=>item.id===field.id && item.name===rename.to)) conflict();
+            delete tracked[rename.from]; tracked[rename.to]=field.id;
+            if (savedDeclaration) {
+              const props=savedDeclaration.schema.properties;
+              props[rename.to]=props[rename.from]; delete props[rename.from];
+              if (savedDeclaration.primaryKeyProperty===rename.from) savedDeclaration.primaryKeyProperty=rename.to;
+            }
+            await saveRow({properties:tracked,declaration:savedDeclaration});
+          }
+          for (const addition of plan.additions) {
+            const current=await read(native);
+            if (current.fields.some(field=>field.name===addition.property)) conflict();
+            const {property,type}=addition;
+            if (type==='relation') {
+              if (!targets[addition.target]) conflict();
+              await run('create_relation_field',{database_id:row.database_id,name:property,
+                target_database_id:targets[addition.target],expected_revision:current.revision,
+                ...(addition.twoWay ? {two_way:true,reciprocal_name:addition.relatedPropertyName} : {})},
+              {action:'add',property});
+            } else {
+              const fieldType=managedFieldTypes[type];
+              const apiType={SingleSelect:'select',MultiSelect:'multi_select'}[fieldType] ?? fieldType;
+              if (apiType==='title') conflict();
+              await run('create_database_field',{database_id:row.database_id,name:property,type:apiType,
+                ...(type==='person' && addition.singlePerson!==undefined ? {single_person:addition.singlePerson} : {})},
+              {action:'add',property});
+            }
+            const after=await read(native), found=after.fields.filter(field=>field.name===property);
+            if (found.length!==1 || String(found[0].field_type).toLowerCase()!==managedFieldTypes[type].toLowerCase() ||
+                found[0].is_primary) conflict();
+            tracked[property]=found[0].id;
+            await saveRow({properties:tracked});
+          }
+          const intermediate=await read(native);
+          const next=planManagedSchema(decl,intermediate.fields,{
+            primaryKeyProperty:decl.primaryKeyProperty,properties:tracked,declaration:savedDeclaration,
+          },targets);
+          if (next.conflicts.length || next.additions.length) conflict();
+          for (const update of next.optionUpdates) {
+            const current=await read(native);
+            await run('set_database_select_options',{database_id:row.database_id,field_id:update.fieldId,
+              options:update.options,expected_revision:current.revision},{action:'options',property:update.property});
+          }
+          const final=await read(native);
+          const verify=planManagedSchema(decl,final.fields,{
+            primaryKeyProperty:decl.primaryKeyProperty,properties:tracked,declaration:savedDeclaration,
+          },targets);
+          if (verify.conflicts.length || verify.additions.length || verify.optionUpdates.length) conflict();
+          await saveRow({status:'ready',declaration:decl,properties:tracked,operation:null});
+          return {status:'ready',database_id:row.database_id,properties:tracked,revision:final.revision};
+        } catch (error) {
+          await saveRow({status:'uncertain'}).catch(()=>{});
+          throw error instanceof Problem ? error : new Problem(409,'worker_managed_conflict');
+        }
+      } finally {
+        for (const key of targetLocks.reverse())
+          await client.query('SELECT pg_advisory_unlock(hashtextextended($1,1))',[key]).catch(()=>{});
+      }
+    });
+  }
+  async function assertBindings(p,def,bindings) {
+    if (Object.keys(def.manifest.managedDatabases ?? {}).length && def.owner_id!==p.user) denied();
+    for (const [binding,decl] of Object.entries(def.manifest.managedDatabases ?? {})) {
+      const row=(await pool.query(`SELECT database_id,status,declaration FROM hambaft_workers.managed_databases
+        WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3 AND binding=$4`,keysFor(p,def,binding))).rows[0];
+      if (!row || row.status!=='ready' || row.database_id!==bindings[binding] ||
+          !isDeepStrictEqual(row.declaration,decl)) conflict();
+    }
+  }
+  async function withBinding(p,def,binding,db,fn,exclusive=false) {
+    if (def.owner_id!==p.user) denied();
+    const decl=declaration(p,def,binding,false);
+    return withLock(p,def,binding,!exclusive,async({get,client})=>{
+      const row=await get();
+      if (!row || row.status!=='ready' || row.database_id!==db || !isDeepStrictEqual(row.declaration,decl)) conflict();
+      const token=await auth.workspace(p), native=context(auth,token,p,db);
+      await databaseAccess(auth.cloud,token,'/api/workspace/'+p.workspace,db,true);
+      const keys=keysFor(p,def,binding), targets=await targetsFor(client,keys,decl), held=[];
+      try {
+        for (const target of Object.keys(targets).sort()) {
+          if (target===binding) continue;
+          const key=lockKey(p.workspace,def.owner_id,def.id,target);
+          const locked=(await client.query('SELECT pg_try_advisory_lock_shared(hashtextextended($1,1)) AS locked',[key])).rows[0].locked;
+          if (!locked) conflict();
+          held.push(key);
+          const other=(await client.query(`SELECT database_id,status,declaration FROM hambaft_workers.managed_databases
+            WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3 AND binding=$4`,
+          [p.workspace,def.owner_id,def.id,target])).rows[0];
+          if (!other || other.status!=='ready' || other.database_id!==targets[target] ||
+              !isDeepStrictEqual(other.declaration,def.manifest.managedDatabases[target])) conflict();
+        }
+        const schema=await read(native);
+        const plan=planManagedSchema(decl,schema.fields,{primaryKeyProperty:decl.primaryKeyProperty,
+          properties:row.properties,declaration:row.declaration},targets);
+        if (plan.conflicts.length || plan.additions.length || plan.optionUpdates.length) conflict();
+        return await fn(row,targets,client);
+      } finally {
+        for (const key of held.reverse())
+          await client.query('SELECT pg_advisory_unlock_shared(hashtextextended($1,1))',[key]).catch(()=>{});
+      }
+    });
+  }
+  async function directWrite(p,def,binding,db,method,args,fn) {
+    if (def.kind!=='database' || !['database.create','database.update'].includes(method)) denied();
+    return withBinding(p,def,binding,db,async row=>{
+      if (!record(args.cells) || !Object.keys(args.cells).length ||
+          Object.keys(args.cells).some(id=>!Object.values(row.properties).includes(id))) invalid();
+      const primary=row.properties[def.manifest.managedDatabases[binding].primaryKeyProperty];
+      if (!primary) conflict();
+      if (method==='database.update' && Object.hasOwn(args.cells,primary)) denied();
+      if (method==='database.create') {
+        const key=args.cells[primary];
+        if (typeof key!=='string' || !key.trim() || key.length>200 || /[\0-\x1f]/.test(key)) invalid();
+        const token=await auth.workspace(p);
+        const matches=await execute('query_database',{database_id:db,limit:1,filters:{operator:'and',
+          conditions:[{field_id:primary,operator:'equals',value:key}]}},
+        {cloud:auth.cloud,token,workspaceId:p.workspace,userId:p.user,scope:'read'});
+        if (!Array.isArray(matches?.rows)) conflict();
+        if (matches.rows.length) conflict();
+      }
+      return fn(row);
+    },true);
+  }
+  async function withUnmanagedWrite(p,db,fn,cellSets=[]) {
+    const client=await pool.connect(), held=[];
+    const lockDatabase=async databaseId=>{
+      const lock=JSON.stringify([p.workspace,databaseId]);
+      const locked=(await client.query('SELECT pg_try_advisory_lock_shared(hashtextextended($1,2)) AS locked',[lock])).rows[0].locked;
+      if (!locked) conflict();
+      held.push(lock);
+      const owned=(await client.query(`SELECT 1 FROM hambaft_workers.managed_databases
+        WHERE workspace_id=$1 AND database_id=$2 AND controlled AND status<>'detached' LIMIT 1`,
+      [p.workspace,databaseId])).rowCount;
+      if (owned) denied();
+    };
+    try {
+      await lockDatabase(db);
+      // Two-way relations also write to their target. Protect that database
+      // against a concurrent claim and against writes from unrelated workers.
+      const controlled=cellSets.length && (await client.query(`SELECT 1 FROM hambaft_workers.managed_databases
+        WHERE workspace_id=$1 AND controlled AND status<>'detached' LIMIT 1`,[p.workspace])).rowCount;
+      if (controlled) {
+        const token=await auth.workspace(p);
+        await databaseAccess(auth.cloud,token,'/api/workspace/'+p.workspace,db,true);
+        const schema=await read(context(auth,token,p,db));
+        const targets=new Set();
+        for (const field of schema.fields) {
+          if (String(field.field_type).toLowerCase()!=='relation' || !field.type_option?.is_two_way ||
+              !cellSets.some(cells=>cells && Object.hasOwn(cells,field.id))) continue;
+          const target=requireId(field.type_option.database_id);
+          if (target!==db) targets.add(target);
+        }
+        for (const target of [...targets].sort()) await lockDatabase(target);
+      }
+      return await fn(client);
+    } finally {
+      for (const lock of held.reverse())
+        await client.query('SELECT pg_advisory_unlock_shared(hashtextextended($1,2))',[lock]).catch(()=>{});
+      client.release();
+    }
+  }
+  async function records(p,def,binding,rows,managedRow,targets,client) {
+    const decl=def.manifest.managedDatabases[binding], props=decl.schema.properties;
+    const converted=[];
+    for (const row of rows) {
+      const cells={};
+      for (const [name,value] of Object.entries(row.cells)) {
+        if (!Object.hasOwn(props,name) || !managedRow.properties[name]) invalid();
+        if (props[name].type==='relation') {
+          if (!Array.isArray(value) || value.length>100 || value.some(key=>typeof key!=='string' || !key || key.length>200)) invalid();
+          const target=props[name].target, targetDb=targets[target];
+          if (!targetDb) conflict();
+          const saved=(await client.query(`SELECT value FROM hambaft_workers.sync_state
+            WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3 AND binding=$4 AND database_id=$5`,
+          [p.workspace,p.user,def.id,target,targetDb])).rows[0]?.value;
+          if (!Array.isArray(saved?.rows) || saved.pending) conflict();
+          const ids=new Map(saved.rows.map(item=>[item.key,item.rowId]));
+          if (value.some(key=>!ids.has(key))) conflict();
+          cells[managedRow.properties[name]]=value.map(key=>ids.get(key));
+        } else cells[managedRow.properties[name]]=value;
+      }
+      const keyField=managedRow.properties[decl.primaryKeyProperty];
+      if (!keyField || Object.hasOwn(cells,keyField) && cells[keyField]!==row.key) invalid();
+      cells[keyField]=row.key;
+      converted.push({...row,cells});
+    }
+    return converted;
+  }
+  async function status(p,def) {
+    if (def.owner_id!==p.user) denied();
+    return (await pool.query(`SELECT binding,database_id,view_id,status,declaration,properties,operation,controlled
+      FROM hambaft_workers.managed_databases WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3`,
+    [p.workspace,p.user,def.id])).rows;
+  }
+  return {handle,assertBindings,withUnmanagedWrite,withBinding,directWrite,records,status,claim};
+}

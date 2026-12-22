@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { validateManagedDatabases, planManagedSchema, projectManagedRenames } from './managed-schema.js';
+
+const declaration = () => ({type:'managed',initialTitle:'مشتریان',primaryKeyProperty:'شناسه',
+  schema:{properties:{نام:{type:'title'},شناسه:{type:'text'},وضعیت:{type:'select',options:[{name:'باز',color:'Blue'}]}}}});
+const validate = value => validateManagedDatabases({contacts:value},{contacts:'write'},'sync');
+
+test('validates scoped declarations and primary keys',()=>{
+  assert.deepEqual(validate(declaration()).contacts,declaration());
+  for (const change of [
+    d=>{d.primaryKeyProperty='missing';},
+    d=>{d.schema.properties.نام.type='text';},
+    d=>{d.schema.properties.شناسه.type='number';},
+    d=>{d.schema.properties.وضعیت.options.push({name:'باز'});},
+    d=>{d.schema.properties.نام.options=[];},
+    d=>{d.schema.properties.شناسه.type='formula';},
+    d=>{d.schema.properties.شناسه.type='media';},
+  ]) {
+    const d=declaration(); change(d); assert.throws(()=>validate(d),/invalid_worker/);
+  }
+  assert.throws(()=>validateManagedDatabases({contacts:declaration()},{contacts:'read'},'sync'));
+  assert.throws(()=>validateManagedDatabases({contacts:declaration()},{contacts:'write'},'tool'));
+});
+
+test('plans additions while preserving fields and detecting schema drift',()=>{
+  const fields=[{id:'title',name:'نام',field_type:'Text',is_primary:true},
+    {id:'key',name:'شناسه',field_type:'Text',is_primary:false},
+    {id:'other',name:'یادداشت',field_type:'Text',is_primary:false}];
+  const previous={primaryKeyProperty:'شناسه',properties:{نام:'title',شناسه:'key'}};
+  assert.deepEqual(planManagedSchema(declaration(),fields,previous),{
+    additions:[{property:'وضعیت',type:'select',options:[{name:'باز',color:'Blue'}]}],
+    matches:{نام:'title',شناسه:'key'},conflicts:[],optionUpdates:[]});
+  fields[1]={...fields[1],id:'replacement'};
+  const changed=declaration(); delete changed.schema.properties.شناسه; changed.primaryKeyProperty='نام';
+  const result=planManagedSchema(changed,fields,previous);
+  assert.deepEqual(result.conflicts,[{reason:'primary_key_changed'},{property:'شناسه',reason:'field_removed'}]);
+  assert.equal(planManagedSchema(declaration(),fields,previous).conflicts[0].reason,'field_changed');
+  assert.equal(planManagedSchema(declaration(),[...fields,fields[0]]).conflicts[0].reason,'field_changed');
+});
+
+test('validates cross-database relation targets',()=>{
+  const tasks=declaration(), projects=declaration();
+  tasks.schema.properties.پروژه={type:'relation',target:'projects',twoWay:true,relatedPropertyName:'کارها'};
+  assert.equal(validateManagedDatabases({tasks,projects},{tasks:'write',projects:'write'},'sync').tasks.schema.properties.پروژه.target,'projects');
+  assert.throws(()=>validate(tasks),/invalid_worker/);
+});
+
+test('renames preserve field identity and require explicit compatible mappings',()=>{
+  const old=declaration(), next=declaration();
+  next.schema.properties['شناسه جدید']=next.schema.properties.شناسه;
+  delete next.schema.properties.شناسه;
+  next.primaryKeyProperty='شناسه جدید';
+  const fields=[{id:'title',name:'نام',field_type:'Text',is_primary:true},
+    {id:'key',name:'شناسه',field_type:'Text',is_primary:false}];
+  const previous={primaryKeyProperty:'شناسه',properties:{نام:'title',شناسه:'key'},declaration:old};
+  const result=projectManagedRenames(next,fields,previous,{'شناسه':'شناسه جدید'});
+  assert.deepEqual(result.operations,[{from:'شناسه',to:'شناسه جدید',fieldId:'key',alreadyApplied:false}]);
+  assert.equal(result.previous.primaryKeyProperty,'شناسه جدید');
+  assert.equal(result.fields[1].name,'شناسه جدید');
+  assert.equal(projectManagedRenames(next,result.fields,previous,{'شناسه':'شناسه جدید'}).operations[0].alreadyApplied,true);
+  assert.throws(()=>projectManagedRenames(next,fields,previous,{'نام':'شناسه جدید'}),/invalid_worker/);
+});

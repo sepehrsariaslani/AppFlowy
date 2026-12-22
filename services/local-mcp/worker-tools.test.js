@@ -5,6 +5,25 @@ import { MANAGEMENT_TOOLS } from './tool-profiles.js';
 
 const id='11111111-1111-4111-8111-111111111111';
 
+test('managed database tools require confirmation and preserve the reviewed plan',async()=>{
+  const requests=[], session={workspace_id:id}, config={agentsUrl:'http://hambaft_agents:8030'};
+  const fetchImpl=async(url,options)=>{
+    requests.push({url,body:options.body && JSON.parse(options.body)});
+    return new Response('{}');
+  };
+  for (const name of ['get_worker_managed_databases','plan_worker_database','manage_worker_database'])
+    assert.ok(isWorkerTool(name) && MANAGEMENT_TOOLS.includes(name));
+  await executeWorkerTool('plan_worker_database',{id,binding:'source',renames:{Old:'New'}},session,config,'caller',fetchImpl);
+  assert.match(requests[0].url,/\/managed\/.*\/plan$/);
+  assert.deepEqual(requests[0].body,{binding:'source',renames:{Old:'New'}});
+  await assert.rejects(executeWorkerTool('manage_worker_database',{id,binding:'source',action:'detach',confirm:false},
+    session,config,'caller',fetchImpl),{code:'VALIDATION_ERROR'});
+  const hash='a'.repeat(64);
+  await executeWorkerTool('manage_worker_database',{id,binding:'source',action:'migrate',confirm:true,
+    planHash:hash,revision:hash,renames:{Old:'New'}},session,config,'caller',fetchImpl);
+  assert.deepEqual(requests[1].body,{binding:'source',confirm:true,planHash:hash,revision:hash,renames:{Old:'New'}});
+});
+
 test('worker tools preserve rate limit retry details',async()=>{
   await assert.rejects(executeWorkerTool('run_worker',{id,bindings:{}},{workspace_id:id},
     {agentsUrl:'http://hambaft_agents:8030'},'caller',async()=>new Response(

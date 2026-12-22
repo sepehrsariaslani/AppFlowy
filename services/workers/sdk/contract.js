@@ -1,5 +1,6 @@
 import { validateToolDescriptor } from './tool-schema.js';
 import { validateOAuthProviders } from './oauth-config.js';
+import { validateManagedDatabases } from './managed-schema.js';
 
 export const KINDS = ['database', 'sync', 'tool', 'webhook', 'oauth', 'pacer', 'customBlock', 'customView', 'customPage'];
 export const isWebhookHeader = value => typeof value==='string' && /^[a-z][a-z0-9-]{0,63}$/.test(value) &&
@@ -55,6 +56,10 @@ export function validatePackage(input) {
         } catch { return true; }
       })) fail();
   let oauthProviders;
+  let managedDatabases;
+  if (m.managedDatabases !== undefined) {
+    try { managedDatabases=validateManagedDatabases(m.managedDatabases,databases,m.kind); } catch { fail(); }
+  }
   if (m.oauthProviders !== undefined) {
     try { oauthProviders=validateOAuthProviders(m.oauthProviders,oauth,origins); } catch { fail(); }
   }
@@ -87,6 +92,7 @@ export function validatePackage(input) {
   }
   if (['customBlock','customView','customPage'].includes(m.kind) && (secrets.length || origins.length || oauth.length || Object.keys(pacers).length)) fail();
   return { manifest: { name:m.name.trim(), kind:m.kind, entry:m.entry, databases,
+    ...(managedDatabases && Object.keys(managedDatabases).length ? {managedDatabases} : {}),
     ...(browser ? { placements:m.placements ?? [defaultPlacement[m.kind]],
       ...((m.placements ?? []).includes('row') ? { rowAccess:m.rowAccess ?? 'read' } : {}), pages, properties } : {}),
     secrets:[...new Set(secrets)], origins:[...new Set(origins)], oauth:[...new Set(oauth)], pacers,

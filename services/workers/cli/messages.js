@@ -1,5 +1,7 @@
 const messages = {
   en: {
+    managedOptions:'Specify a valid binding and operation. Migration requires a saved plan file.',
+    managedConfirm:'Review the operation and pass --confirm.',
     worker_rate_limited:'The workspace worker rate limit was reached.', retryAfter:'Try again after (seconds)',
     secretScope:'Use env list|set|delete|migrate --id ID [--project]. Set requires --name NAME --value-file PATH|-; delete requires --name NAME --confirm, and migrate requires --confirm.',
     worker_secret_migration_required:'Move this worker’s declared secrets with env migrate --id ID --confirm before editing.',
@@ -14,7 +16,7 @@ const messages = {
     configuration:'Set HAMBAFT_WORKSPACE_ID, HAMBAFT_ACCESS_TOKEN and a valid HAMBAFT_URL.',
     example:'Unknown example.', previewTarget:'Set --target-type and --target-id for preview.',
     previewUpdated:'Preview updated', buildVerified:'Build verified', preview:'Preview',
-    usage:'Usage: hambaft init|dev|deploy|list|run|logs|share|rollback|sync|webhook [directory] [--bundle] [--json] [options]; hambaft api METHOD /api/<workspace-scoped-route> [--body JSON | --body-file PATH|-]; hambaft skills analytics [--from YYYY-MM-DD --to YYYY-MM-DD]',
+    usage:'Usage: hambaft init|dev|deploy|list|run|logs|share|rollback|sync|webhook|env|databases [directory] [--bundle] [--json] [options]; hambaft api METHOD /api/<workspace-scoped-route> [--body JSON | --body-file PATH|-]; hambaft skills analytics [--from YYYY-MM-DD --to YYYY-MM-DD]',
     workerId:'Set --id or deploy this project first.', sharing:'Choose exactly one of --shared or --private.',
     worker_denied:'Access was denied. Check workspace and database permissions.',
     worker_runner_unavailable:'The worker runner is unavailable. Check its configuration.',
@@ -33,6 +35,8 @@ const messages = {
     unavailable:'The worker operation failed. Check the connection, permissions and project settings.',
   },
   fa: {
+    managedOptions:'اتصال و عملیات معتبر را مشخص کنید. مهاجرت به فایل پیش‌نمایش نیاز دارد.',
+    managedConfirm:'عملیات را بررسی کنید و گزینهٔ --confirm را بفرستید.',
     worker_rate_limited:'به سقف نرخ ورکرهای فضای کاری رسیدید.', retryAfter:'زمان تلاش مجدد (ثانیه)',
     secretScope:'از env list|set|delete|migrate با --id ID و در صورت نیاز --project استفاده کنید. برای set گزینه‌های --name NAME و --value-file PATH|-، برای delete نام و --confirm و برای migrate گزینهٔ --confirm لازم است.',
     worker_secret_migration_required:'پیش از ویرایش، رازهای تعریف‌شده را با env migrate --id ID --confirm منتقل کنید.',
@@ -46,7 +50,7 @@ const messages = {
     configuration:'متغیرهای HAMBAFT_WORKSPACE_ID و HAMBAFT_ACCESS_TOKEN و نشانی معتبر HAMBAFT_URL را تنظیم کنید.',
     example:'نمونه شناخته نشد.', previewTarget:'برای پیش‌نمایش، --target-type و --target-id را مشخص کنید.',
     previewUpdated:'پیش‌نمایش به‌روز شد', buildVerified:'ساخت بررسی شد', preview:'پیش‌نمایش',
-    usage:'روش استفاده: hambaft init|dev|deploy|list|run|logs|share|rollback|sync|webhook [directory] [--bundle] [--json] [options]؛ hambaft api METHOD /api/<مسیر-فضای-کاری> [--body JSON | --body-file PATH|-]؛ hambaft skills analytics [--from YYYY-MM-DD --to YYYY-MM-DD]',
+    usage:'روش استفاده: hambaft init|dev|deploy|list|run|logs|share|rollback|sync|webhook|env|databases [directory] [--bundle] [--json] [options]؛ hambaft api METHOD /api/<مسیر-فضای-کاری> [--body JSON | --body-file PATH|-]؛ hambaft skills analytics [--from YYYY-MM-DD --to YYYY-MM-DD]',
     workerId:'گزینهٔ --id را مشخص کنید یا ابتدا پروژه را منتشر کنید.',
     memberSharing:'برای تغییر دسترسی اعضا، فایل JSON معتبر و گزینهٔ --confirm را وارد کنید.',
     sharing:'فقط یکی از گزینه‌های --shared و --private را انتخاب کنید.',

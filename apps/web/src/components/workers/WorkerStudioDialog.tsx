@@ -32,6 +32,22 @@ const creationLabels = [
   'conflict','loadError','denied','actionError','ownerAlways',
 ] as const;
 const projectLabels = [
+  "managedSettings","managedSettingsNotice","managedOperationNotice","managedMode","managedMode_managed",
+  "managedMode_attached","managedTitle","managedPrimary","managedFields","managedFieldName",
+  "managedSchemaNotice","managedRemoveFieldNotice","managedRemoveNotice","managedBindingInUse","managedAddDatabase",
+  "managedAddField","managedOption","managedSinglePerson","managedTarget","managedTwoWay",
+  "managedRelatedName","managedDefaultName","managedDefaultId","managedType_title","managedType_text",
+  "managedType_number","managedType_date","managedType_checkbox","managedType_url","managedType_select",
+  "managedType_multi_select","managedType_person","managedType_relation","managedStatus_none",
+  "managedStatus_pending","managedStatus_uncertain","managedStatus_migrating","managedStatus_ready","managedStatus_unconfigured",
+  "managedStatus_detached","managedParent","managedDatabaseId","managedViewId","managedAttachNotice",
+  "managedRenameTo","managedNoRename","managedReview","managedPlan","managedNoChanges",
+  "managedAdopt","managedApply","managedRecover","managedDetach","managedConfirm",
+  "managedDetachNotice","managedRecoverNotice","managedApplyNotice","managedActionError","managedConflict_binding_type_changed",
+  "managedConflict_primary_key_changed","managedConflict_field_changed","managedConflict_primary_field_missing","managedConflict_field_type_changed","managedConflict_field_removed",
+  "managedConflict_unmanaged_field","managedConflict_target_unavailable","managedConflict_relation_target_changed","managedConflict_person_setting_changed","managedConflict_options_invalid",
+  "managedConflict_option_removed","managedConflict_option_changed","provision","attach","loading",
+  "retry","confirm",
   'draftTools','hideSource','secretReferences',
   'cancel','editSetting','saveSetting','oauthProvidersTitle','oauthProvidersNotice','oauthAuthorizationUrl',
   'oauthTokenUrl','oauthClientIdSecret','oauthClientSecret','oauthScopes','oauthResourceOrigins','oauthOriginsEmpty',
@@ -204,6 +220,10 @@ async function studioRequest(workspace: string, operation: string, value: unknow
     case 'managedStatus': return call('managed/' + id(v.id) + '/status');
     case 'provision': return call('managed/' + id(v.id) + '/provision','POST',v.data);
     case 'attach': return call('managed/' + id(v.id) + '/attach','POST',v.data);
+    case 'managedAction': {
+      if (!['plan','migrate','detach','recover'].includes(String(v.action))) throw new Error();
+      return call('managed/' + id(v.id) + '/' + String(v.action),'POST',v.data);
+    }
     case 'syncStatus': return call('sync/' + id(v.id) + '/status');
     case 'syncCycles': return call('sync/' + id(v.id) + '/cycles');
     case 'syncPreview': return call('sync/' + id(v.id) + '/preview','POST',{version:v.version,bindings:v.bindings,input:v.input});

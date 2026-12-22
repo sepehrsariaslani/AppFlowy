@@ -11,8 +11,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { ChatGPTModelSelector, type ChatGPTSelectorStatus } from '../../../components/app/agents/ChatGPTModelSelector';
 import { browserKind, capabilitySource, editProject, projectCapabilityPackage, projectFiles, projectManifest, projectStarter,
-  validCapabilityKey, validProjectFile, validToolDraft, type ProjectCapability, type ProjectPublication, type ProjectResult, type PublishedCapability } from './project-editor';
+  validCapabilityKey, validProjectFile, validToolDraft, validManagedDraft, type ProjectCapability, type ProjectPublication, type ProjectResult, type PublishedCapability } from './project-editor';
 import { ProjectCapabilitySettings } from './project-capability-settings';
+import { ManagedOperations } from './managed-operations';
 import { MemberAccess } from './member-access';
 import { SyncProgressList, type SyncProgress } from './sync-settings';
 import { WebhookDeliveries } from './webhook-deliveries';
@@ -27,7 +28,7 @@ export type StudioInit = {
 };
 type Definition = { id: string; name: string; kind: string; current_version: number; shared: boolean;
   source_shared: boolean; can_manage: boolean; is_owner?:boolean; can_read_source?:boolean;
-  manifest?:BrowserManifest; project_id?:string | null };
+  manifest?:BrowserManifest; project_id?:string | null;has_controlled_databases?:boolean };
 type ProjectSummary = { id:string; name:string; current_version:number; is_owner?:boolean; can_manage?:boolean; can_read_source?:boolean };
 type Request = (operation: string, value?: unknown) => Promise<unknown>;
 
@@ -57,7 +58,8 @@ const placementKinds: Record<string,string> = { customBlock:'block',customView:'
 type Resource = { id: string; name: string };
 type Property = { name: string; type: string };
 type BrowserManifest = { name?: string; kind: string; placements?: string[]; databases?: Record<string,string>;
-  pages?: Record<string,string>; properties?: Record<string,Record<string,Property>> };
+  pages?: Record<string,string>; properties?: Record<string,Record<string,Property>>;
+  managedDatabases?:ProjectCapability['managedDatabases'] };
 
 function CatalogSelect({ type, databaseId, value, onChange, label, l }: {
   type: 'database' | 'page' | 'row'; databaseId?: string; value: string; onChange: (value: string) => void;
@@ -256,8 +258,8 @@ export function Studio({ init }: { init: StudioInit }) {
       return value?.kind==='tool' && typeof value.entry==='string' ? value : undefined;
     } catch { return undefined; }
   },[source,projectMode,connectionOnly]);
-  const toolDraftsValid=projectMode ? Boolean(project) && Object.values(project?.capabilities ?? {}).every(cap=>validToolDraft(cap.tool))
-    : validToolDraft(toolManifest?.tool);
+  const toolDraftsValid=projectMode ? Boolean(project) && Object.values(project?.capabilities ?? {}).every(cap=>validToolDraft(cap.tool) && validManagedDraft(cap))
+    : validToolDraft(toolManifest?.tool) && (!standalone || validManagedDraft(standalone.manifest));
   const webhookConfig=(projectMode ? project?.capabilities[activeKey] : webhookManifest)?.webhook;
   const webhookSecrets=webhookConfig?.signature ? [webhookConfig.signature.secret] : webhookConfig?.verify?.secrets ?? [];
   const webhookSecretKey=JSON.stringify(webhookSecrets);
@@ -266,6 +268,9 @@ export function Studio({ init }: { init: StudioInit }) {
   },[webhookSecretKey]);
   useEffect(()=>{setHookUrl('');},[selected]);
   const executionManifest=connectionOnly ? definitions.find(d=>d.id===selected)?.manifest : manifest;
+  const selectedDefinition=definitions.find(d=>d.id===selected);
+  const hasManaged=Boolean(selectedDefinition?.has_controlled_databases ||
+    Object.keys(selectedDefinition?.manifest?.managedDatabases ?? {}).length);
   const boundDatabases = useMemo((): Record<string,string> => {
     try {
       const value=JSON.parse(bindings) as Record<string,string>;
@@ -433,22 +438,25 @@ export function Studio({ init }: { init: StudioInit }) {
     if ((sourceDirty || shareDirty) && !window.confirm(l('discardDraftNotice'))) return;
     void run(() => loadDefinition(id));
   };
+  const initialActions=useRef({run,refresh,loadDefinition,invalidate:()=>{owner.current++;}});
+  initialActions.current={run,refresh,loadDefinition,invalidate:()=>{owner.current++;}};
   useEffect(() => {
+    const actions=initialActions.current;
     let active = true;
     setInitialState(init.workerId ? 'loading' : 'ready');
-    void run(async () => {
-      const list = await refresh();
+    void actions.run(async () => {
+      const list = await actions.refresh();
       if (!active || !init.workerId) return;
       const item=list.find(d=>d.id===init.workerId);
       if (!item) throw new Error('unavailable');
       if (!item.can_manage || item.can_read_source===false) {
         setConnectionOnly(true); setSection('execution'); setSelected(item.id); setVersion(item.current_version); setKind(item.kind);
-      } else await loadDefinition(init.workerId);
+      } else await actions.loadDefinition(init.workerId);
       if (active) setInitialState('ready');
     }).finally(() => {
       if (active) setInitialState(state => state === 'loading' ? 'error' : state);
     });
-    return () => { active = false; owner.current++; };
+    return () => { active = false; actions.invalidate(); };
   }, [init.workerId, initialRevision]);
   const publish = () => run(async () => {
     const pkg: unknown = JSON.parse(source);
@@ -815,7 +823,15 @@ export function Studio({ init }: { init: StudioInit }) {
           });
         }} />}
       </VStack></Card>}
+      {selected && !connectionOnly && hasManaged && ['database','sync'].includes(kind) &&
+        <ManagedOperations key={selected} workerId={selected} declarations={selectedDefinition?.manifest?.managedDatabases}
+          request={rpc} l={pl} onBound={(binding,id)=>{
+            const next={...boundDatabases};
+            if (id) next[binding]=id; else delete next[binding];
+            setBindings(pretty(next));
+          }} />}
       {selected && ['database','sync'].includes(kind) && <Card><VStack gap={3}>
+        {!hasManaged && <>
         <Heading level={2}>{l('managed')}</Heading>
         <TextArea label={l('maintenance')} value={maintenance} onChange={setMaintenance} />
         <HStack gap={2}>
@@ -831,6 +847,7 @@ export function Studio({ init }: { init: StudioInit }) {
             }))));
           }} />
         </HStack>
+        </>}
         {kind === 'sync' && <HStack gap={2}>
           <Button label={l('syncStatus')} onClick={() => void show('syncStatus',{id:selected})} />
           {syncManifest?.sync && <>

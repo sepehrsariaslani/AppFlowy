@@ -17,6 +17,7 @@ const { values, positionals } = parseArgs({ allowPositionals:true, options:{
   input:{type:'string'}, body:{type:'string'}, 'body-file':{type:'string'}, workspace:{type:'string'}, url:{type:'string'},
   capability:{type:'string'},
   bindings:{type:'string'}, binding:{type:'string'}, database:{type:'string'}, job:{type:'string'}, delivery:{type:'string'},
+  parent:{type:'string'}, view:{type:'string'}, renames:{type:'string'}, adopt:{type:'string'}, 'plan-file':{type:'string'},
   interval:{type:'string'}, confirm:{type:'boolean'}, enable:{type:'boolean'}, disable:{type:'boolean'},
   name:{type:'string'}, 'value-file':{type:'string'},
 } });
@@ -188,7 +189,7 @@ async function dev(api) {
 }
 async function main() {
   if (command==='init') return init();
-  if (!['dev','deploy','list','projects','run','logs','share','rollback','skills','api','sync','webhook','env'].includes(command))
+  if (!['dev','deploy','list','projects','run','logs','share','rollback','skills','api','sync','webhook','env','databases'].includes(command))
     throw cliError('usage');
   const api=configuration();
   if (command==='env') {
@@ -278,6 +279,40 @@ async function main() {
     throw cliError('webhookConfirm');
   }
   const meta=await metadata(), id=values.id ?? meta.id, version=Number(values.version ?? meta.version);
+  if (command==='databases') {
+    if (!validId(id)) throw cliError('workerId');
+    const action=location;
+    if (action==='status') return print(await api('managed/' + id + '/status'));
+    if (!['plan','provision','attach','migrate','detach','recover'].includes(action) ||
+        !/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(values.binding ?? '')) throw cliError('managedOptions');
+    if (action!=='plan' && !values.confirm) throw cliError('managedConfirm');
+    const body={binding:values.binding,...(action==='plan' ? {} : {confirm:true})};
+    if (action==='provision') {
+      if (!validId(values.parent)) throw cliError('managedOptions');
+      body.parentId=values.parent;
+    }
+    if (action==='attach') {
+      if (!validId(values.database) || values.view && !validId(values.view)) throw cliError('managedOptions');
+      body.databaseId=values.database;
+      if (values.view) body.viewId=values.view;
+    }
+    if (action==='plan') {
+      try {
+        if (values.renames) body.renames=JSON.parse(values.renames);
+        if (values.adopt) body.adopt=JSON.parse(values.adopt);
+      } catch { throw cliError('managedOptions'); }
+    }
+    if (action==='migrate') {
+      if (!values['plan-file']) throw cliError('managedOptions');
+      let plan;
+      try { plan=JSON.parse(await readFile(values['plan-file'],'utf8')); } catch { throw cliError('managedOptions'); }
+      if (!/^[a-f0-9]{64}$/.test(plan.planHash ?? '') || !/^[a-f0-9]{64}$/.test(plan.revision ?? '') ||
+          !Array.isArray(plan.renames) || !plan.adopted || typeof plan.adopted!=='object') throw cliError('managedOptions');
+      body.planHash=plan.planHash; body.revision=plan.revision; body.adopt=plan.adopted;
+      body.renames=Object.fromEntries(plan.renames.map(item=>[item.from,item.to]));
+    }
+    return print(await api('managed/' + id + '/' + action,'POST',body));
+  }
   if (command==='sync') {
     if (!validId(id)) throw cliError('workerId');
     const syncVersion=values.version === undefined ? (meta.id===id && meta.type!=='project' ? meta.version : undefined) : Number(values.version);

@@ -1,0 +1,207 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import pg from 'pg';
+import { makeManagedSchemas } from './worker-managed-schema.js';
+import { validatePackage } from '../workers/sdk/contract.js';
+
+const url=process.env.AGENTS_TEST_DATABASE_URL;
+const typeMap={text:'text',number:'number',date:'date',checkbox:'checkbox',url:'url',
+  select:'SingleSelect',multi_select:'MultiSelect',person:'person',media:'media',relation:'Relation'};
+
+test('managed schemas provision, migrate, relate and detach without deleting Cloud data',
+  {skip:!url,timeout:120000},async()=>{
+  const pool=new pg.Pool({connectionString:url,max:8});
+  const p={workspace:randomUUID(),user:randomUUID(),session:randomUUID()};
+  const worker=randomUUID(), parent=randomUUID(), databases=new Map();
+  let writes=[], failAfter, dedicated=false, writable=true;
+  const directKeys=new Map();
+  const auth={workspace:async()=>p.user,cloud:async path=>{
+    const match=path.match(/\/collab\/([0-9a-f-]+)\/permission/);
+    if (match) return {object_id:match[1],collab_type:1,can_read:true,can_write:writable,governing_view_id:match[1]};
+    const view=path.match(/root_view_id=([0-9a-f-]+)/)?.[1];
+    return {view_id:view,is_locked:false};
+  }};
+  const revision=db=>String(db.version).padStart(64,'0');
+  const read=async({databaseId})=>{
+    const db=databases.get(databaseId);
+    assert.ok(db);
+    return {revision:revision(db),fields:structuredClone(db.fields)};
+  };
+  const execute=async(name,args)=>{
+    writes.push(name);
+    if (name==='create_database') {
+      const id=randomUUID(), view=randomUUID();
+      databases.set(id,{view,version:1,fields:[{id:'title',name:args.primary_field.name,field_type:'text',is_primary:true,type_option:{}}]});
+      return {database_id:id,view_id:view};
+    }
+    if (name==='query_database') {
+      const key=args.filters.conditions[0].value;
+      return {rows:directKeys.get(args.database_id)?.has(key) ? [{id:randomUUID()}] : []};
+    }
+    const db=databases.get(args.database_id);
+    assert.ok(db);
+    if (name==='list_database_views') return [{view_id:db.view}];
+    if (args.expected_revision) assert.equal(args.expected_revision,revision(db));
+    if (name==='update_database_field') {
+      db.fields.find(field=>field.id===args.field_id).name=args.name;
+      db.version++;
+      return {};
+    }
+    if (name==='create_database_field' || name==='create_relation_field') {
+      const relation=name==='create_relation_field';
+      const id=randomUUID().replaceAll('-','').slice(0,12);
+      const option=relation ? {database_id:args.target_database_id,is_two_way:!!args.two_way,
+        reciprocal_field_name:args.reciprocal_name} :
+        ['select','multi_select'].includes(args.type) ? {content:JSON.stringify({options:[]})} :
+        args.type==='person' ? {is_single_select:!!args.single_person} : {};
+      db.fields.push({id,name:args.name,field_type:relation ? 'Relation' : typeMap[args.type],is_primary:false,type_option:option});
+      db.version++;
+      if (relation && args.two_way) {
+        const target=databases.get(args.target_database_id);
+        target.fields.push({id:randomUUID().replaceAll('-','').slice(0,12),name:args.reciprocal_name,
+          field_type:'Relation',is_primary:false,type_option:{database_id:args.database_id,is_two_way:true}});
+        target.version++;
+      }
+      if (failAfter===args.name) { failAfter=null; throw Error('lost response'); }
+      return {field_id:id};
+    }
+    if (name==='set_database_select_options') {
+      const field=db.fields.find(f=>f.id===args.field_id);
+      field.type_option={content:JSON.stringify({options:args.options.map(o=>({...o,id:o.id ?? randomUUID()}))})};
+      db.version++;
+      return {};
+    }
+    throw Error('Unexpected operation '+name);
+  };
+  const service=makeManagedSchemas({pool,auth,read,execute});
+  const declaration=(type='managed')=>({type,initialTitle:'Contacts',primaryKeyProperty:'ID',
+    schema:{properties:{Name:{type:'title'},ID:{type:'text'},Status:{type:'select',options:[{name:'Open',color:'Blue'}]}}}});
+  const def={id:worker,owner_id:p.user,kind:'sync',manifest:{kind:'sync',databases:{contacts:'write',projects:'write'},
+    managedDatabases:{contacts:declaration(),projects:declaration()}}};
+  const call=(action,binding='contacts',extra={})=>service.handle(p,def,action,{binding,confirm:true,...extra});
+  const migrate=async binding=>{
+    const plan=await call('plan',binding);
+    assert.deepEqual(plan.conflicts,[]);
+    return call('migrate',binding,{planHash:plan.planHash,revision:plan.revision});
+  };
+  try {
+    assert.match((await pool.query('SELECT current_database() AS name')).rows[0].name,/^hambaft_agents_test_/);
+    dedicated=true;
+    await pool.query(await readFile(new URL('./workers-schema.sql',import.meta.url),'utf8'));
+    validatePackage({manifest:{...def.manifest,name:'Sync',entry:'index.ts'},files:{'index.ts':'export default () => null'}});
+    await assert.rejects(service.handle(p,def,'provision',{binding:'contacts',parentId:parent}),{code:'worker_denied'});
+    const created=await call('provision','contacts',{parentId:parent});
+    const db=created.database_id;
+    await assert.rejects(service.assertBindings(p,def,{contacts:db}),{code:'worker_managed_conflict'});
+    const plan=await call('plan');
+    assert.deepEqual(plan.additions.map(a=>a.property),['ID','Status']);
+    databases.get(db).version++;
+    await assert.rejects(call('migrate','contacts',{planHash:plan.planHash,revision:plan.revision}),{code:'worker_managed_conflict'});
+    const ready=await migrate('contacts');
+    const project=await call('provision','projects',{parentId:parent});
+    await migrate('projects');
+    await service.assertBindings(p,def,{contacts:db,projects:project.database_id});
+    await assert.rejects(service.withUnmanagedWrite(p,db,()=>{}),{code:'worker_denied'});
+    const external=randomUUID();
+    databases.set(external,{version:1,fields:[{id:'link',name:'Link',field_type:'Relation',is_primary:false,
+      type_option:{database_id:db,is_two_way:true}}]});
+    await assert.rejects(service.withUnmanagedWrite(p,external,()=>assert.fail('controlled target was written'),
+      [{link:[randomUUID()]}]),{code:'worker_denied'});
+    assert.equal(await service.withUnmanagedWrite(p,external,()=>true,[{other:'value'}]),true);
+    const converted=await service.withBinding(p,def,'contacts',db,(row,targets,client)=>
+      service.records(p,def,'contacts',[{key:'external-1',cells:{Name:'Ali'}}],row,targets,client));
+    assert.equal(converted[0].cells[ready.properties.ID],'external-1');
+    await assert.rejects(service.withBinding(p,def,'contacts',db,(row,targets,client)=>
+      service.records(p,def,'contacts',[{key:'external-1',cells:{ID:'wrong'}}],row,targets,client)),{code:'invalid_worker'});
+
+    // A concurrent detach must wait for the active writer to finish.
+    let release, entered;
+    const gate=new Promise(resolve=>{release=resolve;});
+    const started=new Promise(resolve=>{entered=resolve;});
+    const active=service.withBinding(p,def,'contacts',db,async()=>{entered();await gate;});
+    await started;
+    await assert.rejects(call('detach'),{code:'worker_managed_conflict'});
+    release(); await active;
+
+    def.manifest.managedDatabases.contacts.schema.properties.Project={type:'relation',target:'projects',
+      twoWay:true,relatedPropertyName:'Contacts'};
+    const related=await migrate('contacts');
+    const targetRow=randomUUID();
+    await pool.query(`INSERT INTO hambaft_workers.sync_state(workspace_id,user_id,worker_id,binding,database_id,value)
+      VALUES($1,$2,$3,'projects',$4,$5)`,[p.workspace,p.user,worker,project.database_id,
+      JSON.stringify({rows:[{key:'project-1',rowId:targetRow,revision:'r',fingerprint:'f'}],pending:null})]);
+    const linked=await service.withBinding(p,def,'contacts',db,(row,targets,client)=>
+      service.records(p,def,'contacts',[{key:'external-2',cells:{Project:['project-1']}}],row,targets,client));
+    assert.deepEqual(linked[0].cells[related.properties.Project],[targetRow]);
+    await assert.rejects(service.withBinding(p,def,'contacts',db,(row,targets,client)=>
+      service.records(p,def,'contacts',[{key:'external-2',cells:{Project:['missing']}}],row,targets,client)),
+      {code:'worker_managed_conflict'});
+
+    // A lost response leaves a journal and requires an explicit inspection.
+    def.manifest.managedDatabases.contacts.schema.properties.Note={type:'text'};
+    failAfter='Note';
+    const interrupted=await call('plan');
+    await assert.rejects(call('migrate','contacts',{planHash:interrupted.planHash,revision:interrupted.revision}),
+      {code:'worker_managed_conflict'});
+    const status=(await service.status(p,def)).find(row=>row.binding==='contacts');
+    assert.equal(status.status,'uncertain'); assert.equal(status.operation.property,'Note');
+    await call('recover');
+    assert.equal((await call('plan')).conflicts[0].reason,'unmanaged_field');
+    const note=databases.get(db).fields.find(field=>field.name==='Note');
+    const adopted=await call('plan','contacts',{adopt:{Note:note.id}});
+    await call('migrate','contacts',{adopt:{Note:note.id},planHash:adopted.planHash,revision:adopted.revision});
+    const schema=def.manifest.managedDatabases.contacts;
+    schema.schema.properties['External ID']=schema.schema.properties.ID;
+    delete schema.schema.properties.ID;
+    schema.primaryKeyProperty='External ID';
+    const renames={ID:'External ID'}, rename=await call('plan','contacts',{renames});
+    assert.equal(rename.renames[0].fieldId,ready.properties.ID);
+    await call('migrate','contacts',{renames,planHash:rename.planHash,revision:rename.revision});
+    assert.equal(databases.get(db).fields.find(field=>field.id===ready.properties.ID).name,'External ID');
+    schema.schema.properties['External ID'].type='number';
+    assert.ok((await call('plan')).conflicts.some(item=>item.reason==='field_type_changed'));
+    schema.schema.properties['External ID'].type='text';
+
+    const before=structuredClone(databases.get(db)), count=writes.length;
+    await call('detach');
+    assert.deepEqual(databases.get(db),before); assert.equal(writes.length,count);
+    assert.equal((await service.status(p,def)).find(row=>row.binding==='contacts').status,'detached');
+    await service.withUnmanagedWrite(p,db,()=>{});
+    await assert.rejects(service.assertBindings(p,def,{contacts:db}),{code:'worker_managed_conflict'});
+    const other={...def,id:randomUUID(),manifest:{...def.manifest,managedDatabases:{contacts:declaration('attached')}}};
+    await service.handle(p,other,'attach',{binding:'contacts',databaseId:db,confirm:true});
+    const attached=await service.handle(p,other,'plan',{binding:'contacts'});
+    assert.ok(attached.conflicts.some(item=>item.reason==='unmanaged_field' && item.property==='Name'));
+    const title=databases.get(db).fields.find(field=>field.is_primary);
+    const adoptedTitle=await service.handle(p,other,'plan',{binding:'contacts',adopt:{Name:title.id}});
+    assert.ok(!adoptedTitle.conflicts.some(item=>item.property==='Name'));
+    await assert.rejects(call('attach','contacts',{databaseId:db}),{code:'worker_denied'});
+    await service.handle(p,other,'detach',{binding:'contacts',confirm:true});
+    const databaseDef={...def,id:randomUUID(),kind:'database',manifest:{kind:'database',
+      databases:{contacts:'write'},managedDatabases:{contacts:declaration()}}};
+    const direct=(action,input={})=>service.handle(p,databaseDef,action,{binding:'contacts',confirm:true,...input});
+    const directDb=(await direct('provision',{parentId:parent})).database_id;
+    const directPlan=await direct('plan');
+    const directReady=await direct('migrate',{planHash:directPlan.planHash,revision:directPlan.revision});
+    const primary=directReady.properties.ID, keys=new Set(); directKeys.set(directDb,keys);
+    await service.directWrite(p,databaseDef,'contacts',directDb,'database.create',{cells:{[primary]:'unique'}},
+      ()=>{keys.add('unique');return true;});
+    await assert.rejects(service.directWrite(p,databaseDef,'contacts',directDb,'database.create',
+      {cells:{[primary]:'unique'}},()=>assert.fail()),{code:'worker_managed_conflict'});
+    await assert.rejects(service.directWrite(p,databaseDef,'contacts',directDb,'database.update',
+      {cells:{[primary]:'changed'}},()=>assert.fail()),{code:'worker_denied'});
+    await assert.rejects(service.directWrite(p,databaseDef,'contacts',directDb,'database.create',
+      {cells:{unknown:'value'}},()=>assert.fail()),{code:'invalid_worker'});
+    await assert.rejects(service.directWrite(p,def,'projects',project.database_id,'database.create',
+      {cells:{}},()=>assert.fail()),{code:'worker_denied'});
+    writable=false;
+    await assert.rejects(service.handle(p,other,'attach',{binding:'contacts',databaseId:db,confirm:true}),{code:'PERMISSION_DENIED'});
+  } finally {
+    try {
+      if (dedicated) for (const table of ['sync_state','sync_cycles','managed_databases'])
+        await pool.query('DELETE FROM hambaft_workers.'+table+' WHERE workspace_id=$1',[p.workspace]);
+    } finally { await pool.end(); }
+  }
+});

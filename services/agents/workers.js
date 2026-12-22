@@ -14,6 +14,7 @@ import { makeWorkerSync } from './worker-sync.js';
 import { makeWorkerSyncJobs } from './worker-sync-jobs.js';
 import { syncPage } from './worker-sync-cycle.js';
 import { makeWorkerManaged } from './worker-managed.js';
+import { makeManagedSchemas } from './worker-managed-schema.js';
 import { makeWorkerPacer } from './worker-pacer.js';
 import { makeWorkerAdmin } from './worker-admin.js';
 import { makeWorkerPolicy } from './worker-policy.js';
@@ -57,9 +58,10 @@ function runnerUrl(value) {
 }
 export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetchWorker, budgets=makeWorkerBudgets({pool}) }) {
   const policy = makeWorkerPolicy({ pool, auth });
-  const sync = makeWorkerSync({ pool, auth, budgets });
+  const schemas = makeManagedSchemas({ pool, auth });
+  const sync = makeWorkerSync({ pool, auth, budgets, managed:schemas });
   const syncJobs = makeWorkerSyncJobs({ pool, auth, sync });
-  const managed = makeWorkerManaged({ pool, auth });
+  const managed = makeWorkerManaged({ pool, auth, schemas });
   const pacer = makeWorkerPacer({ pool });
   const admin = makeWorkerAdmin({ pool, auth, policy });
   const sharing = makeWorkerSharing({pool,policy});
@@ -301,6 +303,23 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
     finally { client.release(); }
   }
   async function rpc(p,def,bindings,method,args={},runId,placementContext) {
+    if (['database.create','database.update'].includes(method) && def.manifest.managedDatabases?.[args?.binding]) {
+      await policy.requireEnabled(p);
+      if (placementContext?.readOnly) denied();
+      const db=bindings[args.binding];
+      if (!db) denied();
+      return schemas.directWrite(p,def,args.binding,db,method,args,
+        row=>rpcInternal(p,def,bindings,method,args,runId,placementContext,row));
+    }
+    if (['database.create','database.update'].includes(method) && !def.manifest.managedDatabases?.[args?.binding]) {
+      await policy.requireEnabled(p);
+      const db=bindings[args?.binding];
+      if (!db || def.manifest.databases[args.binding]!=='write') denied();
+      return schemas.withUnmanagedWrite(p,db,()=>rpcInternal(p,def,bindings,method,args,runId,placementContext),[args.cells]);
+    }
+    return rpcInternal(p,def,bindings,method,args,runId,placementContext);
+  }
+  async function rpcInternal(p,def,bindings,method,args={},runId,placementContext,managedRow) {
     await policy.requireEnabled(p);
     if (!args || typeof args !== 'object' || Array.isArray(args)) invalid();
     if (placementContext?.readOnly && !previewMethods.has(method)) denied();
@@ -310,16 +329,23 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       if (!db || !level || !['database.schema','database.query','database.get','database.create','database.update'].includes(method)) denied();
       const write = ['database.create','database.update'].includes(method);
       if (write && level !== 'write') denied();
+      if (manifest.managedDatabases?.[name]) {
+        await schemas.assertBindings(p,def,bindings);
+        if (write && !managedRow) denied();
+      }
       const token = await access(p);
       await databaseAccess(auth.cloud,token,'/api/workspace/' + p.workspace,db,write);
       const context = { cloud:auth.cloud, token, workspaceId:p.workspace, userId:p.user, scope:write ? 'write' : 'read',
         workerPlacement:p.placementOnly === true };
       if (method === 'database.schema') {
         const schema = await executeExtended('get_database_schema',{database_id:db},context);
-        const properties = placementContext?.configuration?.properties?.[name] ?? {};
+        const properties = manifest.managedDatabases?.[name]
+          ? await schemas.withBinding(p,def,name,db,row=>row.properties)
+          : placementContext?.configuration?.properties?.[name] ?? {};
         for (const [key,id] of Object.entries(properties)) {
           const field = schema.fields.find(item => item.id === id);
-          if (!field || String(field.field_type).toLowerCase() !== manifest.properties?.[name]?.[key]?.type.toLowerCase()) conflict();
+          if (!field || !manifest.managedDatabases?.[name] &&
+              String(field.field_type).toLowerCase() !== manifest.properties?.[name]?.[key]?.type.toLowerCase()) conflict();
         }
         return safeJson({ id:db, fields:schema.fields.map(({id,name,field_type}) => ({id,name,field_type})),
           properties },1024*1024);
@@ -491,6 +517,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
     if (def.kind==='tool' && def.manifest.tool &&
         !matchesToolSchema(def.manifest.tool.inputSchema,safeJson(input))) throw new Problem(400,'worker_tool_input_invalid');
     const bindings = await authorizeBindings(p,def.manifest,bindingInput,!def.manifest.tool?.readOnlyHint);
+    await schemas.assertBindings(p,def,bindings);
     if (def.manifest.sync) return { runId:null,result:await syncJobs.enqueue(p,def,bindings,safeJson(input)) };
     return executeOnce(p,def,bindings,input,undefined,false,false,memberRequired,beforeRun);
   }
@@ -632,6 +659,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
     const interval = input.kind === 'webhook' ? 10 : input.intervalSeconds;
     if (!Number.isSafeInteger(interval) || interval < 60 && input.kind === 'schedule' || interval > 31536000) invalid();
     const bindings = await authorizeBindings(p,def.manifest,input.bindings);
+    await schemas.assertBindings(p,def,bindings);
     if (input.kind==='webhook') {
       const config=def.manifest.webhook;
       const names=config?.signature ? [config.signature.secret] : config?.verify?.secrets ?? [];
@@ -661,6 +689,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
         await policy.requireEnabled(job.principal);
         const def=await personalDefinition(job.principal,job.worker_id,job.version);
         const bindings=await authorizeBindings(job.principal,def.manifest,job.bindings);
+        await schemas.assertBindings(job.principal,def,bindings);
         const step=await syncJobs.process(job.principal,def,bindings,job.id,async state=>
           (await executeOnce(job.principal,def,bindings,job.input,state,true,true,true)).result);
         await pool.query(`UPDATE hambaft_workers.jobs SET lease_until=NULL,last_error=NULL,next_at=now(),
@@ -839,6 +868,8 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
         (d.owner_id=$2 OR COALESCE(wg.level,pg.level,'')='manage') AS can_manage,
         (d.owner_id=$2 OR (d.shared AND d.source_shared) OR COALESCE(wg.source_access,pg.source_access,false)) AS can_read_source,
         (d.owner_id=$2) AS is_owner,v.manifest
+        ,EXISTS(SELECT 1 FROM hambaft_workers.managed_databases md WHERE md.workspace_id=d.workspace_id
+          AND md.user_id=d.owner_id AND md.worker_id=d.id AND md.controlled AND md.status<>'detached') AS has_controlled_databases
         FROM hambaft_workers.definitions d JOIN hambaft_workers.versions v
         ON v.worker_id=d.id AND v.version=d.current_version
         LEFT JOIN hambaft_workers.worker_member_grants wg ON wg.worker_id=d.id AND wg.user_id=$2
@@ -900,7 +931,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       const def = await personalDefinition(p,id);
       return managed.status(p,def.id);
     }
-    if (resource === 'managed' && id && ['provision','attach'].includes(action) && method === 'POST') {
+    if (resource === 'managed' && id && ['provision','attach','plan','migrate','detach','recover'].includes(action) && method === 'POST') {
       const def = await personalDefinition(p,id);
       return managed.handle(p,def,action,input);
     }

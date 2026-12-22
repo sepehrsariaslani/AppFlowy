@@ -9,8 +9,26 @@ const deny = () => { throw new Problem(403,'worker_denied'); };
 const invalid = () => { throw new Problem(400,'invalid_worker'); };
 const conflict = () => { throw new Problem(409,'worker_sync_conflict'); };
 
-export function makeWorkerSync({ pool, auth, budgets }) {
+export function makeWorkerSync({ pool, auth, budgets, managed }) {
   async function reconcile(p,def,bindings,args,internal = {}) {
+    const binding=args?.binding;
+    if (!def.manifest.managedDatabases?.[binding]) {
+      const db=bindings[binding];
+      if (!db) deny();
+      return managed.withUnmanagedWrite(p,db,client=>reconcileRaw(p,def,bindings,args,{...internal,client}),
+        Array.isArray(args.records) ? args.records.map(row=>row?.cells) : []);
+    }
+    if (!Array.isArray(args.records) || args.records.length>20 || args.records.some(row=>!row || !row.cells ||
+        typeof row.cells!=='object' || Array.isArray(row.cells) || Object.keys(row.cells).length>100) ||
+        Buffer.byteLength(JSON.stringify(args.records))>256*1024) invalid();
+    return managed.withBinding(p,def,binding,bindings[binding],async(row,targets,client)=>{
+      const records=await managed.records(p,def,binding,args.records,row,targets,client);
+      const fields=new Set(Object.entries(def.manifest.managedDatabases[binding].schema.properties)
+        .filter(([,spec])=>spec.type==='relation' && spec.twoWay).map(([name])=>row.properties[name]));
+      return reconcileRaw(p,def,bindings,{...args,records},{...internal,twoWayFields:fields,client});
+    });
+  }
+  async function reconcileRaw(p,def,bindings,args,internal = {}) {
     const { binding,records,mode } = args;
     if (def.manifest.kind !== 'sync' || !isName(binding) || def.manifest.databases[binding] !== 'write' ||
         !bindings[binding] || !['incremental','replace'].includes(mode) ||
@@ -24,7 +42,7 @@ export function makeWorkerSync({ pool, auth, budgets }) {
     const context={cloud:auth.cloud,token,workspaceId:p.workspace,userId:p.user,scope:'write'};
     const native={cloud:auth.cloud,token,workspaceId:p.workspace,databaseId:db};
     const keys=[p.workspace,p.user,def.id,binding,db];
-    const client=await pool.connect();
+    const client=internal.client ?? await pool.connect();
     const lock=JSON.stringify(keys);
     let held=false;
     try {
@@ -54,11 +72,24 @@ export function makeWorkerSync({ pool, auth, budgets }) {
         await budgets.reserve(p.workspace,[{kind:'syncOperations'}],client);
         state.pending={operation:previous ? 'update' : 'create',key:record.key,rowId:previous?.rowId ?? null};
         await persist();
+        const deferred=previous ? {} : Object.fromEntries(Object.entries(record.cells)
+          .filter(([field])=>internal.twoWayFields?.has(field)));
+        const initial=Object.fromEntries(Object.entries(record.cells).filter(([field])=>!Object.hasOwn(deferred,field)));
         const result=previous
           ? await executeExtended('update_database_row',{database_id:db,row_id:previous.rowId,cells:record.cells,
               expected_revision:previous.revision,idempotency_key:randomUUID()},context)
-          : await executeExtended('create_database_row',{database_id:db,cells:record.cells,idempotency_key:randomUUID()},context);
+          : await executeExtended('create_database_row',{database_id:db,cells:initial,idempotency_key:randomUUID()},context);
         const rowId=previous?.rowId ?? result.row_id;
+        if (Object.keys(deferred).length) {
+          // Two-way relations require an existing row and a revision. Journal its
+          // identity before updating either side so an interrupted write is recoverable.
+          state.pending.rowId=rowId; await persist();
+          const created=await get(rowId);
+          if (!created.revision) conflict();
+          await budgets.reserve(p.workspace,[{kind:'syncOperations'}],client);
+          await executeExtended('update_database_row',{database_id:db,row_id:rowId,cells:deferred,
+            expected_revision:created.revision,idempotency_key:randomUUID()},context);
+        }
         const row=await get(rowId);
         if (!row.revision) conflict();
         map.set(record.key,{key:record.key,rowId,revision:row.revision,fingerprint});
@@ -99,7 +130,7 @@ export function makeWorkerSync({ pool, auth, budgets }) {
       return count;
     } finally {
       if (held) await client.query('SELECT pg_advisory_unlock(hashtextextended($1,0))',[lock]).catch(()=>{});
-      client.release();
+      if (!internal.client) client.release();
     }
   }
   async function snapshot(p,def,binding,db) {
@@ -120,11 +151,16 @@ export function makeWorkerSync({ pool, auth, budgets }) {
   }
   // A human must inspect Cloud and explicitly select the row to retain or forget.
   async function recover(p,def,bindings,input) {
+    if (def.manifest.managedDatabases?.[input.binding])
+      return managed.withBinding(p,def,input.binding,bindings[input.binding],(_row,_targets,client)=>recoverRaw(p,def,bindings,input,client));
+    return managed.withUnmanagedWrite(p,bindings[input.binding],client=>recoverRaw(p,def,bindings,input,client));
+  }
+  async function recoverRaw(p,def,bindings,input,providedClient) {
     if (input.confirm!==true || !isName(input.binding) || !bindings[input.binding] ||
         !['keep','forget'].includes(input.action) || typeof input.key!=='string') invalid();
     const db=bindings[input.binding], token=await auth.workspace(p);
     await databaseAccess(auth.cloud,token,'/api/workspace/' + p.workspace,db,true);
-    const keys=[p.workspace,p.user,def.id,input.binding,db], client=await pool.connect();
+    const keys=[p.workspace,p.user,def.id,input.binding,db], client=providedClient ?? await pool.connect();
     const lock=JSON.stringify(keys); let held=false;
     try {
       held=(await client.query('SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS locked',[lock])).rows[0].locked;
@@ -145,7 +181,7 @@ export function makeWorkerSync({ pool, auth, budgets }) {
       return {ok:true};
     } finally {
       if (held) await client.query('SELECT pg_advisory_unlock(hashtextextended($1,0))',[lock]).catch(()=>{});
-      client.release();
+      if (!providedClient) client.release();
     }
   }
   return { reconcile,snapshot,remove,status,recover };

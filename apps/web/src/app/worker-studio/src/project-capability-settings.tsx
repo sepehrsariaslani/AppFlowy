@@ -13,6 +13,7 @@ import { SyncSettings } from './sync-settings';
 import { ToolSettings } from './tool-settings';
 import { WebhookSettings } from './webhook-settings';
 import { OAuthSettings } from './oauth-settings';
+import { ManagedSettings } from './managed-settings';
 
 type Labels = (key:string) => string;
 type Props = { value:ProjectCapability; onChange:(value:ProjectCapability) => void; l:Labels; platform:Labels };
@@ -130,15 +131,26 @@ export function ProjectCapabilitySettings({ value, onChange, l, platform }: Prop
     <Bindings value={value.databases} l={l}
       onChange={databases => {
         const properties = {...value.properties};
+        const managedDatabases={...value.managedDatabases};
+        const removedManaged=Object.keys(managedDatabases).filter(key=>databases[key]!=='write');
+        if (Object.entries(managedDatabases).some(([key,decl])=>!removedManaged.includes(key) &&
+          Object.values(decl.schema.properties).some(field=>field.type==='relation' && removedManaged.includes(field.target ?? '')))) {
+          window.alert(l('managedBindingInUse')); return;
+        }
+        if (removedManaged.length && !window.confirm(l('managedRemoveNotice'))) return;
+        for (const key of removedManaged) delete managedDatabases[key];
         const removed = Object.keys(properties).some(key => !Object.hasOwn(databases,key));
         const removeSync = Boolean(value.sync && databases[value.sync.binding]!=='write');
         if ((removed || removeSync) && !window.confirm(l('removeBindingNotice'))) return;
         for (const key of Object.keys(properties)) if (!Object.hasOwn(databases,key)) delete properties[key];
-        const next={...value,databases,...(browser ? {properties} : {})};
+        const next={...value,databases,...(browser ? {properties} : {managedDatabases})};
         if (removeSync) { delete next.sync; next.allowReplace=false; }
         onChange(next);
       }} />
     </Collapsible>
+    {['database','sync'].includes(value.kind) && <Collapsible value='managed' trigger={l('managedSettings')}>
+      <ManagedSettings value={value} onChange={onChange} l={l} />
+    </Collapsible>}
     {browser ? <>
       <Bindings title={l('pageBindings')} value={value.pages} l={l} onChange={pages => onChange({...value,pages})} />
       <Properties value={value.properties} databases={value.databases} l={l} onChange={properties => onChange({...value,properties})} />

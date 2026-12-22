@@ -15,11 +15,12 @@ COPY services/agents/auth.js services/agents/integrations.js services/agents/mig
      services/agents/tools.js services/agents/worker.js services/agents/schema.sql \
      services/agents/workers.js services/agents/worker-placement.js services/agents/worker-generation.js services/agents/worker-http.js services/agents/worker-oauth.js services/agents/worker-sync.js services/agents/worker-managed.js services/agents/worker-values.js services/agents/worker-pacer.js services/agents/worker-admin.js services/agents/workers-schema.sql ./
 COPY services/agents/worker-policy.js services/agents/worker-agent-tools.js \
+     services/agents/worker-managed-schema.js \
      services/agents/worker-projects.js services/agents/worker-sharing.js \
      services/agents/worker-sync-cycle.js services/agents/worker-sync-jobs.js \
      services/agents/worker-webhooks.js services/agents/worker-secrets.js services/agents/worker-budgets.js ./
 COPY services/workers/sdk/contract.js /app/services/workers/sdk/contract.js
-COPY services/workers/sdk/tool-schema.js services/workers/sdk/oauth-config.js /app/services/workers/sdk/
+COPY services/workers/sdk/tool-schema.js services/workers/sdk/oauth-config.js services/workers/sdk/managed-schema.js /app/services/workers/sdk/
 COPY services/workers/examples/movie-carousel /app/services/workers/examples/movie-carousel
 COPY services/workers/examples/diary-book /app/services/workers/examples/diary-book
 COPY services/workers/examples/image-map /app/services/workers/examples/image-map
