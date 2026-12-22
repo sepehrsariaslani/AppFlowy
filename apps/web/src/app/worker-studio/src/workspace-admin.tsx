@@ -59,6 +59,15 @@ export function WorkspaceAdmin({ init }: { init: StudioInit }) {
   };
   const knownKinds = ['database','sync','tool','webhook','oauth','pacer','customBlock','customView','customPage'];
   const knownStatuses = ['running','completed','uncertain'];
+  const jobStatus = (job: Job) => l(job.admin_paused ? 'blocked' : job.has_error ? 'jobError' : job.enabled ? 'active' : 'paused');
+  const select = (job: Job) => { setActionError(false); setSelected(job); };
+  const jobName = (job: Job) => <VStack gap={1}>
+    <Text>{job.worker_name ?? l('privateWorker')}</Text>
+    {job.kind === 'schedule' && job.enabled && Number.isFinite(Date.parse(job.next_at)) &&
+      <Text>{l('nextRun')}: {date.format(new Date(job.next_at))}</Text>}
+  </VStack>;
+  const jobAction = (job: Job) => (job.enabled || job.admin_paused) &&
+    <Button label={job.admin_paused ? l('release') : p('pause')} onClick={() => select(job)} />;
   return <main className='worker-studio'>
     <Layout height='auto' contentWidth={960} header={<LayoutHeader hasDivider>
       <VStack gap={1}><Heading level={1}>{l('title')}</Heading><Text>{l('description')}</Text></VStack>
@@ -85,20 +94,22 @@ export function WorkspaceAdmin({ init }: { init: StudioInit }) {
           <Card><VStack gap={3}>
             <Heading level={2}>{l('jobs')}</Heading>
             <Text>{l('active')}: {number.format(summary.jobs.enabled)} · {l('paused')}: {number.format(summary.jobs.paused)}</Text>
-            {page.jobs.length ? <Table data={page.jobs} idKey='id' density='compact' columns={[
-              { key:'worker_name', header:l('definitions'), renderCell: job => <VStack gap={1}>
-                <Text>{job.worker_name ?? l('privateWorker')}</Text>
-                {job.kind === 'schedule' && job.enabled && Number.isFinite(Date.parse(job.next_at)) &&
-                  <Text>{l('nextRun')}: {date.format(new Date(job.next_at))}</Text>}
-              </VStack> },
-              { key:'kind', header:p('kind'), renderCell: job => <Text>{l(job.kind === 'webhook' ? 'webhook' : 'schedule')}</Text> },
-              { key:'enabled', header:l('byStatus'), renderCell: job => <Text>{l(
-                job.admin_paused ? 'blocked' : job.has_error ? 'jobError' : job.enabled ? 'active' : 'paused'
-              )}</Text> },
-              { key:'id', header:p('jobs'), renderCell: job => (job.enabled || job.admin_paused) &&
-                <Button label={job.admin_paused ? l('release') : p('pause')} onClick={() => { setActionError(false); setSelected(job); }} /> },
-            ]} /> : <Text>{l('noJobs')}</Text>}
-            <HStack gap={2}>
+            {page.jobs.length ? <>
+              <div className='worker-admin-desktop'><Table data={page.jobs} idKey='id' density='compact' columns={[
+                { key:'worker_name', header:l('worker'), renderCell:jobName },
+                { key:'kind', header:p('kind'), renderCell: job => <Text>{l(job.kind === 'webhook' ? 'webhook' : 'schedule')}</Text> },
+                { key:'enabled', header:l('status'), renderCell: job => <Text>{jobStatus(job)}</Text> },
+                { key:'id', header:l('manage'), renderCell:jobAction },
+              ]} /></div>
+              <div className='worker-admin-mobile'><VStack gap={3}>
+                {page.jobs.map(job => <div className='worker-admin-job' key={job.id}><VStack gap={2}>
+                  {jobName(job)}
+                  <Text>{l(job.kind === 'webhook' ? 'webhook' : 'schedule')} · {jobStatus(job)}</Text>
+                  {jobAction(job)}
+                </VStack></div>)}
+              </VStack></div>
+            </> : <Text>{l('noJobs')}</Text>}
+            <HStack gap={2} className='worker-admin-pagination'>
               <Button label={l('previous')} isDisabled={!cursors.length} onClick={() => setCursors(items => items.slice(0, -1))} />
               <Button label={l('next')} isDisabled={!page.next} onClick={() => { if (page.next) setCursors(items => [...items, page.next!]); }} />
               <Button label={p('reload')} onClick={() => setRevision(n => n + 1)} />

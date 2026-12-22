@@ -1,0 +1,105 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+
+type Language = 'fa' | 'en';
+const first = '11111111-1111-4111-8111-111111111111';
+const second = '22222222-2222-4222-8222-222222222222';
+
+async function openAdmin(page: Page, language: Language, mode: 'light' | 'dark', denied = false) {
+  const messages = JSON.parse(readFileSync(resolve(process.cwd(), `src/@types/translations/${language}.json`), 'utf8')) as {
+    workerPlatform: Record<string, string>; workerAdmin: Record<string, string>;
+    workerHistory: Record<string, string>; workerSettings: Record<string, string>;
+  };
+  const adminLabels = { ...messages.workerAdmin,
+    ...Object.fromEntries(['running','completed','uncertain','unknown','worker','status'].map(key => [key, messages.workerHistory[key]])),
+    ...Object.fromEntries(['active','paused','jobError','manage'].map(key => [key, messages.workerSettings[key]])),
+  };
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== 'http://127.0.0.1:8003') return route.abort();
+    if (url.pathname === '/worker-admin-test-host') return route.fulfill({
+      contentType:'text/html', body:'<!doctype html><html><body></body></html>',
+    });
+    if (/^\/worker-studio\/(?:index\.html|assets\/[a-zA-Z0-9_.-]+)$/.test(url.pathname) ||
+        /^\/fonts\/peyda\/[a-zA-Z0-9_.-]+$/.test(url.pathname))
+      return route.fulfill({ path:resolve(process.cwd(), 'public', '.' + url.pathname) });
+    return route.abort();
+  });
+  await page.goto('/worker-admin-test-host');
+  await page.evaluate(({ language, mode, denied, labels, adminLabels, first, second }) => {
+    const frame = document.createElement('iframe');
+    frame.title = 'Worker administration test';
+    frame.style.cssText = 'width:100%;height:95vh;border:0';
+    let blocked = false, released = false;
+    window.addEventListener('message', event => {
+      if (event.origin !== location.origin || event.source !== frame.contentWindow) return;
+      const data = event.data;
+      if (data?.type === 'worker-studio-ready') {
+        frame.contentWindow?.postMessage({ type:'worker-studio-init', language, mode, labels, adminLabels, workspaceAdmin:true }, location.origin);
+      }
+      if (data?.type !== 'worker-studio-request') return;
+      let result: unknown;
+      if (denied) {
+        frame.contentWindow?.postMessage({ type:'worker-studio-response', id:data.id, error:'access_denied' }, location.origin);
+        return;
+      }
+      if (data.operation === 'adminSummary') result = {
+        definitions:[{ kind:'sync', count:2, shared:1 }], runs:[{ status:'completed', count:4, calls:8 }],
+        jobs:{ enabled:blocked ? 0 : 1, paused:blocked ? 2 : 1 },
+      };
+      if (data.operation === 'adminJobs') result = data.value?.before ? {
+        jobs:[{ id:second, kind:'webhook', enabled:false, admin_paused:!released, has_error:false, worker_name:null }], next:null,
+      } : {
+        jobs:[{ id:first, kind:'schedule', enabled:!blocked, admin_paused:blocked, has_error:false,
+          next_at:'2026-12-22T10:00:00Z', worker_name:'Tasks' }], next:first,
+      };
+      if (data.operation === 'adminChange') {
+        document.body.dataset.lastAction = data.value.action;
+        if (data.value.id === first) blocked = data.value.action === 'pause';
+        if (data.value.id === second && data.value.action === 'release') released = true;
+        result = { ok:true };
+      }
+      frame.contentWindow?.postMessage({ type:'worker-studio-response', id:data.id, result }, location.origin);
+    });
+    frame.src = '/worker-studio/index.html';
+    document.body.append(frame);
+  }, { language, mode, denied, labels:messages.workerPlatform, adminLabels, first, second });
+  return { frame:page.frameLocator('iframe'), labels:messages.workerAdmin, platform:messages.workerPlatform };
+}
+
+test('owner pages through jobs and confirms pause and release', async ({ page }) => {
+  const { frame, labels, platform } = await openAdmin(page, 'en', 'light');
+  await expect(frame.getByRole('heading', { name:labels.title })).toBeVisible();
+  await expect(frame.getByText('Tasks', { exact:true }).filter({ visible:true })).toBeVisible();
+  await frame.getByRole('button', { name:labels.next }).click();
+  await expect(frame.getByText(labels.privateWorker).filter({ visible:true })).toBeVisible();
+  await frame.getByRole('button', { name:labels.release }).click();
+  await expect(frame.getByRole('alertdialog')).toBeVisible();
+  await frame.getByRole('button', { name:labels.confirm }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-last-action', 'release');
+  await frame.getByRole('button', { name:labels.previous }).click();
+  await frame.getByRole('button', { name:platform.pause }).click();
+  await frame.getByRole('button', { name:labels.confirm }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-last-action', 'pause');
+  await expect(frame.getByText(labels.blocked).filter({ visible:true })).toBeVisible();
+});
+
+test('Persian dark mode uses RTL and denied users see no controls', async ({ page }) => {
+  await page.setViewportSize({ width:390, height:800 });
+  const { frame, labels } = await openAdmin(page, 'fa', 'dark', true);
+  await expect(frame.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(frame.getByText(labels.accessDenied)).toBeVisible();
+  await expect(frame.getByRole('button', { name:labels.confirm })).toHaveCount(0);
+});
+
+test('Persian owner view renders on a narrow screen', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width:390, height:800 });
+  const { frame, labels, platform } = await openAdmin(page, 'fa', 'dark');
+  await expect(frame.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(frame.getByRole('heading', { name:labels.title })).toBeVisible();
+  const pause = frame.getByRole('button', { name:platform.pause });
+  await expect(pause).toBeVisible();
+  expect((await pause.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await page.screenshot({ path:testInfo.outputPath('persian-dark.png') });
+});

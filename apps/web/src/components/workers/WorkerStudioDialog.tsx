@@ -153,8 +153,8 @@ export function WorkerStudioDialog({ workspaceId, onManageAI }: { workspaceId: s
       labels:Object.fromEntries(labels.map(key => [key,latest.current.t('workerPlatform.' + key)])),
       adminLabels:{
         ...Object.fromEntries(adminLabels.map(key => [key, latest.current.t('workerAdmin.' + key)])),
-        ...Object.fromEntries(['running','completed','uncertain','unknown'].map(key => [key, latest.current.t('workerHistory.' + key)])),
-        ...Object.fromEntries(['active','paused','jobError'].map(key => [key, latest.current.t('workerSettings.' + key)])),
+        ...Object.fromEntries(['running','completed','uncertain','unknown','worker','status'].map(key => [key, latest.current.t('workerHistory.' + key)])),
+        ...Object.fromEntries(['active','paused','jobError','manage'].map(key => [key, latest.current.t('workerSettings.' + key)])),
       },
     },location.origin);
     const receive = (event: MessageEvent<unknown>) => {

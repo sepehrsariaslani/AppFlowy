@@ -16,6 +16,14 @@ body { font-family: Peyda, var(--font-family-body, sans-serif); color: var(--col
 .worker-source textarea { direction: ltr; text-align: left; font-family: monospace; }
 .worker-result { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22rem; overflow: auto; }
 .worker-studio { max-width: 70rem; margin-inline: auto; }
+.worker-admin-mobile { display: none; }
+@media (max-width: 600px) {
+  .worker-admin-desktop { display: none; }
+  .worker-admin-mobile { display: block; }
+  .worker-admin-job { border-block-start: 1px solid var(--color-border); padding-block: 0.75rem; }
+  .worker-admin-mobile button, .worker-admin-pagination button { min-height: 44px; }
+  .worker-admin-pagination { flex-wrap: wrap; }
+}
 .worker-studio chatgpt-model-selector {
   --fill-theme-thick: var(--color-accent);
   --fill-theme-thick-hover: var(--color-accent);
