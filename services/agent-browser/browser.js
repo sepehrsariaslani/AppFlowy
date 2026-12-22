@@ -4,7 +4,7 @@ import { createInterface } from 'node:readline';
 
 const send=value=>process.stdout.write(JSON.stringify(value)+'\n');
 const pending=new Map();
-let sequence=0, browser, context, page, mode, origins=[], targets=new Map(), ready=false;
+let sequence=0, browser, context, page, mode, origins=[], redactions=[], targets=new Map(), ready=false;
 const origin=value=>{ try { const u=new URL(value); return u.protocol==='https:' ? u.origin : ''; } catch { return ''; } };
 function request(frame) {
   const id=++sequence;
@@ -17,9 +17,11 @@ function request(frame) {
 async function initialize(msg) {
   mode=msg.mode; origins=msg.origins;
   if (!['login','agent'].includes(mode) || !Array.isArray(origins) || !origins.includes(msg.site)) throw new Error();
+  redactions=Array.isArray(msg.state?.redactions)
+    ? msg.state.redactions.filter(v=>typeof v==='string' && v.length>0 && v.length<=2000).slice(0,100) : [];
   browser=await chromium.launch({headless:true,...(process.env.AGENT_BROWSER_CHROMIUM ? {executablePath:process.env.AGENT_BROWSER_CHROMIUM} : {}),args:['--disable-background-networking','--disable-sync','--disable-extensions']});
   context=await browser.newContext({viewport:{width:1280,height:800},serviceWorkers:'block',acceptDownloads:false,
-    ...(msg.state ? {storageState:msg.state} : {})});
+    ...(msg.state ? {storageState:{cookies:msg.state.cookies,origins:msg.state.origins}} : {})});
   await context.route('**/*',async route=>{
     const req=route.request();
     if (!origins.includes(origin(req.url()))) { await route.abort().catch(()=>{}); return; }
@@ -39,8 +41,9 @@ async function initialize(msg) {
 const secretSelector='input[type=password],input[autocomplete*=password i],input[autocomplete*=cc- i],input[autocomplete=one-time-code i],input[name*=password i],input[name*=token i],input[name*=secret i],input[name*=card i]';
 async function snapshot() {
   const state=await context.storageState();
-  const secrets=[...state.cookies.map(c=>c.value),...state.origins.flatMap(o=>o.localStorage.map(v=>v.value))]
-    .filter(v=>typeof v==='string' && v.length>=4).sort((a,b)=>b.length-a.length);
+  const fieldSecrets=await page.locator(secretSelector).evaluateAll(fields=>fields.map(field=>field.value).filter(Boolean));
+  const secrets=[...redactions,...fieldSecrets,...state.cookies.map(c=>c.value),...state.origins.flatMap(o=>o.localStorage.map(v=>v.value))]
+    .filter(v=>typeof v==='string' && v.length>0).sort((a,b)=>b.length-a.length);
   const redact=value=>{
     let text=String(value ?? '');
     for (const secret of secrets) text=text.split(secret).join('[redacted]');
@@ -80,11 +83,15 @@ async function action(msg) {
     const state=await context.storageState();
     state.origins=state.origins.filter(o=>origins.includes(o.origin));
     state.cookies=state.cookies.filter(c=>origins.some(o=>new URL(o).hostname===c.domain.replace(/^\./,'')));
-    return state;
+    return {...state,redactions};
   }
   if (msg.type==='input' && mode==='login') {
     if (msg.typeOf==='click') await page.mouse.click(msg.x,msg.y);
-    else if (msg.typeOf==='text') await page.keyboard.insertText(msg.text);
+    else if (msg.typeOf==='text') {
+      if (typeof msg.text!=='string' || msg.text.length>2000 || redactions.length>=100) throw new Error();
+      if (msg.text && !redactions.includes(msg.text)) redactions.push(msg.text);
+      await page.keyboard.insertText(msg.text);
+    }
     else if (msg.typeOf==='key') await page.keyboard.press(msg.text);
     else throw new Error();
     return {ok:true};

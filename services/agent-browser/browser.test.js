@@ -21,7 +21,7 @@ test('browser separates manual session state from agent snapshots', {skip:!execu
     createInterface({input:child.stdout}).on('line',line=>{
       const msg=JSON.parse(line);
       if (msg.type==='request') {
-        const html='<html><body><h1>Account</h1><input type="password"><button>Continue</button><p>private-cookie-value</p></body></html>';
+        const html='<html><body><h1>Account</h1><input type="password"><button>Continue</button><p>private-cookie-value manual-secret</p></body></html>';
         send({type:'network',id:msg.id,result:{status:200,headers:{'content-type':'text/html','set-cookie':'session=private-cookie-value; Path=/; Secure; HttpOnly'},
           body:Buffer.from(html).toString('base64')}});
       } else {
@@ -36,14 +36,17 @@ test('browser separates manual session state from agent snapshots', {skip:!execu
   const login=launch();
   await login.call({type:'init',mode:'login',site:'https://example.com',origins:['https://example.com']});
   assert.match((await login.call({type:'frame',id:1})).result.frame,/^data:image\/png;base64,/);
+  await login.call({type:'input',id:6,typeOf:'text',text:'manual-secret'});
   const state=(await login.call({type:'state',id:2})).result;
   assert.equal(state.cookies[0].value,'private-cookie-value');
+  assert.deepEqual(state.redactions,['manual-secret']);
   await login.stop();
   const agent=launch();
   await agent.call({type:'init',mode:'agent',site:'https://example.com',origins:['https://example.com'],state});
   const result=(await agent.call({type:'action',id:3,action:'read',target:'',text:''})).result;
   assert.match(result.text,/Account/);
   assert.ok(!JSON.stringify(result).includes('private-cookie-value'));
+  assert.ok(!JSON.stringify(result).includes('manual-secret'));
   assert.ok(!result.targets.some(x=>x.label.toLowerCase().includes('password')));
   await assert.rejects(agent.call({type:'state',id:4}));
   await assert.rejects(agent.call({type:'frame',id:5}));
