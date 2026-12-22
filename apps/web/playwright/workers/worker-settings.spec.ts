@@ -11,6 +11,8 @@ const jobId = '99999999-9999-4999-8999-999999999999';
 
 async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark', sharing?:'owner'|'connect',legacySecrets=false,customOAuth=false,definitionFailure=false,rateLimited=false,managedFixture=false,typeChangeFixture=false,removalFixture=false,shell=false,typeDataFixture:false|'url'|'number'|'checkbox'|'date'|'select'|'multi_select'=false,publishFixture=false,publicationFailure=false,restoreFailure=false) {
   const projectRequests:Array<{path:string;body:unknown}> = [];
+  const workerRestoreRequests:Array<unknown> = [];
+  let workerVersion=2, failWorkerRestore=restoreFailure;
   const publishRequests:Array<{method:string;body:unknown}> = [];
   let publishCredential:{id:string;name:string;created_at:string;expires_at:string;revoked_at:string|null}|undefined;
   const syncRequests:Array<{path:string;body:unknown}> = [];
@@ -83,7 +85,7 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
     }
     let body: unknown = [];
     if (path === 'workers/definitions' && route.request().method() === 'GET') body = [
-      { id:workerId, name:'Alpha', kind:'tool', current_version:2, can_manage:sharing!=='connect', shared:false, source_shared:false,
+      { id:workerId, name:'Alpha', kind:'tool', current_version:workerVersion, can_manage:sharing!=='connect', shared:false, source_shared:false,
         is_owner:sharing!=='connect',can_read_source:sharing!=='connect' },
       ...(created ? [{id:syncId,name:created.name,kind:created.kind,current_version:1,can_manage:true,is_owner:true}] : []),
       ...(managedFixture ? [{id:syncId,name:'CRM · sync',kind:'sync',current_version:1,can_manage:true,is_owner:true,
@@ -181,6 +183,16 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
       if (path.endsWith('/cycles')) body=[{binding:'source',database_id:databaseId,phase:'pages',pages:'2',version:'1',updated_at:'2026-12-22T00:00:00Z'}];
       else { syncRequests.push({path,body:route.request().postDataJSON()}); body={ok:true}; }
     }
+    if (path === 'workers/definitions/' + workerId + '/rollback') {
+      const input=route.request().postDataJSON() as {version:number};
+
+      workerRestoreRequests.push(input);
+      if (failWorkerRestore) {
+        failWorkerRestore=false;
+        return route.fulfill({status:503,json:{error:'unavailable'}});
+      }
+      workerVersion=input.version; body={id:workerId,version:workerVersion};
+    }
     if (path === 'workers/definitions/' + workerId) {
       if (route.request().method()==='GET' && failDefinition) {
         failDefinition=false;
@@ -189,7 +201,7 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
       if (route.request().method()==='PUT') {
         oauthRequests.push({path,body:route.request().postDataJSON()}); body={id:workerId,version:3};
       } else body = {
-        version:2, canManage:true, manifest:{ name:'Alpha', kind:'tool', entry:'index.ts', databases:{}, secrets:[],
+        version:workerVersion, canManage:true, manifest:{ name:workerVersion===1 ? 'Restored Alpha' : 'Alpha', kind:'tool', entry:'index.ts', databases:{}, secrets:[],
           origins:customOAuth ? ['https://api.example.com'] : [], oauth:customOAuth ? ['example'] : [],
           ...(customOAuth ? {oauthProviders:{example:{authorizationUrl:'https://identity.example.com/authorize',
             tokenUrl:'https://identity.example.com/token',clientIdSecret:'CLIENT_ID',clientSecret:'CLIENT_SECRET',
@@ -278,7 +290,7 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
       await page.locator('#root > *').first().waitFor({state:'attached',timeout:60000});
     }
   }
-    return { projectRequests,publishRequests,syncRequests,sharingRequests,secretRequests,oauthRequests,managedRequests,
+    return { projectRequests,workerRestoreRequests,publishRequests,syncRequests,sharingRequests,secretRequests,oauthRequests,managedRequests,
     completeOAuth:()=>{connected=true;} };
 }
 
@@ -816,7 +828,7 @@ for (const locale of ['en','fa'] as const) test('shows worker publication histor
     await expect(frame.getByText('بازگردانی شد',{exact:false})).toBeVisible();
     await frame.getByRole('button',{name:'نمایش رویدادهای قدیمی‌تر'}).click();
   }
-  await expect(frame.getByText(fa ? 'منتشر شد' : 'Published',{exact:false})).toBeVisible();
+  await expect(frame.getByText(fa ? /^منتشر شد/ : /^Published/)).toBeVisible();
 });
 
 for (const locale of ['en','fa'] as const) test('restores a project release from history in '+locale,async({page})=>{
@@ -853,4 +865,35 @@ for (const locale of ['en','fa'] as const) test('restores a project release from
   if (fa) expect(projectRequests[1].body).toEqual(projectRequests[0].body);
   await frame.getByRole('link',{name:fa ? 'تنظیمات' : 'Settings',exact:true}).click();
   await expect(draft).toHaveValue(fa ? 'CRM draft' : 'Restored CRM');
+});
+
+for (const locale of ['en','fa'] as const) test('restores a standalone worker from history in '+locale,async({page})=>{
+  test.setTimeout(420_000);
+  const fa=locale==='fa';
+  const {workerRestoreRequests}=await openSettings(page,locale,fa ? 'dark' : 'light',undefined,
+    false,false,false,false,false,false,false,false,false,false,false,fa);
+
+  await page.getByRole('button',{name:fa ? 'تنظیمات Alpha' : 'Settings for Alpha'}).click({timeout:240000});
+  const frame=page.frameLocator(fa ? 'iframe[title="استودیوی ورکر"]:visible' : 'iframe[title="Worker Studio"]:visible');
+  const draft=frame.getByRole('textbox',{name:fa ? 'نام ورکر' : 'Worker name'});
+
+  if (fa) await draft.fill('Alpha draft');
+  await frame.getByRole('link',{name:fa ? 'اجرا و کارها' : 'Execution and jobs'}).click();
+  const restore=frame.getByRole('button',{name:fa ? /بازگردانی نسخه · ۱/ : /Restore version · 1/});
+  const confirm=frame.getByRole('button',{name:fa ? 'تأیید' : 'Confirm',exact:true});
+
+  await restore.click();
+  await frame.getByRole('button',{name:fa ? 'انصراف' : 'Cancel',exact:true}).click();
+  expect(workerRestoreRequests).toHaveLength(0);
+  await restore.click();await confirm.click();
+  if (fa) {
+    await expect(frame.getByText('بازگردانی ورکر ممکن نشد.',{exact:false})).toBeVisible();
+    await restore.click();await confirm.click();
+  }
+  await expect(frame.getByText(fa ? 'نسخهٔ انتخاب‌شده فعال شد.' : 'The selected version is now active.')).toBeVisible();
+  expect(workerRestoreRequests).toHaveLength(fa ? 2 : 1);
+  expect(workerRestoreRequests[0]).toMatchObject({version:1,expectedVersion:2,idempotencyKey:expect.any(String)});
+  if (fa) expect(workerRestoreRequests[1]).toEqual(workerRestoreRequests[0]);
+  await frame.getByRole('link',{name:fa ? 'تنظیمات' : 'Settings',exact:true}).click();
+  await expect(draft).toHaveValue(fa ? 'Alpha draft' : 'Restored Alpha');
 });

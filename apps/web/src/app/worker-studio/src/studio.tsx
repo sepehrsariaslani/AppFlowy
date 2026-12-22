@@ -175,6 +175,7 @@ export function Studio({ init }: { init: StudioInit }) {
   const [capabilitySettings,setCapabilitySettings] = useState(true);
   const [showCode,setShowCode] = useState(false);
   const projectOperation = useRef<{ signature:string; key:string } | undefined>(undefined);
+  const workerRestoreOperation = useRef<{ signature:string; key:string } | undefined>(undefined);
   const [selected,setSelected] = useState('');
   const [kind,setKind] = useState('tool');
   const [version,setVersion] = useState(0);
@@ -259,8 +260,8 @@ export function Studio({ init }: { init: StudioInit }) {
   const [baseline,setBaseline] = useState(() => ({ source:pretty(starter()), prompt:'' }));
   const sourceDirty = source !== baseline.source;
   const dirty = sourceDirty || shareDirty || prompt !== baseline.prompt;
-  const editorSnapshot=useRef({projectId,source,prompt});
-  editorSnapshot.current={projectId,source,prompt};
+  const editorSnapshot=useRef({projectId,selected,source,prompt});
+  editorSnapshot.current={projectId,selected,source,prompt};
   useEffect(() => {
     if (init.workspaceSettings) parent.postMessage({ type:'worker-studio-dirty', dirty }, location.origin);
   }, [dirty, init.workspaceSettings]);
@@ -566,6 +567,36 @@ export function Studio({ init }: { init: StudioInit }) {
     });
     return restored;
   };
+  const restoreWorkerVersion=async(target:number)=>{
+    let restored=false;
+    const preserveDraft=sourceDirty || prompt!==baseline.prompt;
+
+    await run(async()=>{
+      if (!selected || !Number.isSafeInteger(target) || target<1) throw new Error();
+      const signature=JSON.stringify({selected,version,restore:target});
+
+      if (workerRestoreOperation.current?.signature!==signature)
+        workerRestoreOperation.current={signature,key:crypto.randomUUID()};
+      await rpc('rollback',{id:selected,version:target,expectedVersion:version,
+        idempotencyKey:workerRestoreOperation.current.key});
+      restored=true;
+      if (workerRestoreOperation.current?.signature===signature) workerRestoreOperation.current=undefined;
+      if (editorSnapshot.current.selected===selected) {
+        setVersion(target);
+        const saved=await rpc('get',{id:selected}) as {version:number;manifest:unknown;files:unknown};
+        const next=pretty({manifest:saved.manifest,files:saved.files});
+
+        if (editorSnapshot.current.selected===selected) {
+          setVersion(saved.version);
+          if (!preserveDraft && editorSnapshot.current.source===source && editorSnapshot.current.prompt===prompt) {
+            setSource(next);setBaseline({source:next,prompt});
+          } else setBaseline({source:next,prompt:baseline.prompt});
+        }
+      }
+      await refresh();
+    });
+    return restored;
+  };
   const show = (operation: string, value?: unknown) => run(async () => { setOutput(pretty(await rpc(operation,value))); });
   const secretScopes:SecretScope[]=[
     ...projects.filter(item=>item.is_owner).map(item=>({kind:'project' as const,id:item.id,name:item.name+' · '+pl('project')})),
@@ -774,11 +805,7 @@ export function Studio({ init }: { init: StudioInit }) {
             if (projectMode) {
               void restoreProjectVersion(Number(rollback)); return;
             }
-            void run(async () => {
-              await rpc('rollback',{ id:selected,version:Number(rollback),expectedVersion:version }); await refresh();
-              const r = await rpc('get',{id:selected}) as {version:number;manifest:unknown;files:unknown};
-              setVersion(r.version); setSource(pretty({manifest:r.manifest,files:r.files}));
-            });
+            if (window.confirm(pl('workerRestoreNotice'))) void restoreWorkerVersion(Number(rollback));
           }} />
         </HStack>}
       </VStack></Card>
@@ -866,6 +893,7 @@ export function Studio({ init }: { init: StudioInit }) {
       </VStack>}
       {selected && selectedDefinition?.can_manage && !selectedDefinition.project_id &&
         <WorkerPublicationHistory key={selected} id={selected} version={version} language={init.language} request={rpc}
+          onRestore={restoreWorkerVersion}
           l={key=>init.projectLabels?.[key] || init.labels[key] || key} />}
       {connectionOnly && <Card><VStack gap={3}>
         <Text>{pl('connectionNotice')}</Text>

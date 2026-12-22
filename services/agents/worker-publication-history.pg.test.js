@@ -45,7 +45,14 @@ test('standalone publications and restores record authorized, idempotent history
       await pool.query(`ALTER TABLE hambaft_workers.worker_publication_events DROP CONSTRAINT ${constraint}`);
     }
     assert.equal((await call(owner,path,'GET')).version,2);
-    await call(manager,[...path,'rollback'],'POST',{version:1,expectedVersion:2});
+    const workerRestore={version:1,expectedVersion:2,idempotencyKey:randomUUID()};
+    const workerRestored=await call(manager,[...path,'rollback'],'POST',workerRestore);
+    assert.deepEqual(workerRestored,{id:first.id,version:1});
+    assert.deepEqual(await call(manager,[...path,'rollback'],'POST',workerRestore),workerRestored);
+    await assert.rejects(call(manager,[...path,'rollback'],'POST',{...workerRestore,version:2}),
+      {code:'worker_conflict'});
+    await assert.rejects(call(manager,[...path,'rollback'],'POST',{...workerRestore,idempotencyKey:randomUUID()}),
+      {code:'worker_conflict'});
     const events=await call(owner,[...path,'publications'],'GET');
     assert.deepEqual(events.map(e=>[e.action,e.version,e.previous_version,e.actor_id]),[
       ['restore',1,2,manager.user],['publish',2,1,manager.user],['publish',1,null,owner.user],
@@ -55,6 +62,7 @@ test('standalone publications and restores record authorized, idempotent history
     await pool.query('DELETE FROM hambaft_workers.worker_member_grants WHERE worker_id=$1 AND user_id=$2',
       [first.id,manager.user]);
     await assert.rejects(call(manager,[...path,'publications'],'GET'));
+    await assert.rejects(call(manager,[...path,'rollback'],'POST',workerRestore));
     await assert.rejects(call(manager,[...path,'rollback'],'POST',{version:2,expectedVersion:1}));
     assert.equal((await call(owner,[...path,'publications'],'GET')).length,3);
     await pool.query(`INSERT INTO hambaft_workers.worker_publication_events

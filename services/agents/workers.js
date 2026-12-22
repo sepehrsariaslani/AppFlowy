@@ -942,20 +942,29 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
     if (resource === 'definitions' && id && action === 'rollback' && method === 'POST') {
       const old = await manageable(p,id,versionValue(input.version));
       const current = await manageable(p,id);
-      if (current.project_id || input.expectedVersion !== current.version) conflict();
+      if (current.project_id) conflict();
+      const expectedVersion=versionValue(input.expectedVersion);
       const client=await pool.connect();
       try {
         await client.query('BEGIN');
         const locked=await lockManageable(client,p,id);
-        if (locked.current_version!==current.version) conflict();
+        const prior=await priorOperation(client,p,'worker-restore',input.idempotencyKey,
+          {id,version:old.version,expectedVersion});
+        if (prior?.result) {
+          await client.query('COMMIT');
+          return prior.result;
+        }
+        if (locked.current_version!==current.version || expectedVersion!==current.version) conflict();
         const oauthChanged=!isDeepStrictEqual(current.manifest.oauthProviders ?? {},old.manifest.oauthProviders ?? {});
         if (oauthChanged && locked.owner_id!==p.user) denied();
         if (oauthChanged) await oauth.invalidate(client,p.workspace,id);
         await client.query(`UPDATE hambaft_workers.definitions SET current_version=$2,name=$3,kind=$4 WHERE id=$1`,
           [id,old.version,old.manifest.name,old.manifest.kind]);
         await recordPublication(client,p,id,'restore',old.version,current.version,old.digest);
+        const result={ id, version:old.version };
+        await rememberOperation(client,p,'worker-restore',input.idempotencyKey,prior,result);
         await client.query('COMMIT');
-        return { id, version:old.version };
+        return result;
       } catch (error) { await client.query('ROLLBACK'); throw error; }
       finally { client.release(); }
     }

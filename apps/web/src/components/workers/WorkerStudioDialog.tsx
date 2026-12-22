@@ -72,6 +72,7 @@ const projectLabels = [
   'publishChannelCi','publishChannelSession','publishActor',
   'workerPublicationHistory','workerPublicationNotice','workerPublicationError','workerPublicationEmpty',
   'workerPublicationPublish','workerPublicationRestore','workerPublicationPrevious','workerPublicationActor',
+  'workerRestoreNotice','workerRestoreError','workerRestoreSuccess',
   'publicationLoadMore','publicationMoreError',
   'publishAuditRestore','publishAuditRestoreNotice','publishAuditRestoreError','publishAuditRestored',
   'publishAuditActionPublish','publishAuditActionRestore','publishAuditActionUnknown',
@@ -208,7 +209,8 @@ async function studioRequest(workspace: string, operation: string, value: unknow
     }
 
     case 'shareSource': return call('definitions/' + id(v.id) + '/share-source','POST',{ shared:v.shared });
-    case 'rollback': return call('definitions/' + id(v.id) + '/rollback','POST',{ version:v.version,expectedVersion:v.expectedVersion });
+    case 'rollback': return call('definitions/' + id(v.id) + '/rollback','POST',{ version:v.version,expectedVersion:v.expectedVersion,
+      ...(v.idempotencyKey===undefined ? {} : {idempotencyKey:id(v.idempotencyKey)}) });
     case 'run': return call('run/' + id(v.id),'POST',{ version:v.version,bindings:v.bindings,input:v.input });
     case 'runs': return call('runs');
     case 'jobs': return call('jobs');
