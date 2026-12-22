@@ -72,6 +72,7 @@ const projectLabels = [
   'publishChannelCi','publishChannelSession','publishActor',
   'workerPublicationHistory','workerPublicationNotice','workerPublicationError','workerPublicationEmpty',
   'workerPublicationPublish','workerPublicationRestore','workerPublicationPrevious','workerPublicationActor',
+  'publicationLoadMore','publicationMoreError',
   'newProject','project','capability','projectNotice','projectListError','projectConflict','entryFile',
   'removeCapability','removeNotice','capabilityKey','newCapabilityKind','addCapability','invalidEdit',
   'sourceFile','sourceCode','newFile','addFile','visualEditor','advancedEditor',
@@ -114,6 +115,12 @@ const name = (value: unknown) => {
   return value;
 };
 
+const publicationQuery = (before: unknown, paged=false) => {
+  if (before !== undefined && (typeof before !== 'string' || !/^[1-9]\d{0,18}$/.test(before))) throw new Error();
+  if (paged) return '?page=1' + (before === undefined ? '' : '&before=' + before);
+  return before === undefined ? '' : '?before=' + before;
+};
+
 function boundedRequest<T>(request: (signal: AbortSignal) => Promise<T>, timeoutMs: number): Promise<T> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout>;
@@ -152,8 +159,8 @@ async function studioRequest(workspace: string, operation: string, value: unknow
     case 'list': return call('definitions');
     case 'projectList': return call('projects');
     case 'projectGet': return call('projects/' + id(v.id));
-    case 'workerPublicationHistory': return call('definitions/' + id(v.id) + '/publications');
-    case 'projectPublishCredentials': return call('projects/' + id(v.id) + '/publish-credentials');
+    case 'workerPublicationHistory': return call('definitions/' + id(v.id) + '/publications' + publicationQuery(v.before,true));
+    case 'projectPublishCredentials': return call('projects/' + id(v.id) + '/publish-credentials' + publicationQuery(v.before));
     case 'projectCreatePublishCredential': return call('projects/' + id(v.id) + '/publish-credentials','POST',{
       name:v.name,days:v.days,confirm:v.confirm===true,
     });

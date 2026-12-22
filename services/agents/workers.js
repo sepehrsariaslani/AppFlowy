@@ -20,6 +20,7 @@ import { makeWorkerAdmin } from './worker-admin.js';
 import { makeWorkerPolicy } from './worker-policy.js';
 import { makeWorkerProjects } from './worker-projects.js';
 import { makeWorkerPublishCredentials } from './worker-publish-credentials.js';
+import { PUBLICATION_PAGE_SIZE, publicationCursor, publicationPage } from './worker-publication-page.js';
 import { makeWorkerSharing } from './worker-sharing.js';
 import { makeWorkerWebhooks } from './worker-webhooks.js';
 import { makeWorkerSecrets } from './worker-secrets.js';
@@ -242,15 +243,20 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       (workspace_id,worker_id,actor_id,action,version,previous_version,digest) VALUES($1,$2,$3,$4,$5,$6,$7)`,
     [p.workspace,workerId,p.user,action,version,previousVersion,digest]);
   }
-  async function publicationHistory(p,id) {
+  async function publicationHistory(p,id,input={}) {
     const worker=await manageable(p,id);
     if (worker.project_id) conflict();
-    return (await pool.query(`SELECT e.id::text,e.actor_id,e.action,e.version,e.previous_version,e.digest,e.created_at
+    if (input.page!==undefined && input.page!=='1') invalid();
+    const before=publicationCursor(input.before,9223372036854775807n);
+    const rows=(await pool.query(`SELECT e.id::text,e.actor_id,e.action,e.version,e.previous_version,e.digest,e.created_at
       FROM hambaft_workers.worker_publication_events e JOIN hambaft_workers.definitions d
       ON d.id=e.worker_id AND d.workspace_id=e.workspace_id
       LEFT JOIN hambaft_workers.worker_member_grants g ON g.worker_id=d.id AND g.user_id=$3
       WHERE e.workspace_id=$1 AND e.worker_id=$2 AND (d.owner_id=$3 OR g.level='manage')
-      ORDER BY e.id DESC LIMIT 50`,[p.workspace,id,p.user])).rows;
+      AND ($4::bigint IS NULL OR e.id<$4::bigint)
+      ORDER BY e.id DESC LIMIT ${PUBLICATION_PAGE_SIZE+1}`,[p.workspace,id,p.user,before])).rows;
+    const page=publicationPage(rows,'id');
+    return input.page==='1' || before!==null ? page : page.events;
   }
   async function publish(p,input,id) {
     const pkg = packageValue(input);
@@ -798,7 +804,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
     if (resource === 'projects' && id && route.length === 2 && method === 'PUT') return projects.publish(p,input,id);
     if (resource === 'projects' && id && action === 'summary' && route.length===3 && method==='GET') return projects.summary(p,id);
     if (resource === 'projects' && id && action === 'publish-credentials') {
-      if (route.length===3 && method==='GET') return publishCredentials.list(p,id);
+      if (route.length===3 && method==='GET') return publishCredentials.list(p,id,input);
       if (route.length===3 && method==='POST') return publishCredentials.create(p,id,input);
       if (route.length===4 && method==='DELETE') return publishCredentials.revoke(p,id,route[3],input);
     }
@@ -911,7 +917,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
         canManage:canManage(p,def), isOwner:def.owner_id===p.user, digest:def.digest, projectId:def.project_id ?? null };
     }
     if (resource === 'definitions' && id && action === 'publications' && route.length===3 && method==='GET')
-      return publicationHistory(p,id);
+      return publicationHistory(p,id,input);
     if (resource === 'definitions' && id && action === 'members' && ['GET','POST'].includes(method))
       return method==='GET' ? sharing.get(p,'worker',id) : sharing.set(p,'worker',id,input);
     if (resource === 'projects' && id && action === 'members' && ['GET','POST'].includes(method))

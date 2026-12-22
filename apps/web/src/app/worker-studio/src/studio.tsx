@@ -969,7 +969,7 @@ export function Studio({ init }: { init: StudioInit }) {
         l={key=>init.projectLabels?.[key] || init.labels[key] || key} />
       {projectMode && projectId && projects.find(item=>item.id===projectId)?.can_manage &&
         <PublishCredentials key={projectId} id={projectId} language={init.language} request={rpc}
-          l={key=>key.startsWith('publish') || key==='confirm' ? pl(key) : l(key)} />}
+          l={key=>key.startsWith('publish') || key.startsWith('publication') || key==='confirm' ? pl(key) : l(key)} />}
       <Card><VStack gap={3}>
         <Heading level={2}>{pl('oauthConnections')}</Heading>
         {connectionCapability?.oauth?.length ? <Selector label={l('provider')} value={provider}

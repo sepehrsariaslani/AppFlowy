@@ -9,7 +9,7 @@ const databaseId = '66666666-6666-4666-8666-666666666666';
 const deliveryId = '88888888-8888-4888-8888-888888888888';
 const jobId = '99999999-9999-4999-8999-999999999999';
 
-async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark', sharing?:'owner'|'connect',legacySecrets=false,customOAuth=false,definitionFailure=false,rateLimited=false,managedFixture=false,typeChangeFixture=false,removalFixture=false,shell=false,typeDataFixture:false|'url'|'number'|'checkbox'|'date'|'select'|'multi_select'=false,publishFixture=false) {
+async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark', sharing?:'owner'|'connect',legacySecrets=false,customOAuth=false,definitionFailure=false,rateLimited=false,managedFixture=false,typeChangeFixture=false,removalFixture=false,shell=false,typeDataFixture:false|'url'|'number'|'checkbox'|'date'|'select'|'multi_select'=false,publishFixture=false,publicationFailure=false) {
   const projectRequests:Array<{path:string;body:unknown}> = [];
   const publishRequests:Array<{method:string;body:unknown}> = [];
   let publishCredential:{id:string;name:string;created_at:string;expires_at:string;revoked_at:string|null}|undefined;
@@ -18,6 +18,7 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
   const secretRequests:Array<{path:string;method:string;body:unknown}> = [];
   const oauthRequests:Array<{path:string;body:unknown}> = [];
   const managedRequests:Array<{path:string;body:unknown}> = [];
+  let failOlderPublication=publicationFailure;
   const managedCapability={kind:'sync',entry:'sync.ts',databases:{source:'write'},
     sync:{binding:'source',mode:'incremental'},managedDatabases:{source:{type:'managed',initialTitle:'Contacts',
       primaryKeyProperty:'ID',schema:{properties:{Name:{type:'title'},ID:{type:'text'},Status:{type:typeDataFixture || 'checkbox',
@@ -72,7 +73,13 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
       <body id="body"><div id="root"></div><script type="module" src="/playwright/workers/worker-settings-harness.tsx"></script></body></html>`,
   }));
   await page.route('**/agent-api/**', async route => {
-    const path = new URL(route.request().url()).pathname.split('/').slice(4).join('/');
+    const url = new URL(route.request().url());
+    const path = url.pathname.split('/').slice(4).join('/');
+    if (failOlderPublication && path==='workers/definitions/'+workerId+'/publications' && url.searchParams.has('before')) {
+      failOlderPublication=false;
+      await route.fulfill({status:503,json:{error:'unavailable'}});
+      return;
+    }
     let body: unknown = [];
     if (path === 'workers/definitions' && route.request().method() === 'GET') body = [
       { id:workerId, name:'Alpha', kind:'tool', current_version:2, can_manage:sharing!=='connect', shared:false, source_shared:false,
@@ -82,10 +89,11 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
         can_read_source:true,project_id:projectId,project_name:'CRM',project_version:1,
         has_controlled_databases:managedRows.some(row=>row.controlled),manifest:managedCapability}] : []),
     ];
-    if (path === 'workers/definitions/' + workerId + '/publications') body = [{
-      id:'2',actor_id:workerId,action:'restore',version:1,previous_version:2,
-      digest:'a'.repeat(64),created_at:'2026-12-22T00:00:00Z',
-    }];
+    if (path === 'workers/definitions/' + workerId + '/publications') body = url.searchParams.has('before')
+      ? {events:[{id:'1',actor_id:workerId,action:'publish',version:2,previous_version:1,
+        digest:'b'.repeat(64),created_at:'2026-12-21T00:00:00Z'}],nextCursor:null}
+      : {events:[{id:'2',actor_id:workerId,action:'restore',version:1,previous_version:2,
+        digest:'a'.repeat(64),created_at:'2026-12-22T00:00:00Z'}],nextCursor:'2'};
     if (managedFixture && path.startsWith('workers/managed/'+syncId+'/')) {
       const action=path.split('/').at(-1);
       if (action==='status') body=managedRows;
@@ -221,8 +229,9 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
         if (publishCredential) publishCredential.revoked_at='2026-12-22T00:00:00Z';
         body={revoked:true};
       } else body={credentials:publishCredential ? [publishCredential] : [],events:[{
-        credential_id:null,actor_id:workerId,channel:'session',version:1,digest:'a'.repeat(64),created_at:'2026-12-22T00:00:00Z',
-      }]};
+        credential_id:null,actor_id:workerId,channel:'session',version:url.searchParams.has('before') ? 1 : 2,
+        digest:(url.searchParams.has('before') ? 'b' : 'a').repeat(64),created_at:'2026-12-22T00:00:00Z',
+      }],nextCursor:url.searchParams.has('before') ? null : '2'};
     }
     if (path === 'workers/projects/' + projectId && project)
       body = { id:projectId,version:1,currentVersion:1,capabilities,...project };
@@ -753,6 +762,8 @@ for (const locale of ['en','fa'] as const) test('manages scoped CI publishing cr
   await expect(frame.getByRole('heading',{name:fa ? 'اعتبارنامه‌های انتشار CI' : 'CI publishing credentials'})).toBeVisible();
   await expect(frame.getByRole('heading',{name:fa ? 'تاریخچهٔ انتشار پروژه' : 'Project publication history'})).toBeVisible();
   await expect(frame.getByText(fa ? 'شناسهٔ منتشرکننده' : 'Published by',{exact:false})).toBeVisible();
+  await frame.getByRole('button',{name:fa ? 'نمایش رویدادهای قدیمی‌تر' : 'Load older entries'}).click();
+  await expect(frame.getByText('b'.repeat(64))).toBeVisible();
   await frame.getByRole('textbox',{name:fa ? 'نام اعتبارنامه' : 'Credential name'}).fill('Release CI');
   await frame.getByRole('button',{name:fa ? 'ساخت اعتبارنامهٔ انتشار' : 'Create publishing credential'}).click();
   await frame.getByRole('button',{name:fa ? 'تأیید' : 'Confirm',exact:true}).click();
@@ -771,7 +782,7 @@ for (const locale of ['en','fa'] as const) test('shows worker publication histor
   test.setTimeout(420_000);
   const fa=locale==='fa';
 
-  await openSettings(page,locale,fa ? 'dark' : 'light');
+  await openSettings(page,locale,fa ? 'dark' : 'light',undefined,false,false,false,false,false,false,false,false,false,false,fa);
   await page.getByRole('button',{name:fa ? 'تنظیمات Alpha' : 'Settings for Alpha'}).click({timeout:240000});
   const frame=page.frameLocator(fa ? 'iframe[title="استودیوی ورکر"]:visible' : 'iframe[title="Worker Studio"]:visible');
 
@@ -779,4 +790,11 @@ for (const locale of ['en','fa'] as const) test('shows worker publication histor
   await expect(frame.getByRole('heading',{name:fa ? 'تاریخچهٔ انتشار ورکر' : 'Worker publication history'})).toBeVisible();
   await expect(frame.getByText(fa ? 'بازگردانی شد' : 'Restored',{exact:false})).toBeVisible();
   await expect(frame.getByText(fa ? 'شناسهٔ انجام‌دهنده' : 'Performed by',{exact:false})).toBeVisible();
+  await frame.getByRole('button',{name:fa ? 'نمایش رویدادهای قدیمی‌تر' : 'Load older entries'}).click();
+  if (fa) {
+    await expect(frame.getByText('بارگیری رویدادهای قدیمی‌تر ممکن نشد. دوباره تلاش کنید.')).toBeVisible();
+    await expect(frame.getByText('بازگردانی شد',{exact:false})).toBeVisible();
+    await frame.getByRole('button',{name:'نمایش رویدادهای قدیمی‌تر'}).click();
+  }
+  await expect(frame.getByText(fa ? 'منتشر شد' : 'Published',{exact:false})).toBeVisible();
 });

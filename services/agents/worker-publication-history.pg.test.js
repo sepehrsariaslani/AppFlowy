@@ -57,15 +57,50 @@ test('standalone publications and restores record authorized, idempotent history
     await assert.rejects(call(manager,[...path,'publications'],'GET'));
     await assert.rejects(call(manager,[...path,'rollback'],'POST',{version:2,expectedVersion:1}));
     assert.equal((await call(owner,[...path,'publications'],'GET')).length,3);
+    await pool.query(`INSERT INTO hambaft_workers.worker_publication_events
+      (workspace_id,worker_id,actor_id,action,version,previous_version,digest)
+      SELECT $1,$2,$3,'restore',1,1,$4 FROM generate_series(1,52)`,
+    [owner.workspace,first.id,owner.user,first.digest]);
+    const firstPage=await call(owner,[...path,'publications'],'GET',{page:'1'});
+    assert.equal(firstPage.events.length,50);
+    assert.equal(firstPage.nextCursor,firstPage.events.at(-1).id);
+    const lastPage=await call(owner,[...path,'publications'],'GET',{page:'1',before:firstPage.nextCursor});
+    assert.equal(lastPage.events.length,5);
+    assert.equal(lastPage.nextCursor,null);
+    const ids=[...firstPage.events,...lastPage.events].map(e=>BigInt(e.id));
+    assert.equal(new Set(ids).size,55);
+    assert.ok(ids.every((value,index)=>!index || ids[index-1]>value));
+    await assert.rejects(call(owner,[...path,'publications'],'GET',{page:'1',before:'9223372036854775808'}),
+      {code:'invalid_worker'});
+    await assert.rejects(call(owner,[...path,'publications'],'GET',{page:'invalid'}),{code:'invalid_worker'});
+    await assert.rejects(call(manager,[...path,'publications'],'GET',{page:'1',before:firstPage.nextCursor}));
+    assert.equal((await call(owner,[...path,'publications'],'GET')).length,50);
     const project=await call(owner,['projects'],'POST',{
       manifest:{schemaVersion:2,name:'Project',capabilities:{lookup:{kind:'tool',entry:'index.ts'}}},
       files,idempotencyKey:randomUUID(),
     });
     await assert.rejects(call(owner,['definitions',project.capabilities.lookup.id,'publications'],'GET'),
       {code:'worker_conflict'});
+    await pool.query(`INSERT INTO hambaft_workers.project_versions(project_id,version,manifest,files,capabilities)
+      SELECT project_id,n,manifest,files,capabilities FROM hambaft_workers.project_versions
+      CROSS JOIN generate_series(2,53) n WHERE project_id=$1 AND version=1`,[project.id]);
+    await pool.query(`INSERT INTO hambaft_workers.project_publish_events
+      (workspace_id,project_id,credential_id,actor_id,channel,version,digest)
+      SELECT $1,$2,NULL,$3,'session',n,$4 FROM generate_series(2,53) n`,
+    [owner.workspace,project.id,owner.user,first.digest]);
+    const projectPath=['projects',project.id,'publish-credentials'];
+    const projectPage=await call(owner,projectPath,'GET');
+    assert.equal(projectPage.events.length,50);
+    const projectLast=await call(owner,projectPath,'GET',{before:projectPage.nextCursor});
+    assert.equal(projectLast.events.length,3);
+    assert.equal(projectLast.nextCursor,null);
+    assert.deepEqual([...projectPage.events,...projectLast.events].map(e=>e.version),
+      Array.from({length:53},(_,index)=>53-index));
+    await assert.rejects(call(owner,projectPath,'GET',{before:'2147483648'}),{code:'invalid_worker'});
+    await assert.rejects(call(viewer,projectPath,'GET',{before:projectPage.nextCursor}));
     await pool.query(`INSERT INTO hambaft_workers.workspace_policy(workspace_id,enabled,updated_by)
       VALUES($1,false,$2)`,[owner.workspace,owner.user]);
-    assert.equal((await call(owner,[...path,'publications'],'GET')).length,3);
+    assert.equal((await call(owner,[...path,'publications'],'GET',{page:'1'})).events.length,50);
     await assert.rejects(call(owner,path,'PUT',{...input,expectedVersion:1,idempotencyKey:randomUUID()}),
       {code:'worker_workspace_disabled'});
   } finally {await pool.end();}

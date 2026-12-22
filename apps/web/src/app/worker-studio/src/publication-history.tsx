@@ -4,33 +4,23 @@ import { Card } from '@astryxdesign/core/Card';
 import { List, ListItem } from '@astryxdesign/core/List';
 import { VStack } from '@astryxdesign/core/Stack';
 import { Heading, Text } from '@astryxdesign/core/Text';
-import { useEffect, useState } from 'react';
+import { isPublicationPage, usePublicationPages } from './publication-pages';
 
 type Publication = {
   id:string; actor_id:string; action:'publish'|'restore'; version:number;
   previous_version:number|null; digest:string; created_at:string;
 };
 type Request = (operation:string,value?:unknown)=>Promise<unknown>;
+type Page = {events:Publication[];nextCursor:string|null};
+const valid=(value:unknown):value is Page=>isPublicationPage(value);
+const eventKey=(event:Publication)=>event.id;
 
 export function WorkerPublicationHistory({id,version,language,request,l}: {
   id:string; version:number; language:'fa'|'en'; request:Request; l:(key:string)=>string;
 }) {
-  const [events,setEvents]=useState<Publication[]>();
-  const [failed,setFailed]=useState(false);
-  const [revision,setRevision]=useState(0);
-
-  useEffect(()=>{
-    let active=true;
-
-    setEvents(undefined);
-    setFailed(false);
-    void request('workerPublicationHistory',{id}).then(value=>{
-      if (!active) return;
-      if (!Array.isArray(value)) throw new Error();
-      setEvents(value as Publication[]);
-    }).catch(()=>{if (active) setFailed(true);});
-    return ()=>{active=false;};
-  },[id,version,revision,request]);
+  const {data,failed,moreError,loadingMore,refreshing,refresh,loadMore}=usePublicationPages<Page>(
+    id,'workerPublicationHistory',request,valid,eventKey,version);
+  const events=data?.events;
 
   const number=(value:number)=>new Intl.NumberFormat(language).format(value);
   const date=(value:string)=>{
@@ -58,6 +48,10 @@ export function WorkerPublicationHistory({id,version,language,request,l}: {
           <Text type='supporting' color='secondary'><bdi dir='ltr'>{event.digest}</bdi></Text>
         </VStack>} />)}
       </List>}
-    <Button variant='secondary' label={l('reload')} onClick={()=>setRevision(value=>value+1)} />
+    {data?.nextCursor && <Button variant='secondary' label={l('publicationLoadMore')} isDisabled={loadingMore || refreshing}
+      onClick={()=>{void loadMore();}} />}
+    {moreError && <Banner status='error' title={l('publicationMoreError')} />}
+    <Button variant='secondary' label={l('reload')} isDisabled={loadingMore || refreshing}
+      onClick={()=>{void refresh().catch(()=>{});}} />
   </VStack></Card>;
 }

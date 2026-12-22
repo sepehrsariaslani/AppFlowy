@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Problem, hash, random, requireId, uuid } from './security.js';
+import { PUBLICATION_PAGE_SIZE, publicationCursor, publicationPage } from './worker-publication-page.js';
 
 const denied = () => { throw new Problem(403,'worker_denied'); };
 const invalid = () => { throw new Problem(400,'invalid_worker'); };
@@ -14,15 +15,17 @@ export function makeWorkerPublishCredentials({pool,auth,policy,sharing,projects}
     return project;
   }
 
-  async function list(p,id) {
+  async function list(p,id,input={}) {
     await requireManager(p,id);
+    const before=publicationCursor(input.before,2147483647n);
     const credentials=(await pool.query(`SELECT id,name,user_id,created_at,expires_at,revoked_at
       FROM hambaft_workers.project_publish_credentials WHERE workspace_id=$1 AND project_id=$2
       ORDER BY (revoked_at IS NULL AND expires_at>now()) DESC,created_at DESC LIMIT 100`,[p.workspace,id])).rows;
-    const events=(await pool.query(`SELECT credential_id,actor_id,channel,version,digest,created_at
+    const rows=(await pool.query(`SELECT credential_id,actor_id,channel,version,digest,created_at
       FROM hambaft_workers.project_publish_events WHERE workspace_id=$1 AND project_id=$2
-      ORDER BY version DESC LIMIT 50`,[p.workspace,id])).rows;
-    return {credentials,events};
+      AND ($3::integer IS NULL OR version<$3::integer)
+      ORDER BY version DESC LIMIT ${PUBLICATION_PAGE_SIZE+1}`,[p.workspace,id,before])).rows;
+    return {credentials,...publicationPage(rows,'version')};
   }
 
   async function create(p,id,input) {
