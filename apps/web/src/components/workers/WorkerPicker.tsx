@@ -111,11 +111,11 @@ function stringMap(value: unknown): value is Record<string,string> {
     Object.values(value).every(entry => typeof entry === 'string');
 }
 
-export function WorkerPicker({ open, onClose, workspaceId, kind, placement = defaultPlacement[kind], targetType, targetId, rowId, ownerPageId, instanceId, onCreated, libraryOnly = false, presentation = 'dialog', elevated = false, onDirtyChange }: {
+export function WorkerPicker({ open, onClose, workspaceId, kind, placement = defaultPlacement[kind], targetType, targetId, rowId, ownerPageId, instanceId, builderKey, onCreated, libraryOnly = false, presentation = 'dialog', elevated = false, onDirtyChange }: {
   open: boolean; onClose: () => void; workspaceId: string; kind: WorkerKind;
   placement?: WorkerPlacement;
   targetType: 'page' | 'database'; targetId: string; rowId?: string;
-  ownerPageId?: string; instanceId?: string;
+  ownerPageId?: string; instanceId?: string; builderKey?: string;
   libraryOnly?: boolean;
   presentation?: 'dialog' | 'panel';
   elevated?: boolean;
@@ -146,6 +146,8 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   const panelContent = useRef<HTMLDivElement>(null);
   const [generating,setGenerating] = useState(false);
   const [generationError,setGenerationError] = useState<string | null>(null);
+  const [chatSession,setChatSession] = useState(0);
+  const [seedState,setSeedState] = useState<'loading' | 'ready' | 'error'>('ready');
   const [draftSource,setDraftSource] = useState('');
   const [selectedFile,setSelectedFile] = useState('');
   const [publishedDraft,setPublishedDraft] = useState<{ id: string; version: number }>();
@@ -277,6 +279,23 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   }, [definitions,selected]);
 
   useEffect(() => {
+    if (!open || !panel || !instanceId || !ownerPageId) { setSeedState('ready'); return; }
+    const controller = new AbortController();
+    setSeedState('loading');
+    const query = new URLSearchParams({instanceId,targetId,placement});
+    void agentApi<{package:unknown; bindings:Record<string,string>; pages:Record<string,string>;
+      properties:Record<string,Record<string,string>>}>(workspaceId,
+      'component-conversations/' + ownerPageId + '/seed?' + query,'GET',undefined,controller.signal).then(seed => {
+      if (controller.signal.aborted) return;
+      if (!generatedPackage(seed.package,kind,placement)) { setSeedState('error'); return; }
+      restoredMappings.current = true;
+      setBindings(seed.bindings ?? {}); setPages(seed.pages ?? {}); setProperties(seed.properties ?? {});
+      setDraftSource(JSON.stringify(seed.package,null,2)); setSeedState('ready');
+    },() => { if (!controller.signal.aborted) setSeedState('error'); });
+    return () => controller.abort();
+  }, [open,panel,instanceId,ownerPageId,targetId,placement,workspaceId,kind]);
+
+  useEffect(() => {
     if (!draft) { if (!draftSource) previousMappingSignature.current = ''; return; }
 
     if (previousMappingSignature.current === mappingSignature) return;
@@ -286,7 +305,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     const databases = Object.keys(draft.manifest.databases ?? {});
     const pagesToBind = Object.keys(draft.manifest.pages ?? {});
 
-    setBindings(Object.fromEntries(databases.map(name => [name,targetType === 'database' && databases.length === 1 ? targetId : ''])));
+    setBindings(Object.fromEntries(databases.map(name => [name,targetType === 'database' && (databases.length === 1 || name === 'source') ? targetId : ''])));
     setPages(Object.fromEntries(pagesToBind.map(name => [name,
       targetType === 'page' && pagesToBind.length === 1 ? targetId : ''])));
     setProperties(Object.fromEntries(Object.entries(draft.manifest.properties ?? {}).map(([name,fields]) => [name,
@@ -322,7 +341,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     setSelected('');
     if (draft) {
       const next = nextDraft.manifest;
-      setBindings(Object.fromEntries(Object.keys(next.databases ?? {}).map(key => [key,bindings[key] ?? ''])));
+      setBindings(Object.fromEntries(Object.keys(next.databases ?? {}).map(key => [key,bindings[key] || (targetType === 'database' && key === 'source' ? targetId : '')])));
       setPages(Object.fromEntries(Object.keys(next.pages ?? {}).map(key => [key,pages[key] ?? ''])));
       setProperties(Object.fromEntries(Object.entries(next.properties ?? {}).map(([db,fields]) => [db,
         Object.fromEntries(Object.entries(fields).map(([key,field]) => [key,
@@ -394,7 +413,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     setDraftSource(''); setSelectedFile(''); setPublishedDraft(undefined); setGenerationError(null); setSubmitError(null);
     setPreviewItem(undefined); setPreviewError(null);
     setSelected(''); setBindings({}); setPages({}); setProperties({}); previousMappingSignature.current = '';
-    if (panel) { setTurns([]); setBuildPrompt(''); setExcluded(''); autoPreview.current = false; }
+    if (panel) { setTurns([]); setBuildPrompt(''); setExcluded(''); setChatSession(value => value+1); autoPreview.current = false; }
   };
 
   const choose = (id: string) => {
@@ -402,7 +421,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     const names = Object.keys(def?.manifest.databases ?? {});
 
     setSelected(id); setSubmitError(null);
-    setBindings(Object.fromEntries(names.map(name => [name, targetType === 'database' && names.length === 1 ? targetId : ''])));
+    setBindings(Object.fromEntries(names.map(name => [name, targetType === 'database' && (names.length === 1 || name === 'source') ? targetId : ''])));
     const pageBindings = Object.keys(def?.manifest.pages ?? {});
 
     setPages(Object.fromEntries(pageBindings.map(name => [name,
@@ -417,7 +436,8 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
       new Set(Object.values(properties[name] ?? {})).size === Object.keys(fields).length);
   const hasConnectedResources = Boolean(Object.keys(manifest?.databases ?? {}).length ||
     Object.keys(manifest?.pages ?? {}).length || placement === 'row');
-  const ready = configurationReady && (!draft || currentPreview);
+  const ready = seedState === 'ready' && configurationReady && (!draft || currentPreview) &&
+    (kind !== 'customView' || !draft || Object.values(bindings).includes(targetId));
   const previewDraft = async () => {
     if (!draft || !configurationReady || previewing || busy) return;
     const current = ++previewRequest.current;
@@ -680,6 +700,8 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   };
 
   const content = <>
+      {kind === 'customView' && draft && !Object.values(bindings).includes(targetId) &&
+        <p role='status' className='text-sm text-text-secondary'>{t('workerPlatform.viewSourceRequired')}</p>}
       {!libraryOnly && kind === 'customPage' && <div className='flex flex-wrap gap-2'>
         <Button type='button' variant='outline' disabled={busy || generating || previewing || draftStorageBusy || !draft}
           onClick={() => void storeDraft()}>{t('workerPlatform.saveDraft')}</Button>
@@ -916,11 +938,14 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
           </Button>
           <Button type='button' variant='ghost' onClick={() => setConfirmation(null)}>{t('workerPlatform.cancel')}</Button>
         </div>}
-        {ownerPageId && (kind === 'customBlock' || kind === 'customView') && <div className='flex min-h-0 flex-1 flex-col'>
+        {seedState === 'loading' && <p role='status' className='text-sm text-text-secondary'>{t('workerPlatform.loading')}</p>}
+        {seedState === 'error' && <p role='alert' className='text-sm text-text-error'>{t('workerPlatform.componentUnavailable')}</p>}
+        {seedState === 'ready' && ownerPageId && (kind === 'customBlock' || kind === 'customView') && <div className='flex min-h-0 flex-1 flex-col'>
           <Suspense fallback={<p role='status'>{t('workerPlatform.loading')}</p>}>
-            <ComponentBuilderChat workspace={workspaceId} builder={{pageId:ownerPageId,kind,
+            <ComponentBuilderChat key={chatSession} workspace={workspaceId}
+              conversationKey={ownerPageId + ':' + (builderKey ?? targetId)} reset={chatSession > 0} builder={{pageId:ownerPageId,kind,
               placement:placement === 'row' ? 'row' : kind === 'customView' ? 'view' : 'block',
-              package:draft, onPackage:applyGeneratedDraft, intro:t('workerPlatform.blockBuilderIntro')}} />
+              package:draft, onPackage:applyGeneratedDraft, restoreLatest:!instanceId, intro:t(kind === 'customView' ? 'workerPlatform.viewBuilderIntro' : 'workerPlatform.blockBuilderIntro')}} />
           </Suspense>
         </div>}
         <div ref={panelContent} className='min-h-0 max-h-[45%] shrink-0 overflow-y-auto border-t border-border-primary p-3'>

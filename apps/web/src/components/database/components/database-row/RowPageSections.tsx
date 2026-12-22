@@ -893,7 +893,7 @@ export function RowPageSections({
               onClick={() => {
                 if (!builder || !ownerViewId) { setWorkerPicker(true); return; }
                 builder.open({ workspaceId, pageId:ownerViewId, blockId:'row:' + rowId,
-                  kind:'customView', targetId:databaseId, placement:'row', rowId, onCreated:saveRowWorker });
+                  kind:'customView', targetId:databaseId, placement:'row', rowId, instanceId:rowWorker, onCreated:saveRowWorker });
               }}>
               {t(rowWorker ? 'workerPlatform.replaceRow' : 'workerPlatform.customRow')}
             </Button>}

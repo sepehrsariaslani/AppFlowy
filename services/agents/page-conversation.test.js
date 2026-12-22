@@ -100,3 +100,16 @@ test('page runs validate results and expose only the message in events',async()=
     else assert.ok(events.some(event=>event.type==='error' && event.code==='invalid_output'));
   }
 });
+
+test('component conversations validate the requested view and row placement',()=>{
+  const view={...pkg,manifest:{...pkg.manifest,kind:'customView',placements:['row'],databases:{source:'read'}}};
+  assert.match(pageConversationInstructions('customView','row'),/customView/);
+  const expected={kind:'customView',placement:'row'};
+  const parsed=parsePageConversation(JSON.stringify({message:'نمای آماده',package:view}),expected).package;
+  assert.equal(parsed.manifest.kind,'customView');
+  assert.deepEqual(parsed.manifest.databases,{source:'read'});
+  assert.deepEqual(parsed.files,view.files);
+  assert.throws(()=>parsePageConversation(JSON.stringify({message:'Ready',package:view}),
+    {kind:'customView',placement:'view'}),{code:'invalid_output'});
+  assert.deepEqual(parsePageConversation('{"message":"کدام پایگاه؟"}',expected),{message:'کدام پایگاه؟'});
+});

@@ -20,7 +20,7 @@ Do not publish or execute code.`;
 
 export function workerDraftInstructions(kind,placement) {
   return kind ? `${workerInstructions}\nThe requested manifest.kind must be exactly ${kind}.
-${placement ? ` The manifest placements must include ${placement}.` : ''} Follow these constraints even if the user's description suggests another kind.` : workerInstructions;
+${placement ? ` The manifest placements must include ${placement}.` : ''} ${kind==='customView' ? 'Declare the current database as a database alias named source and use it for the view data.' : ''} Follow these constraints even if the user's description suggests another kind.` : workerInstructions;
 }
 
 export function workerRevisionPrompt(prompt, previous, {kind,placement}) {

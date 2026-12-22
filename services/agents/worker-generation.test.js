@@ -54,3 +54,14 @@ test('generation guidance uses embedded actions and leaves unused resources empt
   assert.match(instructions,/Avoid native form submission/);
   assert.match(instructions,/leave databases and pages empty/);
 });
+
+test('existing custom views and pages can be revised with their original placement',async()=>{
+  const example=await workerExample('movie-carousel');
+  for (const [kind,placement] of [['customView','view'],['customView','row'],['customPage','page']]) {
+    const pkg={...example,manifest:{...example.manifest,kind,placements:[placement]}};
+    const prompt=workerRevisionPrompt('تغییر بده',pkg,{kind,placement});
+    assert.ok(prompt.includes('تغییر بده') && prompt.includes('custom') && prompt.includes(placement) && prompt.includes('index.tsx'));
+    assert.throws(()=>workerRevisionPrompt('Change',pkg,{kind:'customBlock',placement:'block'}),{code:'invalid_worker'});
+  }
+  assert.match(workerDraftInstructions('customView','view'),/database alias named source/);
+});

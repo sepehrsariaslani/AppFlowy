@@ -682,6 +682,7 @@ export function ChatGptControls({ workspace, connected, onChanged }: { workspace
 }
 
 type ChatComposerProps = {
+  builderMode?: boolean;
   fileInput: RefObject<HTMLInputElement>;
   attachments: ChatAttachment[];
   fileError: boolean;
@@ -715,7 +716,7 @@ type ChatMode = 'default' | 'plan' | 'goal';
 type ComposerMenu = { kind: 'command' | 'mention'; query: string; start: number; end: number };
 type ComposerOption = { id: string; label: string; description: string; skill?: Named };
 
-function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, active, stopping, connected,
+function ChatComposer({ builderMode = false, fileInput, attachments, fileError, readingFiles, busy, active, stopping, connected,
   agentChat, models, modelStatus, selectedModel, effectiveModel, selectedEffort, mode, skills, selectedSkills,
   onAddFiles, onRemoveAttachment, onModelChange, onRetryModels, onEffortChange, onModeChange, onSkillsChange, onReplaceText,
   onDictationText, onStop }: ChatComposerProps) {
@@ -748,6 +749,7 @@ function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, a
         .map(item => ({id:item.id,label:item.label,description:item.description}));
     }
 
+    if (builderMode) return [];
     const query = menu.query.toLocaleLowerCase();
     const files: ComposerOption[] = [{ id:'file', label:t('agentStudio.mentionFile'), description:t('agentStudio.mentionFileHelp') }];
 
@@ -756,7 +758,7 @@ function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, a
       .map(skill => ({id:skill.id,label:skill.data.name,description:skill.data.description ?? t('agentStudio.mentionSkillHelp'),skill}));
 
     return [...files,...skillOptions];
-  },[menu,skills,selectedSkills,t]);
+  },[menu,skills,selectedSkills,t,builderMode]);
 
   const modelOptions = useMemo<ChatGPTSelectorOption[]>(() => [
     ...(agentChat ? [{ value:'', label:t('agentStudio.agentDefaultModel') }] : []),
@@ -774,6 +776,7 @@ function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, a
   ],[selectedModel,t]);
 
   const updateMenu = (value: string, cursor: number) => {
+    if (builderMode) { setMenu(null); return; }
     const prefix = value.slice(0,cursor);
     const match = /(?:^|\s)([@/])([^\s]*)$/.exec(prefix);
 
@@ -812,13 +815,14 @@ function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, a
     else if (event.key === 'Escape') { event.preventDefault(); setMenu(null); }
   };
 
-  return <ComposerPrimitive.Root aria-busy={readingFiles || busy} onPaste={pasteFiles}
-    onDragEnter={event => { if (acceptDrop(event)) { event.preventDefault(); setDragging(true); } }}
+  return <ComposerPrimitive.Root aria-busy={readingFiles || busy} onPaste={builderMode ? undefined : pasteFiles}
+    onDragEnter={event => { if (!builderMode && acceptDrop(event)) { event.preventDefault(); setDragging(true); } }}
     onDragOver={event => { if (acceptDrop(event)) event.preventDefault(); }}
     onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }}
     onDrop={event => {
       const files=Array.from(event.dataTransfer.files);
 
+      if (builderMode) { if (files.length) event.preventDefault(); return; }
       if (files.length) { event.preventDefault(); onAddFiles(files); }
 
       setDragging(false);
@@ -868,12 +872,12 @@ function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, a
         event.target.value=''; onAddFiles(files);
       }} />
     <div data-testid='chat-composer-toolbar' className='flex w-full min-w-0 flex-nowrap items-center gap-1 px-2 pb-2'>
-      <Button type='button' variant='ghost' size='icon' className='h-10 min-h-10 w-10 min-w-10 shrink-0 rounded-full'
+      {!builderMode && <Button type='button' variant='ghost' size='icon' className='h-10 min-h-10 w-10 min-w-10 shrink-0 rounded-full'
         disabled={readingFiles || busy} aria-label={t('agentStudio.addAttachment')} title={t('agentStudio.attachmentHelp')}
-        onClick={() => fileInput.current?.click()}><Paperclip size={16} aria-hidden='true' /></Button>
+        onClick={() => fileInput.current?.click()}><Paperclip size={16} aria-hidden='true' /></Button>}
       {connected && <ChatGPTModelSelector ref={modelPickerRef}
         modelName={selectedModel?.name ?? (agentChat ? t('agentStudio.agentDefaultModel') : t('agentStudio.loadingModels'))}
-        modelOptions={modelOptions} effortOptions={effortOptions} selectedModel={effectiveModel} selectedEffort={selectedEffort}
+        modelOptions={modelOptions} effortOptions={effortOptions} selectedModel={effectiveModel} selectedEffort={selectedEffort} modelOnly={builderMode}
         labels={getChatGPTModelSelectorLabels(t)}
         disabled={busy || active} dir={i18n.dir()} modelStatus={modelStatus} onRetryModels={onRetryModels}
         onModelChange={onModelChange} onEffortChange={onEffortChange} />}
@@ -996,23 +1000,39 @@ function ToolActivity({ event, result, completed }: { event: RunEvent; result?: 
 }
 
 type BuilderChat = {
-  pageId: string; kind: 'customBlock' | 'customView'; placement: 'block' | 'view' | 'row';
-  package?: unknown; onPackage: (value: unknown) => void; intro: string;
+  pageId: string; kind: 'customBlock' | 'customView' | 'customPage'; placement: 'block' | 'view' | 'row' | 'page';
+  package?: unknown; onPackage?: (value: unknown) => void; intro: string;
+  onSend?: (text: string, model: string) => Promise<boolean>; disabled?: boolean; refreshKey?: string; pending?: boolean; restoreLatest?: boolean;
 };
 
-export function ComponentBuilderChat({ workspace, builder }: { workspace: string; builder: BuilderChat }) {
+export function ComponentBuilderChat({ workspace, builder, chatId, conversationKey, reset = false }: {
+  workspace: string; builder: BuilderChat; chatId?: string; conversationKey?: string; reset?: boolean;
+}) {
   const user = useCurrentUserOptional();
+  const userId = user?.uuid ?? user?.uid ?? '';
+  const storageKey = conversationKey && userId ? 'hambaft-component-chat:v1:' + workspace + ':' + userId + ':' + conversationKey : '';
+  const [savedId,setSavedId] = useState(() => {
+    try {
+      if (reset && storageKey) window.localStorage.removeItem(storageKey);
+      return storageKey ? window.localStorage.getItem(storageKey) ?? undefined : undefined;
+    } catch { return undefined; }
+  });
+  const remember = (id: string) => {
+    setSavedId(id);
+    try { if (storageKey) window.localStorage.setItem(storageKey,id); } catch { /* The chat remains open for this session. */ }
+  };
 
-  return <ChatPanel workspace={workspace} userId={user?.uuid ?? user?.uid ?? ''} compact builder={builder} />;
+  return <ChatPanel workspace={workspace} userId={userId} compact id={chatId || savedId} builder={builder} onChatCreated={remember} />;
 }
 
-function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder }: {
+function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder, onChatCreated }: {
   workspace: string;
   userId: string;
   id?: string;
   compact?: boolean;
   onNavigate?: (area?: Area, id?: string) => void;
   builder?: BuilderChat;
+  onChatCreated?: (id: string) => void;
 }) {
   const { t, i18n } = useTranslation();
   const { go } = useAgentNav();
@@ -1020,6 +1040,7 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
   const [revision,setRevision] = useState(0);
   const [createdId,setCreatedId] = useState<string>();
   const builderRuns = useRef(new Set<string>());
+  const restoredChat = useRef<string>();
   const builderRef = useRef(builder);
   builderRef.current = builder;
   const chatId = id || createdId;
@@ -1089,7 +1110,7 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
   const availableSkills = Array.isArray(skills.value) ? skills.value : [];
   const selectedSkills = availableSkills.filter(skill => selectedSkillIds.includes(skill.id));
   const selectedEffort = selectedModel?.supportedEfforts?.includes(effort) ? effort : '';
-  const canSend = Boolean(connected && selectedModel && (builder || !id || chat.value) && (!agentId || agent.value) && !active && !busy && !readingFiles);
+  const canSend = Boolean(connected && selectedModel && (builder || !id || chat.value) && !builder?.disabled && (!agentId || agent.value) && !active && !busy && !readingFiles);
 
   useEffect(() => {
     try {
@@ -1133,6 +1154,11 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
     if (!prompt.trim() || !canSend) return false;
     setBusy(true); setError('');
     try {
+      if (builder?.onSend) {
+        const sent = await builder.onSend(prompt,effectiveModel);
+        if (sent) setRevision(x => x+1);
+        return sent;
+      }
       let currentChatId = chatId;
 
       if (!currentChatId) {
@@ -1142,6 +1168,7 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
           : await saveItem(workspace,'chat',{name:Array.from(prompt.trim()).slice(0,60).join('')});
 
         currentChatId = created.id; setCreatedId(currentChatId);
+        if (builder) onChatCreated?.(currentChatId);
       }
 
       if (builder) {
@@ -1220,16 +1247,30 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
     });
   }, []);
   useEffect(() => {
-    if (!builder) return;
+    if (!builder || builder.onSend) return;
+    if (builder.restoreLatest && chatId && runs.value && restoredChat.current !== chatId) {
+      restoredChat.current = chatId;
+      if (runs.value[0]) builderRuns.current.add(runs.value[0].id);
+    }
     for (const run of runs.value ?? []) {
       if (!builderRuns.current.has(run.id) || !['completed','failed','cancelled','uncertain'].includes(run.status)) continue;
       builderRuns.current.delete(run.id);
       if (run.status !== 'completed') continue;
       void agentApi<{package?: unknown}>(workspace,'runs/' + run.id + '/page-draft?pageId=' + encodeURIComponent(builder.pageId))
-        .then(reply => { if (reply.package) builderRef.current?.onPackage(reply.package); })
+        .then(reply => { if (reply.package) builderRef.current?.onPackage?.(reply.package); })
         .catch(() => setError('unavailable'));
     }
-  }, [builder, runs.value, workspace]);
+  }, [builder, chatId, runs.value, workspace]);
+  const builderRefresh = builder?.refreshKey;
+  const builderPending = builder?.pending;
+  useEffect(() => {
+    if (builderRefresh !== undefined) setRevision(value => value+1);
+  }, [builderRefresh]);
+  useEffect(() => {
+    if (!builderPending) return;
+    const timer = window.setInterval(() => setRevision(value => value+1),1500);
+    return () => window.clearInterval(timer);
+  }, [builderPending]);
   const orderedRuns = useMemo(() => runs.value?.slice().reverse() ?? [], [runs.value]);
   const runById = useMemo(() => new Map(orderedRuns.map(run => [run.id,run])), [orderedRuns]);
   const messages = useMemo<ThreadMessageLike[]>(() => orderedRuns.flatMap(run => [
@@ -1349,7 +1390,7 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
   const hasMessages=Boolean(runs.value?.length);
   const loadingHistory=Boolean(chatId && !runs.value && !runs.error);
   const composerProps: ChatComposerProps = {
-    fileInput,attachments,fileError,readingFiles,busy,active,stopping,connected,agentChat,
+    fileInput,attachments,fileError,readingFiles,busy,active,stopping,connected,agentChat,builderMode:Boolean(builder),
     mode:chatMode,skills:availableSkills,selectedSkills,
     models:models.value,modelStatus:models.error ? 'error' : models.value === undefined ? 'loading' : models.value.length ? 'ready' : 'empty',
     selectedModel,effectiveModel,selectedEffort,
@@ -1405,12 +1446,12 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
 
               if (!run) return null;
               if (message.role === 'user') return <UserMessage key={run.id} text={run.prompt ?? ''} attachments={run.attachments}
-                canFork={run.status === 'completed' && connected && Boolean(selectedModel) && !busy}
+                canFork={!builder && run.status === 'completed' && connected && Boolean(selectedModel) && !busy}
                 onFork={text => fork(run.id,text)} />;
-              return <RunView key={run.id} workspace={workspace} run={run} onAnswer={recordAnswer}
+              return <RunView key={run.id} workspace={workspace} run={run} onAnswer={recordAnswer} builderMode={Boolean(builder)}
                 onChange={() => { setRevision(x => x+1); notifyAgentsChanged(workspace); }} onFeedback={submitFeedback} onShare={copyChatLink}
-                onFork={run.status === 'completed' && run.prompt && connected && selectedModel && !busy ? () => void fork(run.id,run.prompt!) : undefined}
-                onRetry={run.retryable && connected && selectedModel && !busy ? () => void retryRun(run) : undefined} />;
+                onFork={!builder && run.status === 'completed' && run.prompt && connected && selectedModel && !busy ? () => void fork(run.id,run.prompt!) : undefined}
+                onRetry={!builder && run.retryable && connected && selectedModel && !busy ? () => void retryRun(run) : undefined} />;
             }}</ThreadPrimitive.Messages>
           </div>
           <div className='pointer-events-none sticky bottom-3 z-10 h-0'>
@@ -1459,9 +1500,10 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
   </ThreadPrimitive.Root></AssistantRuntimeProvider>;
 }
 
-function RunView({ workspace, run, onChange, onAnswer, onFeedback, onShare, onFork, onRetry }: {
+function RunView({ workspace, run, onChange, onAnswer, onFeedback, onShare, onFork, onRetry, builderMode = false }: {
   workspace: string;
   run: Run;
+  builderMode?: boolean;
   onChange: () => void;
   onAnswer: (id: string, text: string) => void;
   onFeedback: (id: string, value: 'positive' | 'negative' | null) => Promise<boolean>;
@@ -1576,7 +1618,7 @@ function RunView({ workspace, run, onChange, onAnswer, onFeedback, onShare, onFo
         <Button variant='ghost' disabled={deciding} onClick={() => void decide(event,false)}>{t('agentStudio.reject')}</Button>
       </div>}
     </div>)}
-    {answer && run.status === 'completed' && <AssistantActions run={run} text={answer} onFeedback={onFeedback} onShare={onShare} onFork={onFork} />}
+    {!builderMode && answer && run.status === 'completed' && <AssistantActions run={run} text={answer} onFeedback={onFeedback} onShare={onShare} onFork={onFork} />}
     {!answer && onRetry && <Button variant='outline' size='sm' className='self-start' onClick={onRetry}>
       <RotateCcw size={15} aria-hidden='true' />{t('agentStudio.retryRun')}
     </Button>}

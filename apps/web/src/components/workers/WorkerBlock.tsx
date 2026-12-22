@@ -50,7 +50,7 @@ const WorkerBlock = forwardRef<HTMLDivElement, EditorElementProps<BlockNode>>(({
         targetId={viewId} placement='block' readOnly={readOnly} /> :
         <p className='text-sm text-text-secondary'>{t('workerPlatform.emptyBlock')}</p>}
       {!readOnly && <Button type='button' variant='ghost' size='sm' onClick={() => {
-        if (builder) builder.open({workspaceId,pageId:viewId,blockId:node.blockId,onCreated:save});
+        if (builder) builder.open({workspaceId,pageId:viewId,blockId:node.blockId,instanceId,onCreated:save});
         else setOpen(true);
       }}>
         {t(instanceId ? 'workerPlatform.replace' : 'workerPlatform.createCustomBlock')}

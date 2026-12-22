@@ -3,17 +3,20 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { WorkerGrid } from '../WorkerGrid';
 
 const mockLoadViewMeta = jest.fn();
+const mockOpen = jest.fn();
+let mockWritable=false;
 const mockDatabase = { get: jest.fn(() => 'database-id') };
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 jest.mock('@/application/database-yjs', () => ({
   useDatabase: () => mockDatabase,
-  useDatabaseContext: () => ({workspaceId:'workspace',readOnly:true,loadViewMeta:mockLoadViewMeta}),
+  useDatabaseContext: () => ({workspaceId:'workspace',databasePageId:'database-page',readOnly:!mockWritable,canWrite:mockWritable,loadViewMeta:mockLoadViewMeta}),
 }));
+jest.mock('../CustomBlockBuilderContext', () => ({useCustomBlockBuilder:() => ({open:mockOpen})}));
 jest.mock('@/components/database/grid', () => ({ Grid: () => <div>native grid</div> }));
 jest.mock('../WorkerFrame', () => ({ WorkerFrame: ({instanceId,readOnly}: {instanceId:string;readOnly:boolean}) =>
   <div data-testid='custom-view' data-instance={instanceId} data-readonly={String(readOnly)} /> }));
 
-beforeEach(() => { mockLoadViewMeta.mockReset(); mockDatabase.get.mockReturnValue('database-id'); });
+beforeEach(() => { mockWritable=false; mockOpen.mockReset(); mockLoadViewMeta.mockReset(); mockDatabase.get.mockReturnValue('database-id'); });
 
 it('shows an error on metadata failure and retries the custom view', async () => {
   mockLoadViewMeta.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({
@@ -49,4 +52,16 @@ it('keeps loading rather than showing a native grid when the database is not rea
   await act(async () => {});
   expect(await screen.findByRole('status')).toBeTruthy();
   expect(screen.queryByText('native grid')).toBeNull();
+});
+
+it('opens an existing editable view in the shared builder with its database and instance',async () => {
+  mockLoadViewMeta.mockResolvedValueOnce({view_id:'view-id',extra:{hambaft_worker_view_v1:{instanceId:'instance-id'}}});
+  mockWritable=true;
+  render(<WorkerGrid viewId='view-id' />);
+  fireEvent.click(await screen.findByRole('button',{name:'customPageChat.edit'}));
+  expect(mockOpen).toHaveBeenCalledWith(expect.objectContaining({
+    pageId:'database-page',blockId:'view:view-id',kind:'customView',targetId:'database-id',
+    placement:'view',instanceId:'instance-id',
+  }));
+  mockWritable=false;
 });

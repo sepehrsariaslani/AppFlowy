@@ -38,6 +38,7 @@ test('page chat persists, resumes and checks access through the HTTP API', {skip
     [connection,workspace,user,{name:'test',provider:'chatgpt',secret:sealed}]);
   const pkg={manifest:{name:'Sales',kind:'customPage',entry:'index.tsx',placements:['page'],databases:{}},
     files:{'index.tsx':'export default function Page() { return null; }'}};
+  let responsePackage=pkg;
   const modelRequests=[];
   let allowed=true;
   const fetchImpl=async(input,init={})=>{
@@ -53,7 +54,7 @@ test('page chat persists, resumes and checks access through the HTTP API', {skip
     if (target.pathname==='/v1/models') return Response.json({data:[{id:'test-model'}]});
     if (target.pathname==='/v1/responses') {
       modelRequests.push(JSON.parse(init.body));
-      const text=JSON.stringify({message:'صفحه آماده است',package:pkg});
+      const text=JSON.stringify({message:'صفحه آماده است',package:responsePackage});
       const events=[{type:'response.output_text.delta',delta:text},
         {type:'response.completed',response:{status:'completed',output:[],usage:{total_tokens:1}}}];
 
@@ -112,4 +113,26 @@ test('page chat persists, resumes and checks access through the HTTP API', {skip
   allowed=false;
   assert.equal((await request('runs/'+run.id+'/page-draft?pageId='+page)).status,403);
   assert.equal((await request('chats/'+chat.id+'/page-draft','POST',{...first,requestId:randomUUID()})).status,403);
+  allowed=true;
+  responsePackage={...pkg,manifest:{...pkg.manifest,kind:'customView',placements:['view'],databases:{source:'read'}}};
+  const componentChat=await api('objects/chat','POST',{name:'View',workspaceAccess:false,pageBuilderId:page});
+  const componentRequest={pageId:page,requestId:randomUUID(),prompt:'نمای فروش بساز',model:'test-model',
+    kind:'customView',placement:'view'};
+  const componentRun=await api('chats/'+componentChat.id+'/component-draft','POST',componentRequest);
+  assert.equal((await api('chats/'+componentChat.id+'/component-draft','POST',componentRequest)).id,componentRun.id);
+  await complete(componentRun.id);
+  const componentReply=await api('runs/'+componentRun.id+'/page-draft?pageId='+page);
+  assert.equal(componentReply.package.manifest.kind,'customView');
+  assert.deepEqual(componentReply.package.manifest.databases,{source:'read'});
+  assert.equal((await request('chats/'+componentChat.id+'/component-draft','POST',{
+    ...componentRequest,requestId:randomUUID(),placement:'row',package:responsePackage,
+  })).status,400);
+  const revision=await api('chats/'+componentChat.id+'/component-draft','POST',{
+    ...componentRequest,requestId:randomUUID(),prompt:'عنوان را تغییر بده',package:responsePackage,
+  });
+  await complete(revision.id);
+  assert.ok(modelRequests.at(-1).input.some(item=>item.role==='assistant' && item.content==='صفحه آماده است'));
+  allowed=false;
+  assert.equal((await request('runs/'+componentRun.id+'/page-draft?pageId='+page)).status,403);
+
 });

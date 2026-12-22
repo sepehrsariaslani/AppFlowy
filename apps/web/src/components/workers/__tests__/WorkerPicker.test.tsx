@@ -6,7 +6,12 @@ import { WorkerPicker } from '../WorkerPicker';
 
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { dir: () => 'ltr', language: 'en' } }) }));
 jest.mock('@mui/material/Drawer', () => ({ children }: { children: React.ReactNode }) => <div>{children}</div>);
-jest.mock('@/components/app/agents/AgentStudio', () => ({ ChatGptControls:() => null }));
+let mockGeneratedPackage: unknown;
+jest.mock('@/components/app/agents/AgentStudio', () => ({
+  ChatGptControls:() => null,
+  ComponentBuilderChat:({builder}: {builder:{onPackage:(value:unknown)=>void}}) =>
+    <button type='button' onClick={() => builder.onPackage(mockGeneratedPackage)}>Generate in chat</button>,
+}));
 jest.mock('@/components/app/agents/ChatGPTModelSelector', () => ({
   getChatGPTModelSelectorLabels:() => ({}),
   ChatGPTModelSelector:({selectedModel,modelOptions,onModelChange}: {
@@ -36,71 +41,34 @@ const definition = {
 
 beforeEach(() => { api.mockReset(); stream.mockReset(); });
 
-it('builds and revises a block in the side panel and publishes only after confirmation',async () => {
+it('uses the shared chat to revise a block and requires preview and confirmation before publishing',async () => {
   const pkg={manifest:{name:'Habit tracker',kind:'customBlock',entry:'index.tsx',databases:{}},
-    files:{'index.tsx':'export default function Block() { return null; }'}};
-  const revised={...pkg,files:{'index.tsx':'export default function Block() { return "Done"; }'}};
+    files:{'index.tsx':'export default function Block() { return null; }','style.css':'p { color: red; }'}};
   const onCreated=jest.fn();
-  let generations=0;
-
+  mockGeneratedPackage=pkg;
   api.mockImplementation(async (_workspace,path,method) => {
-    if (path==='models') return [{id:'first',isDefault:true},{id:'second'}] as never;
     if (path==='workers/definitions' && method!=='POST') return [] as never;
-    if (path==='worker-generation') return (++generations===1 ? pkg : revised) as never;
-    if (path==='workers/previews') return {id:'preview-'+generations} as never;
+    if (path==='workers/previews') return {id:'preview'} as never;
     if (path==='workers/definitions' && method==='POST') return {id:'definition',version:1} as never;
     if (path==='workers/instances') return {id:'instance'} as never;
     throw new Error(path);
   });
-  render(<WorkerPicker open presentation='panel' onClose={jest.fn()} workspaceId='workspace' kind='customBlock'
-    targetType='page' targetId='page' onCreated={onCreated} />);
-  await waitFor(() => expect((screen.getByLabelText('model') as HTMLSelectElement).value).toBe('first'));
-  fireEvent.change(screen.getByLabelText('model'),{target:{value:'second'}});
-  fireEvent.change(screen.getByLabelText('workerPlatform.blockBuilderPrompt'),{target:{value:'Track habits'}});
-  fireEvent.change(screen.getByLabelText('workerPlatform.blockBuilderAvoid'),{target:{value:'No notifications'}});
-  fireEvent.click(screen.getByRole('button',{name:'workerPlatform.generateCustomDraft'}));
-  await screen.findByTestId('worker-frame');
-  expect(api.mock.calls.find(call => call[1]==='worker-generation')?.[3]).toMatchObject({model:'second',
-    prompt:'Requirements:\nTrack habits\nAvoid:\nNo notifications'});
-  fireEvent.change(screen.getByLabelText('workerPlatform.blockBuilderPrompt'),{target:{value:'Show a done label'}});
-  expect((screen.getByRole('button',{name:'workerPlatform.publishAndAdd'}) as HTMLButtonElement).disabled).toBe(true);
-  fireEvent.click(screen.getByRole('button',{name:'workerPlatform.generateCustomDraft'}));
-  await waitFor(() => expect(api.mock.calls.filter(call => call[1]==='workers/previews')).toHaveLength(2));
-  await screen.findByTestId('worker-frame');
-  expect(api.mock.calls.filter(call => call[1]==='worker-generation')[1][3]).toMatchObject({package:pkg});
-  expect(screen.queryByText('workerPlatform.consent')).toBeNull();
-  fireEvent.click(screen.getByRole('button',{name:'workerPlatform.publishAndAdd'}));
-  expect(api.mock.calls.some(call => call[1]==='workers/definitions' && call[2]==='POST')).toBe(false);
-  fireEvent.click(screen.getByRole('button',{name:'button.confirm'}));
-  await waitFor(() => expect(onCreated).toHaveBeenCalledWith('instance','Habit tracker'));
-});
-
-it('previews edited source again before allowing the block to be added',async () => {
-  const pkg={manifest:{name:'Block',kind:'customBlock',entry:'index.tsx',databases:{}},
-    files:{'index.tsx':'export default function Block() { return null; }','style.css':'p { color: red; }'}};
-
-  api.mockImplementation(async (_workspace,path) => {
-    if (path==='models') return [{id:'model'}] as never;
-    if (path==='workers/definitions') return [] as never;
-    if (path==='worker-generation') return pkg as never;
-    if (path==='workers/previews') return {id:'preview'} as never;
-    throw new Error(path);
-  });
-  render(<WorkerPicker open presentation='panel' onClose={jest.fn()} workspaceId='workspace' kind='customBlock'
-    targetType='page' targetId='page' onCreated={jest.fn()} />);
-  await waitFor(() => expect((screen.getByLabelText('model') as HTMLSelectElement).value).toBe('model'));
-  fireEvent.change(screen.getByLabelText('workerPlatform.blockBuilderPrompt'),{target:{value:'Create a block'}});
-  fireEvent.click(screen.getByRole('button',{name:'workerPlatform.generateCustomDraft'}));
+  render(<WorkerPicker open presentation='panel' ownerPageId='page' onClose={jest.fn()} workspaceId='workspace'
+    kind='customBlock' targetType='page' targetId='page' onCreated={onCreated} />);
+  fireEvent.click(await screen.findByRole('button',{name:'Generate in chat'}));
   await screen.findByTestId('worker-frame');
   fireEvent.change(screen.getByLabelText('workerPlatform.blockBuilderFile'),{target:{value:'style.css'}});
   fireEvent.change(screen.getByLabelText('workerPlatform.reviewGeneratedCode'),{target:{value:'p { color: blue; }'}});
   expect(screen.queryByTestId('worker-frame')).toBeNull();
-  expect(screen.queryByRole('button',{name:'workerPlatform.publishAndAdd'})).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'workerPlatform.refreshPreview'}));
   await screen.findByTestId('worker-frame');
   expect(api.mock.calls.filter(call => call[1]==='workers/previews')[1][3]).toMatchObject({
     package:{files:{'style.css':'p { color: blue; }'}},
   });
+  fireEvent.click(screen.getByRole('button',{name:'workerPlatform.publishAndAdd'}));
+  expect(api.mock.calls.some(call => call[1]==='workers/definitions' && call[2]==='POST')).toBe(false);
+  fireEvent.click(screen.getByRole('button',{name:'button.confirm'}));
+  await waitFor(() => expect(onCreated).toHaveBeenCalledWith('instance','Habit tracker'));
 });
 
 it.each([
@@ -391,7 +359,8 @@ it.each([
   { kind:'customView' as const,placement:'row' as const,targetType:'database' as const,targetId:'database-id',rowId:'row-id' },
 ])('keeps AI drafts bound to the current $placement placement', async ({ kind,placement,targetType,targetId,rowId }) => {
   const pkg = {
-    manifest:{ name:'Current placement',kind,entry:'index.tsx',placements:[placement],databases:{} },
+    manifest:{ name:'Current placement',kind,entry:'index.tsx',placements:[placement],
+      databases:kind === 'customView' ? {source:'read' as const} : {} },
     files:{ 'index.tsx':'export default function CurrentPlacement() { return null; }' },
   };
 
@@ -489,11 +458,10 @@ it('retries a temporarily unavailable publication with the same operation key', 
     if (path === 'workers/instances') return {id:'instance'} as never;
     throw new Error(path);
   });
-  render(<WorkerPicker open presentation='panel' onClose={jest.fn()} workspaceId='workspace' kind='customBlock'
+  mockGeneratedPackage=pkg;
+  render(<WorkerPicker open presentation='panel' ownerPageId='page' onClose={jest.fn()} workspaceId='workspace' kind='customBlock'
     targetType='page' targetId='page' onCreated={onCreated} />);
-  await waitFor(() => expect((screen.getByLabelText('model') as HTMLSelectElement).value).toBe('first'));
-  fireEvent.change(screen.getByLabelText('workerPlatform.blockBuilderPrompt'), {target:{value:'A block'}});
-  fireEvent.click(screen.getByRole('button',{name:'workerPlatform.generateCustomDraft'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Generate in chat'}));
   await screen.findByTestId('worker-frame');
   fireEvent.click(screen.getByRole('button',{name:'workerPlatform.publishAndAdd'}));
   fireEvent.click(screen.getByRole('button',{name:'button.confirm'}));

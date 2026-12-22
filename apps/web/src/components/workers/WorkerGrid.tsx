@@ -1,19 +1,23 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 
 import { useDatabase, useDatabaseContext } from '@/application/database-yjs';
-import { YjsDatabaseKey } from '@/application/types';
+import { executeAPIVoidRequest, getAxios, type APIResponse } from '@/application/services/js-services/http/core';
+import { AccessLevel, YjsDatabaseKey } from '@/application/types';
 import { Grid } from '@/components/database/grid';
 import { Button } from '@/components/ui/button';
 
 import { WorkerFrame } from './WorkerFrame';
+import { useCustomBlockBuilder } from './CustomBlockBuilderContext';
 
 export function WorkerGrid({ viewId, history = false }: { viewId: string; history?: boolean }) {
   const { t } = useTranslation();
-  const { workspaceId, loadViewMeta, readOnly } = useDatabaseContext();
+  const { workspaceId, databasePageId, loadViewMeta, readOnly, canWrite } = useDatabaseContext();
+  const builder = useCustomBlockBuilder();
   const database = useDatabase();
   const databaseId = database?.get(YjsDatabaseKey.id) as string | undefined;
-  const [meta, setMeta] = useState<{ viewId: string; instanceId?: string; failed?: boolean }>();
+  const [meta, setMeta] = useState<{ viewId: string; instanceId?: string; failed?: boolean; locked?: boolean }>();
   const [retry,setRetry] = useState(0);
 
   useEffect(() => {
@@ -24,7 +28,8 @@ export function WorkerGrid({ viewId, history = false }: { viewId: string; histor
       if (!current) return;
       if (!view || view.view_id !== viewId) { setMeta({ viewId,failed:true }); return; }
       const marker = view?.extra?.hambaft_worker_view_v1;
-      setMeta({ viewId, instanceId: marker?.instanceId });
+      setMeta({ viewId, instanceId: marker?.instanceId, locked:view.is_locked ||
+        (view.access_level !== undefined && view.access_level < AccessLevel.ReadAndWrite) });
     };
 
     loadViewMeta(viewId, accept).then(accept, () => {
@@ -43,6 +48,31 @@ export function WorkerGrid({ viewId, history = false }: { viewId: string; histor
   </div>;
   if (!meta.instanceId) return <Grid />;
   if (!databaseId) return <p role='status' className='text-sm text-text-secondary'>{t('workerPlatform.loading')}</p>;
-  return <WorkerFrame workspaceId={workspaceId} instanceId={meta.instanceId} kind='customView'
-    targetId={databaseId} placement='view' readOnly={readOnly} />;
+  const instanceId = meta.instanceId;
+  const edit = () => builder?.open({workspaceId,pageId:databasePageId,blockId:'view:' + viewId,
+    kind:'customView',targetId:databaseId,placement:'view',instanceId,
+    onCreated:async next => {
+      const current = await loadViewMeta(viewId,undefined,{authoritative:true});
+      if (!current || current.view_id !== viewId || current.is_locked ||
+          (current.workspace_id && current.workspace_id !== workspaceId) ||
+          (current.access_level !== undefined && current.access_level < AccessLevel.ReadAndWrite)) throw new Error('changed');
+      const stored = current.extra?.hambaft_worker_view_v1?.instanceId;
+      if (stored === next) return;
+      if (stored !== instanceId) throw new Error('changed');
+      const expected = {...(current.extra ?? {})};
+      const extra = {...expected,hambaft_worker_view_v1:{instanceId:next}};
+      await executeAPIVoidRequest(() => getAxios()?.post<APIResponse>(
+        '/api/workspace/' + workspaceId + '/page-view/' + viewId + '/update-extra-if-unchanged',
+        {expected_extra:expected,extra}));
+      setMeta(previous => previous?.viewId === viewId ? {...previous,instanceId:next} : previous);
+    }});
+  return <div className='flex w-full flex-col'>
+    {!readOnly && canWrite === true && !meta.locked && builder && <div className='flex justify-end'>
+      <Button type='button' variant='ghost' size='sm' onClick={() => {
+        try { edit(); } catch { toast.error(t('workerPlatform.unavailable')); }
+      }}>{t('customPageChat.edit')}</Button>
+    </div>}
+    <WorkerFrame workspaceId={workspaceId} instanceId={instanceId} kind='customView'
+      targetId={databaseId} placement='view' readOnly={readOnly || canWrite !== true} />
+  </div>;
 }

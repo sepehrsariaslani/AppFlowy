@@ -1,4 +1,4 @@
-import { ArrowUp, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -6,18 +6,14 @@ import { v4 as uuid } from 'uuid';
 
 import { executeAPIVoidRequest, getAxios, type APIResponse } from '@/application/services/js-services/http/core';
 import { AgentError, agentApi, type Named, type Run } from '@/components/app/agents/api';
-import { ChatComposerSurface, ChatPanelHeader, ChatPanelMark, ChatSidePanel } from '@/components/app/agents/ChatPanelShell';
-import { ChatGPTModelSelector, getChatGPTModelSelectorLabels } from '@/components/app/agents/ChatGPTModelSelector';
-import { ChatGptControls } from '@/components/app/agents/AgentStudio';
-import { MessageMarkdown } from '@/components/app/agents/MessageMarkdown';
+import { ChatPanelHeader, ChatPanelMark, ChatSidePanel } from '@/components/app/agents/ChatPanelShell';
+import { ComponentBuilderChat } from '@/components/app/agents/AgentStudio';
 import { AppOperationsContext } from '@/components/app/contexts/AppOperationsContext';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
-import { TextareaAutosize } from '@/components/ui/textarea-autosize';
-import { LocalModelDictation } from '@/components/shared/LocalModelDictation';
 
 import { useCustomPageBuilder, type CustomPageTarget } from './CustomPageBuilderContext';
 import { WorkerPropertyMapping, type WorkerProperty } from './WorkerPropertyMapping';
@@ -100,9 +96,6 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
   const revision = useRef(0);
   const locked = useRef(false);
   const alive = useRef(true);
-  const [models,setModels] = useState<Model[]>([]);
-  const [modelStatus,setModelStatus] = useState<'loading' | 'ready' | 'error' | 'empty'>('loading');
-  const [connected,setConnected] = useState(false);
   const [loading,setLoading] = useState(true);
   const [saving,setSaving] = useState(false);
   const [working,setWorking] = useState(false);
@@ -111,16 +104,13 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
   const [dirty,setDirty] = useState(false);
   const [blocked,setBlocked] = useState(false);
   const [error,setError] = useState('');
-  const [turns,setTurns] = useState<Turn[]>([]);
-  const [prompt,setPrompt] = useState('');
+  const [,setTurns] = useState<Turn[]>([]);
   const [retry,setRetry] = useState(0);
-  const [modelRetry,setModelRetry] = useState(0);
   const [preview,setPreview] = useState<{ id: string; signature: string; size: 'desktop' | 'mobile' }>();
   const [confirm,setConfirm] = useState(false);
   const [versions,setVersions] = useState<Version[]>([]);
   const [selectedVersion,setSelectedVersion] = useState('');
   const [versionConfirm,setVersionConfirm] = useState(false);
-  const bottom = useRef<HTMLDivElement>(null);
   const pkg = useMemo(() => packageFrom(draft.source), [draft.source]);
   const previewReady = readyForPreview(pkg,draft);
   const activePreview = preview?.signature === signature(draft);
@@ -209,28 +199,6 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
   }, [workspaceId,pageId,instanceId,replace,loadTurns,retry]);
 
   useEffect(() => {
-    const controller = new AbortController();
-
-    setModelStatus('loading');
-    void agentApi<Model[]>(workspaceId,'models','GET',undefined,controller.signal).then(items => {
-      if (controller.signal.aborted) return;
-      const available = items.filter(item => !item.hidden);
-
-      setModels(available); setModelStatus(available.length ? 'ready' : 'empty');
-    },() => { if (!controller.signal.aborted) { setModels([]); setModelStatus('error'); } });
-    return () => controller.abort();
-  }, [workspaceId,modelRetry]);
-
-  useEffect(() => {
-    if (modelStatus !== 'error' && modelStatus !== 'empty') return;
-    const controller = new AbortController();
-
-    void agentApi<{ activeChatgptId: string | null }>(workspaceId,'status','GET',undefined,controller.signal)
-      .then(status => { if (!controller.signal.aborted) setConnected(Boolean(status.activeChatgptId)); },() => undefined);
-    return () => controller.abort();
-  }, [workspaceId,modelStatus]);
-
-  useEffect(() => {
     if (loading || !dirty || saving || working || building || publishing || draft.pending) return;
     const timer = window.setTimeout(() => {
       void persist(current.current).catch(() => { if (alive.current) setError('workerPlatform.draftConflict'); });
@@ -275,7 +243,7 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
           setTurns(previous => [...previous.filter(turn => turn.id !== pending.id),
             {id:pending.id,prompt:pending.prompt,status}]);
           await persist({...snapshot,pending:undefined});
-          setPrompt(pending.prompt); setError('customPageChat.generationError');
+          setError('customPageChat.generationError');
           return;
         }
 
@@ -307,31 +275,24 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft.pending?.id,loading,blocked,retry,workspaceId,pageId,persist,loadTurns]);
 
-  useEffect(() => { bottom.current?.scrollIntoView?.({block:'nearest'}); }, [turns,working]);
-
-  const selectedModel = models.some(model => model.id === draft.model) ? draft.model! :
-    (models.find(model => model.isDefault) ?? models[0])?.id ?? '';
-  const send = async () => {
-    const text = prompt.trim();
-
-    if (!text || !selectedModel || locked.current || draft.pending || blocked) return;
+  const send = async (input: string, model: string): Promise<boolean> => {
+    const text = input.trim();
+    if (!text || !model || locked.current || draft.pending || blocked) return false;
     setError(''); setWorking(true);
     try {
       let chatId = current.current.chatId;
-
       if (!chatId) {
         const chat = await agentApi<Named>(workspaceId,'objects/chat','POST',{
           name:t('workerPlatform.customPage'),workspaceAccess:false,pageBuilderId:pageId,
         });
-
         chatId = chat.id;
       }
-
-      await persist({...current.current,chatId,model:selectedModel,conversationVersion:1,
-        pending:{id:uuid(),prompt:text,model:selectedModel}});
-      setPrompt('');
+      await persist({...current.current,chatId,model,conversationVersion:1,
+        pending:{id:uuid(),prompt:text,model}});
+      return true;
     } catch (e) {
       setError(e instanceof AgentError && e.code === 'worker_conflict' ? 'workerPlatform.draftConflict' : 'customPageChat.generationError');
+      return false;
     } finally { setWorking(false); }
   };
 
@@ -452,19 +413,13 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
         <Button type='button' size='icon' variant='ghost' disabled={saving || building || publishing}
           aria-label={t('button.close')} onClick={() => void close()}><X size={20} /></Button>
       </ChatPanelHeader>
-      <div className='min-h-0 flex-1 overflow-y-auto p-4'>
+      {!loading && !blocked && <div className='flex min-h-0 flex-1 flex-col'>
+        <ComponentBuilderChat workspace={workspaceId} chatId={draft.chatId}
+          builder={{pageId,kind:'customPage',placement:'page',intro:t('customPageChat.intro'),
+            onSend:send,disabled,pending:Boolean(draft.pending),refreshKey:String(draft.pending?.id ?? '')}} />
+      </div>}
+      <div className='min-h-0 max-h-[45%] shrink-0 overflow-y-auto border-t border-border-primary p-4'>
         {loading && <p role='status'>{t('workerPlatform.loading')}</p>}
-        {!loading && turns.length === 0 && <p className='text-sm text-text-secondary'>{t('customPageChat.intro')}</p>}
-        <div className='flex flex-col gap-4'>
-          {turns.map(turn => <div key={turn.id} className='flex flex-col gap-2'>
-            <p dir='auto' className='max-w-[85%] self-end whitespace-pre-wrap rounded-[22px] bg-fill-theme-thick px-4 py-2.5 leading-6 text-text-on-fill'>{turn.prompt}</p>
-            {turn.message && <MessageMarkdown text={turn.message} />}
-          </div>)}
-          {draft.pending && !turns.some(turn => turn.id === draft.pending?.id) &&
-            <p dir='auto' className='self-end whitespace-pre-wrap rounded-xl bg-fill-content px-3 py-2 text-sm'>{draft.pending.prompt}</p>}
-          {working && <p role='status' className='text-sm text-text-secondary'>{t('workerPlatform.aiWorking')}</p>}
-          <div ref={bottom} />
-        </div>
         {blocked && <div className='mt-3 flex flex-col gap-2'>
           <p role='alert' className='text-sm text-text-error'>{t('customPageChat.seedUnavailable')}</p>
           <Button variant='outline' disabled={saving} onClick={() => void startFresh()}>{t('workerPlatform.startOver')}</Button>
@@ -523,38 +478,6 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
               {t('workerPlatform.retry')}
             </Button>}
         </div>}
-      </div>
-      <div className='mx-auto flex w-full max-w-3xl shrink-0 flex-col gap-2 bg-background-primary px-3 pb-3 pt-2 md:px-8'>
-        <ChatComposerSurface>
-        <TextareaAutosize value={prompt} onChange={event => setPrompt(event.target.value)} minRows={2} maxRows={6} maxLength={4000}
-          placeholder={t('customPageChat.placeholder')} aria-label={t('customPageChat.placeholder')} disabled={disabled}
-          className='w-full bg-transparent px-3 py-2 text-sm text-text-primary focus:outline-none'
-          onKeyDown={event => {
-            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault(); if (!disabled) void send();
-            }
-          }} />
-        <div className='flex items-center justify-between gap-2'>
-          <ChatGPTModelSelector modelName={models.find(model => model.id === selectedModel)?.name ?? t('workerPlatform.model')}
-            modelOptions={models.map(model => ({value:model.id,label:model.name || model.id}))} effortOptions={[]}
-            selectedModel={selectedModel} selectedEffort='' labels={getChatGPTModelSelectorLabels(t)} modelOnly
-            modelStatus={modelStatus} onRetryModels={() => setModelRetry(value => value + 1)} dir={i18n.dir()}
-            disabled={disabled || modelStatus !== 'ready'} onModelChange={model => { replace({...current.current,model}); setDirty(true); }}
-            onEffortChange={() => undefined} />
-          <div className='flex items-center gap-1 px-2 pb-2'>
-            <LocalModelDictation disabled={disabled} onTranscript={text =>
-              setPrompt(previous => [previous, text].filter(Boolean).join(' ').slice(0, 4000))} />
-            <Button type='button' size='icon' disabled={disabled || !prompt.trim() || !selectedModel}
-              aria-label={t('customPageChat.send')} onClick={() => void send()}><ArrowUp size={19} /></Button>
-          </div>
-        </div>
-        </ChatComposerSurface>
-        {modelStatus !== 'ready' && <p role='status' className='text-xs text-text-secondary'>
-          {t(modelStatus === 'loading' ? 'workerPlatform.aiModelsLoading' :
-            modelStatus === 'empty' ? 'workerPlatform.aiModelsEmpty' : 'workerPlatform.aiModelsUnavailable')}
-        </p>}
-        {(modelStatus === 'error' || modelStatus === 'empty') && <ChatGptControls workspace={workspaceId} connected={connected}
-          onChanged={() => setModelRetry(value => value + 1)} />}
       </div>
       <AlertDialog open={confirm} onOpenChange={setConfirm}>
         <AlertDialogContent>

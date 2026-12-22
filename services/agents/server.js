@@ -412,6 +412,21 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
           return json(res,200,row ?? {enabled:false});
         }
       }
+      if (resource==='component-conversations' && id && action==='seed' && req.method==='GET') {
+        await workers.handle(p,['page-drafts',requireId(id)],'GET');
+        const instanceId=requireId(url.searchParams.get('instanceId'));
+        const targetId=requireId(url.searchParams.get('targetId'));
+        const placement=url.searchParams.get('placement');
+        if (!['block','view','row'].includes(placement)) throw new Problem(400,'invalid_worker');
+        const grants=await workers.handle(p,['instances',instanceId,'grants'],'GET');
+        if (grants.targetId!==targetId || grants.placement!==placement) throw new Problem(403,'worker_denied');
+        const row=(await pool.query('SELECT worker_id FROM hambaft_workers.instances WHERE id=$1 AND workspace_id=$2 AND target_id=$3',
+          [instanceId,p.workspace,targetId])).rows[0];
+        if (!row) throw new Problem(404,'worker_missing');
+        const source=await workers.handle(p,['definitions',row.worker_id],'GET',{version:String(grants.version)});
+        return json(res,200,{package:{manifest:source.manifest,files:source.files},bindings:grants.bindings,
+          pages:grants.configuration.pages,properties:grants.configuration.properties});
+      }
       if (resource==='page-conversations' && id && action==='seed' && req.method==='GET') {
         await workers.handle(p,['page-drafts',requireId(id)],'GET');
         const instanceId=requireId(url.searchParams.get('instanceId'));
