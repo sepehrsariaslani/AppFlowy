@@ -6,6 +6,19 @@ export class Problem extends Error {
 export const hash = value => createHash('sha256').update(value).digest('hex');
 export const random = () => randomBytes(32).toString('base64url');
 export const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+function workerBindings(value,tools) {
+  const record=v=>v!==null && typeof v==='object' && !Array.isArray(v);
+  if (!record(value) || Object.keys(value).length>100) throw new Problem(400,'invalid_data');
+  const result={};
+  for (const [name,bindings] of Object.entries(value)) {
+    if (!/^worker_[0-9a-f]{32}$/.test(name) || !tools.includes(name) || !record(bindings) ||
+        Object.keys(bindings).length>20 || Object.entries(bindings).some(([key,id])=>
+          !/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(key) || ['constructor','prototype'].includes(key) || !uuid(id)))
+      throw new Problem(400,'invalid_data');
+    result[name]={...bindings};
+  }
+  return result;
+}
 export function equal(a, b) {
   const x = Buffer.from(String(a)), y = Buffer.from(String(b));
   return x.length === y.length && timingSafeEqual(x, y);
@@ -43,6 +56,7 @@ export function validateObject(kind, data) {
     return { name, description: textValue(data.description ?? '', 2000), instructions: textValue(data.instructions ?? ''),
       model: textValue(data.model ?? '', 100), skills: ids(data.skills), connections: ids(data.connections),
       tools: [...new Set(tools)], sources: ids(data.sources), workspaceAccess: data.workspaceAccess === true, approvalMode, autoSkills: data.autoSkills === true, memory: textValue(data.memory ?? ''),
+      ...(data.workerBindings===undefined ? {} : {workerBindings:workerBindings(data.workerBindings,tools)}),
       memoryEnabled: data.memoryEnabled === true };
   }
   if (kind === 'skill') return { name, description: textValue(data.description ?? '', 2000), instructions: textValue(data.instructions ?? '') };

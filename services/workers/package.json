@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { ".": { "types": "./sdk/index.d.ts", "default": "./sdk/index.js" }, "./react": { "types": "./sdk/react.d.ts", "default": "./sdk/react.js" } },
+  "exports": { ".": { "types": "./sdk/index.d.ts", "default": "./sdk/index.js" }, "./react": { "types": "./sdk/react.d.ts", "default": "./sdk/react.js" }, "./schema-builder": { "types": "./sdk/schema-builder.d.ts", "default": "./sdk/schema-builder.js" } },
   "bin": { "hambaft": "./cli/index.js", "hambaft-workers": "./cli/index.js" },
   "files": ["sdk", "cli", "examples"],
   "dependencies": { "esbuild": "0.25.12" },

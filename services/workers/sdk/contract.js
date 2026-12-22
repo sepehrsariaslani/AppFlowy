@@ -1,3 +1,5 @@
+import { validateToolDescriptor } from './tool-schema.js';
+
 export const KINDS = ['database', 'sync', 'tool', 'webhook', 'oauth', 'pacer', 'customBlock', 'customView', 'customPage'];
 export const isWebhookHeader = value => typeof value==='string' && /^[a-z][a-z0-9-]{0,63}$/.test(value) &&
   !/(^|-)(authorization|cookie|cookies|token|tokens|secret|password|key|forwarded|proxy|connection|host|transfer-encoding)(-|$)/.test(value) &&
@@ -74,12 +76,18 @@ export function validatePackage(input) {
       !['incremental','replace'].includes(m.sync.mode) ||
       m.sync.allowDelete !== undefined && typeof m.sync.allowDelete !== 'boolean' ||
       m.sync.mode === 'replace' && (m.allowReplace !== true || m.sync.allowDelete === true))) fail();
+  if (m.tool!==undefined) {
+    if (m.kind!=='tool') fail();
+    try { validateToolDescriptor(m.tool); } catch { fail(); }
+  }
   if (['customBlock','customView','customPage'].includes(m.kind) && (secrets.length || origins.length || oauth.length || Object.keys(pacers).length)) fail();
   return { manifest: { name:m.name.trim(), kind:m.kind, entry:m.entry, databases,
     ...(browser ? { placements:m.placements ?? [defaultPlacement[m.kind]],
       ...((m.placements ?? []).includes('row') ? { rowAccess:m.rowAccess ?? 'read' } : {}), pages, properties } : {}),
     secrets:[...new Set(secrets)], origins:[...new Set(origins)], oauth:[...new Set(oauth)], pacers,
     allowReplace:m.kind === 'sync' && m.allowReplace === true,
+    ...(m.tool!==undefined ? {tool:{...structuredClone(m.tool),title:m.tool.title.trim(),
+      description:m.tool.description.trim(),readOnlyHint:m.tool.readOnlyHint===true}} : {}),
     ...(m.webhook !== undefined ? { webhook:{ ratePerMinute:m.webhook.ratePerMinute,retrySafe:m.webhook.retrySafe,
       ...(m.webhook.dedupeHeader ? {dedupeHeader:m.webhook.dedupeHeader} : {}),
       ...(m.webhook.verify ? {verify:{secrets:[...m.webhook.verify.secrets]}} : {}),

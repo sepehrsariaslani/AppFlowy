@@ -80,3 +80,34 @@ test('validates named project capabilities independently and preserves shared so
     assert.throws(()=>validateProject(changed));
   }
 });
+
+test('validates opt-in agent tool contracts and preserves legacy tools',()=>{
+  const p=pkg(); p.manifest.kind='tool'; p.manifest.databases={};
+  assert.equal(validatePackage(p).manifest.tool,undefined);
+  p.manifest.tool={title:' Lookup ',description:' Find a customer ',
+    inputSchema:{type:'object',properties:{name:{type:'string'}},required:['name'],additionalProperties:false},
+    outputSchema:{type:'string'},readOnlyHint:true};
+  const tool=validatePackage(p).manifest.tool;
+  assert.equal(tool.title,'Lookup'); assert.equal(tool.description,'Find a customer');
+  assert.equal(tool.readOnlyHint,true);
+  for (const change of [
+    m=>{m.kind='webhook';},m=>{m.tool.title='';},m=>{m.tool.description='';},
+    m=>{m.tool.readOnlyHint='yes';},m=>{m.tool.inputSchema={type:'string'};},
+    m=>{m.tool.outputSchema={$ref:'https://example.com/schema'};},m=>{m.tool.extra=true;},
+  ]) {
+    const copy=structuredClone(p); change(copy.manifest);
+    assert.throws(()=>validatePackage(copy),/invalid_worker/);
+  }
+});
+
+test('keeps independent tool contracts on named project capabilities',()=>{
+  const tool={title:'Find',description:'Find a record',readOnlyHint:true,
+    inputSchema:{type:'object',properties:{},required:[],additionalProperties:false}};
+  const project=validateProject({manifest:{schemaVersion:2,name:'CRM',capabilities:{
+    find:{kind:'tool',entry:'find.ts',tool},
+    update:{kind:'tool',entry:'update.ts',tool:{...tool,title:'Update',readOnlyHint:false}},
+  }},files:{'find.ts':'export default () => null','update.ts':'export default () => null'}});
+  assert.equal(capabilityPackage(project,'find').manifest.tool.readOnlyHint,true);
+  assert.equal(capabilityPackage(project,'update').manifest.tool.readOnlyHint,false);
+  assert.equal(capabilityPackage(project,'update').manifest.tool.title,'Update');
+});

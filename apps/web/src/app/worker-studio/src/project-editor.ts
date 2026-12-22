@@ -14,6 +14,8 @@ export type ProjectCapability = {
   sync?: { binding:string; mode:'incremental'|'replace'; allowDelete?:boolean };
   webhook?: { ratePerMinute:number; retrySafe:boolean; dedupeHeader?:string;
     signature?: { header:string; secret:string; prefix:''|'sha256=' }; verify?: {secrets:string[]} };
+  tool?: { title:string; description:string; readOnlyHint?:boolean;
+    inputSchema:Record<string,unknown>|string; outputSchema?:Record<string,unknown>|string };
 };
 export type ProjectManifest = { schemaVersion:2; name:string; capabilities:Record<string,ProjectCapability> };
 export type PublishedCapability = { id:string; version:number; kind:string };
@@ -41,6 +43,10 @@ export function projectManifest(source:string): ProjectManifest | undefined {
         ['databases','pages'].some(k => cap[k] !== undefined && !stringMap(cap[k])) ||
         cap.rowAccess !== undefined && typeof cap.rowAccess !== 'string' ||
         cap.allowReplace !== undefined && typeof cap.allowReplace !== 'boolean' ||
+        cap.tool !== undefined && (!record(cap.tool) || typeof cap.tool.title !== 'string' ||
+          typeof cap.tool.description !== 'string' || cap.tool.readOnlyHint!==undefined && typeof cap.tool.readOnlyHint !== 'boolean' ||
+          !(record(cap.tool.inputSchema) || typeof cap.tool.inputSchema === 'string') ||
+          cap.tool.outputSchema!==undefined && !(record(cap.tool.outputSchema) || typeof cap.tool.outputSchema === 'string')) ||
         cap.sync !== undefined && (!record(cap.sync) || typeof cap.sync.binding !== 'string' ||
           !['incremental','replace'].includes(String(cap.sync.mode)) ||
           cap.sync.allowDelete !== undefined && typeof cap.sync.allowDelete !== 'boolean') ||
@@ -105,6 +111,21 @@ export const validCapabilityKey = (value:string) => /^[a-zA-Z][a-zA-Z0-9_-]{0,63
 export const validProjectFile = (value:string) =>
   /^([a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.(ts|tsx|js|jsx|mjs|css)$/.test(value);
 export const browserKind = (kind:string) => ['customBlock','customView','customPage'].includes(kind);
+const schemaDraft=(value:unknown,objectRoot=false):boolean=>{
+  if (!record(value)) return false;
+  if (objectRoot && value.type!=='object') return false;
+  if (typeof value.$ref==='string' || Array.isArray(value.anyOf)) return !objectRoot;
+  if (value.type==='object') return record(value.properties) && Array.isArray(value.required) &&
+    value.required.every(key=>typeof key==='string' && Object.hasOwn(value.properties as object,key)) &&
+    value.additionalProperties===false;
+  if (value.type==='array') return schemaDraft(value.items);
+  return ['string','number','integer','boolean','null'].includes(String(value.type));
+};
+export const validToolDraft = (value:unknown) => value===undefined || Boolean(record(value) &&
+  typeof value.title==='string' && value.title.trim() && value.title.length<=100 &&
+  typeof value.description==='string' && value.description.trim() && value.description.length<=1000 &&
+  (value.readOnlyHint===undefined || typeof value.readOnlyHint==='boolean') &&
+  schemaDraft(value.inputSchema,true) && (value.outputSchema===undefined || schemaDraft(value.outputSchema)));
 export function capabilitySource(kind:string) {
   if (kind==='sync') return "export default async function run({ state }: { state: unknown }) {\n  return { changes: [], hasMore: false };\n}\n";
   if (kind==='webhook') return "import type { WebhookEvent, WebhookVerificationRequest, WebhookVerificationResponse } from '@hambaft/workers';\n\nexport function verify(request: WebhookVerificationRequest): WebhookVerificationResponse {\n  return { status: 401, deliver: false };\n}\n\nexport default async function run({ input }: { input: WebhookEvent[] }) {\n  return { received: input.length };\n}\n";

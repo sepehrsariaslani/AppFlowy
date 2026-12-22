@@ -116,3 +116,18 @@ test('compiles and runs custom verification with scoped secrets and Node crypto'
   assert.deepEqual(JSON.parse(run.stdout.trim()),{type:'result',result:{status:401,body:'checked',deliver:false}});
   assert.equal(build({...manifest,kind:'tool',webhook:undefined},{'index.ts':"import 'node:crypto'; export default () => null;"}).type,'failure');
 });
+
+test('bundles schema builders for tool source without granting external package access',{skip:!installed},()=>{
+  const result=build({name:'Lookup',kind:'tool',entry:'index.ts',tool:{
+    title:'Lookup',description:'Find customer',readOnlyHint:true,
+    inputSchema:{type:'object',properties:{},required:[],additionalProperties:false},
+  }},{'index.ts':`import { j } from '@hambaft/workers/schema-builder';
+    export default () => j.object({email:j.email().nullable(),status:j.enum('open','closed')}).toJSON();`});
+  assert.equal(result.type,'result');
+  const run=spawnSync(process.execPath,[runner],{input:JSON.stringify({mode:'execute',kind:'tool',
+    bundle:result.result.bundle})+'\n',encoding:'utf8',timeout:30000});
+  assert.equal(run.status,0,run.stderr);
+  assert.deepEqual(JSON.parse(run.stdout.trim()).result,{type:'object',properties:{
+    email:{anyOf:[{type:'string',format:'email'},{type:'null'}]},status:{type:'string',enum:['open','closed']},
+  },required:['email','status'],additionalProperties:false});
+});

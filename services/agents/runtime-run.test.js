@@ -327,3 +327,71 @@ test('loads matching built-in guidance only when its required MCP tools are gran
   assert.doesNotMatch(requests.at(-1).instructions,/Skill ارتباط‌ها و زیرجدول‌ها/);
   assert.deepEqual(withoutTools.builtinSkillVersions,[]);
 });
+
+test('worker tools require approval for the pinned version and reapprove changes on resume',async()=>{
+  const id='11111111-1111-4111-8111-111111111111', name='worker_11111111111141118111111111111111';
+  const database='22222222-2222-4222-8222-222222222222';
+  const parameters={type:'object',properties:{query:{type:'string'}},required:['query'],additionalProperties:false};
+  let version=1, turns=0;
+  const transitions=[],events=[],executions=[];
+  const agent={id:'agent-id',version:1,data:{name:'Agent',instructions:'Use the selected tool',model:'selected-model',
+    skills:[],connections:[],tools:[name],sources:[database],workspaceAccess:false,approvalMode:'ask',
+    workerBindings:{[name]:{customers:database}}}};
+  const store={async get(){return agent;},async list(){return [];},async active(){return true;},
+    async event(_id,event){events.push(event);},async transition(_id,_from,status,data){
+      transitions.push({status,data:structuredClone(data)});return true;
+    }};
+  const runtime=makeRuntime({pool:makePool(),store,auth:{async workspace(){}},oauth:{},
+    integrations:{async catalog(){return [];}},
+    workers:{async toolCatalog(){return [{name,title:'Find customers',workerId:id,workerVersion:version,description:'Find customers',
+      write:true,parameters,databases:{customers:'read'}}];},
+    async executeAgentTool(_p,tool,args,bindings){executions.push({version:tool.workerVersion,args,bindings});return {count:1};}},
+    codex:{async isActive(){return true;},async turn(_p,input){
+      assert.ok(input.tools.some(tool=>tool.name===name));
+      if (++turns===1) return {call:{type:'function_call',name,call_id:'call',arguments:'{"query":"Ada"}'}};
+      return {text:answer};
+    }}});
+  const row={id:'run-id',chat_id:'chat-id',agent_id:'agent-id',created_at:'2026-12-17T10:00:00Z',
+    data:{principal,prompt,history:[],steps:0}};
+  await runtime.run(row);
+  const first=transitions.at(-1);
+  assert.equal(first.status,'approval'); assert.equal(executions.length,0);
+  assert.equal(first.data.pending.title,'Find customers');
+  version=2;
+  await runtime.run({...row,data:{...first.data,decision:{digest:first.data.pending.digest,approved:true}}});
+  const second=transitions.at(-1);
+  assert.equal(second.status,'approval'); assert.notEqual(second.data.pending.digest,first.data.pending.digest);
+  assert.equal(executions.length,0);
+  await runtime.run({...row,data:{...second.data,decision:{digest:second.data.pending.digest,approved:true}}});
+  assert.deepEqual(executions,[{version:2,args:{query:'Ada'},bindings:{customers:database}}]);
+  assert.equal(transitions.at(-1).status,'completed');
+  assert.ok(events.some(event=>event.type==='tool_result' && event.result==='{"count":1}'));
+});
+
+test('read-only worker tools execute without approval and are omitted when their sources are not allowed',async()=>{
+  const name='worker_11111111111141118111111111111111',database='22222222-2222-4222-8222-222222222222';
+  const parameters={type:'object',properties:{},required:[],additionalProperties:false};
+  const agent={id:'agent-id',version:1,data:{name:'Agent',instructions:'Read',model:'selected-model',
+    skills:[],connections:[],tools:[name],sources:[database],workspaceAccess:false,
+    workerBindings:{[name]:{source:database}}}};
+  let turns=0,executions=0;
+  const transitions=[];
+  const store={async get(){return agent;},async list(){return [];},async active(){return true;},async event(){},
+    async transition(_id,_from,status){transitions.push(status);return true;}};
+  const runtime=makeRuntime({pool:makePool(),store,auth:{async workspace(){}},oauth:{},integrations:{async catalog(){return [];}},
+    workers:{async toolCatalog(){return [{name,workerId:'worker-id',workerVersion:1,description:'Read',
+      write:false,parameters,databases:{source:'read'}}];},async executeAgentTool(){executions++;return 'ok';}},
+    codex:{async isActive(){return true;},async turn(_p,input){
+      if (++turns===1) { assert.ok(input.tools.some(tool=>tool.name===name));
+        return {call:{type:'function_call',name,call_id:'read',arguments:'{}'}}; }
+      if (turns===3) assert.ok(!input.tools.some(tool=>tool.name===name));
+      return {text:answer};
+    }}});
+  const row={id:'run-id',chat_id:'chat-id',agent_id:'agent-id',created_at:'2026-12-17T10:00:00Z',
+    data:{principal,prompt,history:[],steps:0}};
+  await runtime.run(row);
+  assert.equal(executions,1); assert.deepEqual(transitions,['completed']);
+  agent.data.sources=[];
+  await runtime.run({...row,data:{principal,prompt,history:[],steps:0}});
+  assert.equal(executions,1); assert.deepEqual(transitions,['completed','completed']);
+});

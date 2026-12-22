@@ -183,11 +183,15 @@ test('publishes a project and runs the selected named capability', async ({ page
   await frame.getByRole('button', {name:'Capability settings'}).click();
   await frame.getByRole('textbox', {name:'Binding name'}).fill('contacts');
   await frame.getByRole('button', {name:'Add',exact:true}).first().click();
+  await frame.getByRole('checkbox',{name:'Make this worker available as an agent tool'}).check();
+  await frame.getByRole('textbox',{name:'Tool title'}).fill('Find contacts');
+  await frame.getByRole('textbox',{name:'When should the agent use this tool?'}).fill('Search contacts');
+  await frame.getByRole('checkbox',{name:'Read-only tool'}).check();
   await frame.getByRole('button', {name:'Hide capability settings'}).click();
   await frame.getByRole('button', {name:'Publish version'}).click();
   await expect.poll(() => projectRequests.length).toBe(1);
   expect(projectRequests[0].body).toMatchObject({manifest:{schemaVersion:2,name:'CRM',
-    capabilities:{tool:{kind:'tool',databases:{contacts:'read'}},webhook:{kind:'webhook'}}}});
+    capabilities:{tool:{kind:'tool',databases:{contacts:'read'},tool:{title:'Find contacts',readOnlyHint:true}},webhook:{kind:'webhook'}}}});
   await frame.getByRole('combobox', {name:'Capability'}).click();
   await frame.getByRole('option', {name:'webhook'}).click();
   await frame.getByRole('tab', {name:'Execution and jobs'}).click();
@@ -320,4 +324,35 @@ test('connected members can run without opening source or the editor',async ({pa
   await frame.getByRole('button',{name:'اجرا',exact:true}).click();
   await expect.poll(()=>sharingRequests.length).toBe(1);
   expect(sharingRequests[0].path).toBe('workers/run/'+workerId);
+});
+
+test('publishes an agent tool contract from the same worker settings',async ({page})=>{
+  test.setTimeout(180_000);
+  const {syncRequests}=await openSettings(page,'en','light');
+  await page.getByRole('button',{name:'Create worker'}).click({timeout:120000});
+  const frame=page.frameLocator('iframe[title="Worker Studio"]:visible');
+  await frame.getByRole('textbox',{name:'Worker name'}).fill('Customer lookup');
+  await frame.getByRole('checkbox',{name:'Make this worker available as an agent tool'}).check();
+  const publish=frame.getByRole('button',{name:'Publish version'});
+  await expect(publish).toBeDisabled();
+  await frame.getByRole('textbox',{name:'Tool title'}).fill('Find customer');
+  await frame.getByRole('textbox',{name:'When should the agent use this tool?'}).fill('Find a customer by name.');
+  await frame.getByRole('checkbox',{name:'Read-only tool'}).check();
+  await frame.getByRole('textbox',{name:'Field name'}).fill('name');
+  await frame.getByRole('button',{name:'Add input field'}).click();
+  await expect(frame.getByRole('textbox',{name:'Field description'})).toBeVisible();
+  await frame.getByRole('button',{name:'Edit input schema as JSON'}).click();
+  const input=frame.getByRole('textbox',{name:'Input schema (JSON)'});
+  await input.fill('{');
+  await expect(publish).toBeDisabled();
+  const schema={type:'object',properties:{name:{type:'string'}},required:['name'],additionalProperties:false};
+  await input.fill(JSON.stringify(schema));
+  await frame.getByRole('checkbox',{name:'Validate the output schema'}).check();
+  await frame.getByRole('textbox',{name:'Output schema (JSON)'}).fill('{"type":"string"}');
+  await expect(publish).toBeEnabled();
+  await publish.click();
+  await expect.poll(()=>syncRequests.length).toBe(1);
+  expect(syncRequests[0].body).toMatchObject({manifest:{kind:'tool',tool:{
+    title:'Find customer',description:'Find a customer by name.',readOnlyHint:true,inputSchema:schema,outputSchema:{type:'string'},
+  }}});
 });

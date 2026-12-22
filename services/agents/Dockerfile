@@ -1,6 +1,7 @@
 # Build from the repository root.
 ARG NODE_IMAGE=node:24-alpine
 FROM ${NODE_IMAGE}
+USER root
 WORKDIR /app/services/agents
 COPY services/agents/package.json services/agents/package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
@@ -13,8 +14,12 @@ COPY services/agents/auth.js services/agents/integrations.js services/agents/mig
      services/agents/button-slack.js services/agents/button-webhook.js services/agents/button-recipients.js services/agents/server.js services/agents/store.js \
      services/agents/tools.js services/agents/worker.js services/agents/schema.sql \
      services/agents/workers.js services/agents/worker-placement.js services/agents/worker-generation.js services/agents/worker-http.js services/agents/worker-oauth.js services/agents/worker-sync.js services/agents/worker-managed.js services/agents/worker-values.js services/agents/worker-pacer.js services/agents/worker-admin.js services/agents/workers-schema.sql ./
-COPY services/agents/worker-policy.js ./
+COPY services/agents/worker-policy.js services/agents/worker-agent-tools.js \
+     services/agents/worker-projects.js services/agents/worker-sharing.js \
+     services/agents/worker-sync-cycle.js services/agents/worker-sync-jobs.js \
+     services/agents/worker-webhooks.js ./
 COPY services/workers/sdk/contract.js /app/services/workers/sdk/contract.js
+COPY services/workers/sdk/tool-schema.js /app/services/workers/sdk/tool-schema.js
 COPY services/workers/examples/movie-carousel /app/services/workers/examples/movie-carousel
 COPY services/workers/examples/diary-book /app/services/workers/examples/diary-book
 COPY services/workers/examples/image-map /app/services/workers/examples/image-map

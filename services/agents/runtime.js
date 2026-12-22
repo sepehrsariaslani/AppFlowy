@@ -3,6 +3,7 @@ import { hash, Problem } from './security.js';
 import { userContent } from './attachments.js';
 import { toolCatalog, validateArgs, executeTool } from './tools.js';
 import { workerDraftInstructions } from './worker-generation.js';
+import { isWorkerToolName, validateWorkerToolCall, workerToolBindings } from './worker-agent-tools.js';
 import { pageConversationInstructions, parsePageConversation } from './page-conversation.js';
 
 export async function* sse(body) {
@@ -38,6 +39,7 @@ export async function* sse(body) {
   }
 }
 export function actionHash(tool,args,agentVersion) {
+  if (tool.workerId) return hash(JSON.stringify([tool.name,tool.workerVersion,args,agentVersion]));
   return hash(JSON.stringify([tool.name,tool.connection ?? null,tool.remoteName ?? null,tool.endpoint ?? null,args,agentVersion]));
 }
 export function matchSkills(skills,prompt) {
@@ -49,6 +51,7 @@ export function matchSkills(skills,prompt) {
   }).filter(x=>x.score>0).sort((a,b)=>b.score-a.score || a.skill.id.localeCompare(b.skill.id)).slice(0,3).map(x=>x.skill);
 }
 export function scopeTool(tool,args,agent) {
+  if (tool.workerId) { validateWorkerToolCall(tool,args,agent); return; }
   if (tool.connection) return;
   validateArgs(tool,args);
   if (['search_pages','list_databases','list_chats'].includes(tool.name) && !agent?.data.workspaceAccess) {
@@ -128,7 +131,7 @@ const DEFAULT_ASSISTANT_INSTRUCTIONS=[
   'هنگام ساخت صفحه یا پایگاه، اگر ابزارهای مجاز آیکون در دسترس‌اند، از فهرست آیکون‌های وب شکل و رنگ مناسب انتخاب کنید. به‌طور پیش‌فرض از ایموجی برای آیکون منابع استفاده نکنید.',
   'اگر دسترسی یا ابزار لازم در این گفتگو فعال نیست، روشن و کوتاه بگویید چه دسترسی‌ای لازم است. فقط پس از نتیجهٔ موفق ابزار، انجام تغییر را تأیید کنید. به زبان پیام کاربر پاسخ دهید؛ فارسی زبان پیش‌فرض این فضاست.',
 ].join('\n');
-export function makeRuntime({pool,store,auth,oauth,integrations,codex,authorizeWorkerDraft,fetchImpl=fetch}) {
+export function makeRuntime({pool,store,auth,oauth,integrations,codex,workers,authorizeWorkerDraft,fetchImpl=fetch}) {
   async function chatAccount(p) {
     const id=await store.activeChatgpt(p);
     if (!id) throw new Problem(503,'chatgpt_disconnected');
@@ -240,7 +243,10 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,authorizeW
       skills.push(...matchSkills(available.filter(s=>!ids.includes(s.id)),prompt));
     }
     const external=a ? await integrations.catalog(p,a.connections) : [];
-    const tools=a ? [...toolCatalog.filter(t=>a.tools.includes(t.name)),...external] : workspaceAccess ? [...toolCatalog] : [];
+    const selectedWorkers=a?.tools?.some(isWorkerToolName) && workers
+      ? (await workers.toolCatalog(p)).filter(tool=>a.tools.includes(tool.name) && workerToolBindings(tool,agent)!==null) : [];
+    const tools=a ? [...toolCatalog.filter(t=>a.tools.includes(t.name)),...external,...selectedWorkers]
+      : workspaceAccess ? [...toolCatalog] : [];
     const builtinSkills = workspaceAccess && (!a || a.autoSkills)
       ? selectSkills(prompt, tools.flatMap((tool) => [tool.remoteName ?? tool.name, tool.name])) : [];
     const instructions=[DEFAULT_ASSISTANT_INSTRUCTIONS,
@@ -254,6 +260,10 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,authorizeW
   }
   async function perform(tool,args,p,scope) {
     scopeTool(tool,args,scope);
+    if (tool.workerId) {
+      if (!workers) throw new Problem(503,'worker_runner_unavailable');
+      return workers.executeAgentTool(p,tool,args,workerToolBindings(tool,scope));
+    }
     if (tool.connection) return await integrations.execute(p,tool,args);
     return await executeTool(tool.name,args,p,auth,store);
   }
@@ -348,7 +358,8 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,authorizeW
           const alwaysAllowed=approvalMode==='always';
           const runAllowed=d.runWriteGrant===true;
           if (tool.write && !alwaysAllowed && !runAllowed && d.decision?.digest!==digest) {
-            d.pending={name:tool.name,description:tool.description,args,digest,connection:tool.connection ?? null,approvalMode};
+            d.pending={name:tool.name,description:tool.description,args,digest,connection:tool.connection ?? null,approvalMode,
+              ...(tool.workerId ? {title:tool.title} : {})};
             if (await store.transition(id,['running'],'approval',d)) await event({type:'approval',...d.pending});
             return false;
           }
@@ -356,7 +367,7 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,authorizeW
           if (tool.write && !alwaysAllowed && d.decision?.approved===false) serialized=JSON.stringify({error:'user_rejected'});
           else {
             if (tool.write && !alwaysAllowed && d.decision?.forRun===true) d.runWriteGrant=true;
-            await event({type:'tool',name:tool.name,args});
+            await event({type:'tool',name:tool.name,args,...(tool.workerId ? {title:tool.title} : {})});
             if (!(await store.active(id))) throw new Problem(409,'cancelled');
             try {
               const result=await perform(tool,args,p,ctx.scope);

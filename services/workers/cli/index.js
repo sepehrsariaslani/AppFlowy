@@ -111,6 +111,7 @@ async function init() {
   for (const [file,contents] of Object.entries(files)) await writeFile(path.join(dir,'src',file),contents,{flag:'wx'});
   await writeFile(path.join(dir,'bindings.json'),pretty(multi ? {tool:{},webhook:{}} : browser || kind==='sync' ? {source:''} : {}) + '\n',{flag:'wx'});
   const types=await readFile(new URL('../sdk/index.d.ts',import.meta.url),'utf8');
+  const schemaTypes=await readFile(new URL('../sdk/schema-builder.d.ts',import.meta.url),'utf8');
   if (browser || multi) {
     const configuration={pages:{},properties:{}};
     await writeFile(path.join(dir,'configuration.json'),pretty(multi ? {tool:configuration,webhook:configuration} : configuration) + '\n',{flag:'wx'});
@@ -118,6 +119,7 @@ async function init() {
     await writeFile(path.join(dir,'types/react.d.ts'),"declare module '@hambaft/workers/react' {\n" + reactTypes + '\n}\n',{flag:'wx'});
   }
   await writeFile(path.join(dir,'types/workers.d.ts'),"declare module '@hambaft/workers' {\n" + types + '\n}\n',{flag:'wx'});
+  await writeFile(path.join(dir,'types/schema-builder.d.ts'),"declare module '@hambaft/workers/schema-builder' {\n" + schemaTypes + '\n}\n',{flag:'wx'});
   await writeFile(path.join(dir,'tsconfig.json'),pretty({compilerOptions:{target:'ES2022',module:'ESNext',
     moduleResolution:'Bundler',strict:true,lib:['ES2022','DOM']},include:['src','types']}) + '\n',{flag:'wx'});
   if (values.json) print({ directory:dir });

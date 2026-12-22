@@ -284,3 +284,14 @@ test('webhook CLI scaffolds managed endpoints and requires consent for retries',
     assert.deepEqual(requests.at(-1).body,{confirm:true});
   } finally { server.close(); await rm(tmp,{recursive:true,force:true}); }
 });
+
+test('scaffolds schema-builder types for tool projects',async()=>{
+  const tmp=await mkdtemp(path.join(tmpdir(),'hambaft-schema-test-')), dir=path.join(tmp,'tool');
+  try {
+    assert.equal(spawnSync(process.execPath,[cli,'init',dir,'--kind','tool'],{encoding:'utf8'}).status,0);
+    const types=await readFile(path.join(dir,'types/schema-builder.d.ts'),'utf8');
+    assert.match(types,/declare module '@hambaft\/workers\/schema-builder'/);
+    assert.match(types,/export type Infer/);
+    assert.match(types,/nullable\(\)/);
+  } finally { await rm(tmp,{recursive:true,force:true}); }
+});

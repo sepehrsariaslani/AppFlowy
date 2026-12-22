@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { executeExtended, databaseAccess } from '../local-mcp/workspace-tools.js';
 import { cellKeys } from '../local-mcp/tool-query.js';
 import { validatePackage, validateBindings, isName } from '../workers/sdk/contract.js';
+import { matchesToolSchema } from '../workers/sdk/tool-schema.js';
+import { workerToolDefinition, workerToolName } from './worker-agent-tools.js';
 import { placementFor, placementConfiguration, compatiblePlacement, placementScope } from './worker-placement.js';
 import { workerExamples, workerExample } from './worker-generation.js';
 import { Problem, requireId, hash, random } from './security.js';
@@ -120,6 +122,32 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     const def=await definition(p,id,false,version);
     if (def.owner_id!==p.user && (!def.member_level || def.manifest.secrets.length)) denied();
     return def;
+  }
+  async function toolCatalog(p) {
+    await auth.workspace(p);
+    let rows;
+    try {
+      if (!await policy.status(p.workspace)) return [];
+      rows=(await pool.query(`SELECT d.id,d.kind,d.owner_id,v.version,v.manifest,
+        COALESCE(wg.level,pg.level) AS member_level
+        FROM hambaft_workers.definitions d JOIN hambaft_workers.versions v
+          ON v.worker_id=d.id AND v.version=d.current_version
+        LEFT JOIN hambaft_workers.worker_member_grants wg ON wg.worker_id=d.id AND wg.user_id=$2
+        LEFT JOIN hambaft_workers.project_capabilities pc ON pc.worker_id=d.id
+        LEFT JOIN hambaft_workers.project_member_grants pg ON pg.project_id=pc.project_id AND pg.user_id=$2
+        WHERE d.workspace_id=$1 AND d.kind='tool' AND
+          (d.owner_id=$2 OR wg.user_id IS NOT NULL OR pg.user_id IS NOT NULL)`,[p.workspace,p.user])).rows;
+    } catch (error) {
+      if (error?.code==='42P01') return [];
+      throw error;
+    }
+    return rows.map(row=>workerToolDefinition(row,p.user)).filter(Boolean);
+  }
+  async function executeAgentTool(p,tool,args,bindings) {
+    if (tool.name!==workerToolName(tool.workerId)) denied();
+    const def=await personalDefinition(p,tool.workerId,tool.workerVersion);
+    if (def.kind!=='tool' || !def.manifest.tool) denied();
+    return (await execute(p,def.id,args,bindings,def.version,true)).result;
   }
   // All sharing changes lock the definition before changing its grants.
   async function lockManageable(client,p,id) {
@@ -389,6 +417,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     denied();
   }
   async function executeOnce(p,def,bindings,input,state,internal=false,readOnly=false,memberRequired=false) {
+    readOnly=readOnly || def.kind==='tool' && def.manifest.tool?.readOnlyHint===true;
     const runId = randomUUID(), token = random();
     await pool.query(`INSERT INTO hambaft_workers.runs
       (id,workspace_id,user_id,session_id,principal,worker_id,version,bindings,broker_hash,expires_at,status,read_only,member_required)
@@ -398,6 +427,8 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
       const response = await runner('/execute',{ bundle:def.bundle, brokerToken:token, input:safeJson(input),
         kind:def.kind, ...(state !== undefined ? { state:safeJson(state,16384) } : {}) });
       const raw = safeJson(response.result);
+      if (def.kind==='tool' && def.manifest.tool?.outputSchema &&
+          !matchesToolSchema(def.manifest.tool.outputSchema,raw)) throw new Problem(502,'worker_tool_output_invalid');
       const result = redactWorkerValue(raw,await secretValues(p,def));
       await pool.query("UPDATE hambaft_workers.runs SET status='completed',result=$2,broker_hash=NULL,finished_at=now() WHERE id=$1",
         [runId,JSON.stringify(result)]);
@@ -414,7 +445,9 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     if (['customBlock','customView','customPage'].includes(def.kind)) denied();
     if (memberRequired && def.owner_id!==p.user && !def.member_level) denied();
     if (def.owner_id !== p.user && (def.manifest.secrets.length || def.manifest.sync && !def.member_level)) denied();
-    const bindings = await authorizeBindings(p,def.manifest,bindingInput);
+    if (def.kind==='tool' && def.manifest.tool &&
+        !matchesToolSchema(def.manifest.tool.inputSchema,safeJson(input))) throw new Problem(400,'worker_tool_input_invalid');
+    const bindings = await authorizeBindings(p,def.manifest,bindingInput,!def.manifest.tool?.readOnlyHint);
     if (beforeRun) await beforeRun();
     if (def.manifest.sync) return { runId:null,result:await syncJobs.enqueue(p,def,bindings,safeJson(input)) };
     return executeOnce(p,def,bindings,input,undefined,false,false,memberRequired);
@@ -985,6 +1018,6 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     }
     missing();
   }
-  return { handle, broker, execute, tick, webhook, webhookRequest:webhooks.ingest,
+  return { handle, broker, execute, toolCatalog, executeAgentTool, tick, webhook, webhookRequest:webhooks.ingest,
     tickWebhooks:webhooks.process, oauth, requireEnabled:policy.requireEnabled };
 }

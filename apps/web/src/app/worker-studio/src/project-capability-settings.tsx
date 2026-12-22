@@ -9,6 +9,7 @@ import { useState } from 'react';
 
 import { browserKind, validCapabilityKey, type ProjectCapability } from './project-editor';
 import { SyncSettings } from './sync-settings';
+import { ToolSettings } from './tool-settings';
 import { WebhookSettings } from './webhook-settings';
 
 type Labels = (key:string) => string;
@@ -163,6 +164,7 @@ export function ProjectCapabilitySettings({ value, onChange, l, platform }: Prop
       <StringList title={platform('oauth')} value={value.oauth} l={l} limit={10} onChange={oauth => onChange({...value,oauth})} />
       <Pacers value={value.pacers} origins={value.origins} l={l} onChange={pacers => onChange({...value,pacers})} />
       {value.kind === 'sync' && <SyncSettings value={value} onChange={onChange} l={l} />}
+      {value.kind === 'tool' && <ToolSettings value={value} onChange={onChange} l={l} />}
       {value.kind === 'webhook' && <WebhookSettings value={value} onChange={onChange} l={l} />}
     </>}
   </VStack></Card>;

@@ -407,8 +407,8 @@ it('gives a new agent workspace scope and selects the available built-in tools',
 
   await waitFor(() => {
     expect((workspaceAccess as HTMLInputElement).checked).toBe(true);
-    expect(toolNames.filter(name => !screen.getByRole('checkbox',{name:'agentStudio.tool.'+name}).checked)).toEqual([]);
-  });
+    expect(toolNames.filter(name => !(screen.getByLabelText('agentStudio.tool.'+name) as HTMLInputElement).checked)).toEqual([]);
+  },{timeout:15000});
 });
 
 it('preserves the access scope and selected tools of an existing agent', async () => {
@@ -760,3 +760,43 @@ it('sends through the connected ChatGPT chat service without changing the app ro
   expect(onChatIdChange).toHaveBeenCalledWith('new-chat');
   expect(mockGo).not.toHaveBeenCalled();
 });
+
+it('requires explicit worker tool selection and database scope before saving an agent',async()=>{
+  mockArea='agents'; mockItem='new';
+  const name='worker_11111111111141118111111111111111';
+  const database='22222222-2222-4222-8222-222222222222';
+  mockApi.mockImplementation((_workspace:string,path:string)=>{
+    if (path==='status') return Promise.resolve({...status,tools:[
+      {name:'read_chat',write:false},{name,title:'Find customer',description:'Search customers',write:false,workerId:'worker-id',databases:{customers:'read'}},
+    ]});
+    if (path==='objects/skill') return Promise.resolve([]);
+    if (path==='workers/catalog') return Promise.resolve([{id:database,name:'Customers'}]);
+    return Promise.resolve({});
+  });
+  render(<AgentStudio />);
+  const tool=await screen.findByRole('checkbox',{name:'Find customer'},{timeout:15000});
+  expect((tool as HTMLInputElement).checked).toBe(false);
+  fireEvent.change(screen.getByLabelText('agentStudio.name'),{target:{value:'CRM agent'}});
+  fireEvent.change(screen.getByLabelText('agentStudio.instructions'),{target:{value:'Find customers'}});
+  fireEvent.click(tool);
+  const save=screen.getByRole('button',{name:'agentStudio.save'});
+  expect((save as HTMLButtonElement).disabled).toBe(true);
+  const binding=screen.getByLabelText(/agentStudio.workerToolDatabase.*customers/);
+  fireEvent.change(binding,{target:{value:database}});
+  expect((save as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(screen.getByRole('checkbox',{name:'agentStudio.workspaceAccess'}));
+  expect((save as HTMLButtonElement).disabled).toBe(true);
+  const details=screen.getByText('agentStudio.workerToolSearch',{selector:'summary'}).closest('details')!;
+  details.open=true; fireEvent(details,new Event('toggle'));
+  const selector=await screen.findByRole('combobox',{name:'agentStudio.workerToolDatabase'},{timeout:15000});
+  await screen.findByRole('option',{name:'Customers'},{timeout:15000});
+  fireEvent.change(selector,{target:{value:database}});
+  fireEvent.click(screen.getByRole('button',{name:'agentStudio.workerToolAddSource'}));
+  expect((save as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(save);
+  await waitFor(()=>expect(mockSave).toHaveBeenCalledWith('workspace','agent',expect.objectContaining({
+    tools:expect.arrayContaining([name]),sources:[database],workspaceAccess:false,workerBindings:{[name]:{customers:database}},
+  }),undefined),{timeout:15000});
+  fireEvent.click(tool);
+  expect(screen.queryByText('Search customers')).toBeNull();
+},60000);

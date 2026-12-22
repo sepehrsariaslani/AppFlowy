@@ -20,7 +20,7 @@ const labels = [
   'aiModelsUnavailable','aiModelsLoading','manageAIAccount','aiBudgetExhausted','usingAIAccount','retry','cancel','editorTab','executionTab','discardDraftNotice','workerName',
 ] as const;
 const studioErrorCodes = ['chatgpt_disconnected','provider_reconnect','model_unavailable','budget_exhausted','access_denied',
-  'worker_creation_denied','webhook_secret_missing'] as const;
+  'worker_creation_denied','webhook_secret_missing','worker_tool_input_invalid','worker_tool_output_invalid'] as const;
 const adminLabels = [
   'title','description','definitions','runs','calls','byType','byStatus','shared','jobs','privateWorker','webhook','schedule',
   'nextRun','blocked','release','noJobs','previous','next','pauseTitle','pauseNotice','releaseTitle','releaseNotice',
@@ -54,6 +54,11 @@ const projectLabels = [
   'webhookRemoveVerifySecretNotice','webhookVerification','webhookVerificationEnabled','webhookVerificationDisabled',
   'webhookVerificationBlocked','webhookVerificationToggle','webhookVerificationToggleNotice','webhookVerificationFailures',
   'webhookVerificationReset','webhookVerificationResetNotice',
+  'toolSettings','toolExpose','toolRemoveNotice','toolTitle','toolDescription','toolReadOnly','toolReadOnlyNotice',
+  'toolSchemaNotice','toolInputSchema','toolOutputEnabled','toolOutputSchema','toolSchemaInvalid',
+  'toolInputInvalid','toolOutputInvalid',
+  'toolInputFields','toolVisualSchema','toolJsonSchema','toolFieldType','toolType_string','toolType_number','toolType_integer',
+  'toolType_boolean','toolFieldDescription','toolFieldRequired','toolFieldNullable','toolFieldName','toolAddField',
   'webhookNoDeliveries','webhookDeliveryError','webhookAttempts','webhookRetry',
   'webhookStatus_pending','webhookStatus_running','webhookStatus_completed','webhookStatus_failed',
   'webhookStatus_uncertain','webhookStatus_unknown',

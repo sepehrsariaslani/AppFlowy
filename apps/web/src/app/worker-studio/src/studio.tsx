@@ -12,12 +12,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { ChatGPTModelSelector, type ChatGPTSelectorStatus } from '../../../components/app/agents/ChatGPTModelSelector';
 import { browserKind, capabilitySource, editProject, projectCapabilityPackage, projectFiles, projectManifest, projectStarter,
-  validCapabilityKey, validProjectFile, type ProjectCapability, type ProjectPublication, type ProjectResult, type PublishedCapability } from './project-editor';
+  validCapabilityKey, validProjectFile, validToolDraft, type ProjectCapability, type ProjectPublication, type ProjectResult, type PublishedCapability } from './project-editor';
 import { ProjectCapabilitySettings } from './project-capability-settings';
 import { MemberAccess } from './member-access';
 import { SyncProgressList, SyncSettings, type SyncProgress } from './sync-settings';
 import { WebhookSettings } from './webhook-settings';
 import { WebhookDeliveries } from './webhook-deliveries';
+import { ToolSettings } from './tool-settings';
 
 export type StudioInit = {
   type: 'worker-studio-init'; language: 'fa' | 'en'; mode: 'light' | 'dark'; labels: Record<string,string>;
@@ -163,6 +164,7 @@ export function Studio({ init }: { init: StudioInit }) {
   const [creationDenied,setCreationDenied] = useState(false);
   const [projectConflict,setProjectConflict] = useState(false);
   const [webhookSecretMissing,setWebhookSecretMissing] = useState(false);
+  const [toolError,setToolError] = useState<'input'|'output'|undefined>();
   const [busy,setBusy] = useState(false);
   const [secretName,setSecretName] = useState('');
   const [secretValue,setSecretValue] = useState('');
@@ -227,6 +229,15 @@ export function Studio({ init }: { init: StudioInit }) {
       return value?.kind==='webhook' && typeof value.entry==='string' ? value : undefined;
     } catch { return undefined; }
   },[source,projectMode,connectionOnly]);
+  const toolManifest=useMemo(():ProjectCapability|undefined=>{
+    if (projectMode || connectionOnly) return undefined;
+    try {
+      const value=(JSON.parse(source) as {manifest?:ProjectCapability}).manifest;
+      return value?.kind==='tool' && typeof value.entry==='string' ? value : undefined;
+    } catch { return undefined; }
+  },[source,projectMode,connectionOnly]);
+  const toolDraftsValid=projectMode ? Boolean(project) && Object.values(project?.capabilities ?? {}).every(cap=>validToolDraft(cap.tool))
+    : validToolDraft(toolManifest?.tool);
   const webhookConfig=(projectMode ? project?.capabilities[activeKey] : webhookManifest)?.webhook;
   const webhookSecrets=webhookConfig?.signature ? [webhookConfig.signature.secret] : webhookConfig?.verify?.secrets ?? [];
   const webhookSecretKey=JSON.stringify(webhookSecrets);
@@ -320,13 +331,15 @@ export function Studio({ init }: { init: StudioInit }) {
   const owner = useRef(0);
   const run = async (action: () => Promise<void>) => {
     const current = ++owner.current;
-    setBusy(true); setError(false); setCreationDenied(false); setProjectConflict(false); setWebhookSecretMissing(false);
+    setBusy(true); setError(false); setCreationDenied(false); setProjectConflict(false); setWebhookSecretMissing(false); setToolError(undefined);
     try { await action(); } catch (error) {
       if (current === owner.current) {
         setError(true);
         setCreationDenied(error instanceof Error && error.message === 'worker_creation_denied');
         setProjectConflict(projectMode && error instanceof Error && error.message === 'worker_conflict');
         setWebhookSecretMissing(error instanceof Error && error.message === 'webhook_secret_missing');
+        setToolError(error instanceof Error && error.message === 'worker_tool_input_invalid' ? 'input'
+          : error instanceof Error && error.message === 'worker_tool_output_invalid' ? 'output' : undefined);
       }
     }
     finally { if (current === owner.current) setBusy(false); }
@@ -463,7 +476,7 @@ export function Studio({ init }: { init: StudioInit }) {
                   const cap = project.capabilities[activeKey];
                   if (!window.confirm(pl('kindNotice'))) return;
                   changeProject(p => {
-                    const {sync,allowReplace,webhook,...rest}=cap;
+                    const {sync,allowReplace,webhook,tool,...rest}=cap;
                     p.manifest.capabilities[activeKey] = browserKind(cap.kind) === browserKind(v)
                       ? {...rest,kind:v,...(v === 'sync' && cap.kind==='sync' ? {sync,allowReplace} : {}),
                         ...(v==='webhook' ? {webhook:webhook ?? {ratePerMinute:60,retrySafe:false}} : {})}
@@ -528,10 +541,14 @@ export function Studio({ init }: { init: StudioInit }) {
           try { const pkg=JSON.parse(source) as {manifest:ProjectCapability}; setSource(pretty({...pkg,manifest:value})); }
           catch { setError(true); }
         }} /></Card>}
+        {toolManifest && <Card><ToolSettings value={toolManifest} l={pl} onChange={value=>{
+          try { const pkg=JSON.parse(source) as {manifest:ProjectCapability}; setSource(pretty({...pkg,manifest:value})); }
+          catch { setError(true); }
+        }} /></Card>}
         {projectMode && <Button variant='secondary' label={advanced || !project ? pl('visualEditor') : pl('advancedEditor')}
           onClick={() => setAdvanced(value => !value)} />}
         <HStack gap={2}>
-          <Button label={l('publish')} variant='primary' isLoading={busy} onClick={() => void publish()} />
+          <Button label={l('publish')} variant='primary' isLoading={busy} isDisabled={!toolDraftsValid} onClick={() => void publish()} />
           {!projectMode && selected && definitions.find(d=>d.id===selected)?.is_owner!==false && <Button label={l('share')} onClick={() => {
             if (window.confirm(l('shareComponentNotice'))) void run(async () => {
               await rpc('share',{ id:selected,shared:!definitions.find(d => d.id===selected)?.shared }); await refresh();
@@ -636,7 +653,7 @@ export function Studio({ init }: { init: StudioInit }) {
               rowId,bindings:previewBindings,configuration:{pages:previewPages,
                 properties:Object.fromEntries(Object.keys(manifest?.properties ?? {}).map(name => [name,previewProperties[name] ?? {}]))}});
           })} />
-        {error && <Banner title={creationDenied ? init.creationLabels?.denied ?? l('unavailable') : projectConflict ? pl('projectConflict') : l('unavailable')} status='error' />}
+        {error && <Banner title={toolError ? pl(toolError==='input' ? 'toolInputInvalid' : 'toolOutputInvalid') : creationDenied ? init.creationLabels?.denied ?? l('unavailable') : projectConflict ? pl('projectConflict') : l('unavailable')} status='error' />}
       </VStack></Card>}
       </VStack>
       </div>}
@@ -787,7 +804,7 @@ export function Studio({ init }: { init: StudioInit }) {
       </VStack></Card>
       </div>}
       {(error || output) && <Card><VStack gap={3}>
-        {error && <Banner title={webhookSecretMissing ? pl('webhookSecretMissing') : creationDenied ? init.creationLabels?.denied ?? l('unavailable') : projectConflict ? pl('projectConflict') : l('unavailable')} status='error' />}
+        {error && <Banner title={toolError ? pl(toolError==='input' ? 'toolInputInvalid' : 'toolOutputInvalid') : webhookSecretMissing ? pl('webhookSecretMissing') : creationDenied ? init.creationLabels?.denied ?? l('unavailable') : projectConflict ? pl('projectConflict') : l('unavailable')} status='error' />}
         {output && <pre className='worker-result' dir='ltr' aria-live='polite'>{output}</pre>}
       </VStack></Card>}
     </VStack>

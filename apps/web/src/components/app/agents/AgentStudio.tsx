@@ -70,6 +70,57 @@ function ToggleList({ title, items, selected, onChange }: { title: string; items
   </fieldset>;
 }
 
+function WorkerDatabaseField({ workspace, label, value, allowed, onChange, onAddSource }: {
+  workspace: string; label: string; value: string; allowed?: string[]; onChange: (id: string) => void;
+  onAddSource: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [items, setItems] = useState<{ id: string; name: string }[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [pending, setPending] = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      setFailed(false);
+      void agentApi<{ id: string; name: string }[]>(workspace, 'workers/catalog', 'POST',
+        { type: 'database', query }, controller.signal).then(result => {
+        if (!controller.signal.aborted) setItems(result);
+      }).catch(() => { if (!controller.signal.aborted) { setItems([]); setFailed(true); } });
+    }, 250);
+
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [open, query, workspace]);
+
+  return <div className='flex flex-col gap-2'>
+    <Field label={label}><Input size='md' dir='ltr' value={value} onChange={event => onChange(event.target.value.trim())} /></Field>
+    <details onToggle={event => setOpen(event.currentTarget.open)} className='text-sm text-text-secondary'>
+      <summary className='cursor-pointer'>{t('agentStudio.workerToolSearch')}</summary>
+      <div className='mt-2 flex flex-col gap-2'>
+        <Field label={t('agentStudio.workerToolSearch')}><Input size='md' value={query} onChange={event => setQuery(event.target.value)} /></Field>
+        <Field label={t('agentStudio.workerToolDatabase')}>
+          <select className={fieldClass} value={items.some(item => item.id === (pending || value)) ? pending || value : ''} onChange={event => {
+            const id = event.target.value;
+
+            if (id && allowed && !allowed.includes(id)) setPending(id);
+            else { setPending(''); onChange(id); }
+          }}>
+            <option value=''>{t('agentStudio.workerToolSelect')}</option>
+            {items.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </Field>
+        {pending && allowed && !allowed.includes(pending) && <Button size='sm' variant='outline' onClick={() => {
+          onAddSource(pending); onChange(pending); setPending('');
+        }}>{t('agentStudio.workerToolAddSource')}</Button>}
+        {failed && <p role='alert'>{t('agentStudio.workerToolSearchFailed')}</p>}
+      </div>
+    </details>
+  </div>;
+}
+
 function useOutlineSources() {
   const outline = useAppOutline();
 
@@ -477,8 +528,27 @@ function AgentEditor({ workspace, id }: { workspace: string; id: string }) {
   useEffect(() => {
     if (id !== 'new' || !status.value || defaultToolsInitialized.current) return;
     defaultToolsInitialized.current = true;
-    if (draft.workspaceAccess) setDraft(current => ({ ...current, tools: status.value?.tools?.map(tool => tool.name) ?? [] }));
+    if (draft.workspaceAccess) setDraft(current => ({ ...current, tools: status.value?.tools?.filter(tool => !tool.workerId).map(tool => tool.name) ?? [] }));
   }, [id,status.value,draft.workspaceAccess]);
+  const workerTools = (status.value?.tools ?? []).filter(tool => tool.workerId);
+  const selectedWorkerTools = workerTools.filter(tool => draft.tools.includes(tool.name));
+  const workerName = (name: string) => /^worker_[0-9a-f]{32}$/.test(name);
+  const changeTools = (tools: string[]) => setDraft(current => ({
+    ...current, tools,
+    ...(current.workerBindings || tools.some(workerName) ? {
+      workerBindings: Object.fromEntries(Object.entries(current.workerBindings ?? {}).filter(([name]) => tools.includes(name))),
+    } : {}),
+  }));
+  const validDatabaseId = (id?: string) => Boolean(id && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id));
+  const bindingsReady = draft.tools.filter(workerName).every(name => {
+    const tool = workerTools.find(item => item.name === name);
+
+    return tool && Object.keys(tool.databases ?? {}).every(key => {
+      const id = draft.workerBindings?.[name]?.[key];
+
+      return validDatabaseId(id) && (draft.workspaceAccess || draft.sources.includes(id ?? ''));
+    });
+  });
   const save = async () => {
     setBusy(true); setError(false);
     try {
@@ -536,7 +606,7 @@ function AgentEditor({ workspace, id }: { workspace: string; id: string }) {
     <Check label={t('agentStudio.workspaceAccess')} checked={draft.workspaceAccess} onChange={() => {
       const enabled = !draft.workspaceAccess;
 
-      if (enabled) change('tools',[...new Set([...draft.tools,...(status.value?.tools ?? []).map(tool => tool.name)])]);
+      if (enabled) change('tools',[...new Set([...draft.tools,...(status.value?.tools ?? []).filter(tool => !tool.workerId).map(tool => tool.name)])]);
       change('workspaceAccess',enabled);
     }} />
     <Field label={t('agentStudio.approvalMode')}><select className={fieldClass} value={draft.approvalMode} onChange={e => change('approvalMode',e.target.value as AgentData['approvalMode'])}>
@@ -552,8 +622,27 @@ function AgentEditor({ workspace, id }: { workspace: string; id: string }) {
       }}>{t('agentStudio.addSource')}</Button>
       {draft.sources.filter(id => !sources.some(s => s.id === id)).map(id => <Button key={id} variant='ghost' onClick={() => change('sources',draft.sources.filter(x => x !== id))}>{id} ×</Button>)}
     </div>}
-    <ToggleList title={t('agentStudio.tools')} items={(status.value?.tools ?? []).map(x => ({ id:x.name, name:t('agentStudio.tool.' + x.name) }))}
-      selected={draft.tools} onChange={v => change('tools',v)} />
+    <ToggleList title={t('agentStudio.tools')} items={(status.value?.tools ?? []).map(x => ({ id:x.name, name:x.workerId ? (x.title || x.name) : t('agentStudio.tool.' + x.name) }))}
+      selected={draft.tools} onChange={changeTools} />
+    {selectedWorkerTools.map(tool => <fieldset key={tool.name} className='flex flex-col gap-3 rounded-md border border-border-primary p-3'>
+      <legend className='px-1 text-sm font-medium' dir='auto'>{tool.title || tool.name}</legend>
+      {tool.description && <p dir='auto' className='text-sm text-text-secondary'>{tool.description}</p>}
+      <p className='text-sm text-text-secondary'>{t(tool.write ? 'agentStudio.workerToolWrite' : 'agentStudio.workerToolReadOnly')}</p>
+      {Object.entries(tool.databases ?? {}).map(([key,access]) => <WorkerDatabaseField key={key} workspace={workspace}
+        label={t('agentStudio.workerToolDatabase') + ' · ' + key + ' · ' + t('agentStudio.workerToolAccess_' + access)}
+        value={draft.workerBindings?.[tool.name]?.[key] ?? ''} allowed={draft.workspaceAccess ? undefined : draft.sources}
+        onAddSource={id => setDraft(current => ({ ...current, sources:[...new Set([...current.sources,id])] }))}
+        onChange={id => {
+          setDraft(current => ({ ...current, workerBindings: { ...current.workerBindings,
+            [tool.name]: { ...current.workerBindings?.[tool.name], [key]: id } } }));
+        }} />)}
+      {Object.keys(tool.databases ?? {}).length > 0 && <p className='text-sm text-text-secondary'>{t('agentStudio.workerToolBindingHelp')}</p>}
+    </fieldset>)}
+    {draft.tools.filter(name => workerName(name) && !workerTools.some(tool => tool.name === name)).map(name =>
+      <div key={name} className='flex flex-wrap items-center gap-2 text-sm text-text-secondary'>
+        <span>{t('agentStudio.workerToolUnavailable')}</span>
+        <Button variant='outline' size='sm' onClick={() => changeTools(draft.tools.filter(tool => tool !== name))}>{t('agentStudio.delete')}</Button>
+      </div>)}
     <ToggleList title={t('agentStudio.skills')} items={(skills.value ?? []).map(x => ({id:x.id,name:x.data.name}))} selected={draft.skills} onChange={v => change('skills',v)} />
     <Check label={t('agentStudio.autoSkills')} checked={draft.autoSkills === true} onChange={() => change('autoSkills',!draft.autoSkills)} />
     <ToggleList title={t('agentStudio.connections')} items={(status.value?.connections ?? []).filter(x => x.data.provider !== 'chatgpt').map(x => ({id:x.id,name:x.data.name + ' · ' + x.data.provider}))}
@@ -562,7 +651,7 @@ function AgentEditor({ workspace, id }: { workspace: string; id: string }) {
     {draft.memoryEnabled && <Field label={t('agentStudio.memory')}><textarea className={fieldClass} rows={3} value={draft.memory} onChange={e => change('memory',e.target.value)} /></Field>}
     {(error || status.error || skills.error) && <ErrorMessage />}
     <div className='flex flex-wrap gap-2'>
-      <Button disabled={busy || !draft.name.trim() || !draft.instructions.trim()} onClick={() => void save()}>{t('agentStudio.save')}</Button>
+      <Button disabled={busy || !draft.name.trim() || !draft.instructions.trim() || !bindingsReady} onClick={() => void save()}>{t('agentStudio.save')}</Button>
       {saved && <><Button variant='outline' onClick={() => void run()}>{t('agentStudio.run')}</Button>
         <Button variant='destructive-outline' onClick={() => void remove()}>{t('agentStudio.delete')}</Button></>}
     </div>
@@ -884,9 +973,9 @@ function AssistantActions({ run, text, onFeedback, onShare, onFork, onRetry }: {
 
 function ToolActivity({ event, result, completed }: { event: RunEvent; result?: RunEvent; completed: boolean }) {
   const { t } = useTranslation();
-  const name=event.name?.match(/^ext_\d+_gmail_reply$/) ? t('agentStudio.tool.gmail_reply')
+  const name=event.title || (event.name?.match(/^ext_\d+_gmail_reply$/) ? t('agentStudio.tool.gmail_reply')
     : event.name?.startsWith('ext_') ? event.description || event.name
-    : t('agentStudio.tool.' + (event.name ?? ''),{defaultValue:event.name ?? t('agentStudio.toolCall')});
+    : t('agentStudio.tool.' + (event.name ?? ''),{defaultValue:event.name ?? t('agentStudio.toolCall')}));
   let resultText=result?.result ?? '';
   let failed=false;
 
@@ -1445,8 +1534,8 @@ function RunView({ workspace, run, onChange, onAnswer, onFeedback, onShare, onFo
     </p>}
     {approvalItems.map(({event,decision,interactive},index) => <div key={index} className='rounded-xl border border-border-primary bg-background-primary p-3'>
       <p className='font-medium text-text-primary'>{decision ? t(decision.approved ? 'agentStudio.toolApproved' : 'agentStudio.toolRejected') : t('agentStudio.approval')}</p>
-      <p className='mt-1 text-sm text-text-secondary' dir='auto'>{event.name?.match(/^ext_\d+_gmail_reply$/) ? t('agentStudio.tool.gmail_reply')
-        : event.name?.startsWith('ext_') ? event.description : t('agentStudio.tool.' + (event.name ?? ''),{defaultValue:event.name ?? t('agentStudio.toolCall')})}</p>
+      <p className='mt-1 text-sm text-text-secondary' dir='auto'>{event.title || (event.name?.match(/^ext_\d+_gmail_reply$/) ? t('agentStudio.tool.gmail_reply')
+        : event.name?.startsWith('ext_') ? event.description : t('agentStudio.tool.' + (event.name ?? ''),{defaultValue:event.name ?? t('agentStudio.toolCall')}))}</p>
       <details className='mt-2'>
         <summary className='min-h-9 cursor-pointer text-sm text-text-secondary'>{t('agentStudio.toolArguments')}</summary>
         <pre dir='ltr' className='max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-fill-content p-2 text-xs text-text-primary'>{JSON.stringify(event.args,null,2)}</pre>

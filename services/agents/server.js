@@ -102,7 +102,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
   const integrations=makeIntegrations({pool,store,vault:box,oauth,env,fetchImpl});
   const mailbox=makeMailbox({oauth,fetchImpl});
   const messaging=makeMessaging({pool,auth});
-  const runtime=makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl,
+  const runtime=makeRuntime({pool,store,auth,oauth,integrations,codex,workers,fetchImpl,
     authorizeWorkerDraft:(principal,pageId)=>workers.handle(principal,['page-drafts',pageId],'GET')});
   const scheduler=makeScheduler({pool,store,auth,runtime});
   const events=makeEventHub();
@@ -293,7 +293,8 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
         const activeChatgptId=await store.activeChatgpt(p);
         const vm=await chatgptVmAccess(pool,p,env);
         return json(res,200,{chatgptAvailable,chatgptCodexAvailable:await codex.allowed(p),chatgptImportAvailable:vm.allowed,chatgptEnrollmentAvailable:vm.enrollment,activeChatgptId,
-          googleAvailable,githubAvailable,slackAvailable,connections,mcpServers:allowedMcp(env).map(([name])=>name),tools:toolCatalog});
+          googleAvailable,githubAvailable,slackAvailable,connections,mcpServers:allowedMcp(env).map(([name])=>name),
+          tools:[...toolCatalog,...await workers.toolCatalog(p)]});
       }
       if (resource==='chatgpt' && req.method==='POST') {
         const input=await body(req);
