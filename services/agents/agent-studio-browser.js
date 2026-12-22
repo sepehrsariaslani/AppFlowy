@@ -31,7 +31,7 @@ export function makeStudioBrowser({pool,store,vault,env,fetchImpl=fetch}) {
     if (!config) throw new Problem(503,'browser_unavailable');
     let response;
     try {
-      response=await fetchImpl(config.url+path,{method,redirect:'error',signal:AbortSignal.timeout(30000),
+      response=await fetchImpl(config.url+path,{method,redirect:'error',signal:AbortSignal.timeout(path==='/health' ? 5000 : 90000),
         headers:{authorization:'Bearer '+config.secret,'content-type':'application/json'},
         ...(body===undefined ? {} : {body:JSON.stringify(body)})});
       if (!response.ok) throw new Error();

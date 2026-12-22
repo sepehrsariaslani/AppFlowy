@@ -9,7 +9,7 @@ const origin=value=>{ try { const u=new URL(value); return u.protocol==='https:'
 function request(frame) {
   const id=++sequence;
   return new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>{pending.delete(id);reject(new Error());},25000);
+    const timer=setTimeout(()=>{pending.delete(id);reject(new Error());},35000);
     pending.set(id,{resolve,reject,timer});
     send({type:'request',id,...frame});
   });
@@ -35,7 +35,7 @@ async function initialize(msg) {
   await context.routeWebSocket('**/*',socket=>socket.close());
   page=await context.newPage();
   context.on('page',p=>{ if (p!==page) void p.close().catch(()=>{}); });
-  await page.goto(msg.site,{waitUntil:'domcontentloaded',timeout:20000});
+  await page.goto(msg.site,{waitUntil:'domcontentloaded',timeout:60000});
   ready=true;
 }
 const secretSelector='input[type=password],input[autocomplete*=password i],input[autocomplete*=cc- i],input[autocomplete=one-time-code i],input[name*=password i],input[name*=token i],input[name*=secret i],input[name*=card i]';
@@ -100,7 +100,7 @@ async function action(msg) {
     if (msg.action==='open') {
       const url=new URL(msg.target || origins[0],origins[0]);
       if (!origins.includes(origin(url.href))) throw new Error();
-      await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:20000});
+      await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:60000});
     } else if (msg.action!=='read') {
       const handle=targets.get(msg.target);
       if (!handle || await handle.evaluate((el,sel)=>el.matches(sel),secretSelector)) throw new Error();

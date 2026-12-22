@@ -63,7 +63,7 @@ async function start(input) {
   s.expiry=setTimeout(()=>close(s),lifetime); s.expiry.unref();
   let buffer=Buffer.alloc(0), received=0, readyResolve,readyReject;
   const ready=new Promise((resolve,reject)=>{readyResolve=resolve;readyReject=reject;});
-  const timer=setTimeout(()=>{readyReject(new Error('sandbox_timeout'));close(s);},25000);
+  const timer=setTimeout(()=>{readyReject(new Error('sandbox_timeout'));close(s);},75000);
   child.on('error',()=>{readyReject(new Error('sandbox_unavailable'));close(s);});
   child.on('exit',()=>{readyReject(new Error('sandbox_unavailable'));close(s);});
   child.stderr.on('data',()=>{}); // Never log browser output, which may contain secrets.
@@ -107,7 +107,7 @@ async function command(s,type,extra={}) {
   if (s.pending.size>=1) throw new Error('session_busy');
   const id=++s.sequence;
   return await new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>{s.pending.delete(id);reject(new Error('browser_timeout'));close(s);},25000);
+    const timer=setTimeout(()=>{s.pending.delete(id);reject(new Error('browser_timeout'));close(s);},75000);
     s.pending.set(id,{resolve,reject,timer});
     try { write(s,{...extra,type,id}); }
     catch (e) { clearTimeout(timer);s.pending.delete(id);reject(e); }
