@@ -2,14 +2,19 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
-import { build } from '../tools/web-compiler/node_modules/vite/dist/node/index.js';
+import { build, loadConfigFromFile } from '../tools/web-compiler/node_modules/vite/dist/node/index.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const input = fileURLToPath(new URL('./production-interop/probe.ts', import.meta.url));
+process.env.NODE_ENV = 'production';
+process.env.APPFLOWY_VITE_ROLLDOWN = 'true';
+const production = await loadConfigFromFile({ command: 'build', mode: 'production' }, undefined, root);
+assert.ok(production?.config.resolve?.alias, 'Production aliases were not loaded');
 const result = await build({
   root,
   configFile: false,
   logLevel: 'error',
+  resolve: { alias: production.config.resolve.alias },
   build: { write: false, minify: false, rollupOptions: { input } },
 });
 const outputs = (Array.isArray(result) ? result[0] : result).output;
@@ -42,7 +47,8 @@ try {
   await page.locator('#result').waitFor();
   assert.deepEqual(errors, []);
   assert.equal(await page.locator('#result').textContent(), 'true');
-  console.log('Production WebSocket and hotkey imports passed in Chromium');
+  assert.equal(await page.locator('#result svg').count(), 3);
+  console.log('Production WebSocket, hotkey and icon imports passed in Chromium');
 } finally {
   await browser?.close();
   await new Promise(resolve => server.close(resolve));

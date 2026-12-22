@@ -435,6 +435,10 @@ export default defineConfig(async ({ command, mode }) => {
     resolve: {
       dedupe: [...VITE_DEDUPED_DEPENDENCIES],
       alias: [
+        // The package's CommonJS deep imports wrap React components in a default object.
+        ...(rolldownBuild
+          ? [{ find: /^@mui\/icons-material\/([^/]+)$/, replacement: path.resolve(__dirname, 'node_modules/@mui/icons-material/esm/$1.js') }]
+          : []),
         { find: '@protobufjs/inquire', replacement: path.resolve(__dirname, 'src/shims/protobufjs-inquire.cjs') },
         { find: 'src/', replacement: `${__dirname}/src/` },
         { find: '@/', replacement: `${__dirname}/src/` },
