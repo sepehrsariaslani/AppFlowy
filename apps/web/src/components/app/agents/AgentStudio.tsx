@@ -1048,7 +1048,8 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
   const chat = useLoad<Named>(workspace,!builder && id ? 'objects/chat/' + id : '',revision);
   const agentId = chat.value?.data.agentId;
   const agent = useLoad<Agent>(workspace,agentId ? 'objects/agent/' + agentId : '',revision);
-  const runs = useLoad<Run[]>(workspace,chatId ? 'runs?chatId=' + encodeURIComponent(chatId) : '',revision);
+  const runChatId = builder ? chatId : id;
+  const runs = useLoad<Run[]>(workspace,runChatId ? 'runs?chatId=' + encodeURIComponent(runChatId) : '',revision);
   const status = useLoad<Status>(workspace,'status',connectionRevision);
   const connected = Boolean(status.value?.activeChatgptId);
   const models = useLoad<Model[]>(workspace,connected ? 'models' : '',connectionRevision);
@@ -1388,7 +1389,7 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
   };
 
   const hasMessages=Boolean(runs.value?.length);
-  const loadingHistory=Boolean(chatId && !runs.value && !runs.error);
+  const loadingHistory=Boolean(runChatId && !runs.value && !runs.error);
   const composerProps: ChatComposerProps = {
     fileInput,attachments,fileError,readingFiles,busy,active,stopping,connected,agentChat,builderMode:Boolean(builder),
     mode:chatMode,skills:availableSkills,selectedSkills,

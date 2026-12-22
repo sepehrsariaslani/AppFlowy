@@ -16,17 +16,21 @@ jest.mock('@/application/services/js-services/http/core', () => ({
 jest.mock('@/components/app/agents/api', () => ({
   agentApi:jest.fn(), AgentError:class AgentError extends Error { constructor(public code: string) { super(code); } },
 }));
-jest.mock('@/components/app/agents/ChatGPTModelSelector', () => ({
-  getChatGPTModelSelectorLabels:() => ({}),
-  ChatGPTModelSelector:({selectedModel,onModelChange}: {selectedModel:string; onModelChange:(id:string) => void}) =>
-    <select aria-label='model' value={selectedModel} onChange={event => onModelChange(event.target.value)}>
-      <option value='first'>First</option><option value='second'>Second</option>
-    </select>,
-}));
 jest.mock('@/components/app/agents/AgentStudio', () => ({
-  ChatGptControls:({onChanged}: {onChanged:()=>void}) => <button onClick={onChanged}>Connect account</button>,
+  ComponentBuilderChat:({builder,chatId}: {builder:{intro:string; onSend:(text:string,model:string)=>void};chatId?:string}) => {
+    const React = jest.requireActual('react') as typeof import('react');
+    const [model,setModel] = React.useState('first');
+    const [text,setText] = React.useState('');
+    return <div data-testid='shared-chat' data-chat-id={chatId}>
+      <p>{builder.intro}</p>
+      <select aria-label='model' value={model} onChange={event => setModel(event.target.value)}>
+        <option value='first'>First</option><option value='second'>Second</option>
+      </select>
+      <textarea aria-label='message' value={text} onChange={event => setText(event.target.value)} />
+      <button onClick={() => builder.onSend(text,model)}>Send</button>
+    </div>;
+  },
 }));
-jest.mock('@/components/app/agents/MessageMarkdown', () => ({ MessageMarkdown:({text}: {text:string}) => <p>{text}</p> }));
 jest.mock('../WorkerResourcePicker', () => ({ WorkerResourcePicker:() => null }));
 jest.mock('../WorkerPropertyMapping', () => ({ WorkerPropertyMapping:() => null }));
 
@@ -96,10 +100,9 @@ it('builds through chat, previews and publishes only after confirmation',async (
   mount();
   await screen.findByText('customPageChat.intro');
   fireEvent.change(screen.getByLabelText('model'),{target:{value:'second'}});
-  await waitFor(() => expect(saved?.data.model).toBe('second'));
-  fireEvent.change(screen.getByLabelText('customPageChat.placeholder'),{target:{value:'Build a sales page'}});
-  fireEvent.click(screen.getByLabelText('customPageChat.send'));
-  await screen.findByText('Your page is ready.');
+  fireEvent.change(screen.getByLabelText('message'),{target:{value:'Build a sales page'}});
+  fireEvent.click(screen.getByRole('button',{name:'Send'}));
+  await waitFor(() => expect(saved?.data.source).toContain('Sales'));
   expect(api.mock.calls.find(call => call[1] === 'chats/chat/page-draft')?.[3])
     .toMatchObject({model:'second',prompt:'Build a sales page'});
   expect(screen.queryByText(/export default/)).toBeNull();
@@ -118,21 +121,14 @@ it('recovers a saved pending request without creating a second run',async () => 
     conversationVersion:1,pending:{id:'run',prompt:'Build again',model:'first'}}};
   runs = [{id:'run',prompt:'Build again',status:'completed'}];
   mount();
-  await screen.findByText('Your page is ready.');
+  await waitFor(() => expect(saved?.data.pending).toBeUndefined());
+  expect(screen.getByTestId('shared-chat').getAttribute('data-chat-id')).toBe('chat');
   expect(api.mock.calls.some(call => call[1] === 'chats/chat/page-draft')).toBe(false);
   await waitFor(() => expect(saved?.data.pending).toBeUndefined());
 });
 
-it('offers account setup and reloads models when the model service is unavailable',async () => {
-  const implementation=api.getMockImplementation()!;
-  let modelRequests=0;
-
-  api.mockImplementation((workspace:string,path:string,...args:unknown[]) => {
-    if (path==='models' && modelRequests++===0) return Promise.reject(new Error('disconnected'));
-    if (path==='status') return Promise.resolve({activeChatgptId:null});
-    return implementation(workspace,path,...args);
-  });
+it('uses the shared chat for the page builder',async () => {
   mount();
-  fireEvent.click(await screen.findByRole('button',{name:'Connect account'}));
-  await waitFor(() => expect(modelRequests).toBe(2));
+  expect(await screen.findByTestId('shared-chat')).toBeTruthy();
+  expect(screen.getByText('customPageChat.intro')).toBeTruthy();
 });
