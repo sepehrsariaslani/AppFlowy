@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import * as Y from 'yjs';
 
 import {
-  deleteNativeSimpleField, describeNativeFields, listNativeRowIds, mutateNativeDatabase, readNativeDatabase, restoreNativeSimpleField,
+  deleteNativeSimpleField, describeNativeFields, listNativeRowIds, mutateNativeDatabase, readNativeDatabase,
+  restoreNativeSimpleField, switchNativeEmptyField,
 } from './native-database.js';
 import { readNativeRow, restoreNativeCells, snapshotNativeCells } from './native-row.js';
 import { nativeRevision, requireRevision } from './native-revision.js';
@@ -210,4 +211,167 @@ export async function restoreManagedFieldData(native, backup, revision, dataRevi
   try {
     if (!await inspectManagedFieldDataRestore(native, backup, state.revision)) conflict();
   } finally { state.doc.destroy(); }
+}
+
+// Conversion is deliberately limited to string-preserving text/URL changes.
+// Other types need their own explicit conversion rules.
+function fieldSnapshot(field) {
+  if (!(field instanceof Y.Map)) conflict();
+  const doc = new Y.Doc();
+  try {
+    doc.getMap('snapshot').set('field', field.clone());
+    return Buffer.from(Y.encodeStateAsUpdate(doc)).toString('base64');
+  } finally { doc.destroy(); }
+}
+
+function convertedCell(row, fieldId, from, to) {
+  const source = row.row.get('cells').get(fieldId);
+  cellRevision(source, from);
+  if (source.has('rich_text')) conflict();
+  const value = source.get('data');
+  if (value != null && typeof value !== 'string') conflict();
+  if (to === 6 && value) {
+    const invalid = () => { throw new ToolError('VALIDATION_ERROR', 'مقدار متن باید نشانی کامل HTTP یا HTTPS باشد.', false,
+      {reason:'field_conversion_value'}); };
+    let url;
+    try { url = new URL(value); } catch { invalid(); }
+    if (!/^https?:\/\//i.test(value) || /[\u0000-\u0020\u007f]/.test(value) ||
+        !['http:', 'https:'].includes(url.protocol) || !url.hostname || url.username || url.password) invalid();
+  }
+  const doc = new Y.Doc();
+  try {
+    const copy = source.clone();
+    doc.getMap('cells').set(fieldId, copy);
+    copy.set('field_type', to);
+    copy.delete('source_field_type');
+    return Buffer.from(Y.encodeStateAsUpdate(doc)).toString('base64');
+  } finally { doc.destroy(); }
+}
+
+export async function prepareManagedFieldConversion(native, fieldId, from, to, revision) {
+  const sourceType = fieldTypes[from], targetType = fieldTypes[to];
+  if (![0, 6].includes(sourceType) || ![0, 6].includes(targetType) || sourceType === targetType) {
+    throw new ToolError('UNSUPPORTED_CAPABILITY', 'تبدیل داده فقط میان متن و نشانی پشتیبانی می‌شود.');
+  }
+  const ids = await rowIds(native, revision), state = await readNativeDatabase(native);
+  let sourceSchema, targetSchema;
+  try {
+    requireRevision(state.revision, revision);
+    const field = state.database.get('fields')?.get(fieldId);
+    if (!(field instanceof Y.Map) || Number(field.get('ty')) !== sourceType) conflict();
+    sourceSchema = fieldSnapshot(field);
+    switchNativeEmptyField(state, fieldId, targetType);
+    targetSchema = fieldSnapshot(field);
+    if (sourceSchema.length > 65536 || targetSchema.length > 65536) limit();
+  } finally { state.doc.destroy(); }
+  const rows = [];
+  const versions = await visitRows(native, ids, (row, id) => {
+    const present = row.row.get('cells').has(fieldId);
+    if (present) {
+      const before = snapshotNativeCells(row, [fieldId]);
+      const after = convertedCell(row, fieldId, sourceType, targetType);
+      rows.push({id, before, after});
+    }
+    return [id, row.revision, present ? 'source' : 'empty'];
+  });
+  if (digest(ids) !== digest(await rowIds(native, revision))) conflict();
+  const snapshot = JSON.stringify({version:2, kind:'type_change', from, to, sourceSchema, targetSchema, rows});
+  if (Buffer.byteLength(snapshot) > maxSnapshot || rows.some(row => row.after.length > 180000)) limit();
+  return {snapshot, dataRevision:digest(versions), dataRows:rows.length};
+}
+
+function decodeConversion(backup) {
+  if (typeof backup.snapshot !== 'string' || Buffer.byteLength(backup.snapshot) > maxSnapshot) conflict();
+  let data;
+  try { data = JSON.parse(backup.snapshot); } catch { conflict(); }
+  if (data?.version !== 2 || data.kind !== 'type_change' || data.from !== backup.field_type ||
+      !['text', 'url'].includes(data.from) || !['text', 'url'].includes(data.to) || data.from === data.to ||
+      ![data.sourceSchema, data.targetSchema].every(value=>typeof value === 'string' && value.length <= 65536 && /^[A-Za-z0-9+/]+={0,2}$/.test(value)) ||
+      !Array.isArray(data.rows) || data.rows.length > 50 || data.rows.some(row=>!row || !uuid.test(row.id)) ||
+      new Set(data.rows.map(row=>row.id)).size !== data.rows.length) conflict();
+  return data;
+}
+
+async function inspectConversion(native, backup, revision) {
+  const data = decodeConversion(backup), sourceType = fieldTypes[data.from], targetType = fieldTypes[data.to];
+  const sourceField = savedFieldRevision(data.sourceSchema, backup.field_id, backup.property, sourceType);
+  const targetField = savedFieldRevision(data.targetSchema, backup.field_id, backup.property, targetType);
+  const ids = await rowIds(native, revision), state = await readNativeDatabase(native);
+  let fieldState;
+  try {
+    requireRevision(state.revision, revision);
+    const field = state.database.get('fields')?.get(backup.field_id), actual = mapRevision(field);
+    fieldState = actual === sourceField ? 'source' : actual === targetField ? 'target' : conflict();
+    // A new dependency makes changing the field in either direction unsafe.
+    switchNativeEmptyField(state, backup.field_id, fieldState === 'source' ? targetType : sourceType);
+  } finally { state.doc.destroy(); }
+  if (data.rows.some(row=>!ids.includes(row.id))) conflict();
+  const saved = new Map(data.rows.map(row=>[row.id, {before:savedCell(row.before, backup.field_id, sourceType),
+    after:savedCell(row.after, backup.field_id, targetType), beforeValue:row.before, afterValue:row.after}]));
+  const versions = await visitRows(native, ids, (row, id) => {
+    const cell = row.row.get('cells').get(backup.field_id), original = saved.get(id);
+    if (!original) {
+      if (cell !== undefined) conflict();
+      return {id, revision:row.revision, state:'empty'};
+    }
+    if (!(cell instanceof Y.Map)) conflict();
+    const type = Number(cell.get('field_type'));
+    const actual = cellRevision(cell, type);
+    const state = actual === original.before ? 'source' : actual === original.after ? 'target' : conflict();
+    return {id, revision:row.revision, state, original};
+  });
+  if (digest(ids) !== digest(await rowIds(native, revision))) conflict();
+  return {data, fieldState, sourceField, targetField, versions,
+    dataRevision:digest(versions.map(({id,revision,state})=>[id,revision,state]))};
+}
+
+function replaceFieldSnapshot(state, id, snapshot, expected, destination) {
+  const fields = state.database.get('fields'), field = fields?.get(id);
+  if (mapRevision(field) !== expected) conflict();
+  // Recheck dependencies immediately before the schema write.
+  switchNativeEmptyField(state, id, destination);
+  const saved = new Y.Doc();
+  try {
+    Y.applyUpdate(saved, Buffer.from(snapshot, 'base64'));
+    const replacement = saved.getMap('snapshot').get('field');
+    if (!(replacement instanceof Y.Map) || replacement.get('id') !== id) conflict();
+    fields.set(id, replacement.clone());
+  } finally { saved.destroy(); }
+}
+
+export async function prepareManagedFieldConversionRestore(native, backup, revision) {
+  const current = await inspectConversion(native, backup, revision);
+  await actorUid(native);
+  return {revision, dataRevision:current.dataRevision, dataRows:current.data.rows.length, kind:'type_change'};
+}
+
+async function applyConversion(native, backup, revision, dataRevision, direction) {
+  const current = await inspectConversion(native, backup, revision);
+  if (current.dataRevision !== dataRevision) conflict();
+  const actor = await actorUid(native), toSource = direction === 'source';
+  if (!toSource && (current.fieldState !== 'source' || current.versions.some(row=>row.state === 'target'))) conflict();
+  if (current.fieldState !== direction) {
+    const expected = toSource ? current.targetField : current.sourceField;
+    const snapshot = toSource ? current.data.sourceSchema : current.data.targetSchema;
+    const destination = fieldTypes[toSource ? current.data.from : current.data.to];
+    await mutateNativeDatabase(native, revision, state=>replaceFieldSnapshot(state, backup.field_id, snapshot, expected, destination));
+  }
+  for (const row of current.versions) {
+    if (row.state === 'empty' || row.state === direction) continue;
+    await restoreNativeCells({...native, rowId:row.id}, [backup.field_id],
+      toSource ? row.original.beforeValue : row.original.afterValue, row.revision, actor);
+  }
+  const state = await readNativeDatabase(native);
+  try {
+    const after = await inspectConversion(native, backup, state.revision);
+    if (after.fieldState !== direction || after.versions.some(row=>!['empty', direction].includes(row.state))) conflict();
+  } finally { state.doc.destroy(); }
+}
+
+export async function applyManagedFieldConversion(native, backup, revision, dataRevision) {
+  return applyConversion(native, backup, revision, dataRevision, 'target');
+}
+
+export async function restoreManagedFieldConversion(native, backup, revision, dataRevision) {
+  return applyConversion(native, backup, revision, dataRevision, 'source');
 }

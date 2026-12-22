@@ -17,6 +17,7 @@ test('managed schemas provision, migrate, relate and detach without deleting Clo
   const worker=randomUUID(), parent=randomUUID(), databases=new Map();
   let writes=[], failAfter, blockedType=false, blockedRemove=false, dedicated=false, writable=true;
   let rowDataVersion=1, restoredData=true;
+  let convertedType='text';
   const directKeys=new Map();
   const auth={workspace:async()=>p.user,cloud:async path=>{
     const match=path.match(/\/collab\/([0-9a-f-]+)\/permission/);
@@ -126,6 +127,25 @@ test('managed schemas provision, migrate, relate and detach without deleting Clo
       restoredData=true;
     },
     async inspectRestoredData() {return restoredData;},
+    async prepareConversion({databaseId},id,from,to,expected) {
+      assert.equal(revision(databases.get(databaseId)),expected);
+      return {snapshot:JSON.stringify({version:2,kind:'type_change',from,to,id}),dataRevision:String(rowDataVersion),dataRows:1};
+    },
+    async applyConversion({databaseId},backup,expected,dataRevision) {
+      const db=databases.get(databaseId);assert.equal(revision(db),expected);assert.equal(dataRevision,String(rowDataVersion));
+      const data=JSON.parse(backup.snapshot);db.fields.find(field=>field.id===backup.field_id).field_type=typeMap[data.to];
+      db.version++;convertedType=data.to;
+      if (failAfter==='conversion') {failAfter=null;throw Error('lost response');}
+    },
+    async prepareConversionRestore({databaseId},backup,expected) {
+      assert.equal(revision(databases.get(databaseId)),expected);
+      return {revision:expected,dataRevision:String(rowDataVersion),dataRows:1,kind:'type_change'};
+    },
+    async restoreConversion({databaseId},backup,expected,dataRevision) {
+      const db=databases.get(databaseId);assert.equal(revision(db),expected);assert.equal(dataRevision,String(rowDataVersion));
+      db.fields.find(field=>field.id===backup.field_id).field_type=typeMap[backup.field_type];db.version++;convertedType=backup.field_type;
+      if (failAfter==='restoreConversion') {failAfter=null;throw Error('lost response');}
+    },
   };
   const service=makeManagedSchemas({pool,auth,read,execute,checkType,fieldOperations});
   const declaration=(type='managed')=>({type,initialTitle:'Contacts',primaryKeyProperty:'ID',
@@ -233,10 +253,55 @@ test('managed schemas provision, migrate, relate and detach without deleting Clo
     await assert.rejects(call('migrate','contacts',{typeChanges,planHash:conversion.planHash,revision:conversion.revision}),
       {code:'worker_managed_conflict'});
     await call('recover');
+    blockedType=true;
+    const changedAfterSwitch=await call('plan','contacts',{typeChanges});
+    assert.ok(changedAfterSwitch.conflicts.some(item=>item.reason==='field_not_empty'));
+    blockedType=false;
     const resumed=await call('plan','contacts',{typeChanges});
     assert.equal(resumed.typeChanges[0].alreadyApplied,true);
     await call('migrate','contacts',{typeChanges,planHash:resumed.planHash,revision:resumed.revision});
     assert.equal((await service.status(p,def)).find(row=>row.binding==='contacts').declaration.schema.properties.Status.type,'checkbox');
+
+    schema.schema.properties.Website={type:'text'};
+    await migrate('contacts');
+    schema.schema.properties.Website={type:'url'};
+    const conversionOptions={typeChanges:{Website:true},backupTypeData:true};
+    schema.schema.properties.Status={type:'text'};
+    const combined=await call('plan','contacts',{typeChanges:{Website:true,Status:true},backupTypeData:true});
+    assert.ok(combined.conflicts.some(item=>item.reason==='field_conversion_separate'));
+    schema.schema.properties.Status={type:'checkbox'};
+    await assert.rejects(call('plan','contacts',{backupTypeData:true}),{code:'invalid_worker'});
+    const withData=await call('plan','contacts',conversionOptions);
+    assert.equal(withData.typeChanges[0].dataRows,1);
+    rowDataVersion++;
+    await assert.rejects(call('migrate','contacts',{...conversionOptions,planHash:withData.planHash,revision:withData.revision}),
+      {code:'worker_managed_conflict'});
+    const freshConversion=await call('plan','contacts',conversionOptions);
+    failAfter='conversion';
+    await assert.rejects(call('migrate','contacts',{...conversionOptions,planHash:freshConversion.planHash,revision:freshConversion.revision}),
+      {code:'worker_managed_conflict'});
+    await call('recover');
+    const [conversionBackup]=await service.backups(p,worker);
+    assert.equal(conversionBackup.status,'conversion_pending');
+    await assert.rejects(call('plan'),{code:'worker_managed_conflict'});
+    await assert.rejects(call('detach'),{code:'worker_managed_conflict'});
+    const rollback=await call('restore-plan','contacts',{backupId:conversionBackup.id});
+    assert.equal(rollback.kind,'type_change');
+    failAfter='restoreConversion';
+    await assert.rejects(call('restore','contacts',{backupId:conversionBackup.id,planHash:rollback.planHash,revision:rollback.revision}),
+      {code:'worker_managed_conflict'});
+    await call('recover');
+    const resumeRollback=await call('restore-plan','contacts',{backupId:conversionBackup.id});
+    await call('restore','contacts',{backupId:conversionBackup.id,planHash:resumeRollback.planHash,revision:resumeRollback.revision});
+    assert.equal(convertedType,'text');
+    const retryConversion=await call('plan','contacts',conversionOptions);
+    await call('migrate','contacts',{...conversionOptions,planHash:retryConversion.planHash,revision:retryConversion.revision});
+    const [completedConversion]=await service.backups(p,worker);
+    assert.equal(completedConversion.status,'converted');assert.equal(convertedType,'url');
+    const completedRollback=await call('restore-plan','contacts',{backupId:completedConversion.id});
+    await call('restore','contacts',{backupId:completedConversion.id,planHash:completedRollback.planHash,revision:completedRollback.revision});
+    schema.schema.properties.Website={type:'text'};
+    assert.deepEqual(await service.backups(p,worker),[]);
 
     delete schema.schema.properties.Note;
     const removeFields={Note:true};

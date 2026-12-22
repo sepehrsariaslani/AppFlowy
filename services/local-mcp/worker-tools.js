@@ -47,10 +47,10 @@ export const workerDefinitions = [
     {id:uuid,binding:string,databaseId:uuid,confirm:{type:'boolean'}},['id','binding','databaseId','confirm']),
   spec('get_worker_managed_databases','وضعیت اتصال پایگاه‌های مدیریت‌شدهٔ ورکر را می‌خواند.','read',{id:uuid},['id']),
   spec('plan_worker_database','تغییرات شِمای پایگاه و تعارض‌ها را بدون نوشتن پیش‌نمایش می‌کند.','read',
-    {id:uuid,binding:string,renames:object,adopt:object,typeChanges:object,removeFields:object,backupFieldData:{type:'boolean'},backupId:uuid},['id','binding']),
+    {id:uuid,binding:string,renames:object,adopt:object,typeChanges:object,removeFields:object,backupFieldData:{type:'boolean'},backupTypeData:{type:'boolean'},backupId:uuid},['id','binding']),
   spec('manage_worker_database','پس از تأیید، پایگاه را می‌سازد، متصل می‌کند، تغییرات پیش‌نمایش‌شده را اعمال می‌کند یا اتصال را آزاد می‌کند.','write',
     {id:uuid,binding:string,action:{type:'string',enum:['provision','attach','migrate','detach','recover','restore']},
-      parentId:uuid,databaseId:uuid,viewId:uuid,planHash:string,revision:string,renames:object,adopt:object,typeChanges:object,removeFields:object,backupFieldData:{type:'boolean'},backupId:uuid,
+      parentId:uuid,databaseId:uuid,viewId:uuid,planHash:string,revision:string,renames:object,adopt:object,typeChanges:object,removeFields:object,backupFieldData:{type:'boolean'},backupTypeData:{type:'boolean'},backupId:uuid,
       confirm:{type:'boolean'}},['id','binding','action','confirm']),
   spec('create_worker_webhook','پس از تأیید، ورودی وب‌هوک ورکر را می‌سازد. نشانی بازگشتی محرمانه است.','write',
     {id:uuid,version:{type:'integer',minimum:1},bindings:object,confirm:{type:'boolean'}},['id','bindings','confirm']),
@@ -97,10 +97,13 @@ export async function executeWorkerTool(name,args,session,config,token,fetchImpl
     if (typeof args.binding!=='string' || !/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(args.binding) ||
         !mapValue(args.renames) || !mapValue(args.adopt) || !typeChanges(args.typeChanges) || !typeChanges(args.removeFields) ||
         args.backupId!==undefined && (!uuidValue(args.backupId) || name==='plan_worker_database' &&
-          [args.renames,args.adopt,args.typeChanges,args.removeFields,args.backupFieldData].some(value=>value!==undefined)) ||
+          [args.renames,args.adopt,args.typeChanges,args.removeFields,args.backupFieldData,args.backupTypeData].some(value=>value!==undefined)) ||
         args.backupFieldData!==undefined && typeof args.backupFieldData!=='boolean' ||
         args.backupFieldData===true && !Object.keys(args.removeFields ?? {}).length ||
         name==='manage_worker_database' && args.action!=='migrate' && args.backupFieldData!==undefined ||
+        args.backupTypeData!==undefined && typeof args.backupTypeData!=='boolean' ||
+        args.backupTypeData===true && !Object.keys(args.typeChanges ?? {}).length ||
+        name==='manage_worker_database' && args.action!=='migrate' && args.backupTypeData!==undefined ||
         name==='manage_worker_database' && (args.confirm!==true ||
           !['provision','attach','migrate','detach','recover','restore'].includes(args.action) ||
           args.action==='provision' && !uuidValue(args.parentId) ||
@@ -153,11 +156,11 @@ export async function executeWorkerTool(name,args,session,config,token,fetchImpl
     reset_worker_sync:['sync/' + id + '/reset','POST',{binding:args.binding,databaseId:args.databaseId,confirm:true}],
     get_worker_managed_databases:['managed/' + id + '/status','GET'],
     plan_worker_database:args.backupId ? ['managed/' + id + '/restore-plan','POST',{binding:args.binding,backupId:args.backupId}] :
-      ['managed/' + id + '/plan','POST',{binding:args.binding,renames:args.renames,adopt:args.adopt,typeChanges:args.typeChanges,removeFields:args.removeFields,backupFieldData:args.backupFieldData}],
+      ['managed/' + id + '/plan','POST',{binding:args.binding,renames:args.renames,adopt:args.adopt,typeChanges:args.typeChanges,removeFields:args.removeFields,backupFieldData:args.backupFieldData,backupTypeData:args.backupTypeData}],
     manage_worker_database:['managed/' + id + '/' + args.action,'POST',{binding:args.binding,confirm:true,
       ...(args.action==='provision' ? {parentId:args.parentId} : {}),
       ...(args.action==='attach' ? {databaseId:args.databaseId,viewId:args.viewId} : {}),
-      ...(args.action==='migrate' ? {planHash:args.planHash,revision:args.revision,renames:args.renames,adopt:args.adopt,typeChanges:args.typeChanges,removeFields:args.removeFields,backupFieldData:args.backupFieldData} : {}),
+      ...(args.action==='migrate' ? {planHash:args.planHash,revision:args.revision,renames:args.renames,adopt:args.adopt,typeChanges:args.typeChanges,removeFields:args.removeFields,backupFieldData:args.backupFieldData,backupTypeData:args.backupTypeData} : {}),
       ...(args.action==='restore' ? {backupId:args.backupId,planHash:args.planHash,revision:args.revision} : {})}],
     create_worker_webhook:['jobs','POST',{workerId:id,version:args.version,kind:'webhook',bindings:args.bindings,consent:true}],
     list_worker_webhook_deliveries:['webhook-deliveries/' + id,'GET'],

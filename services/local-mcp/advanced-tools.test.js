@@ -8,6 +8,8 @@ import { appendNativeBlocks } from './native-document.js';
 import { calculateGoalProgress, checkEmptyDatabaseFieldType, executeExtended, runAudited, validateSchema } from './workspace-tools.js';
 import { managedFieldOperations } from '../agents/worker-managed-fields.js';
 import {
+  applyManagedFieldConversion, prepareManagedFieldConversion, prepareManagedFieldConversionRestore,
+  restoreManagedFieldConversion,
   inspectManagedFieldDataRestore, prepareManagedFieldDataRemoval, prepareManagedFieldDataRestore,
   removeManagedFieldData, restoreManagedFieldData,
 } from './native-managed-field-data.js';
@@ -1408,6 +1410,62 @@ test('rejects oversized or inconsistent populated field backups before writing',
   const updated=await readNativeDatabase(native),updatedRevision=updated.revision;updated.doc.destroy();
   await assert.rejects(prepareManagedFieldDataRemoval(native,'price',updatedRevision),{code:'LIMIT_EXCEEDED'});
   assert.equal(f.writes(),0);
+});
+
+test('converts text and URL cells with a reversible journal and protects subsequent edits',async t=>{
+  const f=fixture();t.after(f.close);
+  const ids=['12345678-1234-4234-8234-123456789111','12345678-1234-4234-8234-123456789112'];
+  for (const id of ids) {
+    f.addRow(id,'نام','https://example.com/'+id.slice(-3));
+    f.rowDocs.get(id).getMap('data').get('data').get('cells').get('price').set('field_type',0);
+  }
+  const field=f.docs.get(db).data.get('fields').get('price');field.set('ty',0);
+  f.docs.get(db).data.get('views').get(view).get('field_orders').push([{id:'title'},{id:'price'}]);
+  let interrupt=false;
+  const cloud=async(path,token,options)=>{
+    const result=await f.cloud(path,token,options);
+    if (interrupt && options?.body?.collab_type===4) {interrupt=false;throw Error('lost response');}
+    return result;
+  };
+  const native={cloud,token:'test',userId:'test',workspaceId:ws,databaseId:db};
+  const revision=async()=>{const state=await readNativeDatabase(native);try{return state.revision;}finally{state.doc.destroy();}};
+  const cell=id=>f.rowDocs.get(id).getMap('data').get('data').get('cells').get('price');
+  const initial=await revision();
+  await assert.rejects(prepareManagedFieldConversion(native,'price','text','checkbox',initial),{code:'UNSUPPORTED_CAPABILITY'});
+  cell(ids[0]).set('data','not a URL');
+  await assert.rejects(prepareManagedFieldConversion(native,'price','text','url',initial),
+    error=>error.details?.reason==='field_conversion_value');
+  cell(ids[0]).set('data','https://example.com/111');
+  const prepared=await prepareManagedFieldConversion(native,'price','text','url',initial);
+  assert.equal(prepared.dataRows,2);
+  const backup={field_id:'price',property:'قیمت',field_type:'text',snapshot:prepared.snapshot};
+  interrupt=true;
+  await assert.rejects(applyManagedFieldConversion(native,backup,initial,prepared.dataRevision),/lost response/);
+  assert.equal(f.docs.get(db).data.get('fields').get('price').get('ty'),6);
+  const partial=await prepareManagedFieldConversionRestore(native,backup,await revision());
+  cell(ids[1]).set('data','user edit');
+  await assert.rejects(restoreManagedFieldConversion(native,backup,partial.revision,partial.dataRevision),{code:'VERSION_CONFLICT'});
+  assert.equal(cell(ids[1]).get('data'),'user edit');
+  cell(ids[1]).set('data','https://example.com/112');
+  const rollback=await prepareManagedFieldConversionRestore(native,backup,await revision());
+  await restoreManagedFieldConversion(native,backup,rollback.revision,rollback.dataRevision);
+  assert.equal(f.docs.get(db).data.get('fields').get('price').get('ty'),0);
+  for (const id of ids) assert.equal(cell(id).get('field_type'),0);
+  const next=await prepareManagedFieldConversion(native,'price','text','url',await revision());
+  const nextBackup={...backup,snapshot:next.snapshot};
+  cell(ids[0]).set('data','https://example.com/changed');
+  await assert.rejects(applyManagedFieldConversion(native,nextBackup,await revision(),next.dataRevision),{code:'VERSION_CONFLICT'});
+  cell(ids[0]).set('data','https://example.com/111');
+  await applyManagedFieldConversion(native,nextBackup,await revision(),next.dataRevision);
+  assert.equal(f.docs.get(db).data.get('fields').get('price').get('ty'),6);
+  for (const id of ids) assert.equal(cell(id).get('field_type'),6);
+  const reverse=await prepareManagedFieldConversion(native,'price','url','text',await revision());
+  await applyManagedFieldConversion(native,{...backup,field_type:'url',snapshot:reverse.snapshot},await revision(),reverse.dataRevision);
+  assert.equal(f.docs.get(db).data.get('fields').get('price').get('ty'),0);
+  for (const id of ids) assert.equal(cell(id).get('field_type'),0);
+  const sorts=f.docs.get(db).data.get('views').get(view).get('sorts');
+  sorts.push([{field_id:'price'}]);
+  await assert.rejects(prepareManagedFieldConversion(native,'price','text','url',await revision()),{code:'VALIDATION_ERROR'});
 });
 
 test('previews, deletes and restores a simple field without deleting row cells', async (t) => {

@@ -21,21 +21,22 @@ test('managed database CLI requires confirmation and reuses a saved plan',async(
     if (disconnect) {res.destroy();return;}
     res.setHeader('content-type','application/json');
     res.end(JSON.stringify(req.url.endsWith('/plan') ? {planHash:hash,revision:hash,renames:[{from:'Old',to:'New'}],
-      typeChanges:[{property:'Status'}],removals:[{property:'Note',dataRevision:hash}],adopted:{}} : {ok:true}));
+      typeChanges:[{property:'Status',dataRevision:hash}],removals:[{property:'Note',dataRevision:hash}],adopted:{}} : {ok:true}));
   });
   try {
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
     const run=(...args)=>promisify(execFile)(process.execPath,[cli,...args],{env:{...process.env,
       HAMBAFT_URL:'http://127.0.0.1:'+server.address().port,HAMBAFT_WORKSPACE_ID:id,HAMBAFT_ACCESS_TOKEN:'test',HAMBAFT_LOCALE:'en'}});
     const result=await run('databases','plan','--id',id,'--binding','source','--renames','{"Old":"New"}',
-      '--type-changes','{"Status":true}','--remove-fields','{"Note":true}','--backup-field-data','--json');
+      '--type-changes','{"Status":true}','--backup-type-data','--remove-fields','{"Note":true}','--backup-field-data','--json');
     assert.deepEqual(requests[0].body.typeChanges,{Status:true});
     assert.deepEqual(requests[0].body.removeFields,{Note:true});
     assert.equal(requests[0].body.backupFieldData,true);
+    assert.equal(requests[0].body.backupTypeData,true);
     const file=path.join(tmp,'plan.json');await writeFile(file,result.stdout);
     await assert.rejects(run('databases','migrate','--id',id,'--binding','source','--plan-file',file));
     await run('databases','migrate','--id',id,'--binding','source','--plan-file',file,'--confirm');
-    assert.deepEqual(requests[1].body,{binding:'source',confirm:true,planHash:hash,revision:hash,adopt:{},renames:{Old:'New'},typeChanges:{Status:true},removeFields:{Note:true},backupFieldData:true});
+    assert.deepEqual(requests[1].body,{binding:'source',confirm:true,planHash:hash,revision:hash,adopt:{},renames:{Old:'New'},typeChanges:{Status:true},removeFields:{Note:true},backupFieldData:true,backupTypeData:true});
     await run('databases','detach','--id',id,'--binding','source','--confirm');
     assert.deepEqual(requests[2].body,{binding:'source',confirm:true});
     await run('databases','restore-plan','--id',id,'--binding','source','--backup',id);

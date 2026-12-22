@@ -9,7 +9,7 @@ const databaseId = '66666666-6666-4666-8666-666666666666';
 const deliveryId = '88888888-8888-4888-8888-888888888888';
 const jobId = '99999999-9999-4999-8999-999999999999';
 
-async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark', sharing?:'owner'|'connect',legacySecrets=false,customOAuth=false,definitionFailure=false,rateLimited=false,managedFixture=false,typeChangeFixture=false,removalFixture=false,shell=false) {
+async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark', sharing?:'owner'|'connect',legacySecrets=false,customOAuth=false,definitionFailure=false,rateLimited=false,managedFixture=false,typeChangeFixture=false,removalFixture=false,shell=false,typeDataFixture=false) {
   const projectRequests:Array<{path:string;body:unknown}> = [];
   const syncRequests:Array<{path:string;body:unknown}> = [];
   const sharingRequests:Array<{path:string;body:unknown}> = [];
@@ -18,10 +18,10 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
   const managedRequests:Array<{path:string;body:unknown}> = [];
   const managedCapability={kind:'sync',entry:'sync.ts',databases:{source:'write'},
     sync:{binding:'source',mode:'incremental'},managedDatabases:{source:{type:'managed',initialTitle:'Contacts',
-      primaryKeyProperty:'ID',schema:{properties:{Name:{type:'title'},ID:{type:'text'},Status:{type:'checkbox'}}}}}};
-  let managedRows:Array<Record<string,unknown>>=typeChangeFixture || removalFixture ? [{binding:'source',database_id:databaseId,
+      primaryKeyProperty:'ID',schema:{properties:{Name:{type:'title'},ID:{type:'text'},Status:{type:typeDataFixture ? 'url' : 'checkbox'}}}}}};
+  let managedRows:Array<Record<string,unknown>>=typeChangeFixture || removalFixture || typeDataFixture ? [{binding:'source',database_id:databaseId,
     view_id:workerId,status:'ready',controlled:true,properties:{Name:'title',ID:'key',Status:'status',...(removalFixture ? {Note:'note'} : {})},
-    declaration:{...managedCapability.managedDatabases.source,schema:{properties:{Name:{type:'title'},ID:{type:'text'},Status:{type:typeChangeFixture ? 'text' : 'checkbox'},
+    declaration:{...managedCapability.managedDatabases.source,schema:{properties:{Name:{type:'title'},ID:{type:'text'},Status:{type:typeChangeFixture || typeDataFixture ? 'text' : 'checkbox'},
       ...(removalFixture ? {Note:{type:'text'}} : {})}}}}] : [];
   let connected=false, backedUpRows=0;
   const memberId='77777777-7777-4777-8777-777777777777';
@@ -89,19 +89,21 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
           managedRows=[{binding:'source',database_id:databaseId,view_id:workerId,status:'unconfigured',controlled:true}];
           body={database_id:databaseId,view_id:workerId,status:'unconfigured'};
         } else if (action==='plan') body={revision:'a'.repeat(64),planHash:'b'.repeat(64),
-          additions:typeChangeFixture || removalFixture ? [] : [{property:'Name'}],renames:[],
+          additions:typeChangeFixture || removalFixture || typeDataFixture ? [] : [{property:'Name'}],renames:[],
           typeChanges:input.typeChanges && Object.keys(input.typeChanges).length ?
-            [{property:'Status',from:'text',to:'checkbox',alreadyApplied:false}] : [],
+            [{property:'Status',from:'text',to:typeDataFixture ? 'url' : 'checkbox',alreadyApplied:false,
+              ...(input.backupTypeData ? {dataRows:2} : {})}] : [],
           removals:input.removeFields && Object.keys(input.removeFields).length ?
             [{property:'Note',...(input.backupFieldData ? {dataRows:2,dataRevision:'c'.repeat(64)} : {})}] : [],
           optionUpdates:[],conflicts:[],fields:[]};
         else if (action==='migrate') {
           backedUpRows=input.backupFieldData ? 2 : 0;
           managedRows=[{...managedRows[0],status:'ready',declaration:managedCapability.managedDatabases.source,
-            properties:{Name:'title',ID:'key'},...(removalFixture ? {backups:[{id:jobId,property:'Note',field_type:'text'}]} : {})}]; body={status:'ready'};
+            properties:{Name:'title',ID:'key',...(typeDataFixture ? {Status:'status'} : {})},...(removalFixture ? {backups:[{id:jobId,property:'Note',field_type:'text',status:'deleted'}]} : {}),
+            ...(typeDataFixture ? {backups:[{id:jobId,property:'Status',field_type:'text',status:'converted'}]} : {})}]; body={status:'ready'};
         } else if (action==='restore-plan') {
           body={backupId:jobId,property:'Note',revision:'a'.repeat(64),planHash:'b'.repeat(64),
-            ...(backedUpRows ? {dataRows:backedUpRows} : {})};
+            ...(backedUpRows ? {dataRows:backedUpRows} : {}),...(typeDataFixture ? {kind:'type_change',dataRows:2,property:'Status'} : {})};
         } else if (action==='restore') {
           managedRows=[{...managedRows[0],backups:[]}];body={status:'restored'};
         } else if (action==='detach') {
@@ -662,6 +664,29 @@ test('backs up row values before removing and restoring a property',async ({page
   await frame.getByRole('button',{name:'Review restoration'}).click();
   await expect(frame.getByText(/Rows with saved values.*2/)).toBeVisible();
   await frame.getByRole('button',{name:'Restore property'}).click();
+  await frame.getByRole('button',{name:'Confirm',exact:true}).click();
+  await expect.poll(()=>managedRequests.length).toBe(4);
+  expect(managedRequests[3].body).toMatchObject({backupId:jobId,confirm:true});
+});
+
+test('reviews a backed-up type conversion and restores its previous type',async ({page})=>{
+  test.setTimeout(180_000);
+  const {managedRequests}=await openSettings(page,'en','light',undefined,false,false,false,false,true,false,false,false,true);
+
+  await page.getByRole('button',{name:'Settings for CRM'}).click({timeout:120000});
+  const frame=page.frameLocator('iframe[title="Worker Studio"]:visible');
+
+  await frame.getByRole('button',{name:'source',exact:true}).last().click();
+  await frame.getByRole('checkbox',{name:'Convert text and URL values with a backup'}).check();
+  await frame.getByRole('checkbox',{name:/Convert property.*Status/}).check();
+  await frame.getByRole('button',{name:'Review changes'}).click();
+  await expect(frame.getByText(/Rows with saved values.*2/)).toBeVisible();
+  await frame.getByRole('button',{name:'Apply changes'}).click();
+  await frame.getByRole('button',{name:'Confirm',exact:true}).click();
+  await expect.poll(()=>managedRequests.length).toBe(2);
+  expect(managedRequests[1].body).toMatchObject({typeChanges:{Status:true},backupTypeData:true,confirm:true});
+  await frame.getByRole('button',{name:'Review previous type'}).click();
+  await frame.getByRole('button',{name:'Restore previous type'}).click();
   await frame.getByRole('button',{name:'Confirm',exact:true}).click();
   await expect.poll(()=>managedRequests.length).toBe(4);
   expect(managedRequests[3].body).toMatchObject({backupId:jobId,confirm:true});
