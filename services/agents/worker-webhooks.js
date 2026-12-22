@@ -71,7 +71,7 @@ export function verifyWebhookSignature(signature,headers,bytes,secret) {
   if (a.length!==b.length || !timingSafeEqual(a,b)) throw new Problem(401,'webhook_signature_invalid');
 }
 
-export function makeWorkerWebhooks({pool,auth,vault,policy,personalDefinition,execute,verify,env}) {
+export function makeWorkerWebhooks({pool,auth,vault,policy,personalDefinition,execute,verify,env,secretStore}) {
   let lastCleanup=0;
   function url(id,token) { return webhookOrigin(env.AGENTS_PUBLIC_ORIGIN)+'/agent-api/worker-hooks/'+id+'/'+token; }
   async function ingest(id,token,request) {
@@ -102,12 +102,8 @@ export function makeWorkerWebhooks({pool,auth,vault,policy,personalDefinition,ex
     let reply;
     if (verifying) {
       const names=config.verify.secrets;
-      const rows=names.length ? (await pool.query(`SELECT name,sealed FROM hambaft_workers.secrets
-        WHERE workspace_id=$1 AND user_id=$2 AND name=ANY($3::text[])`,
-      [job.workspace_id,job.user_id,names])).rows : [];
-      if (rows.length!==names.length) denied();
-      const secrets=Object.fromEntries(rows.map(row=>[row.name,
-        vault.open(row.sealed,[job.workspace_id,job.user_id,row.name].join(':'))]));
+      const secrets=await secretStore.read(job.principal,def,names);
+      if (Object.keys(secrets).length!==names.length) denied();
       const input=webhookVerificationRequest(event,request.path,env.AGENTS_PUBLIC_ORIGIN);
       try {
         reply=webhookVerificationResponse(await verify(def.bundle,input,secrets),secrets);
@@ -126,11 +122,9 @@ export function makeWorkerWebhooks({pool,auth,vault,policy,personalDefinition,ex
       if (!reply.deliver) return {response:reply};
     }
     if (config.signature) {
-      const row=(await pool.query(`SELECT sealed FROM hambaft_workers.secrets
-        WHERE workspace_id=$1 AND user_id=$2 AND name=$3`,
-      [job.workspace_id,job.user_id,config.signature.secret])).rows[0];
-      if (!row) denied();
-      const secret=vault.open(row.sealed,[job.workspace_id,job.user_id,config.signature.secret].join(':'));
+      const name=config.signature.secret;
+      const secret=(await secretStore.read(job.principal,def,[name]))[name];
+      if (!secret) denied();
       verifyWebhookSignature(config.signature,event.headers,bytes,secret);
     }
     const key=config.dedupeHeader && event.headers[config.dedupeHeader];

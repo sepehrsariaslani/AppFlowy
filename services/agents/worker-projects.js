@@ -15,7 +15,7 @@ function projectValue(input) {
 
 // Each capability remains a normal worker for execution, permissions and placements.
 // The project owns their source and publishes their versions together.
-export function makeWorkerProjects({ pool, policy, sharing, runner, priorOperation, rememberOperation }) {
+export function makeWorkerProjects({ pool, policy, sharing, runner, priorOperation, rememberOperation, secretStore }) {
   async function snapshot(p,id,requested,sourceRequired=true) {
     const project=await sharing.projectAccess(p,id);
     if (sourceRequired && !project.can_read_source) throw new Problem(403,'worker_denied');
@@ -107,6 +107,7 @@ export function makeWorkerProjects({ pool, policy, sharing, runner, priorOperati
         projectId = randomUUID();
         await client.query(`INSERT INTO hambaft_workers.projects(id,workspace_id,owner_id,name,current_version)
           VALUES($1,$2,$3,$4,$5)`,[projectId,p.workspace,p.user,pkg.manifest.name,number]);
+        await secretStore.create(client,p.workspace,p.user,projectId);
       }
       const capabilities = {};
       for (const key of Object.keys(pkg.manifest.capabilities)) {

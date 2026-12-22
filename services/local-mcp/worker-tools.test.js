@@ -125,3 +125,24 @@ test('webhook tools require consent and preserve the caller scope',async()=>{
   assert.ok(requests.every(r=>r.auth==='Bearer caller'));
   assert.ok(MANAGEMENT_TOOLS.includes('retry_worker_webhook_delivery'));
 });
+
+test('secret management tools expose names only and require scoped confirmation for changes',async()=>{
+  const requests=[], session={workspace_id:id}, config={agentsUrl:'http://hambaft_agents:8030'};
+  const fetchImpl=async(url,options)=>{
+    requests.push({url,method:options.method,body:options.body && JSON.parse(options.body)});
+    return new Response('{"mode":"scoped","names":["apiKey"]}');
+  };
+  for (const name of ['list_worker_secret_names','migrate_worker_secrets','delete_worker_secret'])
+    assert.ok(MANAGEMENT_TOOLS.includes(name) && isWorkerTool(name));
+  await executeWorkerTool('list_worker_secret_names',{id,type:'project'},session,config,'caller',fetchImpl);
+  await assert.rejects(executeWorkerTool('migrate_worker_secrets',{id,type:'project',confirm:false},session,config,'caller',fetchImpl),
+    {code:'VALIDATION_ERROR'});
+  await assert.rejects(executeWorkerTool('delete_worker_secret',{id,type:'worker',name:'../secret',confirm:true},session,config,'caller',fetchImpl),
+    {code:'VALIDATION_ERROR'});
+  await executeWorkerTool('migrate_worker_secrets',{id,type:'project',confirm:true},session,config,'caller',fetchImpl);
+  await executeWorkerTool('delete_worker_secret',{id,type:'worker',name:'apiKey',confirm:true},session,config,'caller',fetchImpl);
+  assert.ok(requests[0].url.endsWith('/secret-scopes/project/'+id));
+  assert.ok(requests[1].url.endsWith('/secret-scopes/project/'+id+'/migrate'));
+  assert.equal(requests[2].method,'DELETE');
+  assert.ok(requests[2].url.endsWith('/secret-scopes/worker/'+id+'/apiKey'));
+});

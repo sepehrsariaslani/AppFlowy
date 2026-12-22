@@ -17,7 +17,7 @@ COPY services/agents/auth.js services/agents/integrations.js services/agents/mig
 COPY services/agents/worker-policy.js services/agents/worker-agent-tools.js \
      services/agents/worker-projects.js services/agents/worker-sharing.js \
      services/agents/worker-sync-cycle.js services/agents/worker-sync-jobs.js \
-     services/agents/worker-webhooks.js ./
+     services/agents/worker-webhooks.js services/agents/worker-secrets.js ./
 COPY services/workers/sdk/contract.js /app/services/workers/sdk/contract.js
 COPY services/workers/sdk/tool-schema.js /app/services/workers/sdk/tool-schema.js
 COPY services/workers/examples/movie-carousel /app/services/workers/examples/movie-carousel

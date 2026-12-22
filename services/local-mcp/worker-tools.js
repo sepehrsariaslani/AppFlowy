@@ -18,6 +18,13 @@ export const workerDefinitions = [
     { id:uuid, shared:{type:'boolean'} },['id','shared']),
   spec('get_worker_members','دسترسی اعضای منتخب ورکر یا پروژه را می‌خواند.','read',
     {id:uuid,type:{type:'string',enum:['worker','project']}},['id','type']),
+  spec('list_worker_secret_names','نام رازهای محدودهٔ ورکر یا پروژه را بدون مقدار آن‌ها می‌خواند.','read',
+    {id:uuid,type:{type:'string',enum:['worker','project']}},['id','type']),
+  spec('migrate_worker_secrets','پس از تأیید، رازهای تعریف‌شده را به محدودهٔ مستقل کپی می‌کند.','write',
+    {id:uuid,type:{type:'string',enum:['worker','project']},confirm:{type:'boolean'}},['id','type','confirm']),
+  spec('delete_worker_secret','پس از تأیید، راز نام‌برده را از محدودهٔ ورکر یا پروژه حذف می‌کند.','write',
+    {id:uuid,type:{type:'string',enum:['worker','project']},name:string,confirm:{type:'boolean'}},
+    ['id','type','name','confirm']),
   spec('set_worker_members','دسترسی اعضای منتخب را با تأیید و شمارهٔ نسخه تغییر می‌دهد.','write',
     {id:uuid,type:{type:'string',enum:['worker','project']},revision:{type:'integer',minimum:0},
       grants:{type:'array',maxItems:500,items:{type:'object',properties:{user_id:uuid,
@@ -81,6 +88,11 @@ export async function executeWorkerTool(name,args,session,config,token,fetchImpl
     throw new ToolError('VALIDATION_ERROR','تغییر بررسی به وضعیت معتبر و تأیید صریح نیاز دارد.');
   if (['get_worker_members','set_worker_members'].includes(name) && !['worker','project'].includes(args.type))
     throw new ToolError('VALIDATION_ERROR','نوع دسترسی معتبر نیست.');
+  if (['list_worker_secret_names','migrate_worker_secrets','delete_worker_secret'].includes(name) &&
+      (!['worker','project'].includes(args.type) || name!=='list_worker_secret_names' && args.confirm!==true ||
+       name==='delete_worker_secret' && (typeof args.name!=='string' ||
+         !/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(args.name) || ['constructor','prototype','__proto__'].includes(args.name))))
+    throw new ToolError('VALIDATION_ERROR','محدوده، نام معتبر و تأیید لازم است.');
   if (name==='set_worker_members' && (args.confirm!==true || !Number.isSafeInteger(args.revision) || args.revision<0 ||
       !Array.isArray(args.grants) || args.grants.length>500 || args.grants.some(g=>!g ||
         typeof g.user_id!=='string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(g.user_id) ||
@@ -89,6 +101,7 @@ export async function executeWorkerTool(name,args,session,config,token,fetchImpl
       new Set(args.grants.map(g=>g.user_id.toLowerCase())).size!==args.grants.length))
     throw new ToolError('VALIDATION_ERROR','تغییر دسترسی به تأیید و فهرست معتبر اعضا نیاز دارد.');
   const memberPath=(args.type==='project' ? 'projects/' : 'definitions/') + id + '/members';
+  const secretPath='secret-scopes/'+args.type+'/'+id;
   const routes = {
     list_workers:['definitions','GET'], get_worker:['definitions/' + id,'GET'],
     deploy_worker:[id ? 'definitions/' + id : 'definitions',id ? 'PUT' : 'POST',
@@ -97,6 +110,8 @@ export async function executeWorkerTool(name,args,session,config,token,fetchImpl
     list_worker_runs:['runs','GET'], share_worker:['definitions/' + id + '/share','POST',{ shared:args.shared }],
     get_worker_members:[memberPath,'GET'], set_worker_members:[memberPath,'POST',
       {revision:args.revision,grants:args.grants,confirm:true}],
+    list_worker_secret_names:[secretPath,'GET'], migrate_worker_secrets:[secretPath+'/migrate','POST',{confirm:true}],
+    delete_worker_secret:[secretPath+'/'+args.name,'DELETE',{}],
     get_worker_project_summary:['projects/' + id + '/summary','GET'],
     list_worker_projects:['projects','GET'], get_worker_project:['projects/' + id,'GET'],
     deploy_worker_project:[id ? 'projects/' + id : 'projects',id ? 'PUT' : 'POST',

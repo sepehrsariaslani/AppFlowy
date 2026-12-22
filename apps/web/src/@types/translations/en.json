@@ -1,5 +1,16 @@
 {
   "workerProjects": {
+    "scopedSecretTitle": "Worker secrets",
+    "scopedSecretNotice": "Secrets are encrypted and available only to the selected worker or project. Project capabilities share their project's secrets.",
+    "scopedSecretScope": "Worker or project",
+    "scopedSecretEmpty": "Publish a worker or project you own to manage its secrets.",
+    "scopedSecretLegacy": "This worker uses personal secrets. Move its declared secrets into its own scope before editing them.",
+    "scopedSecretMigrate": "Move secrets to this scope",
+    "scopedSecretMigrateNotice": "Copy the declared secrets into this scope? Other workers keep their existing values.",
+    "scopedSecretDeleteNotice": "Delete this secret from the selected scope? Running integrations may stop working.",
+    "scopedSecretNoNames": "No secrets have been saved in this scope.",
+    "scopedSecretError": "Could not update or load secrets. Check your access and try again.",
+    "scopedSecretSaved": "Secret settings updated.",
     "toolInputFields": "Input fields",
     "toolVisualSchema": "Visual editor",
     "toolJsonSchema": "Edit input schema as JSON",

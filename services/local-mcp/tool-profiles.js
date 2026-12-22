@@ -3,6 +3,7 @@
 export const MANAGEMENT_TOOLS = [
   'list_workers', 'get_worker', 'deploy_worker', 'run_worker', 'list_worker_runs', 'share_worker',
   'get_worker_members', 'set_worker_members', 'get_worker_project_summary', 'list_worker_projects', 'get_worker_project', 'deploy_worker_project', 'restore_worker_project',
+  'list_worker_secret_names', 'migrate_worker_secrets', 'delete_worker_secret',
   'get_worker_sync_status', 'preview_worker_sync', 'reset_worker_sync',
   'create_worker_webhook', 'list_worker_webhook_deliveries', 'retry_worker_webhook_delivery',
   'get_worker_webhook_verification', 'set_worker_webhook_verification',

@@ -19,6 +19,7 @@ import { makeWorkerPolicy } from './worker-policy.js';
 import { makeWorkerProjects } from './worker-projects.js';
 import { makeWorkerSharing } from './worker-sharing.js';
 import { makeWorkerWebhooks } from './worker-webhooks.js';
+import { makeWorkerSecrets } from './worker-secrets.js';
 import { redactWorkerValue, workerRowCells } from './worker-values.js';
 
 const jsonSize = value => Buffer.byteLength(JSON.stringify(value ?? null));
@@ -61,16 +62,15 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
   const pacer = makeWorkerPacer({ pool });
   const admin = makeWorkerAdmin({ pool, auth, policy });
   const sharing = makeWorkerSharing({pool,policy});
-  const projects = makeWorkerProjects({ pool, policy, sharing, runner, priorOperation, rememberOperation });
-  const webhooks = makeWorkerWebhooks({pool,auth,vault,policy,personalDefinition,execute,env,
+  const secretStore = makeWorkerSecrets({pool,vault});
+  const projects = makeWorkerProjects({ pool, policy, sharing, runner, priorOperation, rememberOperation, secretStore });
+  const webhooks = makeWorkerWebhooks({pool,auth,vault,policy,personalDefinition,execute,env,secretStore,
     verify:async(bundle,request,secrets)=>(await runner('/verify',{bundle,request,secrets})).result});
   // Placement routes verify the host and each bound resource through Cloud permissions.
   const access = p => p.placementOnly ? auth.token(p) : auth.workspace(p);
   async function secretValues(p,def) {
     if (def.owner_id !== p.user || !def.manifest.secrets.length) return [];
-    const rows = (await pool.query(`SELECT name,sealed FROM hambaft_workers.secrets
-      WHERE workspace_id=$1 AND user_id=$2 AND name=ANY($3::text[])`,[p.workspace,p.user,def.manifest.secrets])).rows;
-    return rows.map(row=>vault.open(row.sealed,[p.workspace,p.user,row.name].join(':')));
+    return Object.values(await secretStore.read(p,def));
   }
   async function runner(path, data) {
     const origin = runnerUrl(env.WORKER_RUNNER_URL);
@@ -260,6 +260,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
         workerId = randomUUID();
         await client.query(`INSERT INTO hambaft_workers.definitions(id,workspace_id,owner_id,name,kind,current_version)
           VALUES($1,$2,$3,$4,$5,1)`,[workerId,p.workspace,p.user,pkg.manifest.name,pkg.manifest.kind]);
+        await secretStore.create(client,p.workspace,p.user,workerId);
       }
       const digest = hash(JSON.stringify(pkg));
       await client.query(`INSERT INTO hambaft_workers.versions(worker_id,version,manifest,files,bundle,digest)
@@ -397,10 +398,9 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     if (method === 'secret.get') {
       const name = keyValue(args.name);
       if (!manifest.secrets.includes(name) || def.owner_id !== p.user) denied();
-      const result = await pool.query('SELECT sealed FROM hambaft_workers.secrets WHERE workspace_id=$1 AND user_id=$2 AND name=$3',
-        [p.workspace,p.user,name]);
-      if (!result.rowCount) missing();
-      return vault.open(result.rows[0].sealed,[p.workspace,p.user,name].join(':'));
+      const values=await secretStore.read(p,def,[name]);
+      if (!Object.hasOwn(values,name)) missing();
+      return values[name];
     }
     if (method === 'http.fetch' || method === 'oauth.fetch') {
       if (method === 'oauth.fetch' && !manifest.oauth?.includes(args.provider)) denied();
@@ -590,16 +590,11 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     const interval = input.kind === 'webhook' ? 10 : input.intervalSeconds;
     if (!Number.isSafeInteger(interval) || interval < 60 && input.kind === 'schedule' || interval > 31536000) invalid();
     const bindings = await authorizeBindings(p,def.manifest,input.bindings);
-    if (input.kind==='webhook' && def.manifest.webhook?.signature) {
-      const secret=await pool.query(`SELECT 1 FROM hambaft_workers.secrets
-        WHERE workspace_id=$1 AND user_id=$2 AND name=$3`,[p.workspace,p.user,def.manifest.webhook.signature.secret]);
-      if (!secret.rowCount) throw new Problem(409,'webhook_secret_missing');
-    }
-    if (input.kind==='webhook' && def.manifest.webhook?.verify?.secrets.length) {
-      const names=def.manifest.webhook.verify.secrets;
-      const rows=await pool.query(`SELECT name FROM hambaft_workers.secrets
-        WHERE workspace_id=$1 AND user_id=$2 AND name=ANY($3::text[])`,[p.workspace,p.user,names]);
-      if (rows.rowCount!==names.length) throw new Problem(409,'webhook_secret_missing');
+    if (input.kind==='webhook') {
+      const config=def.manifest.webhook;
+      const names=config?.signature ? [config.signature.secret] : config?.verify?.secrets ?? [];
+      if (names.length && Object.keys(await secretStore.read(p,def,names)).length!==names.length)
+        throw new Problem(409,'webhook_secret_missing');
     }
     const id = randomUUID(), hook = input.kind === 'webhook' ? random() : null;
     const hookUrl = hook && def.manifest.webhook ? webhooks.url(id,hook) : null;
@@ -682,9 +677,9 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     const [resource,id,action] = route;
     if (resource === 'workspace-admin') return admin.handle(p,route.slice(1),method,input);
     // Keep history, credentials revocation and pausing available while workers are disabled.
-    const readOnly = method === 'GET' && ['definitions','projects','jobs','runs','secrets','creation-access','webhook-deliveries'].includes(resource) ||
+    const readOnly = method === 'GET' && ['definitions','projects','jobs','runs','secrets','secret-scopes','creation-access','webhook-deliveries'].includes(resource) ||
       method === 'GET' && resource === 'oauth' && id === 'connections';
-    const revoke = resource === 'secrets' && method === 'DELETE' ||
+    const revoke = ['secrets','secret-scopes'].includes(resource) && method === 'DELETE' ||
       resource === 'oauth' && id === 'disconnect' && method === 'POST' ||
       resource === 'instances' && action === 'grants' && method === 'DELETE' ||
       ['definitions','projects'].includes(resource) && action === 'members' && method === 'POST' && Array.isArray(input.grants) && input.grants.length===0 ||
@@ -921,6 +916,14 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     }
     if (resource === 'oauth' && id === 'connections' && !action && method === 'GET') return oauth.list(p);
     if (resource === 'oauth' && id === 'disconnect' && action && method === 'POST') return oauth.disconnect(p,action);
+    if (resource === 'secret-scopes' && id && action) {
+      const scope=await secretStore.resolve(p,id,action), name=route[3];
+      if (route.length===3 && method==='GET') return secretStore.list(p,scope);
+      if (route.length===4 && name==='migrate' && method==='POST') return secretStore.migrate(p,scope,input.confirm);
+      if (route.length===4 && name && method==='PUT') return secretStore.set(p,scope,name,input.value);
+      if (route.length===4 && name && method==='DELETE') return secretStore.remove(p,scope,name);
+      invalid();
+    }
     if (resource === 'secrets' && id && !action && method === 'PUT') {
       const name = keyValue(id);
       if (typeof input.value !== 'string' || !input.value || input.value.length > 16000) invalid();

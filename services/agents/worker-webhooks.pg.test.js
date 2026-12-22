@@ -58,7 +58,7 @@ test('concurrent webhook admissions respect the rate window and deduplicate once
     assert.equal((await workers.handle(principal,['webhook-deliveries',deduped.job.id],'GET')).length,1);
   } finally {
     try {
-      if (ready) for (const table of ['jobs','runs','definitions','secrets','idempotency','workspace_policy'])
+      if (ready) for (const table of ['jobs','runs','definitions','secrets','secret_scopes','idempotency','workspace_policy'])
         await pool.query(`DELETE FROM hambaft_workers.${table} WHERE workspace_id=$1`,[workspace]);
     } finally { await pool.end(); }
   }

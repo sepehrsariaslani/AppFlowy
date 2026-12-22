@@ -47,7 +47,7 @@ export async function verifyWorkerWebhooks(pool) {
   try {
     const {id}=await call(a,['definitions'],'POST',pkg);
     await assert.rejects(create(id),{code:'webhook_secret_missing'});
-    await call(a,['secrets','signing'],'PUT',{value:secret});
+    await call(a,['secret-scopes','worker',id,'signing'],'PUT',{value:secret});
     const job=await create(id), url=new URL(job.hookUrl);
     assert.equal(url.origin,'https://workspace.example');
     const token=url.pathname.split('/').at(-1);
@@ -124,7 +124,7 @@ export async function verifyWorkerWebhooks(pool) {
       secrets:['customSecret'],webhook:{ratePerMinute:60,retrySafe:false,verify:{secrets:['customSecret']}}},
       files:{'index.ts':'export function verify() { return {status:200}; } export default () => null;'}});
     await assert.rejects(create(custom.id),{code:'webhook_secret_missing'});
-    await call(a,['secrets','customSecret'],'PUT',{value:'custom secret'});
+    await call(a,['secret-scopes','worker',custom.id,'customSecret'],'PUT',{value:'custom secret'});
     const customJob=await create(custom.id), customUrl=new URL(customJob.hookUrl);
     const customToken=customUrl.pathname.split('/').at(-1);
     const customRequest=(method,headers={},bytes=Buffer.alloc(0))=>({method,headers,

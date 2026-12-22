@@ -32,6 +32,9 @@ const creationLabels = [
   'conflict','loadError','denied','actionError','ownerAlways',
 ] as const;
 const projectLabels = [
+  'scopedSecretTitle','scopedSecretNotice','scopedSecretScope','scopedSecretEmpty','scopedSecretLegacy',
+  'scopedSecretMigrate','scopedSecretMigrateNotice','scopedSecretDeleteNotice','scopedSecretNoNames',
+  'scopedSecretError','scopedSecretSaved',
   'newProject','project','capability','projectNotice','projectListError','projectConflict','entryFile',
   'removeCapability','removeNotice','capabilityKey','newCapabilityKind','addCapability','invalidEdit',
   'sourceFile','sourceCode','newFile','addFile','visualEditor','advancedEditor',
@@ -178,6 +181,17 @@ async function studioRequest(workspace: string, operation: string, value: unknow
     }
 
     case 'secretSet': return call('secrets/' + name(v.name),'PUT',{ value:v.value });
+    case 'scopeSecretList':
+    case 'scopeSecretSet':
+    case 'scopeSecretDelete':
+    case 'scopeSecretMigrate': {
+      if (v.kind!=='worker' && v.kind!=='project') throw new Error();
+      const path='secret-scopes/'+v.kind+'/'+id(v.id);
+      if (operation==='scopeSecretList') return call(path);
+      if (operation==='scopeSecretMigrate') return call(path+'/migrate','POST',{confirm:v.confirm===true});
+      return operation==='scopeSecretSet' ? call(path+'/'+name(v.name),'PUT',{value:v.value})
+        : call(path+'/'+name(v.name),'DELETE',{});
+    }
     case 'managedStatus': return call('managed/' + id(v.id) + '/status');
     case 'provision': return call('managed/' + id(v.id) + '/provision','POST',v.data);
     case 'attach': return call('managed/' + id(v.id) + '/attach','POST',v.data);

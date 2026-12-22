@@ -9,14 +9,17 @@ const databaseId = '66666666-6666-4666-8666-666666666666';
 const deliveryId = '88888888-8888-4888-8888-888888888888';
 const jobId = '99999999-9999-4999-8999-999999999999';
 
-async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark', sharing?:'owner'|'connect') {
+async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark', sharing?:'owner'|'connect',legacySecrets=false) {
   const projectRequests:Array<{path:string;body:unknown}> = [];
   const syncRequests:Array<{path:string;body:unknown}> = [];
   const sharingRequests:Array<{path:string;body:unknown}> = [];
+  const secretRequests:Array<{path:string;method:string;body:unknown}> = [];
   const memberId='77777777-7777-4777-8777-777777777777';
   let grants:unknown[]=[], shareRevision=0;
   let customVerification=false, verificationEnabled=true, verificationBlocked=true;
   let signingRequired=false, secretSaved=false;
+  let created: {name:string;kind:string}|undefined;
+  const secretNames=new Map<string,string[]>(), migrated=new Set<string>();
   let project: { manifest:unknown;files:unknown } | undefined;
   const capabilities = { tool:{id:toolId,version:1,kind:'tool'},webhook:{id:webhookId,version:1,kind:'webhook'} };
   await page.addInitScript(() => {
@@ -56,7 +59,8 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
     let body: unknown = [];
     if (path === 'workers/definitions' && route.request().method() === 'GET') body = [
       { id:workerId, name:'Alpha', kind:'tool', current_version:2, can_manage:sharing!=='connect', shared:false, source_shared:false,
-        ...(sharing ? {is_owner:sharing==='owner',can_read_source:sharing==='owner'} : {}) },
+        is_owner:sharing!=='connect',can_read_source:sharing!=='connect' },
+      ...(created ? [{id:syncId,name:created.name,kind:created.kind,current_version:1,can_manage:true,is_owner:true}] : []),
     ];
     if (path === 'workers/definitions/' + workerId + '/members') {
       if (route.request().method()==='POST') {
@@ -69,7 +73,8 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
       sharingRequests.push({path,body:route.request().postDataJSON()}); body={result:'ok'};
     }
     if (path === 'workers/definitions' && route.request().method() === 'POST') {
-      const input=route.request().postDataJSON() as {manifest?:{webhook?:{verify?:unknown;signature?:unknown}}};
+      const input=route.request().postDataJSON() as {manifest?:{name:string;kind:string;webhook?:{verify?:unknown;signature?:unknown}}};
+      if (input.manifest) created={name:input.manifest.name,kind:input.manifest.kind};
       customVerification=Boolean(input.manifest?.webhook?.verify);
       signingRequired=Boolean(input.manifest?.webhook?.signature);
       syncRequests.push({path,body:input}); body={id:syncId,version:1};
@@ -79,9 +84,19 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
       syncRequests.push({path,body:route.request().postDataJSON()});
       body={id:jobId,hookUrl:'https://example.test/agent-api/worker-hooks/'+jobId+'/private'};
     }
-    if (path==='workers/secrets/webhookSigning') {
-      secretSaved=true;
-      syncRequests.push({path,body:route.request().postDataJSON()}); body={ok:true};
+    if (path.startsWith('workers/secret-scopes/')) {
+      const parts=path.split('/'), scope=parts.slice(0,4).join('/'), name=parts[4];
+      const method=route.request().method();
+      if (method!=='GET') secretRequests.push({path,method,body:route.request().postDataJSON()});
+      if (!name && method==='GET') body={mode:legacySecrets && !migrated.has(scope) ? 'legacy' : 'scoped',
+        names:secretNames.get(scope) ?? []};
+      else if (name==='migrate' && method==='POST') { migrated.add(scope); body={ok:true}; }
+      else if (name && method==='PUT') {
+        secretSaved=true; secretNames.set(scope,[...new Set([...(secretNames.get(scope) ?? []),name])]);
+        syncRequests.push({path,body:route.request().postDataJSON()}); body={ok:true};
+      } else if (name && method==='DELETE') {
+        secretNames.set(scope,(secretNames.get(scope) ?? []).filter(item=>item!==name)); body={ok:true};
+      }
     }
     if (path==='workers/webhook-deliveries/'+jobId)
       body=[{id:deliveryId,status:'uncertain',attempts:1,created_at:'2026-12-22T00:00:00Z'}];
@@ -112,7 +127,7 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
       projectRequests.push({path,body:input});
       body = { id:projectId,version:1,capabilities };
     } else if (path === 'workers/projects') {
-      body = project ? [{id:projectId,name:'CRM',current_version:1}] : [];
+      body = project ? [{id:projectId,name:'CRM',current_version:1,is_owner:true}] : [];
     }
     if (path === 'workers/projects/' + projectId && project)
       body = { id:projectId,version:1,currentVersion:1,capabilities,...project };
@@ -130,8 +145,32 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
     await route.fulfill({ json:body });
   });
   await page.goto('/worker-settings-test-host?lang=' + language + '&mode=' + mode,{waitUntil:'commit'});
-  return { projectRequests,syncRequests,sharingRequests };
+  return { projectRequests,syncRequests,sharingRequests,secretRequests };
 }
+
+test('moves legacy secrets and manages scoped values inside settings',async ({page})=>{
+  test.setTimeout(180_000);
+  const {secretRequests}=await openSettings(page,'en','light',undefined,true);
+  await page.getByRole('button',{name:'Manage Alpha'}).click({timeout:120000});
+  const frame=page.frameLocator('iframe[title="Worker Studio"]:visible');
+  await frame.getByRole('tab',{name:'Connections'}).click();
+  await expect(frame.getByText('This worker uses personal secrets.',{exact:false})).toBeVisible();
+  await frame.getByRole('button',{name:'Move secrets to this scope'}).click();
+  await frame.getByRole('alertdialog').getByRole('button',{name:'Move secrets to this scope'}).click();
+  await frame.getByLabel('Secret name').fill('apiKey');
+  await frame.getByLabel('Secret value').fill('private value');
+  await frame.getByRole('button',{name:'Save secret'}).click();
+  await expect(frame.getByText('Secret settings updated.')).toBeVisible();
+  await expect(frame.getByText('private value')).toHaveCount(0);
+  await frame.getByRole('button',{name:'Delete secret'}).click();
+  await frame.getByRole('alertdialog').getByRole('button',{name:'Delete secret'}).click();
+  await expect.poll(()=>secretRequests.length).toBe(3);
+  expect(secretRequests.map(item=>[item.method,item.path])).toEqual([
+    ['POST','workers/secret-scopes/worker/'+workerId+'/migrate'],
+    ['PUT','workers/secret-scopes/worker/'+workerId+'/apiKey'],
+    ['DELETE','workers/secret-scopes/worker/'+workerId+'/apiKey'],
+  ]);
+});
 
 test('worker editing and workspace controls stay inside settings', async ({ page }, testInfo) => {
   await openSettings(page, 'en', 'light');
@@ -249,7 +288,7 @@ test('configures signed webhooks and retries a delivery inside settings',async (
   await frame.getByLabel('Secret value').fill('private signing value');
   await frame.getByRole('button',{name:'Save secret'}).click();
   await expect.poll(()=>syncRequests.length).toBe(2);
-  expect(syncRequests[1]).toMatchObject({path:'workers/secrets/webhookSigning',body:{value:'private signing value'}});
+  expect(syncRequests[1]).toMatchObject({path:'workers/secret-scopes/worker/'+syncId+'/webhookSigning',body:{value:'private signing value'}});
   page.once('dialog',dialog=>dialog.accept());
   await frame.getByRole('button',{name:'Create webhook'}).click();
   await expect(frame.getByRole('textbox',{name:'Webhook URL'})).toBeVisible();

@@ -20,6 +20,7 @@ test('publishing reuses the committed result and rejects reuse with another pack
       saved={request_hash:params[4],result:params[5]}; return {rows:[]};
     }
     if (sql.includes('INSERT INTO hambaft_workers.definitions')) inserts++;
+    if (sql.includes('INSERT INTO hambaft_workers.secret_scopes')) return {rows:[],rowCount:1};
     return {rows:[]};
   },release(){}};
   const service=makeWorkers({pool:{connect:async()=>client,query:async sql => ({

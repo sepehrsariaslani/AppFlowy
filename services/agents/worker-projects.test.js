@@ -84,7 +84,7 @@ function fixture() {
     if (prior) state.operations.set(prior.key,{request:prior.request,result:value});
   };
   const sharing=makeWorkerSharing({pool,policy});
-  const service=makeWorkerProjects({pool,policy,sharing,runner,priorOperation,rememberOperation});
+  const service=makeWorkerProjects({pool,policy,sharing,runner,priorOperation,rememberOperation,secretStore:{create:async()=>{}}});
   return {service,get state(){return state;},builds,
     allow:value=>{allowed=value;},fail:value=>{failVersion=value;}};
 }

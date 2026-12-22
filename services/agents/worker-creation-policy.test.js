@@ -44,7 +44,8 @@ function fixture() {
     }
     if (sql.startsWith('DELETE FROM hambaft_workers.creation_grants')) { grants.set(space,new Set()); return { rows:[] }; }
     if (sql.includes('INSERT INTO hambaft_workers.creation_grants')) { grants.set(space,new Set(value)); return { rows:[] }; }
-    if (sql.includes('INSERT INTO hambaft_workers.definitions') || sql.includes('INSERT INTO hambaft_workers.versions'))
+    if (sql.includes('INSERT INTO hambaft_workers.definitions') || sql.includes('INSERT INTO hambaft_workers.versions') ||
+        sql.includes('INSERT INTO hambaft_workers.secret_scopes'))
       return { rows:[], rowCount:1 };
     throw new Error('Unexpected query: ' + sql);
   }

@@ -1,5 +1,7 @@
 const messages = {
   en: {
+    secretScope:'Use env list|set|delete|migrate --id ID [--project]. Set requires --name NAME --value-file PATH|-; delete requires --name NAME --confirm, and migrate requires --confirm.',
+    worker_secret_migration_required:'Move this worker’s declared secrets with env migrate --id ID --confirm before editing.',
     webhookConfirm:'Use webhook create --id ID --confirm, status or verification --job ID, retry --job ID --delivery ID --confirm, or verify --job ID --enable|--disable --confirm. Disabling bypasses custom verification.',
     memberSharing:'Provide a valid grants JSON file and --confirm to change member access.',
     syncConfirm:'Specify the required binding, database or job and use --confirm for this operation.',
@@ -30,6 +32,8 @@ const messages = {
     unavailable:'The worker operation failed. Check the connection, permissions and project settings.',
   },
   fa: {
+    secretScope:'از env list|set|delete|migrate با --id ID و در صورت نیاز --project استفاده کنید. برای set گزینه‌های --name NAME و --value-file PATH|-، برای delete نام و --confirm و برای migrate گزینهٔ --confirm لازم است.',
+    worker_secret_migration_required:'پیش از ویرایش، رازهای تعریف‌شده را با env migrate --id ID --confirm منتقل کنید.',
     webhookConfirm:'برای ساخت از webhook create --id ID --confirm، برای وضعیت از status یا verification با --job ID و برای تلاش دوباره از retry با --job و --delivery و --confirm استفاده کنید. تغییر بررسی به verify با --job و یکی از --enable یا --disable و --confirm نیاز دارد. غیرفعال کردن، بررسی سفارشی را دور می‌زند.',
     syncConfirm:'اتصال، پایگاه یا کار لازم را مشخص کنید و برای این عملیات --confirm بفرستید.',
     syncInterval:'فاصله را بین ۶۰ و ۳۱۵۳۶۰۰۰ ثانیه وارد کنید.',

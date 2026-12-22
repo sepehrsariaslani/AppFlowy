@@ -70,6 +70,17 @@ CREATE TABLE IF NOT EXISTS hambaft_workers.secrets (
   workspace_id uuid NOT NULL, user_id uuid NOT NULL, name text NOT NULL, sealed text NOT NULL,
   PRIMARY KEY(workspace_id,user_id,name)
 );
+CREATE TABLE IF NOT EXISTS hambaft_workers.secret_scopes (
+  workspace_id uuid NOT NULL, owner_id uuid NOT NULL, scope_id uuid NOT NULL,
+  PRIMARY KEY(workspace_id,scope_id), UNIQUE(workspace_id,owner_id,scope_id)
+);
+CREATE TABLE IF NOT EXISTS hambaft_workers.scoped_secrets (
+  workspace_id uuid NOT NULL, owner_id uuid NOT NULL, scope_id uuid NOT NULL,
+  name text NOT NULL, sealed text NOT NULL,
+  PRIMARY KEY(workspace_id,owner_id,scope_id,name),
+  FOREIGN KEY(workspace_id,owner_id,scope_id)
+    REFERENCES hambaft_workers.secret_scopes(workspace_id,owner_id,scope_id) ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS hambaft_workers.runs (
   id uuid PRIMARY KEY, workspace_id uuid NOT NULL, user_id uuid NOT NULL, session_id uuid NOT NULL,
   principal jsonb NOT NULL, worker_id uuid NOT NULL, version integer NOT NULL,

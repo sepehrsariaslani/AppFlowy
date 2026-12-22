@@ -52,7 +52,7 @@ export async function verifyWorkerWebhookHttp(pool) {
     const {id}=await api('definitions','POST',{manifest:{name:'HTTP',kind:'webhook',entry:'index.ts',secrets:['signing'],
       webhook:{ratePerMinute:60,retrySafe:false,signature:{header:'x-signature',secret:'signing',prefix:'sha256='}}},
       files:{'index.ts':'export default () => null'}});
-    await api('secrets/signing','PUT',{value:secret});
+    await api('secret-scopes/worker/'+id+'/signing','PUT',{value:secret});
     const job=await api('jobs','POST',{workerId:id,kind:'webhook',bindings:{},consent:true});
     const path=new URL(job.hookUrl).pathname;
     const raw=Buffer.from('{ "test": "سلام" }\n');
@@ -78,6 +78,7 @@ export async function verifyWorkerWebhookHttp(pool) {
     const custom=await api('definitions','POST',{manifest:{name:'Custom HTTP',kind:'webhook',entry:'index.ts',
       secrets:['signing'],webhook:{ratePerMinute:60,retrySafe:false,verify:{secrets:['signing']}}},
       files:{'index.ts':'export function verify() { return {status:200}; } export default () => null'}});
+    await api('secret-scopes/worker/'+custom.id+'/signing','PUT',{value:secret});
     const customJob=await api('jobs','POST',{workerId:custom.id,kind:'webhook',bindings:{},consent:true});
     const customPath=new URL(customJob.hookUrl).pathname;
     const challenge=await fetch(base+customPath+'?challenge=hello%20world');
@@ -101,7 +102,7 @@ export async function verifyWorkerWebhookHttp(pool) {
   } finally {
     await app.stopWorker();
     await new Promise(resolve=>app.server.close(resolve));
-    for (const table of ['jobs','runs','definitions','secrets','idempotency','workspace_policy'])
+    for (const table of ['jobs','runs','definitions','secrets','secret_scopes','idempotency','workspace_policy'])
       await pool.query(`DELETE FROM hambaft_workers.${table} WHERE workspace_id=$1`,[workspace]);
   }
 }

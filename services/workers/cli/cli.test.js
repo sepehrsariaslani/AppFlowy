@@ -295,3 +295,32 @@ test('scaffolds schema-builder types for tool projects',async()=>{
     assert.match(types,/nullable\(\)/);
   } finally { await rm(tmp,{recursive:true,force:true}); }
 });
+
+test('scoped secret CLI sends values only in request bodies and requires confirmation for deletion and migration',async()=>{
+  const tmp=await mkdtemp(path.join(tmpdir(),'hambaft-secret-test-')), file=path.join(tmp,'secret');
+  const id='12345678-1234-4234-8234-123456789abc', requests=[];
+  const server=createServer(async(req,res)=>{
+    let raw=''; for await (const chunk of req) raw+=chunk;
+    requests.push({url:req.url,method:req.method,body:raw ? JSON.parse(raw) : undefined});
+    res.setHeader('content-type','application/json'); res.end('{"ok":true}');
+  });
+  try {
+    await writeFile(file,'private-token',{mode:0o600});
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    const run=(...args)=>promisify(execFile)(process.execPath,[cli,'env',...args],{env:{...process.env,
+      HAMBAFT_URL:'http://127.0.0.1:'+server.address().port,HAMBAFT_WORKSPACE_ID:id,HAMBAFT_ACCESS_TOKEN:'test'}});
+    const result=await run('set','--id',id,'--project','--name','apiKey','--value-file',file);
+    assert.ok(!result.stdout.includes('private-token'));
+    assert.deepEqual(requests[0],{url:'/agent-api/w/'+id+'/workers/secret-scopes/project/'+id+'/apiKey',
+      method:'PUT',body:{value:'private-token'}});
+    await run('list','--id',id);
+    assert.equal(requests[1].method,'GET');
+    await assert.rejects(run('delete','--id',id,'--name','apiKey'));
+    await assert.rejects(run('migrate','--id',id));
+    await run('delete','--id',id,'--name','apiKey','--confirm');
+    await run('migrate','--id',id,'--confirm');
+    assert.equal(requests[2].method,'DELETE');
+    assert.ok(requests[3].url.endsWith('/migrate'));
+    assert.deepEqual(requests[3].body,{confirm:true});
+  } finally { server.close(); await rm(tmp,{recursive:true,force:true}); }
+});

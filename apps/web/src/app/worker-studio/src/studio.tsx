@@ -19,6 +19,7 @@ import { SyncProgressList, SyncSettings, type SyncProgress } from './sync-settin
 import { WebhookSettings } from './webhook-settings';
 import { WebhookDeliveries } from './webhook-deliveries';
 import { ToolSettings } from './tool-settings';
+import { ScopedSecrets, type SecretScope } from './scoped-secrets';
 
 export type StudioInit = {
   type: 'worker-studio-init'; language: 'fa' | 'en'; mode: 'light' | 'dark'; labels: Record<string,string>;
@@ -164,10 +165,9 @@ export function Studio({ init }: { init: StudioInit }) {
   const [creationDenied,setCreationDenied] = useState(false);
   const [projectConflict,setProjectConflict] = useState(false);
   const [webhookSecretMissing,setWebhookSecretMissing] = useState(false);
+  const [secretMigrationRequired,setSecretMigrationRequired] = useState(false);
   const [toolError,setToolError] = useState<'input'|'output'|undefined>();
   const [busy,setBusy] = useState(false);
-  const [secretName,setSecretName] = useState('');
-  const [secretValue,setSecretValue] = useState('');
   const [provider,setProvider] = useState('');
   const [authUrl,setAuthUrl] = useState('');
   const [interval,setIntervalValue] = useState('1800');
@@ -331,13 +331,14 @@ export function Studio({ init }: { init: StudioInit }) {
   const owner = useRef(0);
   const run = async (action: () => Promise<void>) => {
     const current = ++owner.current;
-    setBusy(true); setError(false); setCreationDenied(false); setProjectConflict(false); setWebhookSecretMissing(false); setToolError(undefined);
+    setBusy(true); setError(false); setCreationDenied(false); setProjectConflict(false); setWebhookSecretMissing(false); setSecretMigrationRequired(false); setToolError(undefined);
     try { await action(); } catch (error) {
       if (current === owner.current) {
         setError(true);
         setCreationDenied(error instanceof Error && error.message === 'worker_creation_denied');
         setProjectConflict(projectMode && error instanceof Error && error.message === 'worker_conflict');
         setWebhookSecretMissing(error instanceof Error && error.message === 'webhook_secret_missing');
+        setSecretMigrationRequired(error instanceof Error && error.message === 'worker_secret_migration_required');
         setToolError(error instanceof Error && error.message === 'worker_tool_input_invalid' ? 'input'
           : error instanceof Error && error.message === 'worker_tool_output_invalid' ? 'output' : undefined);
       }
@@ -423,6 +424,19 @@ export function Studio({ init }: { init: StudioInit }) {
     setOutput(pretty(result)); await refresh();
   });
   const show = (operation: string, value?: unknown) => run(async () => { setOutput(pretty(await rpc(operation,value))); });
+  const secretScopes:SecretScope[]=[
+    ...projects.filter(item=>item.is_owner).map(item=>({kind:'project' as const,id:item.id,name:item.name+' · '+pl('project')})),
+    ...definitions.filter(item=>item.is_owner && !item.project_id).map(item=>({
+      kind:'worker' as const,id:item.id,name:item.name+' · '+l('workerName'),
+    })),
+  ];
+  const preferredSecretScope=projectMode && projectId ? 'project:'+projectId
+    : selected ? 'worker:'+selected : '';
+  const selectedProjectId=projectMode ? projectId : definitions.find(item=>item.id===selected)?.project_id;
+  const selectedSecretScope=selectedProjectId ? {kind:'project' as const,id:selectedProjectId}
+    : {kind:'worker' as const,id:selected};
+  const canEditSelectedSecrets=selectedProjectId ? projects.some(item=>item.id===selectedProjectId && item.is_owner)
+    : definitions.some(item=>item.id===selected && item.is_owner);
   const modelPickerStatus: ChatGPTSelectorStatus = modelStatus === 'loading' ? 'loading'
     : modelStatus === 'ready' ? 'ready' : modelStatus === 'empty' ? 'empty' : 'error';
   const modelPickerLabels = {
@@ -691,7 +705,7 @@ export function Studio({ init }: { init: StudioInit }) {
             });
           }} />
         </HStack>}
-        {kind==='webhook' && webhookSecrets.length>0 && <VStack gap={2}>
+        {kind==='webhook' && canEditSelectedSecrets && webhookSecrets.length>0 && <VStack gap={2}>
           <Text>{pl('webhookSecretNotice')}</Text>
           {webhookSecrets.map(name=><VStack gap={2} key={name}>
             <Text><bdi dir='auto'>{name}</bdi></Text>
@@ -701,7 +715,7 @@ export function Studio({ init }: { init: StudioInit }) {
             }} type='password' />
             <Button variant='secondary' label={l('saveSecret')} isDisabled={!webhookSecretValues[name] || busy}
               onClick={()=>void run(async()=>{
-                await rpc('secretSet',{name,value:webhookSecretValues[name]});
+                await rpc('scopeSecretSet',{...selectedSecretScope,name,value:webhookSecretValues[name]});
                 setWebhookSecretValues(old=>({...old,[name]:''}));
                 setWebhookSecretsSaved(old=>[...old,name]);
               })} />
@@ -777,19 +791,11 @@ export function Studio({ init }: { init: StudioInit }) {
       </div>}
       {showConnections && <div id='worker-connections-panel' role={init.workspaceSettings ? 'tabpanel' : undefined}
         aria-label={init.workspaceSettings ? l('connections') : undefined}>
+      <VStack gap={3}>
+      <ScopedSecrets key={preferredSecretScope} scopes={secretScopes} preferred={preferredSecretScope} request={rpc}
+        l={key=>init.projectLabels?.[key] || init.labels[key] || key} />
       <Card><VStack gap={3}>
         <Heading level={2}>{l('connections')}</Heading>
-        <TextInput label={l('secretName')} value={secretName} onChange={setSecretName} />
-        <TextInput label={l('secretValue')} value={secretValue} onChange={setSecretValue} type='password' />
-        <Button label={l('saveSecret')} onClick={() => void run(async () => {
-          await rpc('secretSet',{ name:secretName,value:secretValue }); setSecretValue(''); setOutput(l('saved'));
-        })} />
-        <HStack gap={2}>
-          <Button label={l('secrets')} onClick={() => void show('secretList')} />
-          <Button label={l('deleteSecret')} onClick={() => {
-            if (window.confirm(l('jobConsent'))) void show('secretDelete',{name:secretName});
-          }} />
-        </HStack>
         <TextInput label={l('provider')} value={provider} onChange={setProvider} />
         <Button label={l('connect')} onClick={() => void run(async () => {
           const result = await rpc('oauthConnect',{ provider }) as { url:string };
@@ -802,9 +808,13 @@ export function Studio({ init }: { init: StudioInit }) {
           <Button label={l('disconnect')} onClick={() => void show('oauthDisconnect',{provider})} />
         </HStack>
       </VStack></Card>
+      </VStack>
       </div>}
       {(error || output) && <Card><VStack gap={3}>
-        {error && <Banner title={toolError ? pl(toolError==='input' ? 'toolInputInvalid' : 'toolOutputInvalid') : webhookSecretMissing ? pl('webhookSecretMissing') : creationDenied ? init.creationLabels?.denied ?? l('unavailable') : projectConflict ? pl('projectConflict') : l('unavailable')} status='error' />}
+        {error && <Banner title={secretMigrationRequired ? pl('scopedSecretLegacy') : toolError ? pl(toolError==='input' ? 'toolInputInvalid' : 'toolOutputInvalid') : webhookSecretMissing ? pl('webhookSecretMissing') : creationDenied ? init.creationLabels?.denied ?? l('unavailable') : projectConflict ? pl('projectConflict') : l('unavailable')} status='error' />}
+        {secretMigrationRequired && init.workspaceSettings && <Button label={l('connections')} onClick={()=>{
+          setSection('connections'); setError(false); setSecretMigrationRequired(false);
+        }} />}
         {output && <pre className='worker-result' dir='ltr' aria-live='polite'>{output}</pre>}
       </VStack></Card>}
     </VStack>

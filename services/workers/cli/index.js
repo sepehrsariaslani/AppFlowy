@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
-import { watch } from 'node:fs';
+import { createReadStream, watch } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { capabilityPackage, validatePackage, validateProject } from '../sdk/contract.js';
+import { capabilityPackage, isName, validatePackage, validateProject } from '../sdk/contract.js';
 import { previewHost } from './preview.js';
 import { cliText, cliError, formatCliError } from './messages.js';
 
@@ -18,6 +18,7 @@ const { values, positionals } = parseArgs({ allowPositionals:true, options:{
   capability:{type:'string'},
   bindings:{type:'string'}, binding:{type:'string'}, database:{type:'string'}, job:{type:'string'}, delivery:{type:'string'},
   interval:{type:'string'}, confirm:{type:'boolean'}, enable:{type:'boolean'}, disable:{type:'boolean'},
+  name:{type:'string'}, 'value-file':{type:'string'},
 } });
 const [command,location='.',target] = positionals;
 const dir = path.resolve(location);
@@ -182,9 +183,35 @@ async function dev(api) {
 }
 async function main() {
   if (command==='init') return init();
-  if (!['dev','deploy','list','projects','run','logs','share','rollback','skills','api','sync','webhook'].includes(command))
+  if (!['dev','deploy','list','projects','run','logs','share','rollback','skills','api','sync','webhook','env'].includes(command))
     throw cliError('usage');
   const api=configuration();
+  if (command==='env') {
+    if (!['list','set','delete','migrate'].includes(location) || !validId(values.id)) throw cliError('secretScope');
+    const route='secret-scopes/'+(values.project ? 'project' : 'worker')+'/'+values.id;
+    if (location==='list') return print(await api(route));
+    if (location==='migrate') {
+      if (!values.confirm) throw cliError('secretScope');
+      return print(await api(route+'/migrate','POST',{confirm:true}));
+    }
+    if (!isName(values.name)) throw cliError('secretScope');
+    if (location==='delete') {
+      if (!values.confirm) throw cliError('secretScope');
+      return print(await api(route+'/'+values.name,'DELETE',{}));
+    }
+    const file=values['value-file'];
+    if (!file || file==='-' && process.stdin.isTTY) throw cliError('secretScope');
+    const stream=file==='-' ? process.stdin : createReadStream(file);
+    const chunks=[]; let size=0;
+    for await (const chunk of stream) {
+      const bytes=Buffer.from(chunk); size+=bytes.length;
+      if (size>64000) throw cliError('secretScope');
+      chunks.push(bytes);
+    }
+    const value=Buffer.concat(chunks).toString('utf8');
+    if (!value || value.length>16000) throw cliError('secretScope');
+    return print(await api(route+'/'+values.name,'PUT',{value}));
+  }
   if (command==='api') {
     const method=location.toUpperCase();
     if (!['GET','POST','PUT','PATCH','DELETE'].includes(method)) throw cliError('apiMethod');
