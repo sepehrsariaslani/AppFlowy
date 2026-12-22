@@ -47,7 +47,8 @@ export function validateObject(kind, data) {
   }
   if (kind === 'skill') return { name, description: textValue(data.description ?? '', 2000), instructions: textValue(data.instructions ?? '') };
   if (kind === 'chat') return { name, agentId: uuid(data.agentId) ? data.agentId : null,
-    workspaceAccess: data.workspaceAccess !== false, approvalMode };
+    workspaceAccess: data.workspaceAccess !== false, approvalMode,
+    ...(uuid(data.pageBuilderId) ? {pageBuilderId:data.pageBuilderId} : {}) };
   if (kind === 'trigger') {
     if (!uuid(data.agentId) || !['interval','change'].includes(data.type)) throw new Problem(400,'invalid_trigger');
     if (data.type === 'interval' && (!Number.isInteger(data.minutes) || data.minutes < 15 || data.minutes > 525600)) throw new Problem(400,'invalid_interval');

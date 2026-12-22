@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ErrorBoundary } from 'react-error-boundary';
 import { useTranslation } from 'react-i18next';
 
@@ -9,6 +9,7 @@ import { useAIChatContextOptional } from '@/components/ai-chat/AIChatProvider';
 import { useAppViewId, useOpenModalViewId, useViewErrorStatus } from '@/components/app/app.hooks';
 import { ClientCompatibilityBanner } from '@/components/app/compatibility/ClientCompatibilityBanner';
 import { ConnectBanner } from '@/components/app/ConnectBanner';
+import { AppNavigationContext } from '@/components/app/contexts/AppNavigationContext';
 import { AppHeader } from '@/components/app/header';
 import { GoogleCalendarIntegration } from '@/components/app/integrations/GoogleCalendarIntegration';
 import { getDrawerContentTransform } from '@/components/app/layout-direction';
@@ -20,18 +21,35 @@ import RecordNotFound from '@/components/error/RecordNotFound';
 import SomethingError from '@/components/error/SomethingError';
 import { INLINE_COMMENT_DRAWER_WIDTH, useInlineCommentPanel } from '@/components/inline-comment/InlineCommentContext';
 import { InlineCommentSidebar } from '@/components/inline-comment/InlineCommentSidebar';
+import { CustomPageBuilderContext, type CustomPageTarget, type PagePreview } from '@/components/workers/CustomPageBuilderContext';
 import { getTextDirection } from '@/i18n/document-locale';
 
 const AgentChatDrawer = lazy(() => import('@/components/app/agents/AgentStudio').then((module) => ({ default: module.AgentChatDrawer })));
+const CustomPageBuilder = lazy(() => import('@/components/workers/CustomPageBuilder').then(module => ({ default: module.CustomPageBuilder })));
 const AGENT_CHAT_DRAWER_MAX_WIDTH = 520;
 
 function MainLayoutContent() {
   const { drawerOpened, drawerWidth, setDrawerWidth, toggleOpenDrawer } = useOutlineDrawer();
   const aiChatContext = useAIChatContextOptional();
+  const navigation = useContext(AppNavigationContext);
   const chatViewDrawerOpen = aiChatContext?.drawerOpen ?? false;
   const openViewDrawerWidth = aiChatContext?.drawerWidth ?? 0;
   const [assistantChatOpen, setAssistantChatOpen] = useState(false);
   const [assistantChatId, setAssistantChatId] = useState<string>();
+  const [pageBuilder, setPageBuilder] = useState<CustomPageTarget>();
+  const [installedPage, setInstalledPage] = useState<{ workspaceId: string; pageId: string; instanceId?: string }>();
+  const [pagePreview, setPagePreview] = useState<PagePreview>();
+  const openPageBuilder = useCallback((target: CustomPageTarget) => {
+    setAssistantChatOpen(false);
+    setPagePreview(undefined);
+    navigation?.closePageModal?.();
+    aiChatContext?.setDrawerOpen(false);
+    setPageBuilder(target);
+  }, [aiChatContext,navigation]);
+  const closePageBuilder = useCallback(() => { setPageBuilder(undefined); setPagePreview(undefined); }, []);
+  const builderContext = useMemo(() => ({ target:pageBuilder, installed:installedPage, open:openPageBuilder,
+    preview:pagePreview, setPreview:setPagePreview, close:closePageBuilder, markInstalled:setInstalledPage }),
+  [pageBuilder,installedPage,pagePreview,openPageBuilder,closePageBuilder]);
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
   const assistantChatDrawerWidth = assistantChatOpen ? Math.min(viewportWidth, AGENT_CHAT_DRAWER_MAX_WIDTH) : 0;
   // Panel-only subscription: comment/anchor/mutation updates must not re-render
@@ -51,6 +69,14 @@ function MainLayoutContent() {
 
   const openPageModalViewId = useOpenModalViewId();
   const viewId = useAppViewId();
+  const previousView = useRef(viewId);
+  const builderWidth = pageBuilder ? Math.min(viewportWidth, 520) : 0;
+
+  useEffect(() => {
+    if (pageBuilder && previousView.current === pageBuilder.pageId && viewId !== pageBuilder.pageId) closePageBuilder();
+    previousView.current = viewId;
+  }, [viewId,pageBuilder,closePageBuilder]);
+  useEffect(() => { if (chatViewDrawerOpen) closePageBuilder(); }, [chatViewDrawerOpen,closePageBuilder]);
   const { notFound, deleted, noAccess } = useViewErrorStatus();
   const { t, i18n } = useTranslation();
   const direction = getTextDirection(i18n.resolvedLanguage ?? i18n.language);
@@ -78,21 +104,21 @@ function MainLayoutContent() {
       diff += openViewDrawerWidth;
     }
 
-    diff += assistantChatDrawerWidth;
+    diff += assistantChatDrawerWidth + builderWidth;
 
     if (isPanelOpen) {
       diff += INLINE_COMMENT_DRAWER_WIDTH;
     }
 
     return diff;
-  }, [assistantChatDrawerWidth, chatViewDrawerOpen, drawerOpened, drawerWidth, isPanelOpen, openViewDrawerWidth]);
+  }, [assistantChatDrawerWidth, builderWidth, chatViewDrawerOpen, drawerOpened, drawerWidth, isPanelOpen, openViewDrawerWidth]);
 
   return (
-    <div className={'h-screen w-screen'}>
+    <CustomPageBuilderContext.Provider value={builderContext}><div className={'h-screen w-screen'}>
       <GoogleCalendarIntegration />
       <RowPeekLayout
-        leftOffset={(drawerOpened && direction === 'ltr' ? drawerWidth : 0) + (isPanelOpen && direction === 'rtl' ? INLINE_COMMENT_DRAWER_WIDTH : 0)}
-        rightOffset={(drawerOpened && direction === 'rtl' ? drawerWidth : 0) + (chatViewDrawerOpen ? openViewDrawerWidth : 0) + assistantChatDrawerWidth + (isPanelOpen && direction === 'ltr' ? INLINE_COMMENT_DRAWER_WIDTH : 0)}
+        leftOffset={(drawerOpened && direction === 'ltr' ? drawerWidth : 0) + (direction === 'rtl' ? builderWidth : 0) + (isPanelOpen && direction === 'rtl' ? INLINE_COMMENT_DRAWER_WIDTH : 0)}
+        rightOffset={(drawerOpened && direction === 'rtl' ? drawerWidth : 0) + (direction === 'ltr' ? builderWidth : 0) + (chatViewDrawerOpen ? openViewDrawerWidth : 0) + assistantChatDrawerWidth + (isPanelOpen && direction === 'ltr' ? INLINE_COMMENT_DRAWER_WIDTH : 0)}
         disabled={!!openPageModalViewId}
       >
         <AFScroller
@@ -116,6 +142,7 @@ function MainLayoutContent() {
             openDrawer={drawerOpened}
             assistantPanelOpen={assistantChatOpen}
             onToggleAssistantPanel={() => {
+              closePageBuilder();
               if (!assistantChatOpen) aiChatContext?.setDrawerOpen(false);
               setAssistantChatOpen((open) => !open);
             }}
@@ -161,8 +188,11 @@ function MainLayoutContent() {
             onClose={() => setAssistantChatOpen(false)}
           />
         </Suspense>}
+        {pageBuilder && <Suspense fallback={null}>
+          <CustomPageBuilder key={pageBuilder.workspaceId + ':' + pageBuilder.pageId} target={pageBuilder} onClose={closePageBuilder} />
+        </Suspense>}
       </RowPeekLayout>
-    </div>
+    </div></CustomPageBuilderContext.Provider>
   );
 }
 

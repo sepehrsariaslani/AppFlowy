@@ -11,7 +11,7 @@ import { makeRuntime } from './runtime.js';
 import { makeScheduler } from './scheduler.js';
 import { makeWorker } from './worker.js';
 import { makeEventHub } from './event-hub.js';
-import { Problem, vault, requireId, textValue, random } from './security.js';
+import { Problem, vault, requireId, textValue, random, hash } from './security.js';
 import { toolCatalog } from './tools.js';
 import { chatgptVmAccess, enrollChatgptVm, importChatgpt, selfHostedChatgpt } from './chatgpt.js';
 import { makeCodex } from './codex.js';
@@ -20,6 +20,7 @@ import { executeBlockAction } from './block-actions.js';
 import { makeSearchConsole } from './search-console.js';
 import { makeWorkers } from './workers.js';
 import { parseWorkerDraft, workerDraftInstructions } from './worker-generation.js';
+import { parsePageConversation } from './page-conversation.js';
 import { validatePackage } from '../workers/sdk/contract.js';
 import { makeSkillsAnalytics } from './skills-analytics.js';
 
@@ -326,18 +327,26 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
       }
       if (resource==='objects' && kinds.includes(id)) {
         const kind=id, objectId=action;
+        if (kind==='chat' && objectId && (await store.get(p,kind,objectId)).data.pageBuilderId)
+          throw new Problem(404,'not_found');
         if (req.method==='GET') {
-          const rows=objectId ? safeObject(await store.get(p,kind,objectId)) : (await store.list(p,kind)).map(safeObject);
+          const rows=objectId ? safeObject(await store.get(p,kind,objectId)) :
+            (await store.list(p,kind)).filter(row=>kind!=='chat' || !row.data.pageBuilderId).map(safeObject);
           return json(res,200,rows);
         }
         if (req.method==='POST' && !objectId && kind!=='connection') {
           const input=await body(req);
+          if (kind==='chat' && input.pageBuilderId!==undefined) {
+            if (input.agentId || input.workspaceAccess!==false) throw new Problem(400,'invalid_data');
+            await workers.handle(p,['page-drafts',requireId(input.pageBuilderId)],'GET');
+          }
           if (kind==='chat' && input.agentId) await store.get(p,'agent',input.agentId);
           if (kind==='trigger') await store.get(p,'agent',input.agentId);
           return json(res,201,await store.save(p,kind,input));
         }
         if (req.method==='PUT' && objectId && kind!=='connection') {
           const input=await body(req);
+          if (kind==='chat' && input.data?.pageBuilderId!==undefined) throw new Problem(400,'invalid_data');
           if (kind==='trigger') {
             await store.get(p,'agent',input.data?.agentId);
             await scheduler.enable(p,objectId,false);
@@ -363,11 +372,45 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
           return json(res,200,row ?? {enabled:false});
         }
       }
+      if (resource==='page-conversations' && id && action==='seed' && req.method==='GET') {
+        await workers.handle(p,['page-drafts',requireId(id)],'GET');
+        const instanceId=requireId(url.searchParams.get('instanceId'));
+        const grants=await workers.handle(p,['instances',instanceId,'grants'],'GET');
+        if (grants.targetId!==id || grants.placement!=='page') throw new Problem(403,'worker_denied');
+        const row=(await pool.query('SELECT worker_id FROM hambaft_workers.instances WHERE id=$1 AND workspace_id=$2 AND target_id=$3',
+          [instanceId,p.workspace,id])).rows[0];
+        if (!row) throw new Problem(404,'worker_missing');
+        const source=await workers.handle(p,['definitions',row.worker_id],'GET',{version:String(grants.version)});
+        return json(res,200,{package:{manifest:source.manifest,files:source.files},bindings:grants.bindings,
+          pages:grants.pages,properties:grants.configuration.properties});
+      }
+      if (resource==='chats' && id && action==='page-draft' && req.method==='POST') {
+        const chat=await store.get(p,'chat',id), input=await body(req);
+        const pageId=requireId(input.pageId), requestId=requireId(input.requestId);
+        const prompt=textValue(input.prompt,4000), model=textValue(input.model,100);
+        const saved=await workers.handle(p,['page-drafts',pageId],'GET');
+        if (!prompt || !model || chat.data.pageBuilderId!==pageId || chat.data.agentId ||
+            chat.data.workspaceAccess!==false || saved?.data?.chatId!==id)
+          throw new Problem(400,'invalid_text');
+        await runtime.ensureChatAccount(p);
+        if (!(await runtime.models(p)).some(item=>item.id===model)) throw new Problem(400,'model_required');
+        let pkg;
+        if (input.package != null) {
+          try { pkg=validatePackage(input.package); } catch { throw new Problem(400,'invalid_worker'); }
+          if (pkg.manifest.kind!=='customPage' || !pkg.manifest.placements.includes('page')) throw new Problem(400,'invalid_worker');
+        }
+        const workerDraft={pageId,package:pkg ?? null,conversation:true};
+        const requestHash=hash(JSON.stringify({id,prompt,model,workerDraft}));
+        const result=await store.createRun(p,{chatId:id,prompt,model,autoTitle:false,workspaceAccess:false,
+          approvalMode:'ask',workerDraft,requestId,requestHash});
+        worker.wake();
+        return json(res,201,result);
+      }
       if (resource==='chats' && id && action==='worker-draft' && req.method==='POST') {
         const chat=await store.get(p,'chat',id), input=await body(req);
         const prompt=textValue(input.prompt,4000), model=textValue(input.model,100), pageId=requireId(input.pageId);
         const selectedAgent=requireId(input.agentId);
-        if (!prompt || !model || chat.data.agentId !== selectedAgent) throw new Problem(400,'invalid_text');
+        if (!prompt || !model || chat.data.pageBuilderId || chat.data.agentId !== selectedAgent) throw new Problem(400,'invalid_text');
         const agent=await store.get(p,'agent',chat.data.agentId);
         await workers.handle(p,['page-drafts',pageId],'GET');
         await runtime.ensureChatAccount(p);
@@ -385,6 +428,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
       }
       if (resource==='chats' && id && ['run','fork'].includes(action) && req.method==='POST') {
         const chat=await store.get(p,'chat',id), input=await body(req,9*1024*1024);
+        if (chat.data.pageBuilderId) throw new Problem(404,'not_found');
         const prompt=textValue(input.prompt,20000);
         if (!prompt) throw new Problem(400,'invalid_text');
         const agentId=chat.data.agentId;
@@ -412,6 +456,12 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
       if (resource==='runs') {
         if (!id && req.method==='GET') return json(res,200,await store.runs(p,url.searchParams.get('chatId')));
         const run=action==='events' && req.method==='GET' ? null : await store.run(p,id);
+        if (action==='page-draft' && req.method==='GET') {
+          if (!run.data.workerDraft?.conversation || run.status!=='completed') throw new Problem(409,'worker_draft_not_ready');
+          if (run.data.workerDraft.pageId!==requireId(url.searchParams.get('pageId'))) throw new Problem(403,'worker_denied');
+          await workers.handle(p,['page-drafts',run.data.workerDraft.pageId],'GET');
+          return json(res,200,parsePageConversation(run.data.result ?? ''));
+        }
         if (action==='worker-draft' && req.method==='GET') {
           if (!run.data.workerDraft || run.status!=='completed') throw new Problem(409,'worker_draft_not_ready');
           await workers.handle(p,['page-drafts',run.data.workerDraft.pageId],'GET');

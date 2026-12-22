@@ -92,10 +92,11 @@ function stringMap(value: unknown): value is Record<string,string> {
     Object.values(value).every(entry => typeof entry === 'string');
 }
 
-export function WorkerPicker({ open, onClose, workspaceId, kind, placement = defaultPlacement[kind], targetType, targetId, rowId, onCreated }: {
+export function WorkerPicker({ open, onClose, workspaceId, kind, placement = defaultPlacement[kind], targetType, targetId, rowId, onCreated, libraryOnly = false }: {
   open: boolean; onClose: () => void; workspaceId: string; kind: WorkerKind;
   placement?: WorkerPlacement;
   targetType: 'page' | 'database'; targetId: string; rowId?: string;
+  libraryOnly?: boolean;
   onCreated: (id: string, name: string) => Promise<void> | void;
 }) {
   const { t } = useTranslation();
@@ -163,14 +164,14 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     try {
       const rows = await agentApi<Definition[]>(workspaceId, 'workers/definitions');
 
-      if (canUpdate()) setDefinitions(rows.filter(d => d.manifest.placements
-        ? d.manifest.placements.includes(placement) : defaultPlacement[d.kind as WorkerKind] === placement));
+      if (canUpdate()) setDefinitions(rows.filter(d => (!libraryOnly || d.kind === kind) && (d.manifest.placements
+        ? d.manifest.placements.includes(placement) : defaultPlacement[d.kind as WorkerKind] === placement)));
     } catch {
       if (canUpdate()) setDefinitionsError(true);
     } finally {
       if (canUpdate()) setLoadingDefinitions(false);
     }
-  },[placement,workspaceId]);
+  },[placement,workspaceId,libraryOnly,kind]);
 
   useEffect(() => {
     const generationRef = generation;
@@ -424,8 +425,8 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
 
   autoRestore.current = restoreDraft;
   useEffect(() => {
-    if (open && kind === 'customPage' && targetType === 'page') void autoRestore.current(undefined,true);
-  },[open,kind,targetType,targetId,workspaceId]);
+    if (open && !libraryOnly && kind === 'customPage' && targetType === 'page') void autoRestore.current(undefined,true);
+  },[open,libraryOnly,kind,targetType,targetId,workspaceId]);
 
   const reviewDraftVersions = async () => {
     const current = generation.current;
@@ -546,9 +547,9 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
 
   return <Dialog open={open} onOpenChange={value => { if (!value && !busy && !generating && !previewing) onClose(); }}>
     <DialogContent className='max-h-[85dvh] overflow-y-auto'>
-      <DialogTitle>{t('workerPlatform.' + kind)}</DialogTitle>
-      <DialogDescription>{t('workerPlatform.chooseOrCreate')}</DialogDescription>
-      {kind === 'customPage' && <div className='flex flex-wrap gap-2'>
+      <DialogTitle>{t(libraryOnly ? 'workerPlatform.choose' : 'workerPlatform.' + kind)}</DialogTitle>
+      <DialogDescription>{t(libraryOnly ? 'workerPlatform.consent' : 'workerPlatform.chooseOrCreate')}</DialogDescription>
+      {!libraryOnly && kind === 'customPage' && <div className='flex flex-wrap gap-2'>
         <Button type='button' variant='outline' disabled={busy || generating || previewing || draftStorageBusy || !draft}
           onClick={() => void storeDraft()}>{t('workerPlatform.saveDraft')}</Button>
         <Button type='button' variant='outline' disabled={busy || generating || previewing || draftStorageBusy}
@@ -605,7 +606,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
           {t('workerPlatform.restoreDraftVersion')}
         </Button></>}
       </div>}
-      <section className='flex flex-col gap-2 rounded-md border border-border-primary bg-background-primary p-3' aria-label={t('workerPlatform.createWithAI')}>
+      {!libraryOnly && <section className='flex flex-col gap-2 rounded-md border border-border-primary bg-background-primary p-3' aria-label={t('workerPlatform.createWithAI')}>
         <h3 className='text-sm font-semibold text-text-primary'>{t('workerPlatform.createWithAI')}</h3>
         <label className='flex flex-col gap-1 text-sm text-text-primary'>
           <span>{t('workerPlatform.describeWhatToBuild')}</span>
@@ -643,7 +644,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
           </details>
         </div>}
         {invalidDraft && <p role='alert' className='text-sm text-text-error'>{t('workerPlatform.generatedCodeInvalid')}</p>}
-      </section>
+      </section>}
       {loadingDefinitions && <p role='status' className='text-sm text-text-secondary'>{t('workerPlatform.loadingDefinitions')}</p>}
       {definitionsError && <div className='flex flex-wrap items-center justify-between gap-2' role='alert'>
         <p className='text-sm text-text-error'>{t('workerPlatform.definitionsUnavailable')}</p>

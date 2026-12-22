@@ -1,5 +1,5 @@
 import { Button } from '@mui/material';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ViewLayout } from '@/application/types';
@@ -10,9 +10,12 @@ import { notify } from '@/components/_shared/notify';
 import {
   useAppOperations,
   useAppOutline,
+  useCurrentWorkspaceId,
   useEnsureViewVisibleInOutline,
   useOpenPageModal,
 } from '@/components/app/app.hooks';
+import { AppOperationsContext } from '@/components/app/contexts/AppOperationsContext';
+import { useCustomPageBuilder } from '@/components/workers/CustomPageBuilderContext';
 import SpaceList from '@/components/publish/header/duplicate/SpaceList';
 import { dropdownMenuItemVariants } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
@@ -80,6 +83,9 @@ function NewPage() {
   }, [outline]);
 
   const { addPage } = useAppOperations();
+  const workspaceId = useCurrentWorkspaceId();
+  const builder = useCustomPageBuilder();
+  const operations = useContext(AppOperationsContext);
   const openPageModal = useOpenPageModal();
   const ensureViewVisibleInOutline = useEnsureViewVisibleInOutline();
 
@@ -102,8 +108,8 @@ function NewPage() {
   }, [invalidatePendingPageOpen]);
 
   const handleAddPage = useCallback(
-    async (parentId: string) => {
-      if (addingPageRef.current || !addPage || !openPageModal) return;
+    async (parentId: string, custom = false) => {
+      if (addingPageRef.current || !addPage || (custom ? !builder || !workspaceId || !operations : !openPageModal)) return;
       const pageOpenSequence = ++pageOpenSequenceRef.current;
 
       addingPageRef.current = true;
@@ -120,7 +126,11 @@ function NewPage() {
         });
 
         if (pageOpenSequence !== pageOpenSequenceRef.current) return;
-        openPageModal(response.view_id);
+        if (custom && builder && workspaceId && operations) {
+          await operations.toView(response.view_id);
+          if (pageOpenSequence !== pageOpenSequenceRef.current) return;
+          builder.open({workspaceId,pageId:response.view_id});
+        } else openPageModal?.(response.view_id);
         setOpen(false);
       } catch (error) {
         if (pageOpenSequence !== pageOpenSequenceRef.current) return;
@@ -132,7 +142,7 @@ function NewPage() {
         }
       }
     },
-    [addPage, openPageModal, outline]
+    [addPage, openPageModal, outline, builder, workspaceId, operations]
   );
 
   const openCreateSpace = useCallback(() => {
@@ -239,6 +249,8 @@ function NewPage() {
             </div>
           }
         />
+        {builder && <Button data-testid='new-custom-page-button' variant='outlined' disabled={!selectedSpaceId || loading || !workspaceId}
+          onClick={() => void handleAddPage(selectedSpaceId,true)}>{t('workerPlatform.customPage')}</Button>}
       </NormalModal>
       {open && createSpaceOpen ? (
         CreateSpaceModal ? (

@@ -338,7 +338,7 @@ export default defineConfig(async ({ command, mode }) => {
       port: parseInt(process.env.PORT ?? env.PORT ?? '8003', 10),
       strictPort: true,
       watch: {
-        ignored: ['node_modules'],
+        ignored: ['node_modules', '**/vendor/astryx/**'],
       },
       proxy: {
         // Proxy S3/MinIO presigned URL uploads to avoid CORS issues in local dev.

@@ -569,7 +569,7 @@ function AgentEditor({ workspace, id }: { workspace: string; id: string }) {
   </div>;
 }
 
-function ChatGptControls({ workspace, connected, onChanged }: { workspace: string; connected: boolean; onChanged: () => void }) {
+export function ChatGptControls({ workspace, connected, onChanged }: { workspace: string; connected: boolean; onChanged: () => void }) {
   const { t } = useTranslation();
   const [revision,setRevision] = useState(0);
   const refresh = () => { setRevision(x => x+1); onChanged(); };

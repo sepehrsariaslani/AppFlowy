@@ -17,6 +17,7 @@ import {
 } from '@/components/app/app.hooks';
 import { useDatabaseViewCreation } from '@/components/app/hooks/useDatabaseViewCreation';
 import { DropdownMenuGroup } from '@/components/ui/dropdown-menu';
+import { useCustomPageBuilder } from '@/components/workers/CustomPageBuilderContext';
 import { getErrorMessage } from '@/utils/errors';
 
 function AddPageActions({
@@ -34,14 +35,16 @@ function AddPageActions({
   const toView = useToView();
   const aiEnabled = useAIEnabled();
   const currentWorkspaceId = useCurrentWorkspaceId();
+  const builder = useCustomPageBuilder();
   const { getAction, checkCreation } = useDatabaseViewCreation({
     getSubscriptions,
     workspaceId: currentWorkspaceId,
   });
   const lastChildViewId = view.children?.[view.children.length - 1]?.view_id;
   const handleAddPage = useCallback(
-    async (layout: ViewLayout, name?: string) => {
+    async (layout: ViewLayout, name?: string, custom = false) => {
       if (!addPage) return;
+      if (custom && (!builder || !currentWorkspaceId)) return;
       if (layout === ViewLayout.AIChat && !aiEnabled) return;
       if (!checkCreation(layout, onClose)) return;
       const loadingToastId = toast.loading(t('document.creating'));
@@ -79,7 +82,10 @@ function AddPageActions({
           }
         }
 
-        if (layout === ViewLayout.Document) {
+        if (custom && builder && currentWorkspaceId) {
+          await toView(response.view_id);
+          builder.open({workspaceId:currentWorkspaceId,pageId:response.view_id});
+        } else if (layout === ViewLayout.Document) {
           void openPageModal?.(response.view_id);
         } else {
           void toView(response.view_id);
@@ -91,7 +97,7 @@ function AddPageActions({
         toast.error(getErrorMessage(e, 'Failed to create page'));
       }
     },
-    [addPage, aiEnabled, currentWorkspaceId, lastChildViewId, openPageModal, t, checkCreation, onClose, toView, view]
+    [addPage, aiEnabled, builder, currentWorkspaceId, lastChildViewId, openPageModal, t, checkCreation, onClose, toView, view]
   );
 
   const actions: {
@@ -110,6 +116,11 @@ function AddPageActions({
           void handleAddPage(ViewLayout.Document, t('menuAppHeader.defaultNewPageName'));
         },
       },
+      ...(builder && currentWorkspaceId ? [{
+        label:t('workerPlatform.customPage'), icon:<ViewIcon layout={ViewLayout.Document} size={'small'} />,
+        testId:'add-custom-page-button',
+        onSelect:() => handleAddPage(ViewLayout.Document,t('menuAppHeader.defaultNewPageName'),true),
+      }] : []),
       {
         label: t('grid.menuName'),
         icon: <ViewIcon layout={ViewLayout.Grid} size={'small'} />,
@@ -202,7 +213,7 @@ function AddPageActions({
         },
       },
     ],
-    [aiEnabled, handleAddPage, t, onImportClick, view]
+    [aiEnabled, builder, currentWorkspaceId, handleAddPage, t, onImportClick, view]
   );
 
   return (

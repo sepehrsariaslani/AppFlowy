@@ -35,8 +35,8 @@ module.exports = {
     `node_modules/(?!.pnpm|${esModules})`,
   ],
   testMatch: ['**/*.test.ts', '**/*.test.tsx'],
-  testPathIgnorePatterns: ['/node_modules/', '/\\.claude/', '\\.integration\\.test\\.ts$'],
-  modulePathIgnorePatterns: ['<rootDir>/\\.claude/'],
+  testPathIgnorePatterns: ['/node_modules/', '/vendor/', '/\\.claude/', '\\.integration\\.test\\.ts$'],
+  modulePathIgnorePatterns: ['<rootDir>/\\.claude/', '<rootDir>/vendor/'],
   coverageDirectory: '<rootDir>/coverage/jest',
   collectCoverage: true,
   // Merge coverage after each suite instead of retaining every suite's V8 source maps.

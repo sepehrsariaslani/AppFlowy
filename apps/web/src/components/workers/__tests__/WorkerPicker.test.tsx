@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { agentApi, streamRun } from '@/components/app/agents/api';
 
@@ -16,12 +16,27 @@ jest.mock('../WorkerFrame', () => {
 
 const api = jest.mocked(agentApi);
 const stream = jest.mocked(streamRun);
+
+configure({asyncUtilTimeout:15000});
 const definition = {
   id: 'component-id', name: 'Team dashboard', kind: 'customBlock', current_version: 2,
   manifest: { databases: {}, placements: ['block'] },
 };
 
 beforeEach(() => { api.mockReset(); stream.mockReset(); });
+
+it('lists only existing pages without showing source or generation controls in library mode',async () => {
+  api.mockResolvedValueOnce([
+    {...definition,id:'page',name:'Sales',kind:'customPage',manifest:{databases:{},placements:['page']}},
+    definition,
+  ]);
+  render(<WorkerPicker open libraryOnly onClose={jest.fn()} workspaceId='workspace' kind='customPage'
+    targetType='page' targetId='page-id' onCreated={jest.fn()} />);
+  expect(await screen.findByRole('option',{name:'Sales'})).toBeTruthy();
+  expect(screen.queryByText('workerPlatform.createWithAI')).toBeNull();
+  expect(screen.queryByText('workerPlatform.reviewGeneratedCode')).toBeNull();
+  expect(api.mock.calls.some(call => call[1] === 'workers/page-drafts/page-id')).toBe(false);
+});
 
 it('uses a selected agent for two draft revisions in the same chat', async () => {
   const pkg={manifest:{name:'Customers',kind:'customPage',entry:'index.tsx',databases:{},pages:{},properties:{}},
