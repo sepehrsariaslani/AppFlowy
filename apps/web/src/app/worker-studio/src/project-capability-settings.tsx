@@ -143,6 +143,11 @@ export function ProjectCapabilitySettings({ value, onChange, l, platform }: Prop
         options={accessOptions(l)} onChange={v => { if (v) onChange({...value,rowAccess:v}); }} />}
     </> : <>
       <StringList title={platform('secrets')} value={value.secrets} l={l} onChange={secrets => {
+        if (value.webhook?.verify && value.webhook.verify.secrets.some(secret=>!secrets.includes(secret))) {
+          if (!window.confirm(l('webhookRemoveVerifySecretNotice'))) return;
+          onChange({...value,secrets,webhook:{...value.webhook,verify:{secrets:value.webhook.verify.secrets.filter(s=>secrets.includes(s))}}});
+          return;
+        }
         if (value.webhook?.signature && !secrets.includes(value.webhook.signature.secret)) {
           if (!window.confirm(l('webhookRemoveSecretNotice'))) return;
           const {signature:old,...webhook}=value.webhook;

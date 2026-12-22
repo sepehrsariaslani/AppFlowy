@@ -41,6 +41,9 @@ export const workerDefinitions = [
   spec('create_worker_webhook','پس از تأیید، ورودی وب‌هوک ورکر را می‌سازد. نشانی بازگشتی محرمانه است.','write',
     {id:uuid,version:{type:'integer',minimum:1},bindings:object,confirm:{type:'boolean'}},['id','bindings','confirm']),
   spec('list_worker_webhook_deliveries','وضعیت تحویل‌های وب‌هوک متعلق به کاربر را می‌خواند.','read',{id:uuid},['id']),
+  spec('get_worker_webhook_verification','وضعیت بررسی سفارشی وب‌هوک را می‌خواند.','read',{id:uuid},['id']),
+  spec('set_worker_webhook_verification','پس از تأیید وضعیت بررسی وب‌هوک را تغییر می‌دهد. غیرفعال کردن بررسی سفارشی را دور می‌زند.','write',
+    {id:uuid,enabled:{type:'boolean'},confirm:{type:'boolean'}},['id','enabled','confirm']),
   spec('retry_worker_webhook_delivery','پس از تأیید، تحویل ناموفق یا نامشخص وب‌هوک را دوباره اجرا می‌کند.','write',
     {id:uuid,deliveryId:uuid,confirm:{type:'boolean'}},['id','deliveryId','confirm']),
 ];
@@ -74,6 +77,8 @@ export async function executeWorkerTool(name,args,session,config,token,fetchImpl
       name==='retry_worker_webhook_delivery' && (typeof args.deliveryId!=='string' ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(args.deliveryId)))
     throw new ToolError('VALIDATION_ERROR','شناسهٔ تحویل معتبر و تأیید صریح لازم است.');
+  if (name==='set_worker_webhook_verification' && (args.confirm!==true || typeof args.enabled!=='boolean'))
+    throw new ToolError('VALIDATION_ERROR','تغییر بررسی به وضعیت معتبر و تأیید صریح نیاز دارد.');
   if (['get_worker_members','set_worker_members'].includes(name) && !['worker','project'].includes(args.type))
     throw new ToolError('VALIDATION_ERROR','نوع دسترسی معتبر نیست.');
   if (name==='set_worker_members' && (args.confirm!==true || !Number.isSafeInteger(args.revision) || args.revision<0 ||
@@ -104,6 +109,8 @@ export async function executeWorkerTool(name,args,session,config,token,fetchImpl
     reset_worker_sync:['sync/' + id + '/reset','POST',{binding:args.binding,databaseId:args.databaseId,confirm:true}],
     create_worker_webhook:['jobs','POST',{workerId:id,version:args.version,kind:'webhook',bindings:args.bindings,consent:true}],
     list_worker_webhook_deliveries:['webhook-deliveries/' + id,'GET'],
+    get_worker_webhook_verification:['webhook-deliveries/' + id + '/verification','GET'],
+    set_worker_webhook_verification:['webhook-deliveries/' + id + '/verification','POST',{enabled:args.enabled,confirm:true}],
     retry_worker_webhook_delivery:['webhook-deliveries/' + id + '/' + args.deliveryId + '/retry','POST',{confirm:true}],
   };
   const [path,method,body] = routes[name];

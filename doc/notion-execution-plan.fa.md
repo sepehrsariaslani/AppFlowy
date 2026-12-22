@@ -1,3 +1,15 @@
+## بررسی سفارشی و پاسخ هم‌زمان وب‌هوک — ۲۰۲۶-۱۲-۲۲
+
+- قابلیت وب‌هوک می‌تواند تابع نام‌دار `verify` را با رازهای انتخاب‌شده اجرا کند. درخواست GET، HEAD یا POST، نشانی، پرس‌وجو، سرآیندهای پالایش‌شده و بدنهٔ اصلی در اختیار تابع قرار می‌گیرند. تابع وضعیت، بدنه و تصمیم ورود به صف را برمی‌گرداند. اعتبارسنجی پیش از صف در محیط ایزوله و با سقف چهار ثانیه انجام می‌شود.
+- وضعیت بررسی از تاریخچهٔ تحویل قابل مشاهده و با تأیید قابل تغییر است. پنج شکست پیاپی یا پایان مهلت تابع بررسی را مسدود می‌کند. خطای زیرساخت شمار شکست را تغییر نمی‌دهد. غیرفعال‌سازی به POST اجازه می‌دهد تابع را دور بزند و در رابط، CLI و MCP تأیید می‌خواهد.
+- سرویس در `services/agents/{server.js,workers.js,workers-schema.sql,worker-webhooks.js,worker-webhooks.test.js,worker-webhooks.pg.test.js,fixtures/worker-webhook-scenario.js,fixtures/worker-webhook-http-scenario.js}`، قرارداد در `services/workers/sdk/{contract.js,index.d.ts}` و runner در `services/workers/runner/{sandbox.js,sandbox.test.js,server.js,server.test.js}` تغییر کردند.
+- رابط `apps/web/src/app/worker-studio/src/{project-capability-settings.tsx,project-editor.ts,studio.tsx,webhook-settings.tsx,webhook-deliveries.tsx}`، پل `apps/web/src/components/workers/WorkerStudioDialog.tsx`، ترجمه‌های `apps/web/src/@types/translations/{en,fa}.json` و آزمون `apps/web/playwright/workers/worker-settings.spec.ts` به‌روز شدند. CLI در `services/workers/cli/{index.js,messages.js,cli.test.js}` و MCP در `services/local-mcp/{worker-tools.js,worker-tools.test.js,tool-profiles.js}` تغییر کردند. نمونه و راهنما در `services/workers/README.fa.md` آمده‌اند.
+- ساخت کامل وب با `APPFLOWY_LOW_MEMORY_BUILD=true pnpm build`، بررسی نوع استودیو و ۱۴ آزمون Chromium موفق شدند. آزمون کامل ایجنت ۱۵۹ موفق و ۷ ردشده و آزمون MCP برابر ۲۲۲ موفق و ۳ ردشده بود. ۳۷ آزمون هدف CLI، قرارداد و runner و آزمون جداگانهٔ سرور runner موفق بودند. runner با جایگزین کنترل‌شدهٔ Docker، احراز هویت، منع دسترسی به واسط داده و پایان مهلت را بررسی کرد.
+- مهاجرت تکراری، پاسخ HTTP، صف، اشتراک و همگام‌سازی با PostgreSQL ۱۷ مستقل موفق شدند. آزمون ۱۲ درخواست هم‌زمان سقف نرخ و پذیرش یک‌بارهٔ تحویل تکراری را تأیید کرد. در اجرای نخست، تحویل آزمایشی باقی‌مانده در صف با آزمون لغو دسترسی تداخل داشت. کار آزمایشی پس از بررسی متوقف شد و آزمون‌ها دوباره گذشتند.
+- خطای ذخیره‌نشدن راز در پل وب به استودیو منتقل شد و آزمون مرورگری نمایش پیام دوباره گذشت. بررسی قواعد هوک React بدون خطا و با دو هشدار پیشین موفق بود. بررسی کامل ESLint پس از مصرف بالای حافظه متوقف شد. ساخت نهایی وب نیز پس از اصلاح پیام موفق شد.
+- پذیرش با Cloud و runner واقعی دارای gVisor باقی است. سرویس پورت ۸۰۳۰ در این محیط گوش نمی‌دهد. پیش‌نمایش Vite روی پورت ۸۰۰۳ فعال است و استقرار انجام نشد.
+- اقدام بعد تعریف شِمای ورودی و خروجی، عنوان، توضیح و راهنمای فقط‌خواندنی ابزار ورکر و اتصال کنترل‌شدهٔ آن به ایجنت است.
+
 ## وب‌هوک مدیریت‌شده و تحویل پایدار — ۲۰۲۶-۱۲-۲۲
 
 - در تنظیمات یکپارچه، سقف ورودی، بررسی امضای HMAC-SHA256، راز امضا، شناسهٔ جلوگیری از تکرار و سیاست تلاش مجدد تنظیم می‌شوند. راز امضا را می‌توان پیش از ساخت ورودی در همان بخش اجرا ذخیره کرد. نشانی محرمانه تنها هنگام ساخت نشان داده می‌شود. نسخه‌های قدیمی همچنان ورودی توکن سربرگ دارند.

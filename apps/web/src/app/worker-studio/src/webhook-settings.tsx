@@ -1,10 +1,12 @@
+import { Button } from '@astryxdesign/core/Button';
 import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
 import { Selector } from '@astryxdesign/core/Selector';
 import { VStack } from '@astryxdesign/core/Stack';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
+import { useState } from 'react';
 
-import type { ProjectCapability } from './project-editor';
+import { validCapabilityKey, type ProjectCapability } from './project-editor';
 
 const initial = () => ({ratePerMinute:60,retrySafe:false});
 
@@ -12,15 +14,21 @@ export function WebhookSettings({ value,onChange,l }: {
   value:ProjectCapability; onChange:(value:ProjectCapability)=>void; l:(key:string)=>string;
 }) {
   const config=value.webhook, signature=config?.signature;
+  const [newSecret,setNewSecret]=useState('');
   const update=(webhook:NonNullable<ProjectCapability['webhook']>)=>onChange({...value,webhook});
   const enableSignature=(enabled:boolean)=>{
     if (!config) return;
-    if (!enabled) { const {signature:old,...rest}=config; update(rest); return; }
+    if (!enabled) {
+      if (!window.confirm(l('webhookVerifyDisableNotice'))) return;
+      const {signature:old,...rest}=config; update(rest); return;
+    }
+    if (config.verify && !window.confirm(l('webhookReplaceVerifyNotice'))) return;
+    const {verify:oldVerify,...rest}=config;
     const secrets=[...(value.secrets ?? [])];
     let secret='webhookSigning', suffix=2;
     while (secrets.includes(secret) && suffix<=20) secret='webhookSigning'+suffix++;
     if (secrets.length>=20) return;
-    onChange({...value,secrets:[...secrets,secret],webhook:{...config,signature:{header:'x-hub-signature-256',secret,prefix:'sha256='}}});
+    onChange({...value,secrets:[...secrets,secret],webhook:{...rest,signature:{header:'x-hub-signature-256',secret,prefix:'sha256='}}});
   };
   return <VStack gap={2}>
     <Heading level={3}>{l('webhookSettings')}</Heading>
@@ -58,6 +66,32 @@ export function WebhookSettings({ value,onChange,l }: {
           {value:'sha256=',label:'sha256='},{value:'plain',label:l('webhookNoPrefix')}
         ]} onChange={prefix=>{if (prefix) update({...config,signature:{...signature,prefix:prefix==='plain' ? '' : 'sha256='}});}} />
         <Text>{l('webhookSecretNotice')}</Text>
+      </>}
+      <CheckboxInput label={l('webhookCustomVerify')} value={Boolean(config.verify)} onChange={enabled=>{
+        if (enabled) {
+          if (signature && !window.confirm(l('webhookReplaceVerifyNotice'))) return;
+          const {signature:old,...rest}=config;
+          update({...rest,verify:{secrets:signature ? [signature.secret] : []}});
+        } else if (window.confirm(l('webhookVerifyDisableNotice'))) {
+          const {verify:old,...rest}=config; update(rest);
+        }
+      }} />
+      {config.verify && <>
+        <Text>{l('webhookCustomVerifyNotice')}</Text>
+        {(value.secrets ?? []).map(secret=><CheckboxInput key={secret} label={secret}
+          value={config.verify!.secrets.includes(secret)} onChange={checked=>{
+            const secrets=checked ? [...config.verify!.secrets,secret] : config.verify!.secrets.filter(s=>s!==secret);
+            update({...config,verify:{secrets}});
+          }} />)}
+        <TextInput label={l('webhookSecret')} value={newSecret} onChange={setNewSecret} />
+        <Button variant='secondary' label={l('addSetting')}
+          isDisabled={!validCapabilityKey(newSecret.trim()) || (value.secrets?.length ?? 0)>=20 ||
+            (value.secrets ?? []).includes(newSecret.trim())} onClick={()=>{
+            const name=newSecret.trim();
+            onChange({...value,secrets:[...(value.secrets ?? []),name],
+              webhook:{...config,verify:{secrets:[...config.verify!.secrets,name]}}});
+            setNewSecret('');
+          }} />
       </>}
       <Text>{l('webhookPayloadNotice')}</Text>
     </>}

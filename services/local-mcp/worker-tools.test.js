@@ -114,6 +114,13 @@ test('webhook tools require consent and preserve the caller scope',async()=>{
   assert.ok(requests[1].url.endsWith('/webhook-deliveries/'+id));
   await executeWorkerTool('retry_worker_webhook_delivery',{id,deliveryId:id,confirm:true},session,config,'caller',fetchImpl);
   assert.ok(requests[2].url.endsWith('/webhook-deliveries/'+id+'/'+id+'/retry'));
+  await executeWorkerTool('get_worker_webhook_verification',{id},session,config,'caller',fetchImpl);
+  assert.ok(requests[3].url.endsWith('/webhook-deliveries/'+id+'/verification'));
+  await assert.rejects(executeWorkerTool('set_worker_webhook_verification',{id,enabled:false,confirm:false},
+    session,config,'caller',fetchImpl),{code:'VALIDATION_ERROR'});
+  await executeWorkerTool('set_worker_webhook_verification',{id,enabled:false,confirm:true},session,config,'caller',fetchImpl);
+  assert.deepEqual(requests[4].body,{enabled:false,confirm:true});
+  assert.ok(MANAGEMENT_TOOLS.includes('set_worker_webhook_verification'));
   assert.deepEqual(requests[2].body,{confirm:true});
   assert.ok(requests.every(r=>r.auth==='Bearer caller'));
   assert.ok(MANAGEMENT_TOOLS.includes('retry_worker_webhook_delivery'));

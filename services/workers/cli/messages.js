@@ -1,6 +1,6 @@
 const messages = {
   en: {
-    webhookConfirm:'Use webhook create --id ID --confirm, status --job ID, or retry --job ID --delivery ID --confirm.',
+    webhookConfirm:'Use webhook create --id ID --confirm, status or verification --job ID, retry --job ID --delivery ID --confirm, or verify --job ID --enable|--disable --confirm. Disabling bypasses custom verification.',
     memberSharing:'Provide a valid grants JSON file and --confirm to change member access.',
     syncConfirm:'Specify the required binding, database or job and use --confirm for this operation.',
     syncInterval:'Use an interval from 60 to 31536000 seconds.',
@@ -28,7 +28,7 @@ const messages = {
     unavailable:'The worker operation failed. Check the connection, permissions and project settings.',
   },
   fa: {
-    webhookConfirm:'برای ساخت وب‌هوک --id و --confirm، برای وضعیت --job و برای تلاش دوباره --job و --delivery و --confirm را وارد کنید.',
+    webhookConfirm:'برای ساخت از webhook create --id ID --confirm، برای وضعیت از status یا verification با --job ID و برای تلاش دوباره از retry با --job و --delivery و --confirm استفاده کنید. تغییر بررسی به verify با --job و یکی از --enable یا --disable و --confirm نیاز دارد. غیرفعال کردن، بررسی سفارشی را دور می‌زند.',
     syncConfirm:'اتصال، پایگاه یا کار لازم را مشخص کنید و برای این عملیات --confirm بفرستید.',
     syncInterval:'فاصله را بین ۶۰ و ۳۱۵۳۶۰۰۰ ثانیه وارد کنید.',
     projectType:'نوع ورکر منتشرشده با این پوشه تفاوت دارد. از پوشهٔ تازه استفاده کنید.',

@@ -275,4 +275,44 @@ hambaft webhook status --job JOB_UUID
 hambaft webhook retry --job JOB_UUID --delivery DELIVERY_UUID --confirm
 ```
 
-ابزارهای MCP متناظر `create_worker_webhook`، `list_worker_webhook_deliveries` و `retry_worker_webhook_delivery` هستند. پاسخ هم‌زمان سفارشی، چالش‌های GET و HEAD و الگوریتم‌های امضای دیگر هنوز پشتیبانی نمی‌شوند. نسخه‌های قدیمی فاقد تنظیم `webhook` مسیر توکن سربرگ را حفظ می‌کنند.
+ابزارهای MCP متناظر `create_worker_webhook`، `list_worker_webhook_deliveries` و `retry_worker_webhook_delivery` هستند. نسخه‌های قدیمی فاقد تنظیم `webhook` مسیر توکن سربرگ را حفظ می‌کنند.
+
+## بررسی سفارشی و پاسخ هم‌زمان وب‌هوک
+
+برای پروتکل‌هایی که پاسخ چالش یا روش امضای ویژه دارند، در تنظیمات قابلیت وب‌هوک بررسی سفارشی را فعال کنید. در مشخصات از `"verify":{"secrets":["signing"]}` درون `webhook` استفاده کنید و نام راز را در `secrets` قابلیت نیز قرار دهید. بررسی امضای داخلی و بررسی سفارشی هم‌زمان فعال نمی‌شوند. رازها را پیش از ساخت کار در بخش اجرا ذخیره کنید.
+
+فایل ورودی باید تابع نام‌دار `verify` و تابع پیش‌فرض پردازش تحویل را صادر کند. نمونهٔ زیر امضای HMAC را بررسی می‌کند. برای چالش‌های GET و HEAD، منطق تأیید مخصوص ارائه‌دهنده را اضافه کنید و `deliver:false` برگردانید.
+
+```ts
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import type { WebhookVerificationRequest, WebhookVerificationContext,
+  WebhookVerificationResponse } from '@hambaft/workers';
+
+export function verify(request: WebhookVerificationRequest,
+  context: WebhookVerificationContext): WebhookVerificationResponse {
+  const secret = context.secrets.signing;
+  const signature = request.headers['x-signature'] ?? '';
+  if (request.method !== 'POST' || !secret || !/^[a-f0-9]{64}$/i.test(signature))
+    return { status: 401, deliver: false };
+  const expected = createHmac('sha256', secret).update(request.rawBody).digest();
+  if (!timingSafeEqual(expected, Buffer.from(signature, 'hex')))
+    return { status: 401, deliver: false };
+  return { status: 202, deliver: true };
+}
+
+export default async function run({ input }) {
+  return { received: input.length };
+}
+```
+
+درخواست شامل `method`، `url`، `query`، سرآیندهای پالایش‌شده و `rawBody` است. فقط رازهای انتخاب‌شده به `context.secrets` می‌رسند. تابع بررسی در محیط ایزوله با سقف چهار ثانیه اجرا می‌شود و به عملیات داده یا شبکه دسترسی ندارد. پاسخ باید وضعیت ۲۰۰ تا ۲۹۹ یا ۴۰۰ تا ۴۹۹ داشته باشد. بدنه تا ۸ کیبی‌بایت و نوع محتوا از `text/plain` یا `application/json` پذیرفته می‌شود. در صورت حذف `deliver`، وضعیت موفق تحویل را وارد صف می‌کند و وضعیت خطا تحویل نمی‌شود. مقدار صریح `deliver` این رفتار را تغییر می‌دهد.
+
+پس از پنج شکست پیاپی تابع یا پایان مهلت اجرای آن، بررسی مسدود می‌شود. خطای زیرساخت به شمار شکست‌ها افزوده نمی‌شود. وضعیت را در تاریخچهٔ تحویل ببینید و پس از بررسی تابع و رازها، آن را بازنشانی کنید. غیرفعال کردن بررسی اجازهٔ تحویل POST بدون اجرای تابع را می‌دهد و نیازمند تأیید است.
+
+```sh
+hambaft webhook verification --job JOB_UUID
+hambaft webhook verify --job JOB_UUID --enable --confirm
+hambaft webhook verify --job JOB_UUID --disable --confirm
+```
+
+ابزارهای MCP متناظر `get_worker_webhook_verification` و `set_worker_webhook_verification` هستند. تغییر وضعیت به تأیید صریح نیاز دارد.

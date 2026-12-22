@@ -90,6 +90,8 @@ ALTER TABLE hambaft_workers.jobs ADD COLUMN IF NOT EXISTS kind text NOT NULL DEF
 ALTER TABLE hambaft_workers.jobs ADD COLUMN IF NOT EXISTS hook_hash text;
 ALTER TABLE hambaft_workers.jobs ADD COLUMN IF NOT EXISTS last_error text;
 ALTER TABLE hambaft_workers.jobs ADD COLUMN IF NOT EXISTS admin_paused boolean NOT NULL DEFAULT false;
+ALTER TABLE hambaft_workers.jobs ADD COLUMN IF NOT EXISTS verification_enabled boolean NOT NULL DEFAULT true;
+ALTER TABLE hambaft_workers.jobs ADD COLUMN IF NOT EXISTS verification_failures integer NOT NULL DEFAULT 0;
 CREATE TABLE IF NOT EXISTS hambaft_workers.oauth_states (
   state_hash text PRIMARY KEY, workspace_id uuid NOT NULL, user_id uuid NOT NULL,
   provider text NOT NULL, principal jsonb NOT NULL, verifier text NOT NULL, browser_hash text NOT NULL, expires_at timestamptz NOT NULL

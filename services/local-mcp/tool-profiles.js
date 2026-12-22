@@ -5,6 +5,7 @@ export const MANAGEMENT_TOOLS = [
   'get_worker_members', 'set_worker_members', 'get_worker_project_summary', 'list_worker_projects', 'get_worker_project', 'deploy_worker_project', 'restore_worker_project',
   'get_worker_sync_status', 'preview_worker_sync', 'reset_worker_sync',
   'create_worker_webhook', 'list_worker_webhook_deliveries', 'retry_worker_webhook_delivery',
+  'get_worker_webhook_verification', 'set_worker_webhook_verification',
   'search_console_list_connections', 'search_console_list_sites', 'search_console_query',
   'search_console_list_databases', 'search_console_get_database', 'search_console_list_syncs',
   'search_console_configure_sync', 'search_console_sync_now', 'search_console_set_sync_enabled', 'search_console_remove_sync',

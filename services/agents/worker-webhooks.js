@@ -20,7 +20,8 @@ export function webhookOrigin(value) {
 
 // Preserve the UTF-8 bytes used for signature verification. Never forward credentials.
 export function webhookEvent(method,headers,bytes,deliveryId) {
-  if (method!=='POST' || !Buffer.isBuffer(bytes) || bytes.length>WEBHOOK_BODY_LIMIT) invalid();
+  if (!['GET','HEAD','POST'].includes(method) || !Buffer.isBuffer(bytes) || bytes.length>WEBHOOK_BODY_LIMIT ||
+      method!=='POST' && bytes.length) invalid();
   let rawBody;
   try { rawBody=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes); } catch { return invalid(); }
   const safe={};
@@ -42,6 +43,25 @@ export function webhookEvent(method,headers,bytes,deliveryId) {
   if (Buffer.byteLength(JSON.stringify([event]))>256*1024) invalid();
   return event;
 }
+export function webhookVerificationRequest(event,path,origin) {
+  if (typeof path!=='string' || !path.startsWith('/agent-api/worker-hooks/') || path.length>4096) invalid();
+  const url=new URL(webhookOrigin(origin)+path);
+  const entries=[...url.searchParams];
+  if (entries.length>64 || entries.some(([key,value])=>key.length>256 || value.length>4096)) invalid();
+  return {method:event.method,url:url.href,query:Object.fromEntries(entries),headers:event.headers,rawBody:event.rawBody};
+}
+export function webhookVerificationResponse(value,secrets={}) {
+  if (!value || typeof value!=='object' || Array.isArray(value) ||
+      Object.keys(value).some(key=>!['status','body','contentType','deliver'].includes(key)) ||
+      !Number.isInteger(value.status) || !(value.status>=200 && value.status<=299 || value.status>=400 && value.status<=499) ||
+      value.body!==undefined && (typeof value.body!=='string' || Buffer.byteLength(value.body)>8192 ||
+        Object.values(secrets).some(secret=>secret && value.body.includes(secret))) ||
+      value.contentType!==undefined && !['application/json','text/plain'].includes(value.contentType) ||
+      value.deliver!==undefined && typeof value.deliver!=='boolean' ||
+      [204,205].includes(value.status) && Boolean(value.body)) invalid();
+  return {status:value.status,body:value.body ?? '',contentType:value.contentType ?? 'text/plain',
+    deliver:value.deliver ?? value.status<300};
+}
 export function verifyWebhookSignature(signature,headers,bytes,secret) {
   if (!signature) return;
   if (typeof secret!=='string' || !secret) denied();
@@ -51,7 +71,7 @@ export function verifyWebhookSignature(signature,headers,bytes,secret) {
   if (a.length!==b.length || !timingSafeEqual(a,b)) throw new Problem(401,'webhook_signature_invalid');
 }
 
-export function makeWorkerWebhooks({pool,auth,vault,policy,personalDefinition,execute,env}) {
+export function makeWorkerWebhooks({pool,auth,vault,policy,personalDefinition,execute,verify,env}) {
   let lastCleanup=0;
   function url(id,token) { return webhookOrigin(env.AGENTS_PUBLIC_ORIGIN)+'/agent-api/worker-hooks/'+id+'/'+token; }
   async function ingest(id,token,request) {
@@ -63,7 +83,10 @@ export function makeWorkerWebhooks({pool,auth,vault,policy,personalDefinition,ex
     await policy.requireEnabled(job.principal);
     const def=await personalDefinition(job.principal,job.worker_id,job.version);
     const config=def.manifest.webhook;
-    if (!config || request.method!=='POST') throw new Problem(405,'webhook_method');
+    const verifying=Boolean(config?.verify && job.verification_enabled);
+    if (!config || !['GET','HEAD','POST'].includes(request.method) || request.method!=='POST' && !verifying)
+      throw new Problem(405,'webhook_method');
+    if (verifying && job.verification_failures>=5) throw new Problem(503,'webhook_verification_blocked');
     // A fixed window is reserved atomically across all agent processes.
     const limit=await pool.query(`INSERT INTO hambaft_workers.webhook_limits(job_id,window_start,count)
       VALUES($1,date_trunc('minute',clock_timestamp()),1)
@@ -76,6 +99,32 @@ export function makeWorkerWebhooks({pool,auth,vault,policy,personalDefinition,ex
     await auth.workspace(job.principal);
     const bytes=await request.readBody(), deliveryId=randomUUID();
     const event=webhookEvent(request.method,request.headers,bytes,deliveryId);
+    let reply;
+    if (verifying) {
+      const names=config.verify.secrets;
+      const rows=names.length ? (await pool.query(`SELECT name,sealed FROM hambaft_workers.secrets
+        WHERE workspace_id=$1 AND user_id=$2 AND name=ANY($3::text[])`,
+      [job.workspace_id,job.user_id,names])).rows : [];
+      if (rows.length!==names.length) denied();
+      const secrets=Object.fromEntries(rows.map(row=>[row.name,
+        vault.open(row.sealed,[job.workspace_id,job.user_id,row.name].join(':'))]));
+      const input=webhookVerificationRequest(event,request.path,env.AGENTS_PUBLIC_ORIGIN);
+      try {
+        reply=webhookVerificationResponse(await verify(def.bundle,input,secrets),secrets);
+      } catch (error) {
+        if (error?.code==='webhook_verification_failed' || error?.code==='invalid_webhook') {
+          await pool.query(`UPDATE hambaft_workers.jobs SET verification_failures=LEAST(5,verification_failures+1)
+            WHERE id=$1 AND verification_enabled`,[id]);
+          throw new Problem(400,'webhook_verification_failed');
+        }
+        throw error;
+      }
+      const current=await pool.query(`UPDATE hambaft_workers.jobs SET verification_failures=0
+        WHERE id=$1 AND enabled AND NOT admin_paused AND verification_enabled AND verification_failures<5
+        RETURNING id`,[id]);
+      if (!current.rowCount) throw new Problem(409,'worker_conflict');
+      if (!reply.deliver) return {response:reply};
+    }
     if (config.signature) {
       const row=(await pool.query(`SELECT sealed FROM hambaft_workers.secrets
         WHERE workspace_id=$1 AND user_id=$2 AND name=$3`,
@@ -93,16 +142,18 @@ export function makeWorkerWebhooks({pool,auth,vault,policy,personalDefinition,ex
       await client.query('BEGIN');
       // Serialize admission for this job so concurrent requests cannot exceed the queue limit.
       const current=await client.query(`SELECT id FROM hambaft_workers.jobs WHERE id=$1 AND enabled
-        AND NOT admin_paused AND hook_hash=$2 FOR UPDATE`,[id,hash(token)]);
+        AND NOT admin_paused AND hook_hash=$2 AND ($3::boolean IS NULL OR
+          verification_enabled=$3 AND (NOT $3 OR verification_failures<5)) FOR UPDATE`,
+      [id,hash(token),config.verify ? verifying : null]);
       if (!current.rowCount) denied();
       if (dedupeHash) {
         const prior=(await client.query(`SELECT id,sealed FROM hambaft_workers.webhook_deliveries
           WHERE job_id=$1 AND dedupe_hash=$2`,[id,dedupeHash])).rows[0];
         if (prior) {
           const previous=vault.open(prior.sealed,context(job,prior.id));
-          if (previous.rawBody!==event.rawBody) throw new Problem(409,'worker_conflict');
+          if (previous.rawBody!==event.rawBody || previous.method!==event.method) throw new Problem(409,'worker_conflict');
           await client.query('COMMIT');
-          return {accepted:true,deliveryId:prior.id,duplicate:true};
+          return {accepted:true,deliveryId:prior.id,duplicate:true,...(reply ? {response:reply} : {})};
         }
       }
       const backlog=(await client.query(`SELECT count(*)::integer AS count FROM hambaft_workers.webhook_deliveries
@@ -114,7 +165,7 @@ export function makeWorkerWebhooks({pool,auth,vault,policy,personalDefinition,ex
     } catch (error) {
       await client.query('ROLLBACK'); throw error;
     } finally { client.release(); }
-    return {accepted:true,deliveryId};
+    return {accepted:true,deliveryId,...(reply ? {response:reply} : {})};
   }
   async function process() {
     if (Date.now()-lastCleanup>3600000) {
@@ -201,5 +252,20 @@ export function makeWorkerWebhooks({pool,auth,vault,policy,personalDefinition,ex
     if (!result.rowCount) throw new Problem(409,'worker_conflict');
     return {ok:true};
   }
-  return {url,ingest,process,list,retry};
+  async function verification(p,id,input) {
+    const job=await ownedJob(p,id);
+    const def=await personalDefinition(p,job.worker_id,job.version);
+    if (!def.manifest.webhook?.verify) throw new Problem(409,'worker_conflict');
+    if (input!==undefined) {
+      if (input.confirm!==true || typeof input.enabled!=='boolean') invalid();
+      await policy.requireEnabled(p);
+      const updated=await pool.query(`UPDATE hambaft_workers.jobs SET verification_enabled=$2,verification_failures=0
+        WHERE id=$1 AND workspace_id=$3 AND user_id=$4 RETURNING verification_enabled,verification_failures`,
+      [id,input.enabled,p.workspace,p.user]);
+      if (!updated.rowCount) denied();
+      return {enabled:updated.rows[0].verification_enabled,failures:updated.rows[0].verification_failures,blocked:false};
+    }
+    return {enabled:job.verification_enabled,failures:job.verification_failures,blocked:job.verification_failures>=5};
+  }
+  return {url,ingest,process,list,retry,verification};
 }

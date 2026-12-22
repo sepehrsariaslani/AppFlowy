@@ -13,7 +13,7 @@ export type ProjectCapability = {
   allowReplace?: boolean;
   sync?: { binding:string; mode:'incremental'|'replace'; allowDelete?:boolean };
   webhook?: { ratePerMinute:number; retrySafe:boolean; dedupeHeader?:string;
-    signature?: { header:string; secret:string; prefix:''|'sha256=' } };
+    signature?: { header:string; secret:string; prefix:''|'sha256=' }; verify?: {secrets:string[]} };
 };
 export type ProjectManifest = { schemaVersion:2; name:string; capabilities:Record<string,ProjectCapability> };
 export type PublishedCapability = { id:string; version:number; kind:string };
@@ -48,7 +48,8 @@ export function projectManifest(source:string): ProjectManifest | undefined {
           typeof cap.webhook.retrySafe !== 'boolean' || cap.webhook.dedupeHeader !== undefined &&
           typeof cap.webhook.dedupeHeader !== 'string' || cap.webhook.signature !== undefined &&
           (!record(cap.webhook.signature) || typeof cap.webhook.signature.header !== 'string' ||
-            typeof cap.webhook.signature.secret !== 'string' || !['','sha256='].includes(String(cap.webhook.signature.prefix)))) ||
+            typeof cap.webhook.signature.secret !== 'string' || !['','sha256='].includes(String(cap.webhook.signature.prefix))) ||
+          cap.webhook.verify !== undefined && (!record(cap.webhook.verify) || !strings(cap.webhook.verify.secrets))) ||
         cap.pacers !== undefined && (!record(cap.pacers) || Object.values(cap.pacers).some(p =>
           !record(p) || typeof p.origin !== 'string' || typeof p.intervalMs !== 'number')) ||
         cap.properties !== undefined && (!record(cap.properties) || Object.values(cap.properties).some(fields =>
@@ -106,7 +107,7 @@ export const validProjectFile = (value:string) =>
 export const browserKind = (kind:string) => ['customBlock','customView','customPage'].includes(kind);
 export function capabilitySource(kind:string) {
   if (kind==='sync') return "export default async function run({ state }: { state: unknown }) {\n  return { changes: [], hasMore: false };\n}\n";
-  if (kind==='webhook') return "import type { WebhookEvent } from '@hambaft/workers';\nexport default async function run({ input }: { input: WebhookEvent[] }) {\n  return { received: input.length };\n}\n";
+  if (kind==='webhook') return "import type { WebhookEvent, WebhookVerificationRequest, WebhookVerificationResponse } from '@hambaft/workers';\n\nexport function verify(request: WebhookVerificationRequest): WebhookVerificationResponse {\n  return { status: 401, deliver: false };\n}\n\nexport default async function run({ input }: { input: WebhookEvent[] }) {\n  return { received: input.length };\n}\n";
   return browserKind(kind)
     ? "export default function mount(root: HTMLElement) {\n  return () => { root.replaceChildren(); };\n}\n"
     : "export default async function run({ input }: { input: unknown }) {\n  return { input };\n}\n";

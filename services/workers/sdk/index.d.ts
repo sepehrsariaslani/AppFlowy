@@ -3,10 +3,24 @@ export type Cells = Record<string, Json>;
 /** One item in the input array for each managed webhook invocation. */
 export interface WebhookEvent {
   deliveryId: string;
-  method: 'POST';
+  method: 'GET' | 'HEAD' | 'POST';
   headers: Record<string, string>;
   body: { [key: string]: Json };
   rawBody: string;
+}
+export interface WebhookVerificationRequest {
+  method: 'GET' | 'HEAD' | 'POST';
+  url: string;
+  query: Record<string,string>;
+  headers: Record<string,string>;
+  rawBody: string;
+}
+export interface WebhookVerificationContext { secrets: Record<string,string> }
+export interface WebhookVerificationResponse {
+  status: number;
+  body?: string;
+  contentType?: 'application/json' | 'text/plain';
+  deliver?: boolean;
 }
 export interface Query { limit?: number; cursor?: string; search?: string;
   filters?: { operator: 'and' | 'or'; conditions: { field_id: string; operator: string; value?: Json }[] };

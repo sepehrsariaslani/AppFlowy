@@ -17,7 +17,7 @@ const { values, positionals } = parseArgs({ allowPositionals:true, options:{
   input:{type:'string'}, body:{type:'string'}, 'body-file':{type:'string'}, workspace:{type:'string'}, url:{type:'string'},
   capability:{type:'string'},
   bindings:{type:'string'}, binding:{type:'string'}, database:{type:'string'}, job:{type:'string'}, delivery:{type:'string'},
-  interval:{type:'string'}, confirm:{type:'boolean'},
+  interval:{type:'string'}, confirm:{type:'boolean'}, enable:{type:'boolean'}, disable:{type:'boolean'},
 } });
 const [command,location='.',target] = positionals;
 const dir = path.resolve(location);
@@ -98,7 +98,7 @@ async function init() {
     ...(kind==='sync' ? {sync:{binding:'source',mode:'incremental'}} : {}),
     ...(kind==='webhook' ? {webhook:{ratePerMinute:60,retrySafe:false}} : {}),
     secrets:[],origins:[],oauth:[]};
-  const webhookSource="import type { WebhookEvent } from '@hambaft/workers';\nexport default async function run({ input }: { input: WebhookEvent[] }) {\n  return { received: input.length };\n}\n";
+  const webhookSource="import type { WebhookEvent, WebhookVerificationRequest, WebhookVerificationResponse } from '@hambaft/workers';\n\nexport function verify(request: WebhookVerificationRequest): WebhookVerificationResponse {\n  return { status: 401, deliver: false };\n}\n\nexport default async function run({ input }: { input: WebhookEvent[] }) {\n  return { received: input.length };\n}\n";
   const source=kind==='webhook' ? webhookSource : kind==='sync' ? "export default async function run({ state }: { state: unknown }) {\n  return { changes: [], hasMore: false };\n}\n" : browser ?
     "import { databases } from '@hambaft/workers';\nexport default function mount(root: HTMLElement) {\n  return databases.subscribe('source', {}, data => {\n    root.textContent = JSON.stringify(data.rows, null, 2);\n  });\n}\n" :
     "export default async function run({ input }: { input: unknown }) {\n  return { input };\n}\n";
@@ -235,6 +235,10 @@ async function main() {
     }
     if (!validId(values.job)) throw cliError('webhookConfirm');
     if (location==='status') return print(await api('webhook-deliveries/' + values.job));
+    if (location==='verification') return print(await api('webhook-deliveries/' + values.job + '/verification'));
+    if (location==='verify' && values.confirm && Boolean(values.enable)!==Boolean(values.disable))
+      return print(await api('webhook-deliveries/' + values.job + '/verification','POST',
+        {enabled:Boolean(values.enable),confirm:true}));
     if (location==='retry' && validId(values.delivery) && values.confirm)
       return print(await api('webhook-deliveries/' + values.job + '/' + values.delivery + '/retry','POST',{confirm:true}));
     throw cliError('webhookConfirm');

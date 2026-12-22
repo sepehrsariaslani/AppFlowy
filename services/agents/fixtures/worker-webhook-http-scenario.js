@@ -22,10 +22,20 @@ export async function verifyWorkerWebhookHttp(pool) {
     return pool.query(sql,params);
   };
   const adapter={query,connect:()=>pool.connect()};
+  let verificationFails=false;
   const fetchImpl=async(url,options)=>{
     const target=new URL(url);
     if (target.hostname==='cloud.example') return new Response(JSON.stringify({code:0,data:[{workspace_id:workspace,role:'Owner'}]}));
     if (target.hostname==='runner.example' && target.pathname==='/build') return new Response('{"bundle":"compiled"}');
+    if (target.hostname==='runner.example' && target.pathname==='/verify') {
+      if (verificationFails) return new Response('',{status:422});
+      const {request,secrets}=JSON.parse(options.body);
+      assert.equal(secrets.signing,secret);
+      const result=request.method==='GET' || request.method==='HEAD'
+        ? {status:200,body:request.query.challenge,deliver:false,contentType:'text/plain'}
+        : {status:request.headers['x-signature']===secret ? 200 : 401};
+      return new Response(JSON.stringify({result}));
+    }
     throw new Error('Unexpected outbound request');
   };
   const app=createAgentServer({pool:adapter,env,fetchImpl});
@@ -64,6 +74,30 @@ export async function verifyWorkerWebhookHttp(pool) {
     const accepted=await response.json(); assert.equal(accepted.accepted,true);
     const rows=await api('webhook-deliveries/'+job.id,'GET');
     assert.equal(rows[0].id,accepted.deliveryId); assert.equal(rows[0].status,'pending');
+
+    const custom=await api('definitions','POST',{manifest:{name:'Custom HTTP',kind:'webhook',entry:'index.ts',
+      secrets:['signing'],webhook:{ratePerMinute:60,retrySafe:false,verify:{secrets:['signing']}}},
+      files:{'index.ts':'export function verify() { return {status:200}; } export default () => null'}});
+    const customJob=await api('jobs','POST',{workerId:custom.id,kind:'webhook',bindings:{},consent:true});
+    const customPath=new URL(customJob.hookUrl).pathname;
+    const challenge=await fetch(base+customPath+'?challenge=hello%20world');
+    assert.equal(challenge.status,200); assert.equal(await challenge.text(),'hello world');
+    assert.match(challenge.headers.get('content-type'),/^text\/plain/);
+    const head=await fetch(base+customPath+'?challenge=hello',{method:'HEAD'});
+    assert.equal(head.status,200); assert.equal(await head.text(),'');
+    assert.equal((await fetch(base+customPath,{method:'POST',body:raw})).status,401);
+    assert.deepEqual(await api('webhook-deliveries/'+customJob.id,'GET'),[]);
+    assert.equal((await fetch(base+customPath,{method:'POST',body:raw,headers:{'x-signature':secret}})).status,200);
+    assert.equal((await api('webhook-deliveries/'+customJob.id,'GET')).length,1);
+    verificationFails=true;
+    for (let i=0;i<5;i++) assert.equal((await fetch(base+customPath,{method:'POST'})).status,400);
+    const blocked=await fetch(base+customPath,{method:'POST'});
+    assert.equal(blocked.status,503); assert.equal(blocked.headers.get('retry-after'),'5');
+    assert.deepEqual(await api('webhook-deliveries/'+customJob.id+'/verification','GET'),
+      {enabled:true,failures:5,blocked:true});
+    await api('webhook-deliveries/'+customJob.id+'/verification','POST',{enabled:true,confirm:true});
+    verificationFails=false;
+    assert.equal((await fetch(base+customPath+'?challenge=ok')).status,200);
   } finally {
     await app.stopWorker();
     await new Promise(resolve=>app.server.close(resolve));

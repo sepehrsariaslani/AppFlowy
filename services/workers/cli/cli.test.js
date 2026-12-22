@@ -271,6 +271,14 @@ test('webhook CLI scaffolds managed endpoints and requires consent for retries',
     assert.deepEqual(requests.at(-1).body,{workerId:id,kind:'webhook',bindings:{},consent:true});
     await run('webhook','status','--job',id);
     assert.ok(requests.at(-1).url.endsWith('/webhook-deliveries/'+id));
+    await run('webhook','verification','--job',id);
+    assert.ok(requests.at(-1).url.endsWith('/webhook-deliveries/'+id+'/verification'));
+    await assert.rejects(run('webhook','verify','--job',id,'--disable'));
+    await assert.rejects(run('webhook','verify','--job',id,'--enable','--disable','--confirm'));
+    await run('webhook','verify','--job',id,'--disable','--confirm');
+    assert.deepEqual(requests.at(-1).body,{enabled:false,confirm:true});
+    await run('webhook','verify','--job',id,'--enable','--confirm');
+    assert.deepEqual(requests.at(-1).body,{enabled:true,confirm:true});
     await assert.rejects(run('webhook','retry','--job',id,'--delivery',id));
     await run('webhook','retry','--job',id,'--delivery',id,'--confirm');
     assert.deepEqual(requests.at(-1).body,{confirm:true});

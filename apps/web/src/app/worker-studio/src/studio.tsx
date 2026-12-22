@@ -172,8 +172,8 @@ export function Studio({ init }: { init: StudioInit }) {
   const [rollback,setRollback] = useState('');
   const [jobId,setJobId] = useState('');
   const [hookUrl,setHookUrl] = useState('');
-  const [webhookSecretValue,setWebhookSecretValue] = useState('');
-  const [webhookSecretSaved,setWebhookSecretSaved] = useState(false);
+  const [webhookSecretValues,setWebhookSecretValues] = useState<Record<string,string>>({});
+  const [webhookSecretsSaved,setWebhookSecretsSaved] = useState<string[]>([]);
   const [maintenance,setMaintenance] = useState('{}');
   const [models,setModels] = useState<Resource[]>([]);
   const [modelAccount,setModelAccount] = useState('');
@@ -227,10 +227,12 @@ export function Studio({ init }: { init: StudioInit }) {
       return value?.kind==='webhook' && typeof value.entry==='string' ? value : undefined;
     } catch { return undefined; }
   },[source,projectMode,connectionOnly]);
-  const signingSecret=(projectMode ? project?.capabilities[activeKey] : webhookManifest)?.webhook?.signature?.secret;
+  const webhookConfig=(projectMode ? project?.capabilities[activeKey] : webhookManifest)?.webhook;
+  const webhookSecrets=webhookConfig?.signature ? [webhookConfig.signature.secret] : webhookConfig?.verify?.secrets ?? [];
+  const webhookSecretKey=JSON.stringify(webhookSecrets);
   useEffect(()=>{
-    setWebhookSecretValue(''); setWebhookSecretSaved(false);
-  },[signingSecret]);
+    setWebhookSecretValues({}); setWebhookSecretsSaved([]);
+  },[webhookSecretKey]);
   useEffect(()=>{setHookUrl('');},[selected]);
   const executionManifest=connectionOnly ? definitions.find(d=>d.id===selected)?.manifest : manifest;
   const boundDatabases = useMemo((): Record<string,string> => {
@@ -672,17 +674,22 @@ export function Studio({ init }: { init: StudioInit }) {
             });
           }} />
         </HStack>}
-        {kind==='webhook' && signingSecret && <VStack gap={2}>
+        {kind==='webhook' && webhookSecrets.length>0 && <VStack gap={2}>
           <Text>{pl('webhookSecretNotice')}</Text>
-          <Text><bdi dir='auto'>{signingSecret}</bdi></Text>
-          <TextInput label={l('secretValue')} value={webhookSecretValue} onChange={v=>{
-            setWebhookSecretValue(v); setWebhookSecretSaved(false);
-          }} type='password' />
-          <Button variant='secondary' label={l('saveSecret')} isDisabled={!webhookSecretValue || busy} onClick={()=>void run(async()=>{
-            await rpc('secretSet',{name:signingSecret,value:webhookSecretValue});
-            setWebhookSecretValue(''); setWebhookSecretSaved(true);
-          })} />
-          {webhookSecretSaved && <Text>{l('saved')}</Text>}
+          {webhookSecrets.map(name=><VStack gap={2} key={name}>
+            <Text><bdi dir='auto'>{name}</bdi></Text>
+            <TextInput label={l('secretValue')} value={webhookSecretValues[name] ?? ''} onChange={v=>{
+              setWebhookSecretValues(old=>({...old,[name]:v}));
+              setWebhookSecretsSaved(old=>old.filter(item=>item!==name));
+            }} type='password' />
+            <Button variant='secondary' label={l('saveSecret')} isDisabled={!webhookSecretValues[name] || busy}
+              onClick={()=>void run(async()=>{
+                await rpc('secretSet',{name,value:webhookSecretValues[name]});
+                setWebhookSecretValues(old=>({...old,[name]:''}));
+                setWebhookSecretsSaved(old=>[...old,name]);
+              })} />
+            {webhookSecretsSaved.includes(name) && <Text>{l('saved')}</Text>}
+          </VStack>)}
         </VStack>}
         {kind === 'webhook' && <Button label={l('webhookJob')} onClick={() => {
           if (window.confirm(l('jobConsent'))) void run(async () => {

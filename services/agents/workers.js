@@ -60,7 +60,8 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
   const admin = makeWorkerAdmin({ pool, auth, policy });
   const sharing = makeWorkerSharing({pool,policy});
   const projects = makeWorkerProjects({ pool, policy, sharing, runner, priorOperation, rememberOperation });
-  const webhooks = makeWorkerWebhooks({pool,auth,vault,policy,personalDefinition,execute,env});
+  const webhooks = makeWorkerWebhooks({pool,auth,vault,policy,personalDefinition,execute,env,
+    verify:async(bundle,request,secrets)=>(await runner('/verify',{bundle,request,secrets})).result});
   // Placement routes verify the host and each bound resource through Cloud permissions.
   const access = p => p.placementOnly ? auth.token(p) : auth.workspace(p);
   async function secretValues(p,def) {
@@ -77,12 +78,20 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     try {
       response = await fetchImpl(origin + path,{ method:'POST', redirect:'error',
         headers:{ authorization:'Bearer ' + env.WORKER_RUNNER_SECRET,'content-type':'application/json' },
-        body:JSON.stringify(data), signal:AbortSignal.timeout(55000) });
+        body:JSON.stringify(data), signal:AbortSignal.timeout(path==='/verify' ? 4500 : 55000) });
+      if (path==='/verify' && response.status===422) throw new Problem(400,'webhook_verification_failed');
+      if (path==='/verify' && !response.ok) throw new Problem(503,'webhook_verification_unavailable');
       if (!response.ok) throw new Error();
       const raw = await response.text();
       if (Buffer.byteLength(raw) > 3 * 1024 * 1024) throw new Error();
       return JSON.parse(raw);
-    } catch { throw new Problem(503,'worker_runner_unavailable'); }
+    } catch (error) {
+      if (path==='/verify') {
+        if (error instanceof Problem && error.code.startsWith('webhook_verification_')) throw error;
+        throw new Problem(503,'webhook_verification_unavailable');
+      }
+      throw new Problem(503,'worker_runner_unavailable');
+    }
   }
   async function definition(p,id,owner=false,version) {
     requireId(id);
@@ -553,6 +562,12 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
         WHERE workspace_id=$1 AND user_id=$2 AND name=$3`,[p.workspace,p.user,def.manifest.webhook.signature.secret]);
       if (!secret.rowCount) throw new Problem(409,'webhook_secret_missing');
     }
+    if (input.kind==='webhook' && def.manifest.webhook?.verify?.secrets.length) {
+      const names=def.manifest.webhook.verify.secrets;
+      const rows=await pool.query(`SELECT name FROM hambaft_workers.secrets
+        WHERE workspace_id=$1 AND user_id=$2 AND name=ANY($3::text[])`,[p.workspace,p.user,names]);
+      if (rows.rowCount!==names.length) throw new Problem(409,'webhook_secret_missing');
+    }
     const id = randomUUID(), hook = input.kind === 'webhook' ? random() : null;
     const hookUrl = hook && def.manifest.webhook ? webhooks.url(id,hook) : null;
     await pool.query(`INSERT INTO hambaft_workers.jobs
@@ -833,6 +848,8 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     }
     if (resource === 'jobs' && !id && method === 'POST') return createJob(p,input);
     if (resource === 'webhook-deliveries' && id && route.length===2 && method==='GET') return webhooks.list(p,id);
+    if (resource === 'webhook-deliveries' && id && action==='verification' && route.length===3 &&
+        ['GET','POST'].includes(method)) return webhooks.verification(p,id,method==='POST' ? input : undefined);
     if (resource === 'webhook-deliveries' && id && action && route.length===4 && route[3]==='retry' && method==='POST')
       return webhooks.retry(p,id,action,input.confirm);
     if (resource === 'jobs' && !id && method === 'GET')

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { WEBHOOK_BODY_LIMIT, webhookEvent, webhookOrigin, verifyWebhookSignature } from './worker-webhooks.js';
+import { WEBHOOK_BODY_LIMIT, webhookEvent, webhookOrigin, verifyWebhookSignature,
+  webhookVerificationRequest, webhookVerificationResponse } from './worker-webhooks.js';
 import { validatePackage } from '../workers/sdk/contract.js';
 
 test('webhook events preserve signed UTF-8 and filter credentials and proxy headers',()=>{
@@ -36,6 +37,26 @@ test('webhook origin accepts only secure origins and local development',()=>{
     'https://example.com/?secret=x','https://example.com/#x'])
     assert.throws(()=>webhookOrigin(value),{code:'webhook_origin_unavailable'});
 });
+test('custom verification supports bounded challenges and never exposes stored secrets',()=>{
+  const event=webhookEvent('GET',{authorization:'Bearer secret','x-provider':'yes'},Buffer.alloc(0),'id');
+  const input=webhookVerificationRequest(event,'/agent-api/worker-hooks/id/token?challenge=hello%20world',
+    'https://example.com');
+  assert.deepEqual(input,{method:'GET',url:'https://example.com/agent-api/worker-hooks/id/token?challenge=hello%20world',
+    query:{challenge:'hello world'},headers:{'x-provider':'yes'},rawBody:''});
+  assert.deepEqual(webhookVerificationResponse({status:200,body:'challenge',deliver:false}),
+    {status:200,body:'challenge',contentType:'text/plain',deliver:false});
+  assert.equal(webhookVerificationResponse({status:201}).deliver,true);
+  assert.equal(webhookVerificationResponse({status:401}).deliver,false);
+  assert.equal(webhookVerificationResponse({status:401,deliver:true}).deliver,true);
+  for (const value of [null,{}, {status:302},{status:500},{status:200,body:'x'.repeat(8193)},
+    {status:200,body:'private secret'}, {status:204,body:'x'}, {status:200,contentType:'text/html'},
+    {status:200,deliver:'yes'}, {status:200,headers:{}}])
+    assert.throws(()=>webhookVerificationResponse(value,{signing:'private secret'}),{code:'invalid_webhook'});
+  assert.throws(()=>webhookVerificationRequest(event,'https://evil.example','https://example.com'),{code:'invalid_webhook'});
+  assert.throws(()=>webhookVerificationRequest(event,'/agent-api/worker-hooks/id/token?' +
+    Array.from({length:65},(_,i)=>'a'+i+'=x').join('&'),'https://example.com'),{code:'invalid_webhook'});
+  assert.equal(webhookEvent('HEAD',{},Buffer.alloc(0),'id').method,'HEAD');
+});
 test('webhook contract is opt-in and validates signing and deduplication',()=>{
   const pkg={manifest:{name:'Events',kind:'webhook',entry:'index.ts',secrets:['signing']},
     files:{'index.ts':'export default () => null'}};
@@ -51,4 +72,15 @@ test('webhook contract is opt-in and validates signing and deduplication',()=>{
   ]) {
     const copy=structuredClone(pkg); change(copy.manifest); assert.throws(()=>validatePackage(copy));
   }
+});
+test('custom verification requires unique declared secrets and excludes built-in signing',()=>{
+  const pkg={manifest:{name:'Events',kind:'webhook',entry:'index.ts',secrets:['signing'],
+    webhook:{ratePerMinute:60,retrySafe:false,verify:{secrets:['signing']}}},
+    files:{'index.ts':'export default () => null'}};
+  assert.deepEqual(validatePackage(pkg).manifest.webhook.verify,{secrets:['signing']});
+  for (const verify of [{secrets:['missing']},{secrets:['signing','signing']},{secrets:[] ,extra:true},{}]) {
+    assert.throws(()=>validatePackage({...pkg,manifest:{...pkg.manifest,webhook:{...pkg.manifest.webhook,verify}}}));
+  }
+  assert.throws(()=>validatePackage({...pkg,manifest:{...pkg.manifest,webhook:{...pkg.manifest.webhook,
+    signature:{header:'x-signature',secret:'signing',prefix:''}}}}));
 });

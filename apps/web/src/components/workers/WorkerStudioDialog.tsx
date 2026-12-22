@@ -19,7 +19,8 @@ const labels = [
   'shareSource','shareSourceNotice','shareComponentNotice','aiConnectionRequired','aiReconnectRequired','aiModelsEmpty',
   'aiModelsUnavailable','aiModelsLoading','manageAIAccount','aiBudgetExhausted','usingAIAccount','retry','cancel','editorTab','executionTab','discardDraftNotice','workerName',
 ] as const;
-const studioErrorCodes = ['chatgpt_disconnected','provider_reconnect','model_unavailable','budget_exhausted','access_denied','worker_creation_denied'] as const;
+const studioErrorCodes = ['chatgpt_disconnected','provider_reconnect','model_unavailable','budget_exhausted','access_denied',
+  'worker_creation_denied','webhook_secret_missing'] as const;
 const adminLabels = [
   'title','description','definitions','runs','calls','byType','byStatus','shared','jobs','privateWorker','webhook','schedule',
   'nextRun','blocked','release','noJobs','previous','next','pauseTitle','pauseNotice','releaseTitle','releaseNotice',
@@ -49,6 +50,10 @@ const projectLabels = [
   'webhookSigned','webhookHeader','webhookSecret','webhookPrefix','webhookNoPrefix','webhookSecretNotice','webhookSecretMissing',
   'webhookPayloadNotice','webhookRemoveSecretNotice','webhookUrl','webhookUrlNotice','webhookDeliveries',
   'webhookDedupe','webhookDedupeHeader','webhookDedupeNotice',
+  'webhookCustomVerify','webhookCustomVerifyNotice','webhookReplaceVerifyNotice','webhookVerifyDisableNotice',
+  'webhookRemoveVerifySecretNotice','webhookVerification','webhookVerificationEnabled','webhookVerificationDisabled',
+  'webhookVerificationBlocked','webhookVerificationToggle','webhookVerificationToggleNotice','webhookVerificationFailures',
+  'webhookVerificationReset','webhookVerificationResetNotice',
   'webhookNoDeliveries','webhookDeliveryError','webhookAttempts','webhookRetry',
   'webhookStatus_pending','webhookStatus_running','webhookStatus_completed','webhookStatus_failed',
   'webhookStatus_uncertain','webhookStatus_unknown',
@@ -147,6 +152,9 @@ async function studioRequest(workspace: string, operation: string, value: unknow
     case 'jobCreate': return call('jobs','POST',v);
     case 'jobToggle': return call('jobs/' + id(v.id),'POST',{ enabled:v.enabled,consent:v.consent });
     case 'webhookDeliveries': return call('webhook-deliveries/' + id(v.jobId));
+    case 'webhookVerificationGet': return call('webhook-deliveries/' + id(v.jobId) + '/verification');
+    case 'webhookVerificationSet': return call('webhook-deliveries/' + id(v.jobId) + '/verification',
+      'POST',{enabled:v.enabled,confirm:v.confirm===true});
     case 'webhookRetry': return call('webhook-deliveries/' + id(v.jobId) + '/' + id(v.deliveryId) + '/retry',
       'POST',{confirm:v.confirm===true});
     case 'adminSummary': return call('workspace-admin');

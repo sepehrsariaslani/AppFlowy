@@ -15,6 +15,8 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
   const sharingRequests:Array<{path:string;body:unknown}> = [];
   const memberId='77777777-7777-4777-8777-777777777777';
   let grants:unknown[]=[], shareRevision=0;
+  let customVerification=false, verificationEnabled=true, verificationBlocked=true;
+  let signingRequired=false, secretSaved=false;
   let project: { manifest:unknown;files:unknown } | undefined;
   const capabilities = { tool:{id:toolId,version:1,kind:'tool'},webhook:{id:webhookId,version:1,kind:'webhook'} };
   await page.addInitScript(() => {
@@ -67,17 +69,30 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
       sharingRequests.push({path,body:route.request().postDataJSON()}); body={result:'ok'};
     }
     if (path === 'workers/definitions' && route.request().method() === 'POST') {
-      syncRequests.push({path,body:route.request().postDataJSON()}); body={id:syncId,version:1};
+      const input=route.request().postDataJSON() as {manifest?:{webhook?:{verify?:unknown;signature?:unknown}}};
+      customVerification=Boolean(input.manifest?.webhook?.verify);
+      signingRequired=Boolean(input.manifest?.webhook?.signature);
+      syncRequests.push({path,body:input}); body={id:syncId,version:1};
     }
     if (path==='workers/jobs' && route.request().method()==='POST') {
+      if (signingRequired && !secretSaved) return route.fulfill({status:409,json:{error:'webhook_secret_missing'}});
       syncRequests.push({path,body:route.request().postDataJSON()});
       body={id:jobId,hookUrl:'https://example.test/agent-api/worker-hooks/'+jobId+'/private'};
     }
     if (path==='workers/secrets/webhookSigning') {
+      secretSaved=true;
       syncRequests.push({path,body:route.request().postDataJSON()}); body={ok:true};
     }
     if (path==='workers/webhook-deliveries/'+jobId)
       body=[{id:deliveryId,status:'uncertain',attempts:1,created_at:'2026-12-22T00:00:00Z'}];
+    if (path==='workers/webhook-deliveries/'+jobId+'/verification') {
+      if (!customVerification) return route.fulfill({status:409,json:{error:'worker_conflict'}});
+      if (route.request().method()==='POST') {
+        const input=route.request().postDataJSON() as {enabled:boolean};
+        syncRequests.push({path,body:input}); verificationEnabled=input.enabled; verificationBlocked=false;
+      }
+      body={enabled:verificationEnabled,failures:verificationBlocked ? 5 : 0,blocked:verificationBlocked};
+    }
     if (path==='workers/webhook-deliveries/'+jobId+'/'+deliveryId+'/retry') {
       syncRequests.push({path,body:route.request().postDataJSON()}); body={ok:true};
     }
@@ -224,6 +239,9 @@ test('configures signed webhooks and retries a delivery inside settings',async (
   expect(syncRequests[0].body).toMatchObject({manifest:{kind:'webhook',secrets:['webhookSigning'],
     webhook:{dedupeHeader:'x-github-delivery',signature:{header:'x-hub-signature-256',secret:'webhookSigning'}}}});
   await frame.getByRole('tab',{name:'Execution and jobs'}).click();
+  page.once('dialog',dialog=>dialog.accept());
+  await frame.getByRole('button',{name:'Create webhook'}).click();
+  await expect(frame.getByText('Save every required verification secret before creating a webhook.')).toBeVisible();
   await frame.getByLabel('Secret value').fill('private signing value');
   await frame.getByRole('button',{name:'Save secret'}).click();
   await expect.poll(()=>syncRequests.length).toBe(2);
@@ -237,6 +255,35 @@ test('configures signed webhooks and retries a delivery inside settings',async (
   await frame.getByRole('button',{name:'Retry delivery'}).click();
   await expect.poll(()=>syncRequests.length).toBe(4);
   expect(syncRequests[3]).toMatchObject({path:'workers/webhook-deliveries/'+jobId+'/'+deliveryId+'/retry',body:{confirm:true}});
+});
+
+test('configures and resets custom webhook verification inside settings',async ({page})=>{
+  test.setTimeout(180_000);
+  const {syncRequests}=await openSettings(page,'en','light');
+  await page.getByRole('button',{name:'Create worker'}).click({timeout:120000});
+  const frame=page.frameLocator('iframe[title="Worker Studio"]:visible');
+  await frame.getByRole('textbox',{name:'Worker name'}).fill('Custom events');
+  await frame.getByRole('combobox',{name:'Type'}).click();
+  await frame.getByRole('option',{name:'Webhook',exact:true}).click();
+  await frame.getByRole('checkbox',{name:'Use a custom verification function'}).check();
+  await frame.getByRole('button',{name:'Publish version'}).click();
+  await expect.poll(()=>syncRequests.length).toBe(1);
+  expect(syncRequests[0].body).toMatchObject({manifest:{webhook:{verify:{secrets:[]}}}});
+  await frame.getByRole('tab',{name:'Execution and jobs'}).click();
+  page.once('dialog',dialog=>dialog.accept());
+  await frame.getByRole('button',{name:'Create webhook'}).click();
+  await expect(frame.getByRole('textbox',{name:'Webhook URL'})).toBeVisible();
+  await frame.getByRole('button',{name:'Delivery history'}).click();
+  await expect(frame.getByRole('button',{name:'Reset verification'})).toBeVisible();
+  page.once('dialog',dialog=>dialog.accept());
+  await frame.getByRole('button',{name:'Reset verification'}).click();
+  await expect(frame.getByText('Verification is enabled.')).toBeVisible();
+  expect(syncRequests.at(-1)).toMatchObject({path:'workers/webhook-deliveries/'+jobId+'/verification',
+    body:{enabled:true,confirm:true}});
+  page.once('dialog',dialog=>dialog.accept());
+  await frame.getByRole('button',{name:'Change verification status'}).click();
+  await expect(frame.getByText(/Verification is disabled/)).toBeVisible();
+  expect(syncRequests.at(-1)).toMatchObject({body:{enabled:false,confirm:true}});
 });
 
 test('owners grant and revoke member access inside settings',async ({page})=>{

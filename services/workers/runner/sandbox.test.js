@@ -98,3 +98,21 @@ test('compiles and executes a managed webhook without exposing its payload',{ski
   assert.equal(run.status,0,run.stderr);
   assert.deepEqual(JSON.parse(run.stdout.trim()),{type:'result',result:{received:1}});
 });
+test('compiles and runs custom verification with scoped secrets and Node crypto',{skip:!installed},()=>{
+  const manifest={name:'Events',kind:'webhook',entry:'index.ts',secrets:['signing'],
+    webhook:{ratePerMinute:60,retrySafe:false,verify:{secrets:['signing']}}};
+  assert.equal(build(manifest,{'index.ts':'export default () => null'}).type,'failure');
+  const compiled=build(manifest,{'index.ts':`import { createHmac } from 'node:crypto';
+    export function verify(request, { secrets }) {
+      const digest=createHmac('sha256',secrets.signing).update(request.rawBody).digest('hex');
+      return {status:request.headers['x-signature']===digest ? 200 : 401,body:'checked',deliver:false};
+    }
+    export default () => null;`});
+  assert.equal(compiled.type,'result');
+  const request={method:'POST',url:'https://example.com',query:{},headers:{},rawBody:'hello'};
+  const run=spawnSync(process.execPath,[runner],{input:JSON.stringify({mode:'verify',
+    bundle:compiled.result.bundle,request,secrets:{signing:'secret'}})+'\n',encoding:'utf8',timeout:30000});
+  assert.equal(run.status,0,run.stderr);
+  assert.deepEqual(JSON.parse(run.stdout.trim()),{type:'result',result:{status:401,body:'checked',deliver:false}});
+  assert.equal(build({...manifest,kind:'tool',webhook:undefined},{'index.ts':"import 'node:crypto'; export default () => null;"}).type,'failure');
+});

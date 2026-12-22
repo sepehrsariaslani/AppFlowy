@@ -26,6 +26,8 @@ async function compile(raw) {
     setup(build) {
       build.onResolve({ filter: /.*/ }, args => {
         if (args.namespace === 'file') return undefined;
+        if (manifest.kind==='webhook' && ['node:crypto','node:buffer','node:util','node:url','node:querystring'].includes(args.path))
+          return {path:args.path,external:true};
         if (browser && ['react','react/jsx-runtime','react/jsx-dev-runtime','react-dom','react-dom/client'].includes(args.path))
           return { path:require.resolve(args.path), namespace:'file' };
         if (args.path === '@hambaft/workers') return { path:'sdk', namespace:'worker' };
@@ -46,20 +48,26 @@ async function compile(raw) {
       });
     }
   };
-  const result = await build({ entryPoints:[manifest.entry], bundle:true, write:false, plugins:[plugin],
+  const result = await build({ entryPoints:[manifest.entry], bundle:true, write:false, metafile:true, plugins:[plugin],
     platform:browser ? 'browser' : 'neutral', target:'es2022', jsx:'automatic', outdir:'out', format:browser ? 'iife' : 'esm',
     ...(browser ? { globalName:'HambaftExtension' } : {}), logLevel:'silent', legalComments:'none' });
   const js = result.outputFiles.find(file => file.path.endsWith('.js'))?.text;
   const css = result.outputFiles.find(file => file.path.endsWith('.css'))?.text;
   if (!js) throw new Error('missing_bundle');
+  if (manifest.webhook?.verify && !Object.values(result.metafile.outputs).some(output=>output.exports?.includes('verify')))
+    throw new Error('missing_verifier');
   return css ? `{const style=document.createElement('style');style.textContent=${JSON.stringify(css)};document.head.appendChild(style);}
 ` + js : js;
 }
 
 async function start(message) {
   if (message.mode === 'build') return { bundle:await compile(message.package) };
-  if (message.mode !== 'execute' || typeof message.bundle !== 'string') throw new Error('invalid_request');
+  if (!['execute','verify'].includes(message.mode) || typeof message.bundle !== 'string') throw new Error('invalid_request');
   const module = await import('data:text/javascript;base64,' + Buffer.from(message.bundle).toString('base64'));
+  if (message.mode==='verify') {
+    if (typeof module.verify!=='function') throw new Error('missing_verifier');
+    return await module.verify(message.request,{secrets:message.secrets ?? {}});
+  }
   if (typeof module.default !== 'function') throw new Error('missing_entry');
   return await module.default({ input:message.input, kind:message.kind, state:message.state ?? null });
 }
@@ -68,6 +76,7 @@ lines.on('line', line => {
   try { message = JSON.parse(line); } catch { send({ type:'failure' }); return; }
   if (!started) {
     started = true;
+    if (message.mode==='verify' && message.handshake===true) send({type:'ready'});
     Promise.resolve().then(() => start(message)).then(
       result => send({ type:'result', result:result ?? null }),
       () => send({ type:'failure' })

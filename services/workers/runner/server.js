@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
-import { validatePackage } from '../sdk/contract.js';
+import { isName, validatePackage } from '../sdk/contract.js';
 
 const env = process.env;
 const image = env.WORKER_SANDBOX_IMAGE;
@@ -33,21 +33,21 @@ function remove(name) {
   const child = command(['rm','-f',name]);
   child.on('error', () => {}); child.stdout.resume(); child.stderr.resume();
 }
-async function sandbox(message, brokerToken) {
+async function sandbox(message, brokerToken, timeout=45000) {
   const name = 'hambaft-worker-' + randomUUID();
   const child = command(['run','--rm','--pull=never','-i','--name',name,'--runtime=runsc','--network=none',
     '--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--pids-limit=64',
     '--memory=256m','--memory-swap=256m','--cpus=1','--user=65532:65532',
     '--tmpfs=/tmp:rw,noexec,nosuid,size=32m',image]);
   return await new Promise((resolve,reject) => {
-    let done = false, calls = 0, bytes = 0, inFlight = 0, responseBytes = 0, buffer = Buffer.alloc(0);
+    let done = false, verificationStarted=false, calls = 0, bytes = 0, inFlight = 0, responseBytes = 0, buffer = Buffer.alloc(0);
     const finish = (error,result) => {
       if (done) return;
       done = true; clearTimeout(timer); child.stdin.destroy(); child.kill('SIGKILL'); remove(name);
-      error ? reject(new Error('sandbox_failed')) : resolve(result);
+      error ? reject(new Error(typeof error==='string' ? error : 'sandbox_failed')) : resolve(result);
     };
-    const timer = setTimeout(() => finish(true), 45000);
-    child.on('error', () => finish(true));
+    const timer = setTimeout(() => finish(verificationStarted ? 'worker_timeout' : 'sandbox_timeout'), timeout);
+    child.on('error', () => finish('sandbox_unavailable'));
     child.on('exit', () => finish(true));
     child.stdin.on('error', () => finish(true));
     child.stderr.on('data', chunk => { if ((bytes += chunk.length) > 65536) finish(true); });
@@ -55,7 +55,11 @@ async function sandbox(message, brokerToken) {
       if (done) return;
       let frame;
       try { frame = JSON.parse(line); } catch { return finish(true); }
+      if (frame.type==='ready' && message.mode==='verify' && !verificationStarted) {
+        verificationStarted=true; return;
+      }
       if (frame.type === 'result') return finish(false,frame.result);
+      if (frame.type === 'failure') return finish('worker_failure');
       if (frame.type !== 'call' || !brokerToken || ++calls > 200 || ++inFlight > 8 ||
           !Number.isSafeInteger(frame.id) || typeof frame.method !== 'string') return finish(true);
       let reply;
@@ -96,7 +100,7 @@ createServer(async (req,res) => {
     res.end(JSON.stringify(value));
   };
   if (!authorized(req.headers.authorization)) return reply(401,{ error:'unauthorized' });
-  if (req.method !== 'POST' || !['/build','/execute'].includes(req.url)) return reply(404,{ error:'not_found' });
+  if (req.method !== 'POST' || !['/build','/execute','/verify'].includes(req.url)) return reply(404,{ error:'not_found' });
   if (active >= 4) return reply(503,{ error:'busy' });
   active++;
   try {
@@ -104,6 +108,22 @@ createServer(async (req,res) => {
     if (req.url === '/build') {
       const pkg = validatePackage(data);
       return reply(200,await sandbox({ mode:'build', package:pkg }));
+    }
+    if (req.url==='/verify') {
+      const request=data.request, secrets=data.secrets;
+      const record=value=>value && typeof value==='object' && !Array.isArray(value);
+      if (typeof data.bundle!=='string' || Buffer.byteLength(data.bundle)>2*1024*1024 ||
+          !record(request) || !['GET','HEAD','POST'].includes(request.method) ||
+          typeof request.url!=='string' || request.url.length>8192 || typeof request.rawBody!=='string' ||
+          Buffer.byteLength(request.rawBody)>96*1024 || !record(request.headers) || !record(request.query) ||
+          !record(secrets) || Object.keys(secrets).length>20 ||
+          Object.entries(secrets).some(([key,value])=>!isName(key) || typeof value!=='string' || value.length>16000))
+        throw new Error();
+      try { return reply(200,{result:await sandbox({mode:'verify',bundle:data.bundle,request,secrets,handshake:true},undefined,4000)}); }
+      catch (error) {
+        return ['worker_failure','worker_timeout'].includes(error.message) ? reply(422,{error:'verification_failed'}) :
+          reply(503,{error:'verification_unavailable'});
+      }
     }
     if (typeof data.bundle !== 'string' || Buffer.byteLength(data.bundle) > 2 * 1024 * 1024 ||
         typeof data.brokerToken !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(data.brokerToken)) throw new Error();

@@ -56,9 +56,13 @@ export function validatePackage(input) {
     p.intervalMs < 100 || p.intervalMs > 60000) || new Set(Object.values(pacers).map(p=>p.origin)).size !== Object.keys(pacers).length) fail();
   if (m.webhook !== undefined) {
     const w=m.webhook, sig=w?.signature;
-    if (m.kind!=='webhook' || !record(w) || Object.keys(w).some(k=>!['ratePerMinute','retrySafe','signature','dedupeHeader'].includes(k)) ||
+    if (m.kind!=='webhook' || !record(w) || Object.keys(w).some(k=>!['ratePerMinute','retrySafe','signature','dedupeHeader','verify'].includes(k)) ||
         !Number.isSafeInteger(w.ratePerMinute) || w.ratePerMinute<1 || w.ratePerMinute>600 ||
         typeof w.retrySafe!=='boolean' || w.dedupeHeader!==undefined && (!isWebhookHeader(w.dedupeHeader) || w.dedupeHeader===sig?.header) ||
+        w.verify!==undefined && (!record(w.verify) || Object.keys(w.verify).some(k=>k!=='secrets') || sig!==undefined ||
+          !Array.isArray(w.verify.secrets) || w.verify.secrets.length>20 ||
+          w.verify.secrets.some(name=>!isName(name) || !secrets.includes(name)) ||
+          new Set(w.verify.secrets).size!==w.verify.secrets.length) ||
         sig!==undefined && (!record(sig) ||
           Object.keys(sig).some(k=>!['header','secret','prefix'].includes(k)) ||
           !isWebhookHeader(sig.header) ||
@@ -78,6 +82,7 @@ export function validatePackage(input) {
     allowReplace:m.kind === 'sync' && m.allowReplace === true,
     ...(m.webhook !== undefined ? { webhook:{ ratePerMinute:m.webhook.ratePerMinute,retrySafe:m.webhook.retrySafe,
       ...(m.webhook.dedupeHeader ? {dedupeHeader:m.webhook.dedupeHeader} : {}),
+      ...(m.webhook.verify ? {verify:{secrets:[...m.webhook.verify.secrets]}} : {}),
       ...(m.webhook.signature ? {signature:{...m.webhook.signature}} : {}) } } : {}),
     ...(m.sync !== undefined ? { sync:{ binding:m.sync.binding,mode:m.sync.mode,
       ...(m.sync.mode === 'incremental' ? { allowDelete:m.sync.allowDelete === true } : {}) } } : {}) }, files: { ...input.files } };

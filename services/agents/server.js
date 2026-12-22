@@ -173,9 +173,15 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
       }
       if (parts[0]==='agent-api' && parts[1]==='worker-hooks' && parts.length===4) {
         const result=await workers.webhookRequest(parts[2],parts[3],{
-          method:req.method,headers:req.headers,readBody:()=>webhookBody(req)
+          method:req.method,headers:req.headers,path:url.pathname+url.search,readBody:()=>webhookBody(req)
         });
-        tickWorkers();
+        if (result.accepted) tickWorkers();
+        if (result.response) {
+          const {status,body:responseBody,contentType}=result.response;
+          res.writeHead(status,{'content-type':contentType+'; charset=utf-8','cache-control':'no-store',
+            'x-content-type-options':'nosniff','referrer-policy':'no-referrer'});
+          res.end(req.method==='HEAD' ? undefined : responseBody); return;
+        }
         return json(res,202,result,{'referrer-policy':'no-referrer'});
       }
       if (parts[0]==='agent-api' && parts[1]==='worker-hooks' && parts[2] && parts.length===3 && req.method==='POST') {
@@ -588,7 +594,9 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
         VERSION_CONFLICT:[409,'version_conflict'],VALIDATION_ERROR:[400,'invalid_mapping'],PARTIAL_FAILURE:[409,'search_console_provision']};
       const mapped=toolErrors[e?.code];
       json(res,e instanceof Problem ? e.status : mapped?.[0] ?? 500,{error:e instanceof Problem ? e.code : mapped?.[1] ?? 'internal_error'},
-        e instanceof Problem && e.code==='body_too_large' ? {connection:'close'} : {});
+        e instanceof Problem && e.code==='body_too_large' ? {connection:'close'} :
+          e instanceof Problem && ['webhook_verification_unavailable','webhook_verification_blocked'].includes(e.code)
+            ? {'retry-after':'5'} : {});
     }
   });
   const tickWorkers=()=>{
