@@ -454,6 +454,7 @@ hambaft databases provision --id "$WORKER_ID" --binding source --parent "$PARENT
 hambaft databases attach --id "$WORKER_ID" --binding source --database "$DATABASE_ID" --confirm
 hambaft databases plan --id "$WORKER_ID" --binding source > plan.json
 hambaft databases plan --id "$WORKER_ID" --binding source --renames '{"Old":"New"}' --adopt '{"Name":"FIELD_ID"}' > plan.json
+hambaft databases plan --id "$WORKER_ID" --binding source --type-changes '{"Status":true}' > plan.json
 hambaft databases migrate --id "$WORKER_ID" --binding source --plan-file plan.json --confirm
 hambaft databases recover --id "$WORKER_ID" --binding source --confirm
 hambaft databases detach --id "$WORKER_ID" --binding source --confirm
@@ -462,3 +463,5 @@ hambaft databases detach --id "$WORKER_ID" --binding source --confirm
 ساخت و اتصال دو راه جایگزین‌اند. دستور بازیابی فقط برای عملیات نامشخص کاربرد دارد. ابزارهای MCP با نام‌های `get_worker_managed_databases`، `plan_worker_database` و `manage_worker_database` همین مسیرها را با مجوز و تأیید صریح ارائه می‌کنند.
 
 مدیریت شِما و همگام‌سازی پایگاه مدیریت‌شده فعلاً به مالک ورکر محدود است. قفل بومی ویرایش ستون در رابط پایگاه در دسترس این سرویس نیست. تغییر بیرونی ساختار یا ردیف با بررسی نسخه متوقف می‌شود و به بررسی دوباره نیاز دارد. پذیرش با Cloud واقعی و runner ایزوله همچنان لازم است.
+
+برای تغییر نوع، نوع مقصد را در تعریف ویژگی تغییر دهید و سپس نام آن را در `type-changes` تأیید کنید. تغییر به متن، تیک یا نشانی برای ویژگی‌های خالی و غیرکلیدی پشتیبانی می‌شود. پیش‌نمایش همهٔ ردیف‌های شناخته‌شده، از جمله ردیف‌های بایگانی، را تا سقف ۵۰ ردیف و وابستگی‌های نما بررسی می‌کند. اعمال دوباره بررسی می‌کند. سلول موجود، وابستگی و عبور از سقف عملیات را متوقف می‌کنند. Cloud تراکنش مشترک شِما و ردیف ندارد و برای تغییر هم‌زمان بیرونی بررسی دوباره لازم است.

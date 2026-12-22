@@ -22,7 +22,7 @@ import { convertRowFields } from './row-field-conversion.js';
 import { parseRowMarkdown } from './row-blocks.js';
 import { prepareRowTree, runRowDocumentOperations, validateRowAction } from './row-document-operations.js';
 import { executeRowTemplate } from './row-templates.js';
-import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSelfRelation, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mergeNativeFieldDescriptors, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeChartNumberColors, setNativeChartNumberColors, readNativeDashboard, readNativeDatabase, readNativeGridQuery, removeNativeLinkedView, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeLinkedView, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, snapshotNativeLinkedView, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
+import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSelfRelation, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, listNativeRowIds, mergeNativeFieldDescriptors, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeChartNumberColors, setNativeChartNumberColors, readNativeDashboard, readNativeDatabase, readNativeGridQuery, removeNativeLinkedView, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeLinkedView, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, snapshotNativeLinkedView, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { formulaDependencies, formulaFunctions, previewFormula, validateFormula } from './formula-validator.js';
 import { computeNativeRollup, resolveRollupTarget, rollupCalculations, rollupSelectOptions, validateNativeComputedGraph, validateRollupDisplay } from './native-rollup.js';
 import { moveNativeViewRow, setNativeViewFilterTree, setNativeViewLayout, validateNativeViewLayout } from './native-database.js';
@@ -2777,6 +2777,39 @@ async function prepareDashboardFilters(context, current, requested, rows) {
   return result;
 }
 
+// Inspect the same rows and dependencies used by the writer. Deleted rows are
+// included so restoring a row cannot expose a cell encoded for the old type.
+export async function checkEmptyDatabaseFieldType(native, fieldId, newType, expectedRevision) {
+  const {cloud,token,workspaceId,databaseId}=native, base='/api/workspace/'+workspaceId;
+  if (!['text','checkbox','url'].includes(newType)) throw new ToolError('UNSUPPORTED_CAPABILITY','نوع مقصد پشتیبانی نمی‌شود.');
+  await databaseAccess(cloud,token,base,databaseId,true);
+  const readIds=async()=>{
+    const state=await readNativeDatabase(native);
+    try {
+      requireRevision(state.revision,expectedRevision,'ساختار پایگاه داده تغییر کرده است.');
+      const ordered=listNativeRowIds(state);
+      if (ordered.some(id=>!isUuid(id))) throw new ToolError('UPSTREAM_ERROR','شناسه ردیف معتبر نیست.',true);
+      if (describeNativeFields(state).find(field=>field.id===fieldId)?.type===fieldTypes[newType])
+        throw new ToolError('VALIDATION_ERROR','نوع فیلد از قبل همین است.');
+      // Dry run validates field type and references without writing to Cloud.
+      switchNativeEmptyField(state,fieldId,fieldTypes[newType]);
+      const rows=await cloud(base+'/database/'+databaseId+'/row',token);
+      if (!Array.isArray(rows) || rows.some(r=>!isUuid(r.id)) || new Set(rows.map(r=>r.id)).size!==rows.length)
+        throw new ToolError('UPSTREAM_ERROR','شناسه ردیف‌های پایگاه معتبر نیست.',true);
+      const ids=[...new Set([...rows.map(r=>r.id),...ordered])].sort();
+      if (ids.length>50) throw new ToolError('LIMIT_EXCEEDED','بررسی تغییر نوع تا ۵۰ ردیف پشتیبانی می‌شود.');
+      return ids;
+    } finally { state.doc.destroy(); }
+  };
+  const ids=await readIds();
+  for await (const {row} of readNativeRows(native,ids)) {
+    if (row.row.get('cells').has(fieldId))
+      throw new ToolError('UNSUPPORTED_CAPABILITY','فیلد دارای سلول است.',false,{reason:'field_not_empty'});
+  }
+  if (JSON.stringify(ids)!==JSON.stringify(await readIds()))
+    throw new ToolError('VERSION_CONFLICT','ردیف‌های پایگاه داده تغییر کرده‌اند.',true);
+}
+
 export async function executeExtended(name, args, context) {
   const spec = byName.get(name);
   if (!spec) throw new ToolError('UNSUPPORTED_CAPABILITY', 'ابزار پشتیبانی نمی‌شود.');
@@ -5002,34 +5035,9 @@ export async function executeExtended(name, args, context) {
     return { field_id: args.field_id, options, revision };
   }
   if (name === 'change_database_field_type') {
-    await databaseAccess(cloud, token, base, args.database_id, true);
     const native = { cloud, token, workspaceId, databaseId: args.database_id };
     const type = fieldTypes[args.new_type];
-    const state = await readNativeDatabase(native);
-    try {
-      requireRevision(state.revision, args.expected_revision, 'ساختار پایگاه داده تغییر کرده است.');
-      const field = describeNativeFields(state).find((f) => f.id === args.field_id);
-      if (field?.type === type) throw new ToolError('VALIDATION_ERROR', 'نوع فیلد از قبل همین است.');
-      switchNativeEmptyField(state, args.field_id, type);
-    } finally { state.doc.destroy(); }
-    const readIds = async () => {
-      const rows = await cloud(base + '/database/' + args.database_id + '/row', token);
-      if (!Array.isArray(rows) || rows.some((r) => !isUuid(r.id)) || new Set(rows.map((r) => r.id)).size !== rows.length) {
-        throw new ToolError('UPSTREAM_ERROR', 'شناسه ردیف‌های پایگاه معتبر نیست.', true);
-      }
-      if (rows.length > 50) throw new ToolError('LIMIT_EXCEEDED', 'بررسی تغییر نوع فیلد تا ۵۰ ردیف پشتیبانی می‌شود.');
-      return rows.map((r) => r.id).sort();
-    };
-    const ids = await readIds();
-    for (const rowId of ids) {
-      const row = await readNativeRow({ ...native, rowId });
-      try {
-        if (row.row.get('cells').has(args.field_id)) {
-          throw new ToolError('UNSUPPORTED_CAPABILITY', 'فیلد دارای سلول است. ابتدا داده‌ها را در ویرایشگر بررسی کنید.');
-        }
-      } finally { row.doc.destroy(); }
-    }
-    if (JSON.stringify(ids) !== JSON.stringify(await readIds())) throw new ToolError('VERSION_CONFLICT', 'ردیف‌های پایگاه داده تغییر کرده‌اند.');
+    await checkEmptyDatabaseFieldType(native,args.field_id,args.new_type,args.expected_revision);
     const revision = await mutateNativeDatabase(native, args.expected_revision,
       (current) => switchNativeEmptyField(current, args.field_id, type));
     return { database_id: args.database_id, field_id: args.field_id, type: args.new_type, revision };

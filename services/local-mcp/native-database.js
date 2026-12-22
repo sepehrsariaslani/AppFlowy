@@ -57,7 +57,7 @@ export function changeRowOrders(state, ids, deleted) {
   }, 'hambaft-mcp');
 }
 
-export function listDeletedRowIds(state) {
+function nativeRowStatuses(state) {
   const statuses = new Map();
   for (const view of state.database.get('views').values()) {
     const orders = view instanceof Y.Map && view.get('row_orders');
@@ -69,8 +69,12 @@ export function listDeletedRowIds(state) {
       statuses.set(row.id, deleted);
     }
   }
-  return [...statuses].filter(([, deleted]) => deleted).map(([id]) => id);
+  return statuses;
 }
+export function listDeletedRowIds(state) {
+  return [...nativeRowStatuses(state)].filter(([, deleted]) => deleted).map(([id]) => id);
+}
+export function listNativeRowIds(state) { return [...nativeRowStatuses(state).keys()]; }
 
 export async function updateRowOrders(context, ids, deleted, expectedRevision) {
   return mutateNativeDatabase(context, expectedRevision, (state) => changeRowOrders(state, ids, deleted));

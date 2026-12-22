@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { databaseAccess, executeExtended } from '../local-mcp/workspace-tools.js';
+import { checkEmptyDatabaseFieldType, databaseAccess, executeExtended } from '../local-mcp/workspace-tools.js';
 import { describeNativeFields, readNativeDatabase } from '../local-mcp/native-database.js';
-import { managedFieldTypes, planManagedSchema, projectManagedRenames } from '../workers/sdk/managed-schema.js';
+import { managedFieldTypes, planManagedSchema, projectManagedRenames, projectManagedTypeChanges } from '../workers/sdk/managed-schema.js';
 import { isName } from '../workers/sdk/contract.js';
 import { Problem, hash, requireId } from './security.js';
 
@@ -26,7 +26,7 @@ async function readSchema(native) {
   } finally { state.doc.destroy(); }
 }
 
-export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExtended}) {
+export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExtended,checkType=checkEmptyDatabaseFieldType}) {
   async function withLock(p,def,binding,shared,fn) {
     if (!isName(binding)) denied();
     const client=await pool.connect(), keys=keysFor(p,def,binding), lock=lockKey(...keys);
@@ -177,12 +177,25 @@ export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExt
         primaryKeyProperty:row.declaration?.primaryKeyProperty ?? decl.primaryKeyProperty,
         properties:row.properties ?? {},declaration:row.declaration,
       } : null;
-      let projected;
-      try { projected=projectManagedRenames(decl,schema.fields,previous,input.renames ?? {}); } catch { invalid(); }
-      const renames=projected.operations;
-      const plan=planManagedSchema(decl,projected.fields,projected.previous,targets,adopted);
-      const planHash=hash(JSON.stringify({declaration:decl,previous,targets,adopted,renames,revision:schema.revision,plan}));
-      if (action==='plan') return {...plan,renames,revision:schema.revision,planHash,adopted,
+      let projected, converted;
+      try {
+        projected=projectManagedRenames(decl,schema.fields,previous,input.renames ?? {});
+        converted=projectManagedTypeChanges(decl,projected.fields,projected.previous,input.typeChanges ?? {});
+      } catch { invalid(); }
+      const renames=projected.operations, typeChanges=converted.operations;
+      const plan=planManagedSchema(decl,converted.fields,converted.previous,targets,adopted);
+      for (const change of typeChanges.filter(item=>!item.alreadyApplied)) {
+        try { await checkType(native,change.fieldId,change.to,schema.revision); }
+        catch (error) {
+          const reason=error.details?.reason==='field_not_empty' ? 'field_not_empty' :
+            error.code==='LIMIT_EXCEEDED' ? 'field_type_limit' :
+            error.code==='VALIDATION_ERROR' || error.code==='UNSUPPORTED_CAPABILITY' ? 'field_type_dependency' : null;
+          if (!reason) throw error;
+          plan.conflicts.push({property:change.property,reason});
+        }
+      }
+      const planHash=hash(JSON.stringify({declaration:decl,previous,targets,adopted,renames,typeChanges,revision:schema.revision,plan}));
+      if (action==='plan') return {...plan,renames,typeChanges,revision:schema.revision,planHash,adopted,
         fields:schema.fields.map(({id,name,field_type,is_primary})=>({id,name,field_type,is_primary}))};
       if (input.planHash!==planHash || input.revision!==schema.revision || plan.conflicts.length) conflict();
       // Acquire target locks before modifying either side of a relation.
@@ -226,6 +239,22 @@ export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExt
               if (savedDeclaration.primaryKeyProperty===rename.from) savedDeclaration.primaryKeyProperty=rename.to;
             }
             await saveRow({properties:tracked,declaration:savedDeclaration});
+          }
+          for (const change of typeChanges) {
+            const current=await read(native), field=current.fields.find(item=>item.id===change.fieldId);
+            const actual=String(field?.field_type).toLowerCase();
+            if (!field || field.name!==change.property || field.is_primary ||
+                actual!==managedFieldTypes[change.from].toLowerCase() && actual!==managedFieldTypes[change.to].toLowerCase()) conflict();
+            if (actual!==managedFieldTypes[change.to].toLowerCase())
+              await run('change_database_field_type',{database_id:row.database_id,field_id:field.id,
+                new_type:change.to,expected_revision:current.revision},
+              {action:'type',property:change.property,from:change.from,to:change.to});
+            const after=await read(native);
+            if (!after.fields.some(item=>item.id===field.id && item.name===change.property &&
+                String(item.field_type).toLowerCase()===managedFieldTypes[change.to].toLowerCase())) conflict();
+            if (!savedDeclaration) conflict();
+            savedDeclaration.schema.properties[change.property]=structuredClone(decl.schema.properties[change.property]);
+            await saveRow({declaration:savedDeclaration});
           }
           for (const addition of plan.additions) {
             const current=await read(native);

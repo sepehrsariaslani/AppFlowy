@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateManagedDatabases, planManagedSchema, projectManagedRenames } from './managed-schema.js';
+import { validateManagedDatabases, planManagedSchema, projectManagedRenames, projectManagedTypeChanges } from './managed-schema.js';
 
 const declaration = () => ({type:'managed',initialTitle:'مشتریان',primaryKeyProperty:'شناسه',
   schema:{properties:{نام:{type:'title'},شناسه:{type:'text'},وضعیت:{type:'select',options:[{name:'باز',color:'Blue'}]}}}});
@@ -60,4 +60,21 @@ test('renames preserve field identity and require explicit compatible mappings',
   assert.equal(result.fields[1].name,'شناسه جدید');
   assert.equal(projectManagedRenames(next,result.fields,previous,{'شناسه':'شناسه جدید'}).operations[0].alreadyApplied,true);
   assert.throws(()=>projectManagedRenames(next,fields,previous,{'نام':'شناسه جدید'}),/invalid_worker/);
+});
+
+test('projects only explicit supported conversions of tracked non-key properties',()=>{
+  const old=declaration(), next=declaration();
+  next.schema.properties.وضعیت={type:'checkbox'};
+  const fields=[{id:'title',name:'نام',field_type:'text',is_primary:true},
+    {id:'key',name:'شناسه',field_type:'text',is_primary:false},
+    {id:'status',name:'وضعیت',field_type:'SingleSelect',is_primary:false}];
+  const previous={primaryKeyProperty:'شناسه',properties:{نام:'title',شناسه:'key',وضعیت:'status'},declaration:old};
+  const projected=projectManagedTypeChanges(next,fields,previous,{وضعیت:true});
+  assert.deepEqual(projected.operations,[{property:'وضعیت',fieldId:'status',from:'select',to:'checkbox',alreadyApplied:false}]);
+  assert.equal(projected.fields[2].field_type,'checkbox');
+  assert.equal(previous.declaration.schema.properties.وضعیت.type,'select');
+  assert.equal(projectManagedTypeChanges(next,projected.fields,previous,{وضعیت:true}).operations[0].alreadyApplied,true);
+  for (const change of [{نام:true},{شناسه:true},{missing:true},{وضعیت:false}])
+    assert.throws(()=>projectManagedTypeChanges(next,fields,previous,change),/invalid_worker/);
+  assert.throws(()=>projectManagedTypeChanges(next,[...fields.slice(0,2),{...fields[2],field_type:'number'}],previous,{وضعیت:true}),/invalid_worker/);
 });

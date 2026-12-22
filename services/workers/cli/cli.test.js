@@ -18,17 +18,20 @@ test('managed database CLI requires confirmation and reuses a saved plan',async(
     let raw='';for await (const chunk of req) raw+=chunk;
     requests.push({url:req.url,body:raw ? JSON.parse(raw) : null});
     res.setHeader('content-type','application/json');
-    res.end(JSON.stringify(req.url.endsWith('/plan') ? {planHash:hash,revision:hash,renames:[{from:'Old',to:'New'}],adopted:{}} : {ok:true}));
+    res.end(JSON.stringify(req.url.endsWith('/plan') ? {planHash:hash,revision:hash,renames:[{from:'Old',to:'New'}],
+      typeChanges:[{property:'Status'}],adopted:{}} : {ok:true}));
   });
   try {
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
     const run=(...args)=>promisify(execFile)(process.execPath,[cli,...args],{env:{...process.env,
       HAMBAFT_URL:'http://127.0.0.1:'+server.address().port,HAMBAFT_WORKSPACE_ID:id,HAMBAFT_ACCESS_TOKEN:'test'}});
-    const result=await run('databases','plan','--id',id,'--binding','source','--renames','{"Old":"New"}','--json');
+    const result=await run('databases','plan','--id',id,'--binding','source','--renames','{"Old":"New"}',
+      '--type-changes','{"Status":true}','--json');
+    assert.deepEqual(requests[0].body.typeChanges,{Status:true});
     const file=path.join(tmp,'plan.json');await writeFile(file,result.stdout);
     await assert.rejects(run('databases','migrate','--id',id,'--binding','source','--plan-file',file));
     await run('databases','migrate','--id',id,'--binding','source','--plan-file',file,'--confirm');
-    assert.deepEqual(requests[1].body,{binding:'source',confirm:true,planHash:hash,revision:hash,adopt:{},renames:{Old:'New'}});
+    assert.deepEqual(requests[1].body,{binding:'source',confirm:true,planHash:hash,revision:hash,adopt:{},renames:{Old:'New'},typeChanges:{Status:true}});
     await run('databases','detach','--id',id,'--binding','source','--confirm');
     assert.deepEqual(requests[2].body,{binding:'source',confirm:true});
   } finally {server.close();await rm(tmp,{recursive:true,force:true});}

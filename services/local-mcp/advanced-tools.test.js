@@ -5,7 +5,7 @@ import { validateFormula } from './formula-validator.js';
 import { describeNativeFields, describeNativeView, mergeNativeFieldDescriptors, readNativeDatabase } from './native-database.js';
 import { readNativeRow, readNativeGroupIds, readNativeRelationIds } from './native-row.js';
 import { appendNativeBlocks } from './native-document.js';
-import { calculateGoalProgress, executeExtended, runAudited, validateSchema } from './workspace-tools.js';
+import { calculateGoalProgress, checkEmptyDatabaseFieldType, executeExtended, runAudited, validateSchema } from './workspace-tools.js';
 
 const ws = '12345678-1234-4234-8234-123456789abc';
 const db = '12345678-1234-4234-8234-123456789aaa';
@@ -1273,6 +1273,21 @@ test('switches only empty fields and rejects existing cells and view dependencie
   assert.equal(empty.get('ty'), 6);
   assert.equal(empty.get('type_option').get('6').get('url'), '');
   assert.equal(f.rowDocs.get(rowId).getMap('data').get('data').get('cells').get('price').get('data'), 12);
+});
+
+test('type conversion checks deleted rows even when the row listing omits them',async t=>{
+  const f=fixture();t.after(f.close);
+  const rowId='12345678-1234-4234-8234-123456789111';
+  f.addRow(rowId,'Archived',12);
+  for (const viewData of f.docs.get(db).data.get('views').values()) {
+    const orders=viewData.get('row_orders');orders.delete(0,1);orders.insert(0,[{id:rowId,is_deleted:true}]);
+  }
+  const cloud=(path,token,options)=>path.endsWith('/database/'+db+'/row') ? Promise.resolve([]) : f.cloud(path,token,options);
+  const native={cloud,token:'test',workspaceId:ws,databaseId:db};
+  const state=await readNativeDatabase(native), revision=state.revision;state.doc.destroy();
+  await assert.rejects(checkEmptyDatabaseFieldType(native,'price','url',revision),
+    error=>error.code==='UNSUPPORTED_CAPABILITY' && error.details.reason==='field_not_empty');
+  assert.equal(f.writes(),0);
 });
 
 test('previews, deletes and restores a simple field without deleting row cells', async (t) => {

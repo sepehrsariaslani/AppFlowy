@@ -2,6 +2,7 @@ import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
+import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
 import { Collapsible, CollapsibleGroup } from '@astryxdesign/core/Collapsible';
 import { Selector } from '@astryxdesign/core/Selector';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
@@ -16,6 +17,7 @@ type Labels = (key:string)=>string;
 type Row = {binding:string;database_id:string|null;view_id:string|null;status:string;controlled:boolean;
   declaration:ManagedDatabase|null;properties:Record<string,string>|null;operation:unknown};
 type Plan = {revision:string;planHash:string;additions:{property:string}[];renames:{from:string;to:string}[];
+  typeChanges:{property:string;from:string;to:string;alreadyApplied:boolean}[];
   optionUpdates:{property:string}[];conflicts:{property?:string;reason:string}[];
   fields:{id:string;name:string;field_type:string}[]};
 type Action = 'detach'|'recover'|'migrate';
@@ -26,6 +28,7 @@ function BindingOperations({binding,decl,row,request,workerId,l,onRefresh,onBoun
 }) {
   const [parent,setParent]=useState(''), [database,setDatabase]=useState(''), [view,setView]=useState('');
   const [renames,setRenames]=useState<Record<string,string>>({}), [adopt,setAdopt]=useState<Record<string,string>>({});
+  const [typeChanges,setTypeChanges]=useState<Record<string,boolean>>({});
   const [plan,setPlan]=useState<Plan|null>(null), [confirm,setConfirm]=useState<Action|null>(null);
   const [busy,setBusy]=useState(false), [failed,setFailed]=useState(false);
   const call=(action:string,data:unknown)=>request(
@@ -38,18 +41,22 @@ function BindingOperations({binding,decl,row,request,workerId,l,onRefresh,onBoun
       if (['provision','attach'].includes(action) && result.database_id) onBound(binding,result.database_id);
       if (action==='detach') onBound(binding,null);
       if (action==='plan') setPlan(result as Plan);
-      else {setPlan(null);setRenames({});setAdopt({});setConfirm(null);await onRefresh();}
+      else {setPlan(null);setRenames({});setAdopt({});setTypeChanges({});setConfirm(null);await onRefresh();}
     } catch {setFailed(true);setConfirm(null);setPlan(null);if (action!=='plan') await onRefresh();}
     finally {setBusy(false);}
   }
   const old=row?.declaration?.schema.properties ?? {};
   const current=decl?.schema.properties ?? {};
   const removed=Object.keys(old).filter(name=>!Object.hasOwn(current,name) && old[name].type!=='relation');
+  const convertible=Object.keys(old).filter(name=>Object.hasOwn(current,name) && name!==decl?.primaryKeyProperty &&
+    name!==row?.declaration?.primaryKeyProperty && old[name].type!==current[name].type &&
+    ['text','number','date','select','multi_select','checkbox','url'].includes(old[name].type) &&
+    ['text','checkbox','url'].includes(current[name].type));
   const ready=!!row?.database_id && ['ready','unconfigured'].includes(row.status);
   const status=['pending','uncertain','migrating','ready','unconfigured','detached'].includes(row?.status ?? '') ? row!.status : 'none';
   const usablePlan=!!plan && !plan.conflicts.length;
   const confirmAction=()=> {
-    if (confirm==='migrate' && plan) void act('migrate',{confirm:true,revision:plan.revision,planHash:plan.planHash,renames,adopt});
+    if (confirm==='migrate' && plan) void act('migrate',{confirm:true,revision:plan.revision,planHash:plan.planHash,renames,adopt,typeChanges});
     else if (confirm) void act(confirm,{confirm:true});
   };
   return <VStack gap={3}>
@@ -69,6 +76,12 @@ function BindingOperations({binding,decl,row,request,workerId,l,onRefresh,onBoun
         void act('attach',{databaseId:database.trim(),...(view.trim() ? {viewId:view.trim()} : {}),confirm:true})} />
     </>}
     {ready && decl && <>
+      {convertible.map(property=><CheckboxInput key={property}
+        label={l('managedConvertEmpty')+' · '+property+' · '+l('managedType_'+current[property].type)}
+        value={typeChanges[property]===true} onChange={checked=>{
+          setTypeChanges(previous=>{const next={...previous};if (checked) next[property]=true;else delete next[property];return next;});
+          setPlan(null);
+        }} />)}
       {removed.map(from=><VStack key={from} gap={1}>
         <Text><bdi dir='auto'>{from}</bdi></Text>
         <Selector label={l('managedRenameTo')} value={renames[from] ?? ''}
@@ -84,13 +97,14 @@ function BindingOperations({binding,decl,row,request,workerId,l,onRefresh,onBoun
         }} />
       </HStack>)}
       <Button variant='secondary' label={l('managedReview')} isLoading={busy}
-        onClick={()=>void act('plan',{renames,adopt})} />
+        onClick={()=>void act('plan',{renames,adopt,typeChanges})} />
       {plan && <Card><VStack gap={2}>
         <Heading level={3}>{l('managedPlan')}</Heading>
-        {!plan.additions.length && !plan.renames.length && !plan.optionUpdates.length && !plan.conflicts.length &&
+        {!plan.additions.length && !plan.renames.length && !plan.typeChanges?.length && !plan.optionUpdates.length && !plan.conflicts.length &&
           <Text>{l('managedNoChanges')}</Text>}
         {plan.additions.map(item=><Text key={'add'+item.property}>{l('managedAddField')} · <bdi dir='auto'>{item.property}</bdi></Text>)}
         {plan.renames.map(item=><Text key={'rename'+item.from}>{l('managedRenameTo')} · <bdi dir='auto'>{item.from + ' → ' + item.to}</bdi></Text>)}
+        {plan.typeChanges?.map(item=><Text key={'type'+item.property}>{l('managedConvertEmpty')} · <bdi dir='auto'>{item.property}</bdi> · {l('managedType_'+item.to)}</Text>)}
         {plan.optionUpdates.map(item=><Text key={'options'+item.property}>{l('managedOption')} · <bdi dir='auto'>{item.property}</bdi></Text>)}
         {plan.conflicts.map((item,index)=><VStack key={index} gap={1}>
           <Text>{l('managedConflict_' + item.reason)} {item.property && <bdi dir='auto'>{item.property}</bdi>}</Text>

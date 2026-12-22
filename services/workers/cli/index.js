@@ -17,7 +17,7 @@ const { values, positionals } = parseArgs({ allowPositionals:true, options:{
   input:{type:'string'}, body:{type:'string'}, 'body-file':{type:'string'}, workspace:{type:'string'}, url:{type:'string'},
   capability:{type:'string'},
   bindings:{type:'string'}, binding:{type:'string'}, database:{type:'string'}, job:{type:'string'}, delivery:{type:'string'},
-  parent:{type:'string'}, view:{type:'string'}, renames:{type:'string'}, adopt:{type:'string'}, 'plan-file':{type:'string'},
+  parent:{type:'string'}, view:{type:'string'}, renames:{type:'string'}, adopt:{type:'string'}, 'type-changes':{type:'string'}, 'plan-file':{type:'string'},
   interval:{type:'string'}, confirm:{type:'boolean'}, enable:{type:'boolean'}, disable:{type:'boolean'},
   name:{type:'string'}, 'value-file':{type:'string'},
 } });
@@ -300,6 +300,7 @@ async function main() {
       try {
         if (values.renames) body.renames=JSON.parse(values.renames);
         if (values.adopt) body.adopt=JSON.parse(values.adopt);
+        if (values['type-changes']) body.typeChanges=JSON.parse(values['type-changes']);
       } catch { throw cliError('managedOptions'); }
     }
     if (action==='migrate') {
@@ -307,9 +308,10 @@ async function main() {
       let plan;
       try { plan=JSON.parse(await readFile(values['plan-file'],'utf8')); } catch { throw cliError('managedOptions'); }
       if (!/^[a-f0-9]{64}$/.test(plan.planHash ?? '') || !/^[a-f0-9]{64}$/.test(plan.revision ?? '') ||
-          !Array.isArray(plan.renames) || !plan.adopted || typeof plan.adopted!=='object') throw cliError('managedOptions');
+          !Array.isArray(plan.renames) || !Array.isArray(plan.typeChanges) || !plan.adopted || typeof plan.adopted!=='object') throw cliError('managedOptions');
       body.planHash=plan.planHash; body.revision=plan.revision; body.adopt=plan.adopted;
       body.renames=Object.fromEntries(plan.renames.map(item=>[item.from,item.to]));
+      body.typeChanges=Object.fromEntries(plan.typeChanges.map(item=>[item.property,true]));
     }
     return print(await api('managed/' + id + '/' + action,'POST',body));
   }

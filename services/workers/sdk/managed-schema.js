@@ -88,8 +88,30 @@ export function projectManagedRenames(declaration, fields, previous, renames = {
   return {fields:projected,previous:prior,operations};
 }
 
-// A plan never deletes fields, changes types, or takes over an untracked
-// column. Applying it requires a fresh schema revision and explicit consent.
+// Only explicit conversions of tracked, non-key fields can be planned. The
+// writer separately checks every row and all view dependencies before switching.
+export function projectManagedTypeChanges(declaration, fields, previous, changes = {}) {
+  if (!record(changes) || Object.keys(changes).length > 20) fail();
+  const projected=fields.map(field=>({...field})), prior=previous ? structuredClone(previous) : null, operations=[];
+  for (const [property,requested] of Object.entries(changes)) {
+    const old=previous?.declaration?.schema?.properties?.[property], next=declaration.schema.properties[property];
+    const id=previous?.properties?.[property], field=projected.find(item=>item.id===id);
+    const supported=['text','number','date','select','multi_select','checkbox','url'];
+    if (requested!==true || !name(property) || !old || !next || !id || !field || field.name!==property ||
+        field.is_primary || property===declaration.primaryKeyProperty || property===previous.primaryKeyProperty ||
+        !supported.includes(old.type) || !['text','checkbox','url'].includes(next.type) || old.type===next.type) fail();
+    const actual=String(field.field_type).toLowerCase();
+    if (![managedFieldTypes[old.type].toLowerCase(),managedFieldTypes[next.type].toLowerCase()].includes(actual)) fail();
+    operations.push({property,fieldId:id,from:old.type,to:next.type,
+      alreadyApplied:actual===managedFieldTypes[next.type].toLowerCase()});
+    field.field_type=managedFieldTypes[next.type];
+    prior.declaration.schema.properties[property]=structuredClone(next);
+  }
+  return {fields:projected,previous:prior,operations};
+}
+
+// Applying a plan requires a fresh schema revision and explicit consent.
+// Unrequested changes and untracked columns remain conflicts.
 export function planManagedSchema(declaration, fields, previous = null, targets = {}, adopted = {}) {
   if (!record(declaration) || !Array.isArray(fields) ||
       fields.some(field=>!record(field) || typeof field.id !== 'string' || typeof field.name !== 'string'))

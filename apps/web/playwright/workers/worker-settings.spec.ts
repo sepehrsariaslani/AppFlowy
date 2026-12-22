@@ -9,7 +9,7 @@ const databaseId = '66666666-6666-4666-8666-666666666666';
 const deliveryId = '88888888-8888-4888-8888-888888888888';
 const jobId = '99999999-9999-4999-8999-999999999999';
 
-async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark', sharing?:'owner'|'connect',legacySecrets=false,customOAuth=false,definitionFailure=false,rateLimited=false,managedFixture=false) {
+async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark', sharing?:'owner'|'connect',legacySecrets=false,customOAuth=false,definitionFailure=false,rateLimited=false,managedFixture=false,typeChangeFixture=false) {
   const projectRequests:Array<{path:string;body:unknown}> = [];
   const syncRequests:Array<{path:string;body:unknown}> = [];
   const sharingRequests:Array<{path:string;body:unknown}> = [];
@@ -18,8 +18,10 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
   const managedRequests:Array<{path:string;body:unknown}> = [];
   const managedCapability={kind:'sync',entry:'sync.ts',databases:{source:'write'},
     sync:{binding:'source',mode:'incremental'},managedDatabases:{source:{type:'managed',initialTitle:'Contacts',
-      primaryKeyProperty:'ID',schema:{properties:{Name:{type:'title'},ID:{type:'text'}}}}}};
-  let managedRows:Array<Record<string,unknown>>=[];
+      primaryKeyProperty:'ID',schema:{properties:{Name:{type:'title'},ID:{type:'text'},Status:{type:'checkbox'}}}}}};
+  let managedRows:Array<Record<string,unknown>>=typeChangeFixture ? [{binding:'source',database_id:databaseId,
+    view_id:workerId,status:'ready',controlled:true,properties:{Name:'title',ID:'key',Status:'status'},
+    declaration:{...managedCapability.managedDatabases.source,schema:{properties:{Name:{type:'title'},ID:{type:'text'},Status:{type:'text'}}}}}] : [];
   let connected=false;
   const memberId='77777777-7777-4777-8777-777777777777';
   let grants:unknown[]=[], shareRevision=0;
@@ -86,7 +88,9 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
           managedRows=[{binding:'source',database_id:databaseId,view_id:workerId,status:'unconfigured',controlled:true}];
           body={database_id:databaseId,view_id:workerId,status:'unconfigured'};
         } else if (action==='plan') body={revision:'a'.repeat(64),planHash:'b'.repeat(64),
-          additions:[{property:'Name'}],renames:[],optionUpdates:[],conflicts:[],fields:[]};
+          additions:typeChangeFixture ? [] : [{property:'Name'}],renames:[],
+          typeChanges:input.typeChanges && Object.keys(input.typeChanges).length ?
+            [{property:'Status',from:'text',to:'checkbox',alreadyApplied:false}] : [],optionUpdates:[],conflicts:[],fields:[]};
         else if (action==='migrate') {
           managedRows=[{...managedRows[0],status:'ready',declaration:managedCapability.managedDatabases.source,
             properties:{Name:'title',ID:'key'}}]; body={status:'ready'};
@@ -556,4 +560,21 @@ test('shows managed database settings in Persian and dark mode',async ({page})=>
   await frame.getByRole('button',{name:'پایگاه‌های مدیریت‌شده',exact:true}).first().click();
   await frame.getByRole('button',{name:'source',exact:true}).last().click();
   await expect(frame.getByRole('textbox',{name:'شناسهٔ صفحه یا فضای والد'})).toBeVisible();
+});
+
+test('reviews an explicit empty property conversion in place',async ({page})=>{
+  test.setTimeout(180_000);
+  const {managedRequests}=await openSettings(page,'en','light',undefined,false,false,false,false,true,true);
+  await page.getByRole('button',{name:'Settings for CRM'}).click({timeout:120000});
+  const frame=page.frameLocator('iframe[title="Worker Studio"]:visible');
+  await frame.getByRole('button',{name:'Managed databases',exact:true}).first().click();
+  await frame.getByRole('button',{name:'source',exact:true}).last().click();
+  await frame.getByRole('checkbox',{name:/Convert empty property.*Status.*Checkbox/}).check();
+  await frame.getByRole('button',{name:'Review changes'}).click();
+  await expect(frame.getByRole('heading',{name:'Schema change plan'})).toBeVisible();
+  await frame.getByRole('button',{name:'Apply changes'}).click();
+  await frame.getByRole('button',{name:'Confirm',exact:true}).click();
+  await expect.poll(()=>managedRequests.length).toBe(2);
+  expect(managedRequests[0].body).toMatchObject({typeChanges:{Status:true}});
+  expect(managedRequests[1].body).toMatchObject({typeChanges:{Status:true},confirm:true});
 });

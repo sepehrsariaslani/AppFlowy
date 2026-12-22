@@ -15,7 +15,7 @@ test('managed schemas provision, migrate, relate and detach without deleting Clo
   const pool=new pg.Pool({connectionString:url,max:8});
   const p={workspace:randomUUID(),user:randomUUID(),session:randomUUID()};
   const worker=randomUUID(), parent=randomUUID(), databases=new Map();
-  let writes=[], failAfter, dedicated=false, writable=true;
+  let writes=[], failAfter, blockedType=false, dedicated=false, writable=true;
   const directKeys=new Map();
   const auth={workspace:async()=>p.user,cloud:async path=>{
     const match=path.match(/\/collab\/([0-9a-f-]+)\/permission/);
@@ -49,6 +49,12 @@ test('managed schemas provision, migrate, relate and detach without deleting Clo
       db.version++;
       return {};
     }
+    if (name==='change_database_field_type') {
+      const field=db.fields.find(item=>item.id===args.field_id);
+      field.field_type=typeMap[args.new_type]; db.version++;
+      if (failAfter==='type') {failAfter=null;throw Error('lost response');}
+      return {};
+    }
     if (name==='create_database_field' || name==='create_relation_field') {
       const relation=name==='create_relation_field';
       const id=randomUUID().replaceAll('-','').slice(0,12);
@@ -75,7 +81,10 @@ test('managed schemas provision, migrate, relate and detach without deleting Clo
     }
     throw Error('Unexpected operation '+name);
   };
-  const service=makeManagedSchemas({pool,auth,read,execute});
+  const checkType=async()=>{
+    if (blockedType) throw Object.assign(Error('cell'),{code:'UNSUPPORTED_CAPABILITY',details:{reason:'field_not_empty'}});
+  };
+  const service=makeManagedSchemas({pool,auth,read,execute,checkType});
   const declaration=(type='managed')=>({type,initialTitle:'Contacts',primaryKeyProperty:'ID',
     schema:{properties:{Name:{type:'title'},ID:{type:'text'},Status:{type:'select',options:[{name:'Open',color:'Blue'}]}}}});
   const def={id:worker,owner_id:p.user,kind:'sync',manifest:{kind:'sync',databases:{contacts:'write',projects:'write'},
@@ -163,6 +172,28 @@ test('managed schemas provision, migrate, relate and detach without deleting Clo
     schema.schema.properties['External ID'].type='number';
     assert.ok((await call('plan')).conflicts.some(item=>item.reason==='field_type_changed'));
     schema.schema.properties['External ID'].type='text';
+
+    // An empty property can be converted after explicit review. A lost
+    // response is recovered by adopting the already-applied type by ID.
+    schema.schema.properties.Status={type:'checkbox'};
+    const typeChanges={Status:true};
+    blockedType=true;
+    const blocked=await call('plan','contacts',{typeChanges});
+    assert.ok(blocked.conflicts.some(item=>item.reason==='field_not_empty'));
+    await assert.rejects(call('migrate','contacts',{typeChanges,planHash:blocked.planHash,revision:blocked.revision}),
+      {code:'worker_managed_conflict'});
+    blockedType=false;
+    const conversion=await call('plan','contacts',{typeChanges});
+    assert.deepEqual(conversion.conflicts,[]);
+    assert.equal(conversion.typeChanges[0].fieldId,ready.properties.Status);
+    failAfter='type';
+    await assert.rejects(call('migrate','contacts',{typeChanges,planHash:conversion.planHash,revision:conversion.revision}),
+      {code:'worker_managed_conflict'});
+    await call('recover');
+    const resumed=await call('plan','contacts',{typeChanges});
+    assert.equal(resumed.typeChanges[0].alreadyApplied,true);
+    await call('migrate','contacts',{typeChanges,planHash:resumed.planHash,revision:resumed.revision});
+    assert.equal((await service.status(p,def)).find(row=>row.binding==='contacts').declaration.schema.properties.Status.type,'checkbox');
 
     const before=structuredClone(databases.get(db)), count=writes.length;
     await call('detach');
