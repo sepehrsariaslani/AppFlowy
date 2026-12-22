@@ -31,6 +31,7 @@ type Definition = { id: string; name: string; kind: string; current_version: num
   manifest?:BrowserManifest; project_id?:string | null;has_controlled_databases?:boolean };
 type ProjectSummary = { id:string; name:string; current_version:number; is_owner?:boolean; can_manage?:boolean; can_read_source?:boolean };
 type Request = (operation: string, value?: unknown) => Promise<unknown>;
+type StudioSection = 'editor' | 'execution' | 'connections';
 
 export function request(operation: string, value?: unknown): Promise<unknown> {
   const id = crypto.randomUUID();
@@ -131,16 +132,27 @@ function matchesStarter(source:string,kind:string) {
 export function Studio({ init }: { init: StudioInit }) {
   const l = (key: string) => init.labels[key] || key;
   const pl = (key: string) => init.projectLabels?.[key] || key;
-  const [section,setSection] = useState<'editor'|'execution'|'connections'>('editor');
+  const [section,setSection] = useState<StudioSection>('editor');
+  const lastSection = useRef<StudioSection>('editor');
+  const wasVisible = useRef(init.workspaceVisible !== false);
+  const sectionNav = useRef<HTMLElement>(null);
   const [connectionOnly,setConnectionOnly]=useState(false);
   const [shareDirty,setShareDirty]=useState(false);
   const showEditor = !connectionOnly;
-  function goToSection(next:'editor'|'execution'|'connections') {
+
+  function goToSection(next:StudioSection) {
+    lastSection.current = next;
     setSection(next);
-    document.getElementById('worker-' + next + '-panel')?.scrollIntoView({block:'start'});
+    const target = document.getElementById('worker-' + next + '-panel');
+
+    target?.focus({preventScroll:true});
+    target?.scrollIntoView({block:'start'});
   }
   useEffect(()=>{
-    if (connectionOnly) document.getElementById('worker-execution-panel')?.scrollIntoView({block:'start'});
+    if (connectionOnly) {
+      setSection('execution');
+      document.getElementById('worker-execution-panel')?.scrollIntoView({block:'start'});
+    }
   },[connectionOnly]);
   const [definitions,setDefinitions] = useState<Definition[]>([]);
   const [projects,setProjects] = useState<ProjectSummary[]>([]);
@@ -179,6 +191,49 @@ export function Studio({ init }: { init: StudioInit }) {
   const [toolError,setToolError] = useState<'input'|'output'|undefined>();
   const [busy,setBusy] = useState(false);
   const [initialState,setInitialState] = useState<'loading'|'ready'|'error'>(init.workerId ? 'loading' : 'ready');
+
+  useEffect(()=>{
+    if (!init.workspaceSettings) return;
+    const visible = init.workspaceVisible !== false;
+    const resume = visible && !wasVisible.current;
+
+    wasVisible.current = visible;
+    if (!visible || initialState !== 'ready') return;
+    if (resume) document.getElementById('worker-' + lastSection.current + '-panel')?.scrollIntoView({block:'start'});
+    let frame=0;
+
+    const update=()=>{
+      frame=0;
+      const names = connectionOnly ? ['execution','connections'] as const : ['editor','execution','connections'] as const;
+      const threshold=(sectionNav.current?.getBoundingClientRect().bottom ?? 0)+12;
+      let current:typeof names[number]=names[0];
+
+      for (const name of names) {
+        const panel=document.getElementById('worker-' + name + '-panel');
+
+        if (panel) {
+          const margin=Number.parseFloat(getComputedStyle(panel).scrollMarginBlockStart) || 0;
+
+          if (panel.getBoundingClientRect().top<=Math.max(threshold,margin+2)) current=name;
+        }
+      }
+
+      const scroll=document.scrollingElement;
+
+      if (scroll && scroll.scrollHeight>scroll.clientHeight+2 && scroll.scrollTop+scroll.clientHeight>=scroll.scrollHeight-2)
+        current='connections';
+
+      lastSection.current = current;
+      setSection(current);
+    };
+
+    const onScroll=()=>{if (!frame) frame=requestAnimationFrame(update);};
+
+    update();
+    window.addEventListener('scroll',onScroll,{passive:true});
+    window.addEventListener('resize',onScroll);
+    return ()=>{window.removeEventListener('scroll',onScroll);window.removeEventListener('resize',onScroll);cancelAnimationFrame(frame);};
+  },[init.workspaceSettings,init.workspaceVisible,initialState,connectionOnly]);
   const [initialRevision,setInitialRevision] = useState(0);
   const [provider,setProvider] = useState('');
   const [authUrl,setAuthUrl] = useState('');
@@ -532,9 +587,9 @@ export function Studio({ init }: { init: StudioInit }) {
   return <main className={init.workspaceSettings ? 'worker-studio worker-studio-settings' : 'worker-studio'}>
     <Layout height='auto' contentWidth={init.workspaceSettings ? 1440 : 960} header={init.workspaceSettings ? undefined : <LayoutHeader hasDivider>
       <VStack gap={1}><Heading level={1}>{l('studio')}</Heading><Text>{l('studioNotice')}</Text></VStack>
-    </LayoutHeader>} content={<LayoutContent isScrollable={false} padding={2}>
+    </LayoutHeader>} content={<LayoutContent isScrollable={false} padding={init.workspaceSettings ? 0 : 2}>
     <VStack gap={4}>
-      {init.workspaceSettings && <nav className='worker-section-nav' aria-label={l('studio')}>
+      {init.workspaceSettings && <nav ref={sectionNav} className='worker-section-nav' aria-label={l('studio')}>
         {(!connectionOnly ? ['editor','execution','connections'] as const : ['execution','connections'] as const).map(item=>
           <a key={item} href={'#worker-' + item + '-panel'} aria-current={section===item ? 'location' : undefined}
             onClick={event=>{event.preventDefault(); goToSection(item);}}>
@@ -544,8 +599,12 @@ export function Studio({ init }: { init: StudioInit }) {
           <Button label={l('publish')} variant='primary' isLoading={busy} isDisabled={!toolDraftsValid} onClick={() => void publish()} />
         </div>}
       </nav>}
-      {showEditor && <section id='worker-editor-panel' aria-label={l('editorTab')}>
+      {showEditor && <section id='worker-editor-panel' tabIndex={-1} aria-label={l('editorTab')}>
       <VStack gap={4}>
+      {init.workspaceSettings && <VStack gap={1}>
+        <Heading level={2}>{l('editorTab')}</Heading>
+        <Text type='supporting' color='secondary'>{l('settingsSectionDescription')}</Text>
+      </VStack>}
       <div className={init.workspaceSettings ? 'worker-studio-editor-grid' : undefined}>
       <div className='worker-studio-source-card'>
       <Card><VStack gap={3}>
@@ -765,8 +824,12 @@ export function Studio({ init }: { init: StudioInit }) {
       </VStack></Card>}
       </VStack>
       </section>}
-      <section id='worker-execution-panel' aria-label={l('executionTab')}>
+      <section id='worker-execution-panel' tabIndex={-1} aria-label={l('executionTab')}>
       <VStack gap={4}>
+      {init.workspaceSettings && <VStack gap={1}>
+        <Heading level={2}>{l('executionTab')}</Heading>
+        <Text type='supporting' color='secondary'>{l('executionSectionDescription')}</Text>
+      </VStack>}
       {connectionOnly && <Card><VStack gap={3}>
         <Text>{pl('connectionNotice')}</Text>
         <Selector label={l('component')} value={selected} options={definitions.map(d=>({value:d.id,label:d.name}))}
@@ -891,8 +954,12 @@ export function Studio({ init }: { init: StudioInit }) {
       </VStack></Card>
       </VStack>
       </section>
-      <section id='worker-connections-panel' aria-label={l('connections')}>
+      <section id='worker-connections-panel' tabIndex={-1} aria-label={l('connections')}>
       <VStack gap={3}>
+      {init.workspaceSettings && <VStack gap={1}>
+        <Heading level={2}>{l('connections')}</Heading>
+        <Text type='supporting' color='secondary'>{l('connectionsSectionDescription')}</Text>
+      </VStack>}
       <ScopedSecrets key={preferredSecretScope} scopes={secretScopes} preferred={preferredSecretScope} request={rpc}
         l={key=>init.projectLabels?.[key] || init.labels[key] || key} />
       <Card><VStack gap={3}>

@@ -1,4 +1,4 @@
-import { ArrowLeft, Plus, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, Plus, Settings2, Sparkles, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -15,14 +15,15 @@ interface WorkerSettingsPanelProps {
   onClose?: () => void;
   visible?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
+  onDetailChange?: (detail: boolean) => void;
 }
 
 type Worker = { id: string; name: string; kind: string; current_version: number; shared: boolean; can_manage: boolean;
   is_owner?:boolean; can_read_source?:boolean; project_id?:string | null; project_name?:string | null; project_version?:number | null };
 type Job = { id: string; worker_id: string; enabled: boolean; kind: string; last_error: string | null; admin_paused: boolean };
 
-export function WorkerSettingsPanel({ workspaceId, onManageAIAccount, onClose, onDirtyChange, visible = true }: WorkerSettingsPanelProps) {
-  const { t } = useTranslation();
+export function WorkerSettingsPanel({ workspaceId, onManageAIAccount, onClose, onDirtyChange, onDetailChange, visible = true }: WorkerSettingsPanelProps) {
+  const { t, i18n } = useTranslation();
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [resolvedWorkspace, setResolvedWorkspace] = useState('');
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -36,6 +37,10 @@ export function WorkerSettingsPanel({ workspaceId, onManageAIAccount, onClose, o
   const [view, setView] = useState<'overview' | 'studio' | 'admin'>('overview');
   const [editor, setEditor] = useState<{ workerId?: string; revision: number }>();
   const editorDirty = useRef(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const workerList = useRef<HTMLElement>(null);
+  const previousView = useRef(view);
+  const lastWorker = useRef<string>();
   const openEditor = (workerId?: string, reset = false) => {
     if (!workerId && creationAccess !== 'allowed' && (!editor || reset)) return;
     if (!editor || editor.workerId !== workerId || reset) {
@@ -48,8 +53,22 @@ export function WorkerSettingsPanel({ workspaceId, onManageAIAccount, onClose, o
     setView('studio');
   };
 
-  const refresh = useCallback(async (signal?: AbortSignal) => {
-    setState('loading');
+  useEffect(() => { onDetailChange?.(view === 'studio'); }, [view, onDetailChange]);
+  useEffect(() => {
+    const previous = previousView.current;
+
+    previousView.current = view;
+    if (view === 'studio' && previous !== 'studio') heading.current?.focus();
+    if (view === 'overview' && previous === 'studio') {
+      const button = Array.from(workerList.current?.querySelectorAll<HTMLButtonElement>('[data-worker-id]') ?? [])
+        .find(item => item.dataset.workerId === lastWorker.current);
+
+      (button ?? heading.current)?.focus();
+    }
+  }, [view]);
+
+  const refresh = useCallback(async (signal?: AbortSignal, background = false) => {
+    if (!background) setState('loading');
     try {
       const [definitions, scheduled] = await Promise.all([
         agentApi<Worker[]>(workspaceId, 'workers/definitions', 'GET', undefined, signal),
@@ -73,7 +92,7 @@ export function WorkerSettingsPanel({ workspaceId, onManageAIAccount, onClose, o
     return () => { controller.abort(); window.removeEventListener('focus', onFocus); };
   }, [refresh]);
   useEffect(() => {
-    if (view === 'overview' && editor) void refresh();
+    if (view === 'overview' && editor) void refresh(undefined, true);
   }, [view, editor, refresh]);
   useEffect(() => {
     if (!visible) return;
@@ -120,17 +139,21 @@ export function WorkerSettingsPanel({ workspaceId, onManageAIAccount, onClose, o
     return [{...worker,name:worker.project_name ?? worker.name,kind:'project',
       current_version:worker.project_version ?? worker.current_version}];
   });
+  const selectedWorker = resolvedWorkspace === workspaceId
+    ? workers.find(worker => worker.id === editor?.workerId) : undefined;
 
   return (
     <div className='flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden' data-testid='worker-settings-panel'>
       <header className='border-b border-border-primary px-4 pb-4 pt-5 md:px-8 md:pt-6'>
+        <div className='mx-auto w-full max-w-[90rem]'>
         {view !== 'overview' && <Button variant='ghost' size='sm' className='mb-3 -ms-2'
           onClick={() => setView('overview')}>
           <ArrowLeft aria-hidden='true' className='h-4 w-4 rtl:rotate-180' /> {t('workerSettings.backToWorkers')}
         </Button>}
         <div className='flex flex-wrap items-start justify-between gap-4'>
           <div className='min-w-0'>
-            <h2 className='text-2xl font-semibold text-text-primary'>
+            <h2 id='worker-settings-title' ref={heading} tabIndex={-1}
+              className='text-2xl font-semibold text-text-primary outline-none md:text-3xl'>
               {view === 'overview' ? t('workerSettings.title') : view === 'admin' ? t('workerSettings.adminTab')
                 : editor?.workerId ? t('workerSettings.detailTitle', {
                   name: workers.find(worker => worker.id === editor.workerId)?.project_name ??
@@ -150,9 +173,21 @@ export function WorkerSettingsPanel({ workspaceId, onManageAIAccount, onClose, o
                 <Plus aria-hidden='true' className='h-4 w-4' /> {t('workerSettings.createWorker')}
               </Button>
             </>}
-            {onClose && <Button variant='ghost' size='icon' className='hidden md:inline-flex'
+            {onClose && <Button variant='ghost' size='icon' className={view === 'studio' ? 'inline-flex' : 'hidden md:inline-flex'}
               aria-label={t('workerSettings.closeSettings')} onClick={onClose}><X aria-hidden='true' className='h-4 w-4' /></Button>}
           </div>
+        </div>
+        {view === 'studio' && selectedWorker && <dl className='mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm text-text-secondary'>
+          <div className='flex gap-2'><dt>{t('workerSettings.type')}</dt>
+            <dd className='font-medium text-text-primary'>{t(selectedWorker.project_id ? 'workerProjects.project' : `workerPlatform.${selectedWorker.kind}`)}</dd></div>
+          <div className='flex gap-2'><dt>{t('workerSettings.version')}</dt>
+            <dd className='font-medium text-text-primary'>
+              {new Intl.NumberFormat(i18n?.language || 'en').format(selectedWorker.project_version ?? selectedWorker.current_version)}
+            </dd></div>
+          <div className='flex gap-2'><dt>{t('workerSettings.access')}</dt>
+            <dd className='font-medium text-text-primary'>{t((selectedWorker.is_owner ?? selectedWorker.can_manage)
+              ? 'workerSettings.owner' : selectedWorker.can_manage ? 'workerProjects.memberManage' : 'workerSettings.sharedWithYou')}</dd></div>
+        </dl>}
         </div>
       </header>
       {creationAccess === 'denied' && <p role='status' className='px-4 py-2 text-sm text-text-secondary md:px-8'>{t('workerCreation.denied')}</p>}
@@ -160,7 +195,7 @@ export function WorkerSettingsPanel({ workspaceId, onManageAIAccount, onClose, o
         {t('workerCreation.loadError')} <Button variant='outline' size='sm' onClick={() => setCreationRevision(n => n + 1)}>{t('workerPlatform.retry')}</Button>
       </div>}
       <div className='flex min-h-0 flex-1 flex-col'>
-        {view === 'overview' && <section className='appflowy-scroller h-full overflow-y-auto px-4 py-6 md:px-8'>
+        {view === 'overview' && <section ref={workerList} className='appflowy-scroller h-full overflow-y-auto px-4 py-6 md:px-8'>
           <div className='mx-auto flex w-full max-w-[90rem] flex-col gap-7'>
           <SettingsSection title={t('workerSettings.myWorkers')}>
             <p className='text-sm text-text-secondary'>{t('workerSettings.listDescription')}</p>
@@ -193,7 +228,9 @@ export function WorkerSettingsPanel({ workspaceId, onManageAIAccount, onClose, o
                     {t((worker.is_owner ?? worker.can_manage) ? 'workerSettings.owner' : worker.can_manage ? 'workerProjects.memberManage' : 'workerSettings.sharedWithYou')}
                   </td>
                   <td className='px-3 py-3 max-md:self-end max-md:px-0 max-md:py-1'><Button variant='ghost' size='sm'
-                    onClick={() => openEditor(worker.id)} aria-label={t(worker.can_manage && worker.can_read_source!==false ? 'workerSettings.manageWorker' : 'workerProjects.openWorker', { name: worker.name })}>
+                    data-worker-id={worker.id} onClick={() => { lastWorker.current = worker.id; openEditor(worker.id); }}
+                    aria-label={t(worker.can_manage && worker.can_read_source!==false ? 'workerSettings.manageWorker' : 'workerProjects.openWorker', { name: worker.name })}>
+                    {worker.can_manage && worker.can_read_source!==false && <Settings2 aria-hidden='true' className='h-4 w-4' />}
                     {t(worker.can_manage && worker.can_read_source!==false ? 'workerSettings.settings' : 'workerProjects.openConnection')}
                   </Button></td>
                 </tr>)}</tbody>

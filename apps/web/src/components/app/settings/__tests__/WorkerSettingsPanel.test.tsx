@@ -116,6 +116,22 @@ test('opens worker settings in place and retains drafts when returning to the li
   expect(screen.queryByRole('button', { name: 'workerSettings.adminTab' })).toBeNull();
 });
 
+test('opens a dedicated worker page with its details and restores list focus', async () => {
+  const onDetailChange = jest.fn();
+
+  render(<WorkerSettingsPanel workspaceId='ws' onManageAIAccount={jest.fn()} onDetailChange={onDetailChange} />);
+  fireEvent.click(await screen.findByRole('button', { name:'workerSettings.manageWorker' }));
+  const heading = screen.getByRole('heading', { name:'workerSettings.detailTitle' });
+
+  expect(document.activeElement).toBe(heading);
+  expect(screen.getByText('workerSettings.version')).toBeTruthy();
+  expect(screen.getByText('2')).toBeTruthy();
+  expect(onDetailChange).toHaveBeenLastCalledWith(true);
+  fireEvent.click(screen.getByRole('button', { name:'workerSettings.backToWorkers' }));
+  expect(onDetailChange).toHaveBeenLastCalledWith(false);
+  expect(document.activeElement).toBe(screen.getByRole('button', { name:'workerSettings.manageWorker' }));
+});
+
 test('only owners get workspace controls and replacing a dirty editor requires consent', async () => {
   const implementation = api.getMockImplementation()!;
 

@@ -37,7 +37,11 @@ body { font-family: Peyda, var(--font-family-body, sans-serif); color: var(--col
   --border-primary: var(--color-border);
 }
 
-.worker-studio-settings { max-width: 90rem; }
+.worker-studio-settings {
+  max-width: 90rem;
+  box-sizing: border-box;
+  padding: 1rem clamp(1rem, 2.5vw, 2rem) 2rem;
+}
 .worker-studio-editor-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
 .worker-studio-source-card { min-width: 0; }
 .worker-studio-settings .worker-source textarea { min-height: 24rem; }
@@ -67,6 +71,10 @@ body { font-family: Peyda, var(--font-family-body, sans-serif); color: var(--col
 }
 .worker-section-action { margin-inline-start: auto; align-self: center; }
 .worker-studio-settings section[id^='worker-'] { scroll-margin-block-start: 5rem; }
+.worker-studio-settings section[id^='worker-'] + section[id^='worker-'] {
+  border-block-start: 1px solid var(--color-border);
+  padding-block-start: 1.5rem;
+}
 .worker-studio-settings button.astryx-button { align-self: flex-start; }
 .worker-studio-settings .astryx-collapsible-trigger { min-height: 44px; }
 @media (max-width: 600px) {

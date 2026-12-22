@@ -9,7 +9,7 @@ const databaseId = '66666666-6666-4666-8666-666666666666';
 const deliveryId = '88888888-8888-4888-8888-888888888888';
 const jobId = '99999999-9999-4999-8999-999999999999';
 
-async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark', sharing?:'owner'|'connect',legacySecrets=false,customOAuth=false,definitionFailure=false,rateLimited=false,managedFixture=false,typeChangeFixture=false,removalFixture=false) {
+async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark', sharing?:'owner'|'connect',legacySecrets=false,customOAuth=false,definitionFailure=false,rateLimited=false,managedFixture=false,typeChangeFixture=false,removalFixture=false,shell=false) {
   const projectRequests:Array<{path:string;body:unknown}> = [];
   const syncRequests:Array<{path:string;body:unknown}> = [];
   const sharingRequests:Array<{path:string;body:unknown}> = [];
@@ -211,10 +211,44 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
     if (path === 'workers/workspace-admin/creation-access') body = { restricted:false, revision:0, userIds:[], members:[] };
     await route.fulfill({ json:body });
   });
-  await page.goto('/worker-settings-test-host?lang=' + language + '&mode=' + mode,{waitUntil:'commit'});
+  await page.goto('/worker-settings-test-host?lang=' + language + '&mode=' + mode + (shell ? '&shell=1' : ''),{waitUntil:'commit'});
     return { projectRequests,syncRequests,sharingRequests,secretRequests,oauthRequests,managedRequests,
     completeOAuth:()=>{connected=true;} };
 }
+
+for (const scenario of [
+  {language:'en' as const, mode:'light' as const, width:1280, height:800, menu:'Workers', settings:'Settings for Alpha', back:'Back to workers'},
+  {language:'fa' as const, mode:'dark' as const, width:390, height:800, menu:'ورکرها', settings:'تنظیمات Alpha', back:'بازگشت به ورکرها'},
+]) test('opens a full settings page for a worker in ' + scenario.language, async ({page}, testInfo)=>{
+  test.setTimeout(300000);
+
+  await page.setViewportSize({width:scenario.width,height:scenario.height});
+  await openSettings(page,scenario.language,scenario.mode,undefined,false,false,false,false,false,false,false,true);
+  await page.getByTestId('settings-menu-workers').click({timeout:180000});
+  await expect(page.locator('html')).toHaveAttribute('dir',scenario.language==='fa' ? 'rtl' : 'ltr');
+  await page.getByRole('button',{name:scenario.settings}).click({timeout:60000});
+
+  const dialog=page.getByTestId('settings-dialog');
+
+  await expect(dialog).toHaveClass(/!h-\[100dvh\]/);
+  await expect(page.getByTestId('settings-menu-workers')).toBeHidden();
+
+  const bounds=await dialog.boundingBox();
+
+  expect(bounds?.width).toBeGreaterThanOrEqual(scenario.width-1);
+  expect(bounds?.height).toBeGreaterThanOrEqual(scenario.height-1);
+
+  const frame=page.frameLocator('iframe:visible');
+
+  await expect(frame.getByRole('textbox',{name:scenario.language==='fa' ? 'نام ورکر' : 'Worker name'}))
+    .toHaveValue('Alpha',{timeout:60000});
+  await expect(frame.getByRole('heading',{name:scenario.language==='fa' ? 'اجرا و کارها' : 'Execution and jobs'})).toBeAttached();
+  await page.screenshot({path:testInfo.outputPath('worker-full-page-' + scenario.language + '.png')});
+  await page.getByRole('button',{name:scenario.back}).click();
+  if (scenario.width>768) await expect(page.getByTestId('settings-menu-workers')).toBeVisible();
+  else await expect(page.getByRole('button',{name:'تنظیمات',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:scenario.settings})).toBeFocused();
+});
 
 test('retries a failed worker load without exposing an empty editor', async ({page}) => {
   await openSettings(page,'en','light',undefined,false,false,true);

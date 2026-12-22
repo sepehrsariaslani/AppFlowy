@@ -56,6 +56,14 @@ jest.mock('@/components/app/settings/AccountAppPanel', () => ({
 jest.mock('@/components/app/settings/ProfilePanel', () => ({ ProfilePanel: () => null }));
 jest.mock('@/components/app/settings/MembersPanel', () => ({ MembersPanel: () => null }));
 jest.mock('@/components/app/settings/ManageDataPanel', () => ({ ManageDataPanel: () => null }));
+jest.mock('@/components/app/settings/WorkerSettingsPanel', () => ({
+  WorkerSettingsPanel: ({ onDetailChange }: { onDetailChange: (detail: boolean) => void }) => (
+    <div data-testid='worker-settings-panel'>
+      <button onClick={() => onDetailChange(true)}>Open worker settings</button>
+      <button onClick={() => onDetailChange(false)}>Back to workers</button>
+    </div>
+  ),
+}));
 // Settings only owns the menu entry and the lazy slot; the panel has its own tests.
 jest.mock('@/components/app/settings/mcp/McpPanel', () => ({
   __esModule: true,
@@ -116,11 +124,12 @@ describe('Settings AI apps entry', () => {
 
     expect(screen.getByTestId('worker-settings-panel')).toBeTruthy();
 
-    const studioLink = screen.getByRole('link', { name: 'workerSettings.openStudio' });
-
-    expect(studioLink.getAttribute('href')).toBe('/app/workspace-1?agents=agents&workerStudio=1');
-    expect(studioLink.getAttribute('target')).toBe('_blank');
-    expect(studioLink.getAttribute('rel')).toBe('noopener noreferrer');
+    fireEvent.click(screen.getByRole('button', { name: 'Open worker settings' }));
+    expect(screen.getByTestId('settings-dialog').className).toContain('!h-[100dvh]');
+    expect(screen.queryByRole('button', { name: 'settings.accountPage.menuLabelAccountApp' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to workers' }));
+    expect(screen.getByTestId('settings-menu-workers')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'settings.accountPage.menuLabelAccountApp' })).toBeTruthy();
   });
 
   it('supports a direct Settings link to Worker Studio management', () => {

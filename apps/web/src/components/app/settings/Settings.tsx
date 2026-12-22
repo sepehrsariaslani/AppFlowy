@@ -52,6 +52,8 @@ export function SettingsDialog({ open, onClose, onRequestOpen }: SettingsDialogP
   const [selectedItem, setSelectedItem] = useState<SettingMenuItem>(SettingMenuItem.ACCOUNT);
   const [mobileMenu, setMobileMenu] = useState(true);
   const [workersVisited, setWorkersVisited] = useState(false);
+  const [workerDetail, setWorkerDetail] = useState(false);
+  const workerPage = selectedItem === SettingMenuItem.WORKERS && workerDetail;
   const workerDraftDirty = useRef(false);
   const requestClose = useCallback(() => {
     if (workerDraftDirty.current && !window.confirm(t('workerSettings.closeDraftNotice'))) return false;
@@ -61,7 +63,7 @@ export function SettingsDialog({ open, onClose, onRequestOpen }: SettingsDialogP
   }, [onClose, t]);
 
   useEffect(() => {
-    if (!open) { setMobileMenu(true); setWorkersVisited(false); workerDraftDirty.current = false; }
+    if (!open) { setMobileMenu(true); setWorkersVisited(false); setWorkerDetail(false); workerDraftDirty.current = false; }
     else if (selectedItem === SettingMenuItem.WORKERS) setWorkersVisited(true);
   }, [open, selectedItem]);
 
@@ -126,8 +128,12 @@ export function SettingsDialog({ open, onClose, onRequestOpen }: SettingsDialogP
   return (
     <Dialog
       maxWidth={false}
+      fullScreen={workerPage}
+      aria-labelledby={workerPage ? 'worker-settings-title' : undefined}
       classes={{
-        paper: selectedItem === SettingMenuItem.WORKERS
+        paper: workerPage
+          ? '!m-0 !h-[100dvh] !max-h-[100dvh] !w-screen !max-w-full !rounded-none flex flex-col overflow-hidden bg-surface-primary'
+          : selectedItem === SettingMenuItem.WORKERS
           ? '!m-0 !h-[94dvh] !max-h-[94dvh] !w-[min(96vw,1600px)] !max-w-[min(96vw,1600px)] max-md:!h-[100dvh] max-md:!max-h-[100dvh] max-md:!w-screen max-md:!max-w-full max-md:!rounded-none flex flex-row overflow-hidden bg-surface-primary'
           : '!m-0 !h-[min(760px,92vh)] !max-h-[92vh] !w-[min(1120px,96vw)] !max-w-[96vw] max-md:!h-[100dvh] max-md:!max-h-[100dvh] max-md:!w-screen max-md:!max-w-full max-md:!rounded-none flex flex-row overflow-hidden bg-surface-primary',
       }}
@@ -135,7 +141,7 @@ export function SettingsDialog({ open, onClose, onRequestOpen }: SettingsDialogP
       onClose={requestClose}
       PaperProps={{ 'data-testid': 'settings-dialog' }}
     >
-      <div className={mobileMenu ? 'flex min-h-0 shrink-0 flex-col max-md:flex-1 md:flex' : 'hidden min-h-0 shrink-0 flex-col md:flex'}>
+      {!workerPage && <div className={mobileMenu ? 'flex min-h-0 shrink-0 flex-col max-md:flex-1 md:flex' : 'hidden min-h-0 shrink-0 flex-col md:flex'}>
         <div className='flex items-center justify-between border-b border-border-primary px-4 py-3 md:hidden'>
           <h2 className='font-semibold text-text-primary'>{t('workerSettings.settingsMenu')}</h2>
           <Button variant='ghost' size='icon' aria-label={t('workerSettings.closeSettings')} onClick={requestClose}><X className='h-5 w-5' /></Button>
@@ -147,14 +153,14 @@ export function SettingsDialog({ open, onClose, onRequestOpen }: SettingsDialogP
           showAiApps={showAiApps}
           aiAppsPendingRequests={aiAppsPendingRequests}
         />
-      </div>
+      </div>}
       <div className={mobileMenu ? 'hidden min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:flex' : 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden'}>
-        <div className='flex items-center justify-between border-b border-border-primary px-3 py-2 md:hidden'>
+        {!workerPage && <div className='flex items-center justify-between border-b border-border-primary px-3 py-2 md:hidden'>
           <Button variant='ghost' size='sm' onClick={() => setMobileMenu(true)}>
             <ArrowLeft aria-hidden='true' className='h-4 w-4 rtl:rotate-180' /> {t('workerSettings.settingsMenu')}
           </Button>
           <Button variant='ghost' size='icon' aria-label={t('workerSettings.closeSettings')} onClick={requestClose}><X className='h-5 w-5' /></Button>
-        </div>
+        </div>}
         {selectedItem === SettingMenuItem.ACCOUNT && <AccountAppPanel />}
         {selectedItem === SettingMenuItem.PROFILE && <ProfilePanel />}
         {selectedItem === SettingMenuItem.MEMBERS && <MembersPanel />}
@@ -167,6 +173,7 @@ export function SettingsDialog({ open, onClose, onRequestOpen }: SettingsDialogP
               visible={selectedItem === SettingMenuItem.WORKERS}
               onClose={requestClose}
               onDirtyChange={dirty => { workerDraftDirty.current = dirty; }}
+              onDetailChange={setWorkerDetail}
               onManageAIAccount={() => { setSelectedItem(SettingMenuItem.CONNECTIONS); setMobileMenu(false); }}
             />
           </div>

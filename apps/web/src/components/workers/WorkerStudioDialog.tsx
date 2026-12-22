@@ -18,6 +18,7 @@ const labels = [
   'examples','loadExample','movieCarousel','diaryBook','imageMap','replaceDraftNotice',
   'loadingDefinitions','rateLimited','retryAfter','shareSource','shareSourceNotice','shareComponentNotice','aiConnectionRequired','aiReconnectRequired','aiModelsEmpty',
   'aiModelsUnavailable','aiModelsLoading','manageAIAccount','aiBudgetExhausted','usingAIAccount','retry','cancel','editorTab','executionTab','discardDraftNotice','workerName',
+  'settingsSectionDescription','executionSectionDescription','connectionsSectionDescription',
 ] as const;
 const studioErrorCodes = ['chatgpt_disconnected','provider_reconnect','model_unavailable','budget_exhausted','access_denied',
   'worker_creation_denied','webhook_secret_missing','worker_tool_input_invalid','worker_tool_output_invalid','worker_rate_limited'] as const;
@@ -226,6 +227,7 @@ async function studioRequest(workspace: string, operation: string, value: unknow
       if (!['plan','migrate','detach','recover','restore-plan','restore'].includes(String(v.action))) throw new Error();
       return call('managed/' + id(v.id) + '/' + String(v.action),'POST',v.data);
     }
+
     case 'syncStatus': return call('sync/' + id(v.id) + '/status');
     case 'syncCycles': return call('sync/' + id(v.id) + '/cycles');
     case 'syncPreview': return call('sync/' + id(v.id) + '/preview','POST',{version:v.version,bindings:v.bindings,input:v.input});
