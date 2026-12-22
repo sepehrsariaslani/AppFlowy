@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /usr/bin/docker --host unix:///run/hambaft-worker-docker/docker.sock "$@"

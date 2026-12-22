@@ -1,0 +1,27 @@
+[Unit]
+Description=Hambaft worker sandbox runner
+Requires=hambaft-worker-docker.service
+After=hambaft-worker-docker.service
+
+[Service]
+User=hambaft-worker
+Group=hambaft-worker
+EnvironmentFile=/etc/hambaft-worker/runner.env
+Environment=PATH=/opt/hambaft-worker-runner/bin:/usr/bin:/bin
+Environment=HOME=/nonexistent
+ExecStart=/usr/bin/node @RUNNER_ROOT@/runner/server.js
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=512M
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target

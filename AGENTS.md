@@ -37,7 +37,14 @@
 - Preserve existing Cloud authorization and API behavior. Keep the existing working admin console and its deployment; do not remove it or swap production until local web acceptance and an explicit deployment task.
 - Do not patch compiled Docker bundles. Build the local preview from `services/cloud-legacy/admin_frontend` and keep this direction and any operational blocker reflected in the execution plan and parity roadmap.
 
-## Local Mac web preview — port 8003
+## Production web releases — app.hambaft.ir
+
+- The user's delivery target is `https://app.hambaft.ir`. After completing web changes, build and publish the committed `main` version to this site, then verify the public site and the affected services. A Git push or a local preview alone does not publish the site.
+- Use the live deployment configuration in `/root/hambaft-deployment/cloud` and the release procedure in [the production runbook](doc/hambaft-production-deployment.fa.md). Back up configuration and affected data before migrations. Preserve the existing Cloud and console services and retain the previous web release for rollback.
+- Deploy the matching Agent image and required additive migrations when web changes depend on Agent APIs. Custom components require the private sandbox runner. Verify the runner and authorization before enabling it. Record any actual production blockers in the execution plan.
+- Keep release records and the parity roadmap current. Verify the remote `main` after pushing release records. Never publish uncommitted changes belonging to another session.
+
+## Optional local Mac web preview — port 8003
 - Use `http://127.0.0.1:8003` as the standard local preview for the main React web app in `apps/web`. The Vite dev server is the preferred mode so local source edits appear through HMR; `pnpm start` serves the latest built `dist` on the same port.
 - Keep Vite's `strictPort` enabled. If port 8003 is occupied, inspect the listener and its working directory before stopping anything; reuse the AppFlowy `apps/web` server when possible, and never silently move this preview to another port.
 - The Agent API remains on `127.0.0.1:8030` and is reached through the existing `/agent-api` proxy. Other independent services, including the admin console, keep their explicitly documented ports unless the user asks to consolidate them.

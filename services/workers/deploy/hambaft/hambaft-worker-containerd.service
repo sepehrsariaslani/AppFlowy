@@ -1,0 +1,17 @@
+[Unit]
+Description=Private containerd for Hambaft worker sandboxes
+After=network.target
+
+[Service]
+Type=notify
+RuntimeDirectory=hambaft-worker-containerd
+RuntimeDirectoryMode=0700
+ExecStart=/usr/bin/containerd --config=/etc/hambaft-worker/containerd.toml
+Restart=on-failure
+Delegate=yes
+KillMode=process
+TasksMax=infinity
+LimitNOFILE=1048576
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,23 @@
+[Unit]
+Description=Private Docker engine for Hambaft worker sandboxes
+Requires=hambaft-worker-containerd.service
+After=hambaft-worker-containerd.service
+
+[Service]
+Type=notify
+RuntimeDirectory=hambaft-worker-docker
+RuntimeDirectoryMode=0755
+ExecStartPre=/usr/sbin/ip link add name hambaft-worker0 type bridge
+ExecStartPre=/usr/sbin/ip address add 10.254.253.1/30 dev hambaft-worker0
+ExecStartPre=/usr/sbin/ip link set hambaft-worker0 up
+ExecStart=/usr/bin/dockerd --config-file=/etc/hambaft-worker/docker.json --data-root=/var/lib/hambaft-worker-docker --exec-root=/run/hambaft-worker-docker/exec --pidfile=/run/hambaft-worker-docker/docker.pid --host=unix:///run/hambaft-worker-docker/docker.sock --group=hambaft-worker --containerd=/run/hambaft-worker-containerd/containerd.sock --containerd-namespace=hambaft-worker --containerd-plugins-namespace=hambaft-worker-plugins --bridge=hambaft-worker0 --iptables=false --ip6tables=false --ip-forward=false --ip-masq=false --userland-proxy=false
+ExecStopPost=-/usr/sbin/ip link delete hambaft-worker0
+ExecReload=/bin/kill -s HUP $MAINPID
+Restart=on-failure
+Delegate=yes
+KillMode=process
+TasksMax=infinity
+LimitNOFILE=1048576
+
+[Install]
+WantedBy=multi-user.target

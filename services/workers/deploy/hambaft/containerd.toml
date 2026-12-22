@@ -1,0 +1,6 @@
+version = 3
+root = "/var/lib/hambaft-worker-containerd"
+state = "/run/hambaft-worker-containerd/state"
+disabled_plugins = ["io.containerd.cri.v1.runtime", "io.containerd.cri.v1.images"]
+[grpc]
+  address = "/run/hambaft-worker-containerd/containerd.sock"
