@@ -294,6 +294,28 @@ CREATE TABLE IF NOT EXISTS hambaft_workers.project_publish_events (
   PRIMARY KEY(project_id,version),
   FOREIGN KEY(project_id,version) REFERENCES hambaft_workers.project_versions(project_id,version) ON DELETE CASCADE
 );
+-- Older events did not record whether a publication was a restore.
+ALTER TABLE hambaft_workers.project_publish_events ADD COLUMN IF NOT EXISTS action text;
+ALTER TABLE hambaft_workers.project_publish_events ADD COLUMN IF NOT EXISTS restored_from_version integer;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='hambaft_workers.project_publish_events'::regclass
+    AND conname='project_publish_event_action') THEN
+    ALTER TABLE hambaft_workers.project_publish_events ADD CONSTRAINT project_publish_event_action CHECK (
+      CASE WHEN action IS NULL OR action='publish' THEN restored_from_version IS NULL
+        WHEN action='restore' THEN restored_from_version IS NOT NULL AND restored_from_version>0
+          AND restored_from_version<version
+        ELSE false END
+    ) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='hambaft_workers.project_publish_events'::regclass
+    AND conname='project_publish_event_restore_source') THEN
+    ALTER TABLE hambaft_workers.project_publish_events ADD CONSTRAINT project_publish_event_restore_source
+      FOREIGN KEY(project_id,restored_from_version)
+      REFERENCES hambaft_workers.project_versions(project_id,version) NOT VALID;
+  END IF;
+END;
+$$;
 
 CREATE TABLE IF NOT EXISTS hambaft_workers.worker_publication_events (
   id bigserial PRIMARY KEY, workspace_id uuid NOT NULL, worker_id uuid NOT NULL,

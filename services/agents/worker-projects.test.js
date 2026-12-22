@@ -102,6 +102,7 @@ test('publishes capabilities together, preserves IDs and restores compatible ver
   assert.deepEqual(f.builds,['tool','webhook']);
   assert.equal(f.state.events.length,1);
   assert.deepEqual(f.state.events[0].slice(0,6),[owner.workspace,first.id,null,owner.user,'session',1]);
+  assert.deepEqual(f.state.events[0].slice(7),['publish',null]);
   await assert.rejects(f.service.get(other,first.id),{code:'worker_missing'});
   const next=pkg(); next.manifest.name='CRM 2'; next.manifest.capabilities.page={kind:'customPage',entry:'page.tsx'};
   const second=await f.service.publish(owner,{...next,expectedVersion:1},first.id);
@@ -111,8 +112,13 @@ test('publishes capabilities together, preserves IDs and restores compatible ver
   assert.equal(f.state.events.length,2);
   await assert.rejects(f.service.publish(owner,{...next,expectedVersion:1},first.id),{code:'worker_conflict'});
   await assert.rejects(f.service.restore(owner,first.id,{version:1,expectedVersion:2}),{code:'worker_conflict'});
-  const restored=await f.service.restore(owner,first.id,{version:2,expectedVersion:2});
+  const restore={version:2,expectedVersion:2,idempotencyKey:'restore'};
+  const restored=await f.service.restore(owner,first.id,restore);
   assert.equal(restored.version,3);
+  assert.deepEqual(f.state.events[2].slice(7),['restore',2]);
+  assert.deepEqual(await f.service.restore(owner,first.id,restore),restored);
+  assert.equal(f.state.events.length,3);
+  await assert.rejects(f.service.restore(owner,first.id,{...restore,version:3}),/key conflict/);
   assert.equal((await f.service.get(owner,first.id,1)).manifest.name,'CRM');
 });
 

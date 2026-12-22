@@ -10,7 +10,8 @@ import { useState } from 'react';
 import { isPublicationPage, usePublicationPages } from './publication-pages';
 
 type Credential={id:string;name:string;created_at:string;expires_at:string;revoked_at:string|null};
-type Event={credential_id:string|null;actor_id:string;channel:'session'|'ci';version:number;digest:string;created_at:string};
+type Event={credential_id:string|null;actor_id:string;channel:'session'|'ci';version:number;digest:string;created_at:string;
+  action?:'publish'|'restore'|null;restored_from_version?:number|null};
 type Request=(operation:string,value?:unknown)=>Promise<unknown>;
 type Page={credentials:Credential[];events:Event[];nextCursor:string|null};
 const valid=(value:unknown):value is Page=>isPublicationPage(value) && Array.isArray(value.credentials);
@@ -110,6 +111,9 @@ export function PublishCredentials({id,version,language,request,onRestore,l}:{
             {data.credentials.find(item=>item.id===event.credential_id)?.name ?? event.credential_id}
           </bdi></>}
         </Text>
+        <Text type='supporting' color='secondary'>{event.action==='restore' && typeof event.restored_from_version==='number'
+          ? l('publishAuditActionRestore')+' · '+new Intl.NumberFormat(language).format(event.restored_from_version)
+          : l(event.action==='publish' ? 'publishAuditActionPublish' : 'publishAuditActionUnknown')}</Text>
         <Text type='supporting' color='secondary'>{l('publishActor')} · <bdi dir='ltr'>{event.actor_id}</bdi></Text>
         <Text type='supporting' color='secondary'><bdi dir='ltr'>{event.digest}</bdi></Text>
         {event.version<version && <Button variant='secondary'

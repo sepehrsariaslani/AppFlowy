@@ -74,6 +74,7 @@ const projectLabels = [
   'workerPublicationPublish','workerPublicationRestore','workerPublicationPrevious','workerPublicationActor',
   'publicationLoadMore','publicationMoreError',
   'publishAuditRestore','publishAuditRestoreNotice','publishAuditRestoreError','publishAuditRestored',
+  'publishAuditActionPublish','publishAuditActionRestore','publishAuditActionUnknown',
   'newProject','project','capability','projectNotice','projectListError','projectConflict','entryFile',
   'removeCapability','removeNotice','capabilityKey','newCapabilityKind','addCapability','invalidEdit',
   'sourceFile','sourceCode','newFile','addFile','visualEditor','advancedEditor',

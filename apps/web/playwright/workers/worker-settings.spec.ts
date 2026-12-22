@@ -231,7 +231,8 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
         body={revoked:true};
       } else {
         const event=(version:number,digest:string)=>({credential_id:null,actor_id:workerId,channel:'session',version,
-          digest:digest.repeat(64),created_at:'2026-12-22T00:00:00Z'});
+          digest:digest.repeat(64),created_at:'2026-12-22T00:00:00Z',
+          action:version===1 ? null : version===2 ? 'publish' : 'restore',restored_from_version:version>2 ? 1 : null});
         const older=url.searchParams.has('before');
 
         body={credentials:publishCredential ? [publishCredential] : [],
@@ -844,6 +845,9 @@ for (const locale of ['en','fa'] as const) test('restores a project release from
   }
   await expect(frame.getByText(fa ? 'انتشار انتخاب‌شده به‌عنوان نسخهٔ تازه منتشر شد.'
     : 'The selected release was published as a new version.')).toBeVisible();
+  await expect(frame.getByText(fa ? 'بازگردانی از نسخهٔ · ۱' : 'Restored from version · 1')).toBeVisible();
+  await frame.getByRole('button',{name:fa ? 'نمایش رویدادهای قدیمی‌تر' : 'Load older entries'}).click();
+  await expect(frame.getByText(fa ? 'نوع عملیات ثبت نشده است' : 'Action was not recorded')).toBeVisible();
   expect(projectRequests).toHaveLength(fa ? 2 : 1);
   expect(projectRequests[0].body).toMatchObject({version:1,expectedVersion:2});
   if (fa) expect(projectRequests[1].body).toEqual(projectRequests[0].body);

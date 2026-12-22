@@ -80,6 +80,13 @@ test('standalone publications and restores record authorized, idempotent history
       files,idempotencyKey:randomUUID(),
     };
     const project=await call(owner,['projects'],'POST',projectInput);
+    // Existing events from before action metadata remain unknown after repeated migration.
+    await pool.query(`UPDATE hambaft_workers.project_publish_events SET action=NULL,restored_from_version=NULL
+      WHERE project_id=$1`,[project.id]);
+    await pool.query(schema);await pool.query(schema);
+    const legacy=await call(owner,['projects',project.id,'publish-credentials'],'GET');
+    assert.equal(legacy.events[0].action,null);
+    assert.equal(legacy.events[0].restored_from_version,null);
     await assert.rejects(call(owner,['definitions',project.capabilities.lookup.id,'publications'],'GET'),
       {code:'worker_conflict'});
     await call(owner,['projects',project.id],'PUT',{...projectInput,manifest:{...projectInput.manifest,name:'Project 2'},
@@ -91,6 +98,12 @@ test('standalone publications and restores record authorized, idempotent history
     await assert.rejects(call(viewer,['projects',project.id,'restore'],'POST',restore));
     await assert.rejects(call(owner,['projects',project.id,'restore'],'POST',{...restore,version:2}),
       {code:'worker_conflict'});
+    // Version 3 contains the same package as version 1, but has a different restore source.
+    await assert.rejects(call(owner,['projects',project.id,'restore'],'POST',{...restore,version:3}),
+      {code:'worker_conflict'});
+    await assert.rejects(call(owner,['projects',project.id],'PUT',{
+      ...projectInput,expectedVersion:2,idempotencyKey:restore.idempotencyKey,
+    }),{code:'worker_conflict'});
     await assert.rejects(call(owner,['projects',project.id,'restore'],'POST',{...restore,idempotencyKey:randomUUID()}),
       {code:'worker_conflict'});
     assert.equal((await call(owner,['projects',project.id],'GET')).manifest.name,'Project');
@@ -109,6 +122,18 @@ test('standalone publications and restores record authorized, idempotent history
     assert.equal(projectLast.nextCursor,null);
     assert.deepEqual([...projectPage.events,...projectLast.events].map(e=>e.version),
       Array.from({length:53},(_,index)=>53-index));
+    assert.deepEqual(projectLast.events.map(e=>[e.version,e.action,e.restored_from_version]),[
+      [3,'restore',1],[2,'publish',null],[1,null,null],
+    ]);
+    await assert.rejects(pool.query(`UPDATE hambaft_workers.project_publish_events SET action='unknown'
+      WHERE project_id=$1 AND version=3`,[project.id]),{code:'23514'});
+    await pool.query(`INSERT INTO hambaft_workers.project_versions(project_id,version,manifest,files,capabilities)
+      SELECT project_id,99,manifest,files,capabilities FROM hambaft_workers.project_versions
+      WHERE project_id=$1 AND version=1`,[project.id]);
+    await assert.rejects(pool.query(`INSERT INTO hambaft_workers.project_publish_events
+      (workspace_id,project_id,actor_id,channel,version,digest,action,restored_from_version)
+      VALUES($1,$2,$3,'session',99,$4,'restore',98)`,[owner.workspace,project.id,owner.user,first.digest]),
+    {code:'23503'});
     await assert.rejects(call(owner,projectPath,'GET',{before:'2147483648'}),{code:'invalid_worker'});
     await assert.rejects(call(viewer,projectPath,'GET',{before:projectPage.nextCursor}));
     await pool.query(`INSERT INTO hambaft_workers.workspace_policy(workspace_id,enabled,updated_by)

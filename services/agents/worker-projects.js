@@ -66,14 +66,15 @@ export function makeWorkerProjects({ pool, policy, sharing, runner, build:buildW
     const { pkg } = await compile(p,input);
     return { digest:hash(JSON.stringify(pkg)), capabilities:Object.keys(pkg.manifest.capabilities) };
   }
-  async function publish(p,input,id,hooks) {
+  async function publish(p,input,id,hooks,restoredFrom) {
     const pkg = projectValue(input);
     if (id) {
       const project=await sharing.projectAccess(p,id);
       if (!project.can_manage) throw new Problem(403,'worker_denied');
       version(input.expectedVersion);
     } else await policy.requireCreate(p);
-    const operation = { id:id ?? null, expectedVersion:input.expectedVersion ?? null, package:pkg };
+    const operation = { id:id ?? null, expectedVersion:input.expectedVersion ?? null, package:pkg,
+      ...(restoredFrom===undefined ? {} : {restoredFrom}) };
     // A completed retry can return before compiling every capability again.
     if (input.idempotencyKey !== undefined) {
       if (hooks) await hooks.revalidate();
@@ -155,8 +156,10 @@ export function makeWorkerProjects({ pool, policy, sharing, runner, build:buildW
       const result = { id:projectId, version:number, capabilities };
       await rememberOperation(client,p,'project-publish',input.idempotencyKey,prior,result);
       await client.query(`INSERT INTO hambaft_workers.project_publish_events
-        (workspace_id,project_id,credential_id,actor_id,channel,version,digest) VALUES($1,$2,$3,$4,$5,$6,$7)`,
-      [p.workspace,projectId,hooks?.credentialId ?? null,p.user,hooks ? 'ci' : 'session',number,hash(JSON.stringify(pkg))]);
+        (workspace_id,project_id,credential_id,actor_id,channel,version,digest,action,restored_from_version)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [p.workspace,projectId,hooks?.credentialId ?? null,p.user,hooks ? 'ci' : 'session',number,hash(JSON.stringify(pkg)),
+        restoredFrom===undefined ? 'publish' : 'restore',restoredFrom ?? null]);
       await client.query('COMMIT');
       return result;
     } catch (error) {
@@ -167,9 +170,10 @@ export function makeWorkerProjects({ pool, policy, sharing, runner, build:buildW
   async function restore(p,id,input) {
     const project=await sharing.projectAccess(p,id);
     if (!project.can_manage) throw new Problem(403,'worker_denied');
-    const saved = await snapshot(p,id,version(input.version),false);
+    const sourceVersion=version(input.version);
+    const saved = await snapshot(p,id,sourceVersion,false);
     return publish(p,{ manifest:saved.manifest, files:saved.files, expectedVersion:input.expectedVersion,
-      idempotencyKey:input.idempotencyKey },id);
+      idempotencyKey:input.idempotencyKey },id,undefined,sourceVersion);
   }
   return { get, list, summary, build, publish, restore };
 }

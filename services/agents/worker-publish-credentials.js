@@ -21,7 +21,7 @@ export function makeWorkerPublishCredentials({pool,auth,policy,sharing,projects}
     const credentials=(await pool.query(`SELECT id,name,user_id,created_at,expires_at,revoked_at
       FROM hambaft_workers.project_publish_credentials WHERE workspace_id=$1 AND project_id=$2
       ORDER BY (revoked_at IS NULL AND expires_at>now()) DESC,created_at DESC LIMIT 100`,[p.workspace,id])).rows;
-    const rows=(await pool.query(`SELECT credential_id,actor_id,channel,version,digest,created_at
+    const rows=(await pool.query(`SELECT credential_id,actor_id,channel,version,digest,created_at,action,restored_from_version
       FROM hambaft_workers.project_publish_events WHERE workspace_id=$1 AND project_id=$2
       AND ($3::integer IS NULL OR version<$3::integer)
       ORDER BY version DESC LIMIT ${PUBLICATION_PAGE_SIZE+1}`,[p.workspace,id,before])).rows;
