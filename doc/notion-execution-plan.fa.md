@@ -7868,3 +7868,9 @@ flutter build macos --debug
 - فایل‌های `apps/web/src/components/workers/{CustomBlockBuilder.tsx,CustomBlockBuilderContext.tsx,CustomBlockBuilderProvider.tsx,CustomPageBuilder.tsx,WorkerPicker.tsx}`، `apps/web/src/components/app/MainLayout.tsx`، `apps/web/src/components/database/components/{tabs/AddViewButton.tsx,database-row/RowPageSections.tsx}`، `apps/web/src/components/editor/components/panels/{PanelsContext.tsx,slash-panel/SlashPanel.tsx,slash-panel/slash-menu-options.ts}`، `apps/web/src/components/editor/subpage/create-subpage.ts` و ترجمه‌های `apps/web/src/@types/translations/{en,fa}.json` تغییر کردند.
 - آزمون‌های مرتبط در `apps/web/src/components/{database/components/tabs/__tests__/AddViewButton.test.tsx,editor/components/panels/__tests__/panel-triggers.test.tsx,editor/components/panels/slash-panel/__tests__/SlashPanel.creation.test.tsx,editor/subpage/__tests__/create-subpage.test.ts,workers/__tests__/CustomBlockBuilder.test.tsx}` و `apps/web/playwright/workers/{custom-block-builder-harness.tsx,custom-block-builder.spec.ts}` قرار دارند. ۸۷ آزمون واحد و ۴ آزمون Chromium با پاسخ آزمایشی موفق بودند. آزمون محدود ESLint بدون اطلاعات نوع اجرا شد.
 - گام بعد انتشار وب و بررسی ورود عمومی است. ساخت و انتشار با حساب واقعی و پایگاه مجاز هنوز نیازمند پذیرش کاربر است.
+
+### نتیجهٔ انتشار پنل نما و صفحه
+
+نسخهٔ `9b081881021e66350e85921391f60ca4b4e7fac9` با خروجی `/srv/hambaft/web-main-9b081881021e` روی https://app.hambaft.ir فعال شد. پشتیبان تنظیم وب در `/root/.local/state/hambaft/release-9b081881021e/backup` است. وب قبلی برای بازگشت حفظ شد. تصویر Agent و پایگاه تغییر نکردند.
+
+ساخت کامل وب با خروج صفر پایان یافت. ورودی‌های عمومی وب، استودیو و ویرایشگرها با خروجی انتشار تطبیق داشتند. ورود عمومی در Chromium بدون خطای صفحه باز شد و سلامت Agent پاسخ ۲۰۰ داد. ساخت و درج با حساب واقعی و پایگاه مجاز همچنان نیازمند آزمون است.
