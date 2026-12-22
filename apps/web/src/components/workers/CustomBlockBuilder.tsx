@@ -8,7 +8,7 @@ export function CustomBlockBuilder({ target, onClose, elevated, onDirtyChange }:
   const view = target.kind === 'customView' ? target : undefined;
 
   return <WorkerPicker open presentation='panel' elevated={elevated} onClose={onClose} onDirtyChange={onDirtyChange} workspaceId={target.workspaceId}
-    kind={view ? 'customView' : 'customBlock'} placement={view?.placement}
+    kind={view ? 'customView' : 'customBlock'} placement={view?.placement} ownerPageId={target.pageId} instanceId={target.instanceId}
     targetType={view ? 'database' : 'page'} targetId={view?.targetId ?? target.pageId}
     rowId={view?.rowId} onCreated={target.onCreated} />;
 }

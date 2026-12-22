@@ -484,6 +484,32 @@ test('publishes a project and runs the selected named capability', async ({ page
   expect(projectRequests[1]).toMatchObject({path:'workers/run/' + webhookId,body:{version:1}});
 });
 
+for (const locale of ['en','fa'] as const) test('explains unavailable worker builds and preserves the draft in '+locale,async({page})=>{
+  test.setTimeout(420_000);
+  const fa=locale==='fa';
+  const {syncRequests}=await openSettings(page,locale,fa ? 'dark' : 'light');
+  let fail=true;
+
+  await page.route('**/agent-api/**/workers/definitions',async route=>{
+    if (fail && route.request().method()==='POST') {
+      fail=false;
+      await route.fulfill({status:503,json:{error:'worker_runner_unavailable'}});
+    } else await route.fallback();
+  });
+  await page.getByRole('button',{name:fa ? 'ساخت ورکر' : 'Create worker'}).click({timeout:240000});
+  const frame=page.frameLocator(fa ? 'iframe[title="استودیوی ورکر"]:visible' : 'iframe[title="Worker Studio"]:visible');
+  const name=frame.getByRole('textbox',{name:fa ? 'نام ورکر' : 'Worker name'});
+
+  await name.fill('Draft worker');
+  await frame.getByRole('button',{name:fa ? 'انتشار نسخه' : 'Publish version'}).click();
+  await expect(frame.getByText(fa ? /سرویس ساخت و اجرای ورکر در دسترس نیست/ : /The worker build and execution service is unavailable/).first()).toBeVisible();
+  await expect(name).toHaveValue('Draft worker');
+  expect(syncRequests).toHaveLength(0);
+  await frame.getByRole('button',{name:fa ? 'انتشار نسخه' : 'Publish version'}).click();
+  await expect.poll(()=>syncRequests.length).toBe(1);
+  expect(syncRequests[0].body).toMatchObject({manifest:{name:'Draft worker'}});
+});
+
 test('configures paginated sync and previews or resets from settings', async ({page})=>{
   test.setTimeout(180_000);
   const {syncRequests}=await openSettings(page,'en','light');

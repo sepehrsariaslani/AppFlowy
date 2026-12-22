@@ -1,5 +1,6 @@
 import { ActionBarMorePrimitive, ActionBarPrimitive, AssistantRuntimeProvider, ComposerPrimitive, ThreadPrimitive, useExternalStoreRuntime, type AssistantRuntime, type ThreadMessageLike } from '@assistant-ui/react';
 import { ArrowDown, ArrowUp, Check as CheckIcon, ChevronDown, Copy, Download, ExternalLink, Link2, Loader2, MoreHorizontal, Paperclip, Pencil, Plus, RotateCcw, Share2, Sparkles, Square, ThumbsDown, ThumbsUp, Volume2, X } from 'lucide-react';
+import { v4 as uuid } from 'uuid';
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 
 import { ReactComponent as AIChatMark } from '@/assets/icons/ai_chat.svg';
@@ -994,22 +995,39 @@ function ToolActivity({ event, result, completed }: { event: RunEvent; result?: 
   </details>;
 }
 
-function ChatPanel({ workspace, userId, id, compact = false, onNavigate }: {
+type BuilderChat = {
+  pageId: string; kind: 'customBlock' | 'customView'; placement: 'block' | 'view' | 'row';
+  package?: unknown; onPackage: (value: unknown) => void; intro: string;
+};
+
+export function ComponentBuilderChat({ workspace, builder }: { workspace: string; builder: BuilderChat }) {
+  const user = useCurrentUserOptional();
+
+  return <ChatPanel workspace={workspace} userId={user?.uuid ?? user?.uid ?? ''} compact builder={builder} />;
+}
+
+function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder }: {
   workspace: string;
   userId: string;
   id?: string;
   compact?: boolean;
   onNavigate?: (area?: Area, id?: string) => void;
+  builder?: BuilderChat;
 }) {
   const { t, i18n } = useTranslation();
   const { go } = useAgentNav();
   const navigate = onNavigate ?? go;
   const [revision,setRevision] = useState(0);
+  const [createdId,setCreatedId] = useState<string>();
+  const builderRuns = useRef(new Set<string>());
+  const builderRef = useRef(builder);
+  builderRef.current = builder;
+  const chatId = id || createdId;
   const [connectionRevision,setConnectionRevision] = useState(0);
-  const chat = useLoad<Named>(workspace,id ? 'objects/chat/' + id : '',revision);
+  const chat = useLoad<Named>(workspace,!builder && id ? 'objects/chat/' + id : '',revision);
   const agentId = chat.value?.data.agentId;
   const agent = useLoad<Agent>(workspace,agentId ? 'objects/agent/' + agentId : '',revision);
-  const runs = useLoad<Run[]>(workspace,id ? 'runs?chatId=' + encodeURIComponent(id) : '',revision);
+  const runs = useLoad<Run[]>(workspace,chatId ? 'runs?chatId=' + encodeURIComponent(chatId) : '',revision);
   const status = useLoad<Status>(workspace,'status',connectionRevision);
   const connected = Boolean(status.value?.activeChatgptId);
   const models = useLoad<Model[]>(workspace,connected ? 'models' : '',connectionRevision);
@@ -1050,7 +1068,6 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate }: {
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
   const [stopping,setStopping] = useState(false);
-  const [createdId,setCreatedId] = useState<string>();
   const [accessOpen,setAccessOpen] = useState(false);
   const [workspaceAccessDraft,setWorkspaceAccessDraft] = useState(false);
   const [approvalModeDraft,setApprovalModeDraft] = useState<AgentData['approvalMode']>('ask');
@@ -1072,7 +1089,7 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate }: {
   const availableSkills = Array.isArray(skills.value) ? skills.value : [];
   const selectedSkills = availableSkills.filter(skill => selectedSkillIds.includes(skill.id));
   const selectedEffort = selectedModel?.supportedEfforts?.includes(effort) ? effort : '';
-  const canSend = Boolean(connected && selectedModel && (!id || chat.value) && (!agentId || agent.value) && !active && !busy && !readingFiles);
+  const canSend = Boolean(connected && selectedModel && (builder || !id || chat.value) && (!agentId || agent.value) && !active && !busy && !readingFiles);
 
   useEffect(() => {
     try {
@@ -1116,27 +1133,38 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate }: {
     if (!prompt.trim() || !canSend) return false;
     setBusy(true); setError('');
     try {
-      let chatId = id || createdId;
+      let currentChatId = chatId;
 
-      if (!chatId) {
-        const created = await saveItem(workspace,'chat',{name:Array.from(prompt.trim()).slice(0,60).join('')});
+      if (!currentChatId) {
+        const created = builder
+          ? await saveItem(workspace,'chat',{name:Array.from(prompt.trim()).slice(0,60).join(''),
+              workspaceAccess:false,pageBuilderId:builder.pageId} as Named['data'])
+          : await saveItem(workspace,'chat',{name:Array.from(prompt.trim()).slice(0,60).join('')});
 
-        chatId = created.id; setCreatedId(chatId);
+        currentChatId = created.id; setCreatedId(currentChatId);
       }
 
-      await agentApi(workspace,'chats/' + chatId + '/run','POST',{prompt,model:effectiveModel,effort:selectedEffort,
-        ...(chatMode!=='default' ? {mode:chatMode} : {}),...(selectedSkillIds.length ? {skillIds:selectedSkillIds} : {}),
-        ...(attachments.length ? {attachments} : {})});
-      if (!id && chatId) {
+      if (builder) {
+        const result = await agentApi<{id:string}>(workspace,'chats/' + currentChatId + '/component-draft','POST',{
+          pageId:builder.pageId,kind:builder.kind,placement:builder.placement,requestId:uuid(),
+          prompt,model:effectiveModel,package:builder.package,
+        });
+        builderRuns.current.add(result.id);
+      } else {
+        await agentApi(workspace,'chats/' + currentChatId + '/run','POST',{prompt,model:effectiveModel,effort:selectedEffort,
+          ...(chatMode!=='default' ? {mode:chatMode} : {}),...(selectedSkillIds.length ? {skillIds:selectedSkillIds} : {}),
+          ...(attachments.length ? {attachments} : {})});
+      }
+      if (!builder && !id && currentChatId) {
         try {
-          if (chatMode!=='default') window.localStorage.setItem('hambaft-agent-chat-mode:v1:' + workspace + ':' + userId + ':' + chatId,chatMode);
-          if (selectedSkillIds.length) window.localStorage.setItem('hambaft-agent-chat-skills:v1:' + workspace + ':' + userId + ':' + chatId,JSON.stringify(selectedSkillIds));
+          if (chatMode!=='default') window.localStorage.setItem('hambaft-agent-chat-mode:v1:' + workspace + ':' + userId + ':' + currentChatId,chatMode);
+          if (selectedSkillIds.length) window.localStorage.setItem('hambaft-agent-chat-skills:v1:' + workspace + ':' + userId + ':' + currentChatId,JSON.stringify(selectedSkillIds));
         } catch { /* The submitted run already contains its mode and skill references. */ }
       }
 
       setAttachments([]); setFileError(false);
       notifyAgentsChanged(workspace);
-      if (!id) navigate('chats',chatId);
+      if (!id && !builder) navigate('chats',currentChatId);
       else setRevision(x => x+1);
       return true;
     } catch (e) { setError(e instanceof AgentError ? e.code : 'unavailable'); return false; } finally { setBusy(false); }
@@ -1191,6 +1219,17 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate }: {
       });
     });
   }, []);
+  useEffect(() => {
+    if (!builder) return;
+    for (const run of runs.value ?? []) {
+      if (!builderRuns.current.has(run.id) || !['completed','failed','cancelled','uncertain'].includes(run.status)) continue;
+      builderRuns.current.delete(run.id);
+      if (run.status !== 'completed') continue;
+      void agentApi<{package?: unknown}>(workspace,'runs/' + run.id + '/page-draft?pageId=' + encodeURIComponent(builder.pageId))
+        .then(reply => { if (reply.package) builderRef.current?.onPackage(reply.package); })
+        .catch(() => setError('unavailable'));
+    }
+  }, [builder, runs.value, workspace]);
   const orderedRuns = useMemo(() => runs.value?.slice().reverse() ?? [], [runs.value]);
   const runById = useMemo(() => new Map(orderedRuns.map(run => [run.id,run])), [orderedRuns]);
   const messages = useMemo<ThreadMessageLike[]>(() => orderedRuns.flatMap(run => [
@@ -1308,7 +1347,7 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate }: {
   };
 
   const hasMessages=Boolean(runs.value?.length);
-  const loadingHistory=Boolean(id && !runs.value && !runs.error);
+  const loadingHistory=Boolean(chatId && !runs.value && !runs.error);
   const composerProps: ChatComposerProps = {
     fileInput,attachments,fileError,readingFiles,busy,active,stopping,connected,agentChat,
     mode:chatMode,skills:availableSkills,selectedSkills,
@@ -1399,14 +1438,14 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate }: {
           <AIChatMark className='h-8 w-8 text-text-primary' />
         </div>}
         <h2 className={`mb-2 text-center font-semibold text-text-primary ${compact ? 'text-xl md:text-2xl' : 'text-2xl md:text-3xl'}`}>
-          {t(compact ? 'agentStudio.assistantPanelWelcome' : 'agentStudio.chatWelcome')}
+          {builder ? t('workerPlatform.' + builder.kind) : t(compact ? 'agentStudio.assistantPanelWelcome' : 'agentStudio.chatWelcome')}
         </h2>
-        <p className='max-w-md text-center text-sm leading-6 text-text-secondary'>{t(connected ? 'agentStudio.chatReady' : 'agentStudio.chatConnectHelp')}</p>
+        <p className='max-w-md text-center text-sm leading-6 text-text-secondary'>{builder && connected ? builder.intro : t(connected ? 'agentStudio.chatReady' : 'agentStudio.chatConnectHelp')}</p>
         {(error || runs.error || chat.error || agent.error || status.error || models.error) && <div className='mt-3 flex w-full max-w-3xl items-center justify-between gap-2'>
           <ErrorMessage code={error || (models.error ? 'model_unavailable' : undefined)} />
           <Button variant='ghost' size='sm' onClick={() => { setError(''); setRevision(x => x+1); setConnectionRevision(x => x+1); }}>{t('agentStudio.retry')}</Button>
         </div>}
-        {connected && <div className='mt-4 grid w-full max-w-3xl grid-cols-1 gap-2 sm:grid-cols-3'>
+        {connected && !builder && <div className='mt-4 grid w-full max-w-3xl grid-cols-1 gap-2 sm:grid-cols-3'>
           {(['summary','draft','plan'] as const).map(key => <button key={key} type='button'
             className='min-h-11 rounded-xl border border-border-primary px-3 py-2 text-start text-sm text-text-secondary transition-colors hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-theme-thick'
             onClick={() => suggest('agentStudio.suggestion.' + key)}>{t('agentStudio.suggestion.' + key)}</button>)}

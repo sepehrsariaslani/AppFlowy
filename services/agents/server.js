@@ -22,7 +22,7 @@ import { makeWorkers } from './workers.js';
 import { WEBHOOK_BODY_LIMIT } from './worker-webhooks.js';
 import { parseWorkerDraft, workerDraftInstructions, workerRevisionPrompt } from './worker-generation.js';
 import { parsePageConversation } from './page-conversation.js';
-import { validatePackage } from '../workers/sdk/contract.js';
+import { placementsFor, validatePackage } from '../workers/sdk/contract.js';
 import { makeSkillsAnalytics } from './skills-analytics.js';
 
 const kinds=['agent','skill','chat','connection','trigger','settings'];
@@ -424,6 +424,30 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
         return json(res,200,{package:{manifest:source.manifest,files:source.files},bindings:grants.bindings,
           pages:grants.pages,properties:grants.configuration.properties});
       }
+      if (resource==='chats' && id && action==='component-draft' && req.method==='POST') {
+        const chat=await store.get(p,'chat',id), input=await body(req);
+        const pageId=requireId(input.pageId), requestId=requireId(input.requestId);
+        const prompt=textValue(input.prompt,4000), model=textValue(input.model,100);
+        const {kind,placement}=input;
+        if (!((kind==='customBlock' && placement==='block') ||
+            (kind==='customView' && ['view','row'].includes(placement))) ||
+            !prompt || !model || chat.data.pageBuilderId!==pageId || chat.data.agentId || chat.data.workspaceAccess!==false)
+          throw new Problem(400,'invalid_text');
+        await workers.handle(p,['page-drafts',pageId],'GET');
+        await runtime.ensureChatAccount(p);
+        if (!(await runtime.models(p)).some(item=>item.id===model)) throw new Problem(400,'model_required');
+        let pkg;
+        if (input.package != null) {
+          try { pkg=validatePackage(input.package); } catch { throw new Problem(400,'invalid_worker'); }
+          if (pkg.manifest.kind!==kind || !placementsFor(pkg.manifest).includes(placement)) throw new Problem(400,'invalid_worker');
+        }
+        const workerDraft={pageId,kind,placement,package:pkg ?? null,conversation:true};
+        const requestHash=hash(JSON.stringify({id,prompt,model,workerDraft}));
+        const result=await store.createRun(p,{chatId:id,prompt,model,autoTitle:false,workspaceAccess:false,
+          approvalMode:'ask',workerDraft,requestId,requestHash});
+        worker.wake();
+        return json(res,201,result);
+      }
       if (resource==='chats' && id && action==='page-draft' && req.method==='POST') {
         const chat=await store.get(p,'chat',id), input=await body(req);
         const pageId=requireId(input.pageId), requestId=requireId(input.requestId);
@@ -500,7 +524,8 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
           if (!run.data.workerDraft?.conversation || run.status!=='completed') throw new Problem(409,'worker_draft_not_ready');
           if (run.data.workerDraft.pageId!==requireId(url.searchParams.get('pageId'))) throw new Problem(403,'worker_denied');
           await workers.handle(p,['page-drafts',run.data.workerDraft.pageId],'GET');
-          return json(res,200,parsePageConversation(run.data.result ?? ''));
+          return json(res,200,parsePageConversation(run.data.result ?? '',{kind:run.data.workerDraft.kind ?? 'customPage',
+            placement:run.data.workerDraft.placement ?? 'page'}));
         }
         if (action==='worker-draft' && req.method==='GET') {
           if (!run.data.workerDraft || run.status!=='completed') throw new Problem(409,'worker_draft_not_ready');

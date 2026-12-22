@@ -18,6 +18,9 @@ import { retryWorkerRequest } from './worker-request';
 
 import type { WorkerKind, WorkerPlacement } from './WorkerFrame';
 
+const ComponentBuilderChat = lazy(() => import('@/components/app/agents/AgentStudio')
+  .then(module => ({ default:module.ComponentBuilderChat })));
+
 const ChatGptControls = lazy(() => import('@/components/app/agents/AgentStudio')
   .then(module => ({ default:module.ChatGptControls })));
 
@@ -108,10 +111,11 @@ function stringMap(value: unknown): value is Record<string,string> {
     Object.values(value).every(entry => typeof entry === 'string');
 }
 
-export function WorkerPicker({ open, onClose, workspaceId, kind, placement = defaultPlacement[kind], targetType, targetId, rowId, onCreated, libraryOnly = false, presentation = 'dialog', elevated = false, onDirtyChange }: {
+export function WorkerPicker({ open, onClose, workspaceId, kind, placement = defaultPlacement[kind], targetType, targetId, rowId, ownerPageId, instanceId, onCreated, libraryOnly = false, presentation = 'dialog', elevated = false, onDirtyChange }: {
   open: boolean; onClose: () => void; workspaceId: string; kind: WorkerKind;
   placement?: WorkerPlacement;
   targetType: 'page' | 'database'; targetId: string; rowId?: string;
+  ownerPageId?: string; instanceId?: string;
   libraryOnly?: boolean;
   presentation?: 'dialog' | 'panel';
   elevated?: boolean;
@@ -311,6 +315,25 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
       document.removeEventListener('visibilitychange', refresh);
     };
   }, [loadDefinitions, open]);
+
+  const applyGeneratedDraft = (value: unknown) => {
+    const nextDraft = generatedPackage(value,kind,placement);
+    if (!nextDraft) { setGenerationError('workerPlatform.generatedCodeInvalid'); return; }
+    setSelected('');
+    if (draft) {
+      const next = nextDraft.manifest;
+      setBindings(Object.fromEntries(Object.keys(next.databases ?? {}).map(key => [key,bindings[key] ?? ''])));
+      setPages(Object.fromEntries(Object.keys(next.pages ?? {}).map(key => [key,pages[key] ?? ''])));
+      setProperties(Object.fromEntries(Object.entries(next.properties ?? {}).map(([db,fields]) => [db,
+        Object.fromEntries(Object.entries(fields).map(([key,field]) => [key,
+          draft.manifest.properties?.[db]?.[key]?.type === field.type ? properties[db]?.[key] ?? '' : '']))])));
+      restoredMappings.current = true;
+    } else { setBindings({}); setPages({}); setProperties({}); }
+    setPublishedDraft(undefined); setPreviewItem(undefined); setPreviewError(null);
+    previousMappingSignature.current = ''; setSelectedFile('');
+    setDraftSource(JSON.stringify(nextDraft,null,2));
+    setGenerationError(null); setSubmitError(null); autoPreview.current = true;
+  };
 
   const generateDraft = async () => {
     if (!buildPrompt.trim() || generating || busy || (panel && (!model || publishedDraft || (draftSource && !draft)))) return;
@@ -657,13 +680,6 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   };
 
   const content = <>
-      {panel && turns.length === 0 && <p className='text-sm text-text-secondary'>{t('workerPlatform.blockBuilderIntro')}</p>}
-      {panel && turns.map((turn,index) => <div key={index} className='flex flex-col gap-2'>
-        <p dir='auto' className='max-w-[90%] self-end whitespace-pre-wrap rounded-2xl bg-fill-theme-thick px-4 py-2 text-sm text-text-on-fill'>{turn.prompt}</p>
-        {turn.excluded && <p dir='auto' className='max-w-[90%] self-end whitespace-pre-wrap rounded-xl bg-fill-content px-3 py-2 text-sm'>
-          {t('workerPlatform.blockBuilderAvoid')} · {turn.excluded}
-        </p>}
-      </div>)}
       {!libraryOnly && kind === 'customPage' && <div className='flex flex-wrap gap-2'>
         <Button type='button' variant='outline' disabled={busy || generating || previewing || draftStorageBusy || !draft}
           onClick={() => void storeDraft()}>{t('workerPlatform.saveDraft')}</Button>
@@ -900,39 +916,18 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
           </Button>
           <Button type='button' variant='ghost' onClick={() => setConfirmation(null)}>{t('workerPlatform.cancel')}</Button>
         </div>}
-        <div ref={panelContent} className='flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4'>{content}</div>
-        <div className='mx-auto w-full max-w-3xl shrink-0 bg-background-primary px-3 pb-3 pt-2 md:px-8'>
-          <ChatComposerSurface>
-          <TextareaAutosize value={buildPrompt} onChange={event => setBuildPrompt(event.target.value)}
-            aria-label={t(kind === 'customView' ? 'workerPlatform.viewBuilderPrompt' : 'workerPlatform.blockBuilderPrompt')}
-            placeholder={t(kind === 'customView' ? 'workerPlatform.viewBuilderPrompt' : 'workerPlatform.blockBuilderPrompt')}
-            minRows={2} maxRows={6} maxLength={2900} autoFocus disabled={busy || generating || previewing}
-            className='w-full resize-none bg-transparent px-4 pt-3 text-base text-text-primary outline-none placeholder:text-text-tertiary' />
-          <TextareaAutosize value={excluded} onChange={event => setExcluded(event.target.value)}
-            aria-label={t('workerPlatform.blockBuilderAvoid')} placeholder={t('workerPlatform.blockBuilderAvoid')}
-            minRows={1} maxRows={3} maxLength={900} disabled={busy || generating || previewing}
-            className='w-full resize-none bg-transparent px-4 py-1 text-sm text-text-secondary outline-none placeholder:text-text-tertiary' />
-          <div className='flex items-center justify-between gap-2 px-2 pb-2'>
-            <ChatGPTModelSelector modelName={models.find(item => item.id === model)?.name || model || t('workerPlatform.model')}
-              modelOptions={models.map(item => ({value:item.id,label:item.name || item.id}))} effortOptions={[]}
-              selectedModel={model} selectedEffort='' labels={getChatGPTModelSelectorLabels(t)} modelOnly
-              modelStatus={modelStatus} onRetryModels={() => setModelRetry(value => value + 1)} dir={i18n?.dir?.() ?? 'ltr'}
-              disabled={busy || generating || modelStatus !== 'ready'} onModelChange={setModel} onEffortChange={() => undefined} />
-            <div className='flex items-center gap-1'>
-              <LocalModelDictation disabled={busy || generating || previewing} onTranscript={text =>
-                setBuildPrompt(previous => [previous, text].filter(Boolean).join(' ').slice(0, 2900))} />
-              <Button type='button' disabled={busy || generating || previewing || Boolean(publishedDraft) || !model || !buildPrompt.trim() || invalidDraft}
-                onClick={() => void generateDraft()}>{t(generating ? 'workerPlatform.aiWorking' : 'workerPlatform.generateCustomDraft')}</Button>
-            </div>
-          </div>
-          </ChatComposerSurface>
-          {modelStatus !== 'ready' && <p role='status' className='text-xs text-text-secondary'>
-            {t(modelStatus === 'loading' ? 'workerPlatform.aiModelsLoading' : modelStatus === 'empty' ?
-              'workerPlatform.aiModelsEmpty' : 'workerPlatform.aiModelsUnavailable')}
-          </p>}
-          {(modelStatus === 'error' || modelStatus === 'empty') && <Suspense fallback={null}>
-            <ChatGptControls workspace={workspaceId} connected={connected} onChanged={() => setModelRetry(value => value + 1)} />
-          </Suspense>}
+        {ownerPageId && (kind === 'customBlock' || kind === 'customView') && <div className='flex min-h-0 flex-1 flex-col'>
+          <Suspense fallback={<p role='status'>{t('workerPlatform.loading')}</p>}>
+            <ComponentBuilderChat workspace={workspaceId} builder={{pageId:ownerPageId,kind,
+              placement:placement === 'row' ? 'row' : kind === 'customView' ? 'view' : 'block',
+              package:draft, onPackage:applyGeneratedDraft, intro:t('workerPlatform.blockBuilderIntro')}} />
+          </Suspense>
+        </div>}
+        <div ref={panelContent} className='min-h-0 max-h-[45%] shrink-0 overflow-y-auto border-t border-border-primary p-3'>
+          {draftSource || selected ? content : <details>
+            <summary className='cursor-pointer text-sm text-text-action'>{t('customPageChat.chooseExisting')}</summary>
+            {content}
+          </details>}
         </div>
       </div>
     </ChatSidePanel>;

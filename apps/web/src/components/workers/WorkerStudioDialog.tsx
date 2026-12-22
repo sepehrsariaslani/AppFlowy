@@ -21,7 +21,8 @@ const labels = [
   'settingsSectionDescription','executionSectionDescription','connectionsSectionDescription',
 ] as const;
 const studioErrorCodes = ['chatgpt_disconnected','provider_reconnect','model_unavailable','budget_exhausted','access_denied',
-  'worker_creation_denied','webhook_secret_missing','worker_tool_input_invalid','worker_tool_output_invalid','worker_rate_limited'] as const;
+  'worker_creation_denied','webhook_secret_missing','worker_tool_input_invalid','worker_tool_output_invalid','worker_rate_limited',
+  'worker_runner_unavailable','worker_build_failed'] as const;
 const adminLabels = [
   'title','description','definitions','runs','calls','byType','byStatus','shared','jobs','privateWorker','webhook','schedule',
   'nextRun','blocked','release','noJobs','previous','next','pauseTitle','pauseNotice','releaseTitle','releaseNotice',
@@ -73,6 +74,7 @@ const projectLabels = [
   'workerPublicationHistory','workerPublicationNotice','workerPublicationError','workerPublicationEmpty',
   'workerPublicationPublish','workerPublicationRestore','workerPublicationPrevious','workerPublicationActor',
   'workerRestoreNotice','workerRestoreError','workerRestoreSuccess',
+  'workerRunnerUnavailable','workerBuildFailed',
   'publicationLoadMore','publicationMoreError',
   'publishAuditRestore','publishAuditRestoreNotice','publishAuditRestoreError','publishAuditRestored',
   'publishAuditActionPublish','publishAuditActionRestore','publishAuditActionUnknown',

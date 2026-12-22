@@ -268,6 +268,8 @@
     "workerRestoreNotice": "Activate the selected version? Unpublished editor changes will be kept.",
     "workerRestoreError": "The worker could not be restored. Reload the history and check your access.",
     "workerRestoreSuccess": "The selected version is now active.",
+    "workerRunnerUnavailable": "The worker build and execution service is unavailable. Try again shortly. Your draft is preserved.",
+    "workerBuildFailed": "The worker package could not be built. Check the code and settings, then try again.",
     "projectListError": "Worker projects could not be loaded. Reload settings to try again.",
     "projectConflict": "The project changed, or a capability was removed or changed type. Reload and review the project.",
     "entryFile": "Entry file",

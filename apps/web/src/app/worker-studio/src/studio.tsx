@@ -189,6 +189,7 @@ export function Studio({ init }: { init: StudioInit }) {
   useEffect(() => { setSyncProgress(null); },[selected]);
   const [creationDenied,setCreationDenied] = useState(false);
   const [projectConflict,setProjectConflict] = useState(false);
+  const [buildError,setBuildError] = useState<'runner'|'build'|undefined>();
   const [webhookSecretMissing,setWebhookSecretMissing] = useState(false);
   const [secretMigrationRequired,setSecretMigrationRequired] = useState(false);
   const [toolError,setToolError] = useState<'input'|'output'|undefined>();
@@ -431,7 +432,7 @@ export function Studio({ init }: { init: StudioInit }) {
   const owner = useRef(0);
   const run = async (action: () => Promise<void>) => {
     const current = ++owner.current;
-    setBusy(true); setError(false); setRateWait(null); setCreationDenied(false); setProjectConflict(false); setWebhookSecretMissing(false); setSecretMigrationRequired(false); setToolError(undefined);
+    setBusy(true); setError(false); setRateWait(null); setCreationDenied(false); setProjectConflict(false); setWebhookSecretMissing(false); setSecretMigrationRequired(false); setToolError(undefined); setBuildError(undefined);
     try { await action(); } catch (error) {
       if (current === owner.current) {
         setError(true);
@@ -441,6 +442,8 @@ export function Studio({ init }: { init: StudioInit }) {
         }
         setCreationDenied(error instanceof Error && error.message === 'worker_creation_denied');
         setProjectConflict(projectMode && error instanceof Error && error.message === 'worker_conflict');
+        setBuildError(error instanceof Error && error.message==='worker_runner_unavailable' ? 'runner'
+          : error instanceof Error && error.message==='worker_build_failed' ? 'build' : undefined);
         setWebhookSecretMissing(error instanceof Error && error.message === 'webhook_secret_missing');
         setSecretMigrationRequired(error instanceof Error && error.message === 'worker_secret_migration_required');
         setToolError(error instanceof Error && error.message === 'worker_tool_input_invalid' ? 'input'
@@ -641,6 +644,7 @@ export function Studio({ init }: { init: StudioInit }) {
     search: l('searchResource'), loading: l('aiModelsLoading'), loadError: l('aiModelsUnavailable'),
     empty: l('aiModelsEmpty'), noMatch: l('noResources'), retry: l('retry'),
   };
+  const buildMessage=buildError ? pl(buildError==='runner' ? 'workerRunnerUnavailable' : 'workerBuildFailed') : undefined;
   const rateMessage=rateWait===null ? undefined : rateWait>0
     ? l('rateLimited')+' · '+l('retryAfter')+' '+new Intl.NumberFormat(init.language).format(rateWait)
     : l('rateLimited');
@@ -881,7 +885,7 @@ export function Studio({ init }: { init: StudioInit }) {
               rowId,bindings:previewBindings,configuration:{pages:previewPages,
                 properties:Object.fromEntries(Object.keys(manifest?.properties ?? {}).map(name => [name,previewProperties[name] ?? {}]))}});
           })} />
-        {error && <Banner title={rateMessage ?? (toolError ? pl(toolError==='input' ? 'toolInputInvalid' : 'toolOutputInvalid') : creationDenied ? init.creationLabels?.denied ?? l('unavailable') : projectConflict ? pl('projectConflict') : l('unavailable'))} status='error' />}
+        {error && <Banner title={rateMessage ?? buildMessage ?? (toolError ? pl(toolError==='input' ? 'toolInputInvalid' : 'toolOutputInvalid') : creationDenied ? init.creationLabels?.denied ?? l('unavailable') : projectConflict ? pl('projectConflict') : l('unavailable'))} status='error' />}
       </VStack></Card>}
       </VStack>
       </section>}
@@ -1063,7 +1067,7 @@ export function Studio({ init }: { init: StudioInit }) {
       </VStack>
       </section>
       {(error || output) && <Card><VStack gap={3}>
-        {error && <Banner title={rateMessage ?? (secretMigrationRequired ? pl('scopedSecretLegacy') : toolError ? pl(toolError==='input' ? 'toolInputInvalid' : 'toolOutputInvalid') : webhookSecretMissing ? pl('webhookSecretMissing') : creationDenied ? init.creationLabels?.denied ?? l('unavailable') : projectConflict ? pl('projectConflict') : l('unavailable'))} status='error' />}
+        {error && <Banner title={rateMessage ?? buildMessage ?? (secretMigrationRequired ? pl('scopedSecretLegacy') : toolError ? pl(toolError==='input' ? 'toolInputInvalid' : 'toolOutputInvalid') : webhookSecretMissing ? pl('webhookSecretMissing') : creationDenied ? init.creationLabels?.denied ?? l('unavailable') : projectConflict ? pl('projectConflict') : l('unavailable'))} status='error' />}
         {secretMigrationRequired && init.workspaceSettings && <Button label={l('connections')} onClick={()=>{
           goToSection('connections'); setError(false); setSecretMigrationRequired(false);
         }} />}
