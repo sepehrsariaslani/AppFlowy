@@ -1,10 +1,9 @@
-import { Plus, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, Plus, Sparkles, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { agentApi } from '@/components/app/agents/api';
 import { Button } from '@/components/ui/button';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { WorkerStudioSurface } from '@/components/workers/WorkerStudioDialog';
 
 import { SettingsSection } from './billing/SettingsPanelShell';
@@ -47,12 +46,6 @@ export function WorkerSettingsPanel({ workspaceId, onManageAIAccount, onClose, o
     }
 
     setView('studio');
-  };
-
-  const changeView = (value: string) => {
-    if (value === 'studio') { openEditor(editor?.workerId); return; }
-
-    if (value === 'overview' || (value === 'admin' && adminAccess === 'allowed')) setView(value);
   };
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
@@ -130,16 +123,33 @@ export function WorkerSettingsPanel({ workspaceId, onManageAIAccount, onClose, o
 
   return (
     <div className='flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden' data-testid='worker-settings-panel'>
-      <header className='border-b border-border-primary px-4 pb-3 pt-5 md:px-8 md:pt-6'>
+      <header className='border-b border-border-primary px-4 pb-4 pt-5 md:px-8 md:pt-6'>
+        {view !== 'overview' && <Button variant='ghost' size='sm' className='mb-3 -ms-2'
+          onClick={() => setView('overview')}>
+          <ArrowLeft aria-hidden='true' className='h-4 w-4 rtl:rotate-180' /> {t('workerSettings.backToWorkers')}
+        </Button>}
         <div className='flex flex-wrap items-start justify-between gap-4'>
           <div className='min-w-0'>
-            <h2 className='text-2xl font-semibold text-text-primary'>{t('workerSettings.title')}</h2>
-            <p className='mt-1 max-w-3xl text-sm leading-6 text-text-secondary'>{t('workerSettings.description')}</p>
+            <h2 className='text-2xl font-semibold text-text-primary'>
+              {view === 'overview' ? t('workerSettings.title') : view === 'admin' ? t('workerSettings.adminTab')
+                : editor?.workerId ? t('workerSettings.detailTitle', {
+                  name: workers.find(worker => worker.id === editor.workerId)?.project_name ??
+                    workers.find(worker => worker.id === editor.workerId)?.name ?? '',
+                }) : t('workerSettings.createWorker')}
+            </h2>
+            <p className='mt-1 max-w-3xl text-sm leading-6 text-text-secondary'>
+              {t(view === 'overview' ? 'workerSettings.description' : 'workerSettings.detailDescription')}
+            </p>
           </div>
           <div className='flex items-center gap-2'>
-            <Button disabled={creationAccess !== 'allowed'} onClick={() => openEditor(undefined, true)} className='shrink-0'>
-              <Plus aria-hidden='true' className='h-4 w-4' /> {t('workerSettings.createWorker')}
-            </Button>
+            {view === 'overview' && <>
+              {adminAccess === 'allowed' && <Button variant='outline' onClick={() => setView('admin')}>
+                {t('workerSettings.adminTab')}
+              </Button>}
+              <Button disabled={creationAccess !== 'allowed'} onClick={() => openEditor(undefined, true)} className='shrink-0'>
+                <Plus aria-hidden='true' className='h-4 w-4' /> {t('workerSettings.createWorker')}
+              </Button>
+            </>}
             {onClose && <Button variant='ghost' size='icon' className='hidden md:inline-flex'
               aria-label={t('workerSettings.closeSettings')} onClick={onClose}><X aria-hidden='true' className='h-4 w-4' /></Button>}
           </div>
@@ -149,13 +159,8 @@ export function WorkerSettingsPanel({ workspaceId, onManageAIAccount, onClose, o
       {creationAccess === 'error' && <div role='alert' className='flex items-center gap-2 px-4 py-2 text-sm text-text-secondary md:px-8'>
         {t('workerCreation.loadError')} <Button variant='outline' size='sm' onClick={() => setCreationRevision(n => n + 1)}>{t('workerPlatform.retry')}</Button>
       </div>}
-      <Tabs value={view} onValueChange={changeView} className='min-h-0 flex-1 gap-0'>
-        <TabsList aria-label={t('workerSettings.title')} className='w-full justify-start gap-2 overflow-x-auto border-b border-border-primary px-4 md:px-8'>
-          <TabsTrigger value='overview' className='min-h-[44px] shrink-0 items-center px-3'>{t('workerSettings.overviewTab')}</TabsTrigger>
-          <TabsTrigger value='studio' disabled={!editor && creationAccess !== 'allowed'} className='min-h-[44px] shrink-0 items-center px-3'>{t('workerSettings.editorTab')}</TabsTrigger>
-          {adminAccess === 'allowed' && <TabsTrigger value='admin' className='min-h-[44px] shrink-0 items-center px-3'>{t('workerSettings.adminTab')}</TabsTrigger>}
-        </TabsList>
-        <TabsContent value='overview' className='appflowy-scroller overflow-y-auto px-4 py-6 md:px-8'>
+      <div className='flex min-h-0 flex-1 flex-col'>
+        {view === 'overview' && <section className='appflowy-scroller h-full overflow-y-auto px-4 py-6 md:px-8'>
           <div className='mx-auto flex w-full max-w-[90rem] flex-col gap-7'>
           <SettingsSection title={t('workerSettings.myWorkers')}>
             <p className='text-sm text-text-secondary'>{t('workerSettings.listDescription')}</p>
@@ -188,8 +193,8 @@ export function WorkerSettingsPanel({ workspaceId, onManageAIAccount, onClose, o
                     {t((worker.is_owner ?? worker.can_manage) ? 'workerSettings.owner' : worker.can_manage ? 'workerProjects.memberManage' : 'workerSettings.sharedWithYou')}
                   </td>
                   <td className='px-3 py-3 max-md:self-end max-md:px-0 max-md:py-1'><Button variant='ghost' size='sm'
-                    onClick={() => openEditor(worker.id, true)} aria-label={t(worker.can_manage && worker.can_read_source!==false ? 'workerSettings.manageWorker' : 'workerProjects.openWorker', { name: worker.name })}>
-                    {t(worker.can_manage && worker.can_read_source!==false ? 'workerSettings.manage' : 'workerProjects.openConnection')}
+                    onClick={() => openEditor(worker.id)} aria-label={t(worker.can_manage && worker.can_read_source!==false ? 'workerSettings.manageWorker' : 'workerProjects.openWorker', { name: worker.name })}>
+                    {t(worker.can_manage && worker.can_read_source!==false ? 'workerSettings.settings' : 'workerProjects.openConnection')}
                   </Button></td>
                 </tr>)}</tbody>
               </table>
@@ -226,15 +231,15 @@ export function WorkerSettingsPanel({ workspaceId, onManageAIAccount, onClose, o
             </div>
           </SettingsSection>
           </div>
-        </TabsContent>
-        <TabsContent value='studio' forceMount className='min-h-0 data-[state=inactive]:hidden'>
-          {editor && <WorkerStudioSurface key={editor.revision} workspaceId={workspaceId} workerId={editor.workerId}
-            onManageAI={onManageAIAccount} visible={visible && view === 'studio'} onDirtyChange={dirty => { editorDirty.current = dirty; onDirtyChange?.(dirty); }} embedded />}
-        </TabsContent>
-        {adminAccess === 'allowed' && <TabsContent value='admin' className='min-h-0'>
+        </section>}
+        {editor && <div className={view === 'studio' ? 'flex h-full min-h-0 flex-col' : 'hidden'}>
+          <WorkerStudioSurface key={editor.revision} workspaceId={workspaceId} workerId={editor.workerId}
+            onManageAI={onManageAIAccount} visible={visible && view === 'studio'} onDirtyChange={dirty => { editorDirty.current = dirty; onDirtyChange?.(dirty); }} embedded />
+        </div>}
+        {adminAccess === 'allowed' && view === 'admin' && <div className='flex h-full min-h-0 flex-col'>
           <WorkerStudioSurface workspaceId={workspaceId} onManageAI={onManageAIAccount} workspaceAdmin embedded />
-        </TabsContent>}
-      </Tabs>
+        </div>}
+      </div>
     </div>
   );
 }

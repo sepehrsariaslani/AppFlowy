@@ -1,10 +1,14 @@
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { capabilityPackage, validateProject } from '../workers/sdk/contract.js';
 import { Problem, hash, requireId } from './security.js';
 
 const invalid = () => { throw new Problem(400,'invalid_worker'); };
 const conflict = () => { throw new Problem(409,'worker_conflict'); };
 const missing = () => { throw new Problem(404,'worker_missing'); };
+const oauthSettings=manifest=>Object.fromEntries(Object.entries(manifest.capabilities ?? {})
+  .filter(([,cap])=>Object.keys(cap.oauthProviders ?? {}).length)
+  .map(([key,cap])=>[key,cap.oauthProviders]));
 const version = value => {
   if (!Number.isSafeInteger(value) || value < 1 || value > 2147483646) invalid();
   return value;
@@ -15,7 +19,8 @@ function projectValue(input) {
 
 // Each capability remains a normal worker for execution, permissions and placements.
 // The project owns their source and publishes their versions together.
-export function makeWorkerProjects({ pool, policy, sharing, runner, priorOperation, rememberOperation, secretStore }) {
+export function makeWorkerProjects({ pool, policy, sharing, runner, build:buildWorker=(_p,pkg)=>runner('/build',pkg),
+  priorOperation, rememberOperation, secretStore, oauth }) {
   async function snapshot(p,id,requested,sourceRequired=true) {
     const project=await sharing.projectAccess(p,id);
     if (sourceRequired && !project.can_read_source) throw new Problem(403,'worker_denied');
@@ -45,17 +50,20 @@ export function makeWorkerProjects({ pool, policy, sharing, runner, priorOperati
       canReadSource:project.can_read_source,capabilities:Object.fromEntries(rows.map(row=>
         [row.key,{id:row.id,version:row.current_version,kind:row.kind}]))};
   }
-  async function compile(input) {
+  async function compile(p,input) {
     const pkg = projectValue(input), compiled = {};
+    // A project build is one workspace build even when it contains several capabilities.
+    let first = true;
     for (const key of Object.keys(pkg.manifest.capabilities)) {
-      const result = await runner('/build',capabilityPackage(pkg,key));
+      const result = first ? await buildWorker(p,capabilityPackage(pkg,key)) : await runner('/build',capabilityPackage(pkg,key));
+      first = false;
       if (typeof result.bundle !== 'string' || Buffer.byteLength(result.bundle)>2*1024*1024) invalid();
       compiled[key] = result.bundle;
     }
     return { pkg, compiled };
   }
-  async function build(input) {
-    const { pkg } = await compile(input);
+  async function build(p,input) {
+    const { pkg } = await compile(p,input);
     return { digest:hash(JSON.stringify(pkg)), capabilities:Object.keys(pkg.manifest.capabilities) };
   }
   async function publish(p,input,id) {
@@ -78,7 +86,7 @@ export function makeWorkerProjects({ pool, policy, sharing, runner, priorOperati
         await probe.query('ROLLBACK'); throw error;
       } finally { probe.release(); }
     }
-    const { compiled } = await compile(pkg);
+    const { compiled } = await compile(p,pkg);
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -90,6 +98,12 @@ export function makeWorkerProjects({ pool, policy, sharing, runner, priorOperati
         const row=await sharing.projectAccess(p,id,client,true);
         if (!row.can_manage) throw new Problem(403,'worker_denied');
         if (row.current_version !== input.expectedVersion) conflict();
+        const current=(await client.query('SELECT manifest FROM hambaft_workers.project_versions WHERE project_id=$1 AND version=$2',
+          [id,row.current_version])).rows[0];
+        if (!current) conflict();
+        const oauthChanged=!isDeepStrictEqual(oauthSettings(current.manifest),oauthSettings(pkg.manifest));
+        if (oauthChanged && row.owner_id!==p.user) throw new Problem(403,'worker_denied');
+        if (oauthChanged) await oauth.invalidate(client,p.workspace,id);
         number = row.current_version + 1;
         const rows = (await client.query(`SELECT c.key,c.worker_id,d.kind,d.current_version
           FROM hambaft_workers.project_capabilities c JOIN hambaft_workers.definitions d ON d.id=c.worker_id

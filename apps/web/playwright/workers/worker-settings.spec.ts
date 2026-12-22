@@ -9,16 +9,19 @@ const databaseId = '66666666-6666-4666-8666-666666666666';
 const deliveryId = '88888888-8888-4888-8888-888888888888';
 const jobId = '99999999-9999-4999-8999-999999999999';
 
-async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark', sharing?:'owner'|'connect',legacySecrets=false) {
+async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark', sharing?:'owner'|'connect',legacySecrets=false,customOAuth=false,definitionFailure=false,rateLimited=false) {
   const projectRequests:Array<{path:string;body:unknown}> = [];
   const syncRequests:Array<{path:string;body:unknown}> = [];
   const sharingRequests:Array<{path:string;body:unknown}> = [];
   const secretRequests:Array<{path:string;method:string;body:unknown}> = [];
+  const oauthRequests:Array<{path:string;body:unknown}> = [];
+  let connected=false;
   const memberId='77777777-7777-4777-8777-777777777777';
   let grants:unknown[]=[], shareRevision=0;
   let customVerification=false, verificationEnabled=true, verificationBlocked=true;
   let signingRequired=false, secretSaved=false;
   let created: {name:string;kind:string}|undefined;
+  let failDefinition = definitionFailure;
   const secretNames=new Map<string,string[]>(), migrated=new Set<string>();
   let project: { manifest:unknown;files:unknown } | undefined;
   const capabilities = { tool:{id:toolId,version:1,kind:'tool'},webhook:{id:webhookId,version:1,kind:'webhook'} };
@@ -70,6 +73,7 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
       } else body={revision:shareRevision,grants,members:[{id:memberId,name:'Bob',owner:false}]};
     }
     if (path === 'workers/run/' + workerId) {
+      if (rateLimited) return route.fulfill({status:429,json:{error:'worker_rate_limited',retryAfterSeconds:42}});
       sharingRequests.push({path,body:route.request().postDataJSON()}); body={result:'ok'};
     }
     if (path === 'workers/definitions' && route.request().method() === 'POST') {
@@ -115,10 +119,30 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
       if (path.endsWith('/cycles')) body=[{binding:'source',database_id:databaseId,phase:'pages',pages:'2',version:'1',updated_at:'2026-12-22T00:00:00Z'}];
       else { syncRequests.push({path,body:route.request().postDataJSON()}); body={ok:true}; }
     }
-    if (path === 'workers/definitions/' + workerId) body = {
-      version:2, canManage:true, manifest:{ name:'Alpha', kind:'tool', entry:'index.ts', databases:{}, secrets:[], origins:[], oauth:[] },
-      files:{ 'index.ts':'export default async function run() { return 1; }' },
-    };
+    if (path === 'workers/definitions/' + workerId) {
+      if (route.request().method()==='GET' && failDefinition) {
+        failDefinition=false;
+        return route.fulfill({status:503,json:{error:'unavailable'}});
+      }
+      if (route.request().method()==='PUT') {
+        oauthRequests.push({path,body:route.request().postDataJSON()}); body={id:workerId,version:3};
+      } else body = {
+        version:2, canManage:true, manifest:{ name:'Alpha', kind:'tool', entry:'index.ts', databases:{}, secrets:[],
+          origins:customOAuth ? ['https://api.example.com'] : [], oauth:customOAuth ? ['example'] : [],
+          ...(customOAuth ? {oauthProviders:{example:{authorizationUrl:'https://identity.example.com/authorize',
+            tokenUrl:'https://identity.example.com/token',clientIdSecret:'CLIENT_ID',clientSecret:'CLIENT_SECRET',
+            scopes:['read'],resourceOrigins:['https://api.example.com']}}} : {}) },
+        files:{ 'index.ts':'export default async function run() { return 1; }' },
+      };
+    }
+    if (path==='workers/oauth/connections') body=connected ? ['example'] : [];
+    if (path==='workers/oauth/connect/example') {
+      oauthRequests.push({path,body:route.request().postDataJSON()});
+      body={url:'https://identity.example.com/authorize?state=test'};
+    }
+    if (path==='workers/oauth/disconnect/example') {
+      oauthRequests.push({path,body:route.request().postDataJSON()}); connected=false; body={ok:true};
+    }
     if (path === 'workers/workspace-admin/access') body = { allowed:true };
     if (path === 'workers/creation-access') body = { canCreate:true };
     if (path === 'workers/projects' && route.request().method() === 'POST') {
@@ -145,15 +169,74 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
     await route.fulfill({ json:body });
   });
   await page.goto('/worker-settings-test-host?lang=' + language + '&mode=' + mode,{waitUntil:'commit'});
-  return { projectRequests,syncRequests,sharingRequests,secretRequests };
+  return { projectRequests,syncRequests,sharingRequests,secretRequests,oauthRequests,
+    completeOAuth:()=>{connected=true;} };
 }
+
+test('retries a failed worker load without exposing an empty editor', async ({page}) => {
+  await openSettings(page,'en','light',undefined,false,false,true);
+  await page.getByRole('button',{name:'Settings for Alpha'}).click({timeout:60000});
+  const frame=page.frameLocator('iframe[title="Worker Studio"]:visible');
+  await expect(frame.getByRole('button',{name:'Retry'})).toBeVisible({timeout:60000});
+  await expect(frame.getByRole('button',{name:'Publish'})).toHaveCount(0);
+  await frame.getByRole('button',{name:'Retry'}).click();
+  await expect(frame.getByRole('textbox',{name:'Worker name'})).toHaveValue('Alpha',{timeout:60000});
+});
+
+test('shows the Persian rate limit and retry time in worker settings', async ({page}) => {
+  await openSettings(page,'fa','dark',undefined,false,false,false,true);
+  await page.getByRole('button',{name:/تنظیمات.*Alpha/}).click({timeout:60000});
+  const frame=page.frameLocator('iframe[title="استودیوی ورکر"]:visible');
+  await frame.getByRole('link',{name:'اجرا و کارها'}).click({timeout:60000});
+  await frame.getByRole('button',{name:'اجرا',exact:true}).click({timeout:60000});
+  await expect(frame.getByText(/به سقف نرخ ورکرهای فضای کاری رسیدید/).first()).toBeVisible();
+  await expect(frame.getByText(/زمان تلاش مجدد \(ثانیه\) ۴۲/).first()).toBeVisible();
+});
+
+test('configures and connects a custom OAuth provider in worker settings',async ({page})=>{
+  test.setTimeout(180_000);
+  const {oauthRequests,completeOAuth}=await openSettings(page,'en','light',undefined,false,true);
+  await page.getByRole('button',{name:'Settings for Alpha'}).click({timeout:120000});
+  const frame=page.frameLocator('iframe[title="Worker Studio"]:visible');
+  await frame.getByRole('button',{name:'OAuth',exact:true}).click();
+  await expect(frame.getByRole('heading',{name:'Custom OAuth providers'})).toBeVisible({timeout:120000});
+  await frame.getByRole('button',{name:'Edit',exact:true}).click();
+  await frame.getByRole('textbox',{name:'HTTPS token URL'}).fill('https://identity.example.com/new-token');
+  await frame.getByRole('button',{name:'Save setting'}).click();
+  await frame.getByRole('link',{name:'Connections'}).click();
+  await frame.getByRole('combobox',{name:'Provider name'}).click();
+  await frame.getByRole('option',{name:'example'}).click();
+  await expect(frame.getByRole('button',{name:'Connect account'})).toBeDisabled();
+  await frame.getByRole('link',{name:'Settings'}).click();
+  await frame.getByRole('button',{name:'Publish version'}).click();
+  await expect.poll(()=>oauthRequests.length).toBe(1);
+  expect(oauthRequests[0].body).toMatchObject({manifest:{oauthProviders:{example:{
+    tokenUrl:'https://identity.example.com/new-token',clientIdSecret:'CLIENT_ID',
+  }}}});
+  await frame.getByRole('link',{name:'Connections'}).click();
+  await frame.getByRole('combobox',{name:'Provider name'}).click();
+  await frame.getByRole('option',{name:'example'}).click();
+  await frame.getByRole('button',{name:'Connect account'}).click();
+  await expect(frame.getByRole('link',{name:'Continue'})).toHaveAttribute('href',/identity\.example\.com/);
+  expect(oauthRequests[1]).toMatchObject({path:'workers/oauth/connect/example',body:{workerId}});
+  completeOAuth();
+  await page.evaluate(()=>{
+    const channel=new BroadcastChannel('hambaft-worker-oauth');
+    channel.postMessage({type:'worker-oauth-complete',ok:true}); channel.close();
+  });
+  await expect(frame.getByRole('button',{name:'Disconnect'})).toBeVisible();
+  page.once('dialog',dialog=>dialog.accept());
+  await frame.getByRole('button',{name:'Disconnect'}).click();
+  await expect.poll(()=>oauthRequests.length).toBe(3);
+  expect(oauthRequests[2]).toMatchObject({path:'workers/oauth/disconnect/example',body:{workerId}});
+});
 
 test('moves legacy secrets and manages scoped values inside settings',async ({page})=>{
   test.setTimeout(180_000);
   const {secretRequests}=await openSettings(page,'en','light',undefined,true);
-  await page.getByRole('button',{name:'Manage Alpha'}).click({timeout:120000});
+  await page.getByRole('button',{name:'Settings for Alpha'}).click({timeout:120000});
   const frame=page.frameLocator('iframe[title="Worker Studio"]:visible');
-  await frame.getByRole('tab',{name:'Connections'}).click();
+  await frame.getByRole('link',{name:'Connections'}).click();
   await expect(frame.getByText('This worker uses personal secrets.',{exact:false})).toBeVisible();
   await frame.getByRole('button',{name:'Move secrets to this scope'}).click();
   await frame.getByRole('alertdialog').getByRole('button',{name:'Move secrets to this scope'}).click();
@@ -174,23 +257,29 @@ test('moves legacy secrets and manages scoped values inside settings',async ({pa
 
 test('worker editing and workspace controls stay inside settings', async ({ page }, testInfo) => {
   await openSettings(page, 'en', 'light');
-  await page.getByRole('button', { name:'Manage Alpha' }).click({ timeout:60000 });
+  await page.getByRole('button', { name:'Settings for Alpha' }).click({ timeout:60000 });
   const frame = page.frameLocator('iframe[title="Worker Studio"]:visible');
-  await expect(frame.getByRole('tab', { name:'Editor' })).toBeVisible({ timeout:60000 });
-  await expect(frame.getByRole('textbox', { name:'Worker package (JSON)' })).toHaveValue(/Alpha/);
+  await expect(frame.getByRole('link', { name:'Settings' })).toBeVisible({ timeout:60000 });
+  await expect(page.getByRole('heading',{name:'Settings for Alpha'})).toBeVisible();
+  await expect(frame.getByRole('textbox', { name:'Worker name' })).toHaveValue('Alpha', { timeout:60000 });
+  await expect(frame.getByRole('textbox', { name:'Worker package (JSON)' })).toHaveCount(0);
   await page.screenshot({ path:testInfo.outputPath('worker-settings-desktop.png') });
   await frame.getByRole('textbox', { name:'Worker name' }).fill('Updated Alpha');
+  await frame.getByRole('button',{name:'Edit full JSON'}).click();
   await expect(frame.getByRole('textbox', { name:'Worker package (JSON)' })).toHaveValue(/Updated Alpha/);
-  await frame.getByRole('tab', { name:'Execution and jobs' }).click();
+  await frame.getByRole('button',{name:'Visual editor'}).click();
+  await frame.getByRole('link', { name:'Execution and jobs' }).click();
   await expect(frame.getByRole('button', { name:'Run', exact:true })).toBeVisible();
-  await frame.getByRole('tab', { name:'Connections' }).click();
-  await expect(frame.getByRole('heading', { name:'Connections' })).toBeVisible();
-  await page.getByRole('tab', { name:'Workspace controls' }).click();
+  await frame.getByRole('link', { name:'Connections' }).click();
+  await expect(frame.getByRole('heading', { name:'OAuth connections' })).toBeVisible();
+  await page.getByRole('button', { name:'Back to workers' }).click();
+  await page.getByRole('button', { name:'Workspace controls' }).click();
   await expect(page.frameLocator('iframe[title="Worker Studio"]:visible').getByRole('heading', { name:'Workspace worker administration' }))
     .toBeVisible();
-  await page.getByRole('tab', { name:'Worker editor' }).click();
-  await expect(frame.getByRole('tab', { name:'Connections' })).toHaveAttribute('aria-selected', 'true');
-  await frame.getByRole('tab', { name:'Editor' }).click();
+  await page.getByRole('button',{name:'Back to workers'}).click();
+  await page.getByRole('button',{name:'Settings for Alpha'}).click();
+  await expect(frame.getByRole('link', { name:'Connections' })).toHaveAttribute('aria-current', 'location');
+  await frame.getByRole('link', { name:'Settings' }).click();
   await expect(frame.getByRole('textbox', { name:'Worker name' })).toHaveValue('Updated Alpha');
   expect(page.context().pages()).toHaveLength(1);
 });
@@ -201,12 +290,12 @@ test('Persian settings and studio fit a narrow dark screen', async ({ page }, te
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await page.getByRole('button', { name:'ساخت ورکر' }).click({ timeout:60000 });
   const frame = page.frameLocator('iframe[title="استودیوی ورکر"]');
-  await expect(frame.getByRole('tab', { name:'ویرایش', exact:true })).toBeVisible({ timeout:60000 });
+  await expect(frame.getByRole('link', { name:'تنظیمات', exact:true })).toBeVisible({ timeout:60000 });
   await expect(frame.locator('html')).toHaveAttribute('dir', 'rtl');
   const size = await page.locator('iframe[title="استودیوی ورکر"]').boundingBox();
   expect(size?.width).toBeGreaterThan(350);
   expect(size?.height).toBeGreaterThan(400);
-  await frame.getByRole('tab', { name:'اجرا و کارها' }).click();
+  await frame.getByRole('link', { name:'اجرا و کارها' }).click();
   await expect(frame.getByRole('button', { name:'کارها', exact:true })).toBeVisible();
   await page.screenshot({ path:testInfo.outputPath('worker-settings-persian-dark.png') });
 });
@@ -219,7 +308,8 @@ test('publishes a project and runs the selected named capability', async ({ page
   await frame.getByRole('option', {name:'New worker project'}).click();
   await frame.getByRole('textbox', {name:'Worker name'}).fill('CRM');
   await expect(frame.getByRole('combobox', {name:'Capability'})).toBeVisible();
-  await frame.getByRole('button', {name:'Capability settings'}).click();
+  await expect(frame.getByRole('button', {name:'Hide capability settings'})).toBeVisible();
+  await frame.getByRole('button',{name:'Database',exact:true}).click();
   await frame.getByRole('textbox', {name:'Binding name'}).fill('contacts');
   await frame.getByRole('button', {name:'Add',exact:true}).first().click();
   await frame.getByRole('checkbox',{name:'Make this worker available as an agent tool'}).check();
@@ -233,7 +323,7 @@ test('publishes a project and runs the selected named capability', async ({ page
     capabilities:{tool:{kind:'tool',databases:{contacts:'read'},tool:{title:'Find contacts',readOnlyHint:true}},webhook:{kind:'webhook'}}}});
   await frame.getByRole('combobox', {name:'Capability'}).click();
   await frame.getByRole('option', {name:'webhook'}).click();
-  await frame.getByRole('tab', {name:'Execution and jobs'}).click();
+  await frame.getByRole('link', {name:'Execution and jobs'}).click();
   await frame.getByRole('button', {name:'Run',exact:true}).click();
   await expect.poll(() => projectRequests.length).toBe(2);
   expect(projectRequests[1]).toMatchObject({path:'workers/run/' + webhookId,body:{version:1}});
@@ -254,7 +344,7 @@ test('configures paginated sync and previews or resets from settings', async ({p
   await frame.getByRole('button',{name:'Publish version'}).click();
   await expect.poll(()=>syncRequests.length).toBe(1);
   expect(syncRequests[0].body).toMatchObject({manifest:{kind:'sync',allowReplace:true,sync:{binding:'source',mode:'replace'}}});
-  await frame.getByRole('tab',{name:'Execution and jobs'}).click();
+  await frame.getByRole('link',{name:'Execution and jobs'}).click();
   await frame.getByRole('textbox',{name:'Database bindings (JSON)'}).fill(JSON.stringify({source:databaseId}));
   await frame.getByRole('button',{name:'Sync progress'}).click();
   await expect(frame.getByText('Reading pages')).toBeVisible();
@@ -281,12 +371,13 @@ test('configures signed webhooks and retries a delivery inside settings',async (
   await expect.poll(()=>syncRequests.length).toBe(1);
   expect(syncRequests[0].body).toMatchObject({manifest:{kind:'webhook',secrets:['webhookSigning'],
     webhook:{dedupeHeader:'x-github-delivery',signature:{header:'x-hub-signature-256',secret:'webhookSigning'}}}});
-  await frame.getByRole('tab',{name:'Execution and jobs'}).click();
+  await frame.getByRole('link',{name:'Execution and jobs'}).click();
   page.once('dialog',dialog=>dialog.accept());
   await frame.getByRole('button',{name:'Create webhook'}).click();
   await expect(frame.getByText('Save every required verification secret before creating a webhook.')).toBeVisible();
-  await frame.getByLabel('Secret value').fill('private signing value');
-  await frame.getByRole('button',{name:'Save secret'}).click();
+  const execution=frame.locator('#worker-execution-panel');
+  await execution.getByLabel('Secret value').fill('private signing value');
+  await execution.getByRole('button',{name:'Save secret'}).click();
   await expect.poll(()=>syncRequests.length).toBe(2);
   expect(syncRequests[1]).toMatchObject({path:'workers/secret-scopes/worker/'+syncId+'/webhookSigning',body:{value:'private signing value'}});
   page.once('dialog',dialog=>dialog.accept());
@@ -312,7 +403,7 @@ test('configures and resets custom webhook verification inside settings',async (
   await frame.getByRole('button',{name:'Publish version'}).click();
   await expect.poll(()=>syncRequests.length).toBe(1);
   expect(syncRequests[0].body).toMatchObject({manifest:{webhook:{verify:{secrets:[]}}}});
-  await frame.getByRole('tab',{name:'Execution and jobs'}).click();
+  await frame.getByRole('link',{name:'Execution and jobs'}).click();
   page.once('dialog',dialog=>dialog.accept());
   await frame.getByRole('button',{name:'Create webhook'}).click();
   await expect(frame.getByRole('textbox',{name:'Webhook URL'})).toBeVisible();
@@ -332,7 +423,7 @@ test('configures and resets custom webhook verification inside settings',async (
 test('owners grant and revoke member access inside settings',async ({page})=>{
   test.setTimeout(180_000);
   const {sharingRequests}=await openSettings(page,'en','light','owner');
-  await page.getByRole('button',{name:'Manage Alpha'}).click({timeout:120000});
+  await page.getByRole('button',{name:'Settings for Alpha'}).click({timeout:120000});
   const frame=page.frameLocator('iframe[title="Worker Studio"]:visible');
   await expect(frame.getByRole('heading',{name:'Workspace member access'})).toBeVisible();
   await frame.getByRole('combobox',{name:'Add a member'}).click();
@@ -357,8 +448,8 @@ test('connected members can run without opening source or the editor',async ({pa
   const {sharingRequests}=await openSettings(page,'fa','dark','connect');
   await page.getByRole('button',{name:'باز کردن Alpha'}).click({timeout:120000});
   const frame=page.frameLocator('iframe[title="استودیوی ورکر"]:visible');
-  await expect(frame.getByRole('tab',{name:'اجرا و کارها'})).toHaveAttribute('aria-selected','true');
-  await expect(frame.getByRole('tab',{name:'ویرایش',exact:true})).toHaveCount(0);
+  await expect(frame.getByRole('link',{name:'اجرا و کارها'})).toHaveAttribute('aria-current','location');
+  await expect(frame.getByRole('link',{name:'تنظیمات',exact:true})).toHaveCount(0);
   await expect(frame.getByRole('button',{name:'نمایش کد'})).toHaveCount(0);
   await frame.getByRole('button',{name:'اجرا',exact:true}).click();
   await expect.poll(()=>sharingRequests.length).toBe(1);

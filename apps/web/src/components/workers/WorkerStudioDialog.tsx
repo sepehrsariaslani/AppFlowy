@@ -16,11 +16,11 @@ const labels = [
   'preview','previewTarget','previewSize','desktop','mobile','generate','generationPrompt','model','generationNotice',
   'placement','block','view','page','row','database','searchResource','configuration','select','noResources',
   'examples','loadExample','movieCarousel','diaryBook','imageMap','replaceDraftNotice',
-  'shareSource','shareSourceNotice','shareComponentNotice','aiConnectionRequired','aiReconnectRequired','aiModelsEmpty',
+  'loadingDefinitions','rateLimited','retryAfter','shareSource','shareSourceNotice','shareComponentNotice','aiConnectionRequired','aiReconnectRequired','aiModelsEmpty',
   'aiModelsUnavailable','aiModelsLoading','manageAIAccount','aiBudgetExhausted','usingAIAccount','retry','cancel','editorTab','executionTab','discardDraftNotice','workerName',
 ] as const;
 const studioErrorCodes = ['chatgpt_disconnected','provider_reconnect','model_unavailable','budget_exhausted','access_denied',
-  'worker_creation_denied','webhook_secret_missing','worker_tool_input_invalid','worker_tool_output_invalid'] as const;
+  'worker_creation_denied','webhook_secret_missing','worker_tool_input_invalid','worker_tool_output_invalid','worker_rate_limited'] as const;
 const adminLabels = [
   'title','description','definitions','runs','calls','byType','byStatus','shared','jobs','privateWorker','webhook','schedule',
   'nextRun','blocked','release','noJobs','previous','next','pauseTitle','pauseNotice','releaseTitle','releaseNotice',
@@ -32,6 +32,11 @@ const creationLabels = [
   'conflict','loadError','denied','actionError','ownerAlways',
 ] as const;
 const projectLabels = [
+  'draftTools','hideSource','secretReferences',
+  'cancel','editSetting','saveSetting','oauthProvidersTitle','oauthProvidersNotice','oauthAuthorizationUrl',
+  'oauthTokenUrl','oauthClientIdSecret','oauthClientSecret','oauthScopes','oauthResourceOrigins','oauthOriginsEmpty',
+  'oauthAuthorizationParams','oauthExpiry','oauthAddProvider','oauthRemoveNotice','oauthRemoveOriginNotice','oauthSharedNotice',
+  'oauthConnections','oauthNoConnections','oauthConnectionError','oauthDisconnectNotice',
   'scopedSecretTitle','scopedSecretNotice','scopedSecretScope','scopedSecretEmpty','scopedSecretLegacy',
   'scopedSecretMigrate','scopedSecretMigrateNotice','scopedSecretDeleteNotice','scopedSecretNoNames',
   'scopedSecretError','scopedSecretSaved',
@@ -150,8 +155,10 @@ async function studioRequest(workspace: string, operation: string, value: unknow
     case 'memberAccessSet': {
       if (v.type !== 'worker' && v.type !== 'project') throw new Error();
       const path=(v.type==='worker' ? 'definitions/' : 'projects/') + id(v.id) + '/members';
+
       return operation==='memberAccessGet' ? call(path) : call(path,'POST',v);
     }
+
     case 'shareSource': return call('definitions/' + id(v.id) + '/share-source','POST',{ shared:v.shared });
     case 'rollback': return call('definitions/' + id(v.id) + '/rollback','POST',{ version:v.version,expectedVersion:v.expectedVersion });
     case 'run': return call('run/' + id(v.id),'POST',{ version:v.version,bindings:v.bindings,input:v.input });
@@ -187,11 +194,13 @@ async function studioRequest(workspace: string, operation: string, value: unknow
     case 'scopeSecretMigrate': {
       if (v.kind!=='worker' && v.kind!=='project') throw new Error();
       const path='secret-scopes/'+v.kind+'/'+id(v.id);
+
       if (operation==='scopeSecretList') return call(path);
       if (operation==='scopeSecretMigrate') return call(path+'/migrate','POST',{confirm:v.confirm===true});
       return operation==='scopeSecretSet' ? call(path+'/'+name(v.name),'PUT',{value:v.value})
         : call(path+'/'+name(v.name),'DELETE',{});
     }
+
     case 'managedStatus': return call('managed/' + id(v.id) + '/status');
     case 'provision': return call('managed/' + id(v.id) + '/provision','POST',v.data);
     case 'attach': return call('managed/' + id(v.id) + '/attach','POST',v.data);
@@ -202,9 +211,11 @@ async function studioRequest(workspace: string, operation: string, value: unknow
     case 'syncRecover': return call('sync/' + id(v.id) + '/recover','POST',v.data);
     case 'secretList': return call('secrets');
     case 'secretDelete': return call('secrets/' + name(v.name),'DELETE',{});
-    case 'oauthList': return call('oauth/connections');
-    case 'oauthConnect': return call('oauth/connect/' + name(v.provider),'POST',{});
-    case 'oauthDisconnect': return call('oauth/disconnect/' + name(v.provider),'POST',{});
+    case 'oauthList': return call('oauth/connections' + (v.workerId ? '?workerId=' + id(v.workerId) : ''));
+    case 'oauthConnect': return call('oauth/connect/' + name(v.provider),'POST',
+      v.workerId ? {workerId:id(v.workerId)} : {});
+    case 'oauthDisconnect': return call('oauth/disconnect/' + name(v.provider),'POST',
+      v.workerId ? {workerId:id(v.workerId)} : {});
     default: throw new Error();
   }
 }
@@ -231,7 +242,7 @@ export function WorkerStudioSurface({ workspaceId, onManageAI, workerId, workspa
       labels:Object.fromEntries(labels.map(key => [key,latest.current.t('workerPlatform.' + key)])),
       adminLabels:{
         ...Object.fromEntries(adminLabels.map(key => [key, latest.current.t('workerAdmin.' + key)])),
-        ...Object.fromEntries(['running','completed','uncertain','unknown','worker','status'].map(key => [key, latest.current.t('workerHistory.' + key)])),
+        ...Object.fromEntries(['running','completed','uncertain','rate_limited','unknown','worker','status'].map(key => [key, latest.current.t('workerHistory.' + key)])),
         ...Object.fromEntries(['active','paused','jobError','manage'].map(key => [key, latest.current.t('workerSettings.' + key)])),
       },
       creationLabels:Object.fromEntries(creationLabels.map(key => [key, latest.current.t('workerCreation.' + key)])),
@@ -280,7 +291,8 @@ export function WorkerStudioSurface({ workspaceId, onManageAI, workerId, workspa
             error.code === 'worker_conflict')
             ? error.code : 'unavailable';
 
-          target?.postMessage({ type:'worker-studio-response',id:data.id,error:code },location.origin);
+          target?.postMessage({ type:'worker-studio-response',id:data.id,error:code,
+            ...(error instanceof AgentError && error.retryAfterSeconds ? {retryAfterSeconds:error.retryAfterSeconds} : {}) },location.origin);
         }
       );
     };

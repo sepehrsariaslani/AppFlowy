@@ -61,7 +61,7 @@ function fixture() {
       { uid:'invalid', name:'Invalid', role:'Member' },
     ];
   } };
-  const service = makeWorkers({ pool, auth, vault:{}, env:{ WORKER_RUNNER_URL:'https://runner.example',
+  const service = makeWorkers({ pool, auth, vault:{}, budgets:{reserve:async()=>{}}, env:{ WORKER_RUNNER_URL:'https://runner.example',
     WORKER_RUNNER_SECRET:'s'.repeat(40) }, fetchImpl:async () => {
     builds++; return new Response(JSON.stringify({ bundle:'compiled' }));
   } });

@@ -12,7 +12,7 @@ async function openAdmin(page: Page, language: Language, mode: 'light' | 'dark',
     workerHistory: Record<string, string>; workerSettings: Record<string, string>; workerCreation: Record<string, string>;
   };
   const adminLabels = { ...messages.workerAdmin,
-    ...Object.fromEntries(['running','completed','uncertain','unknown','worker','status'].map(key => [key, messages.workerHistory[key]])),
+    ...Object.fromEntries(['running','completed','uncertain','rate_limited','unknown','worker','status'].map(key => [key, messages.workerHistory[key]])),
     ...Object.fromEntries(['active','paused','jobError','manage'].map(key => [key, messages.workerSettings[key]])),
   };
   await page.route('**/*', route => {
@@ -47,7 +47,8 @@ async function openAdmin(page: Page, language: Language, mode: 'light' | 'dark',
       }
       if (data.operation === 'adminSummary') result = {
         enabled,
-        definitions:[{ kind:'sync', count:2, shared:1 }], runs:[{ status:'completed', count:4, calls:8 }],
+        definitions:[{ kind:'sync', count:2, shared:1 }], runs:[{ status:'completed', count:4, calls:8 },
+          { status:'rate_limited', count:1, calls:0 }],
         jobs:{ enabled:blocked ? 0 : 1, paused:blocked ? 2 : 1 },
       };
       if (data.operation === 'adminJobs') result = data.value?.before ? {
@@ -117,6 +118,7 @@ test('conflicting access changes can be reloaded without overwriting them', asyn
 test('owner pages through jobs and confirms pause and release', async ({ page }) => {
   const { frame, labels, platform } = await openAdmin(page, 'en', 'light');
   await expect(frame.getByRole('heading', { name:labels.title })).toBeVisible();
+  await expect(frame.getByText('Rate limited: 1')).toBeVisible();
   await expect(frame.getByText('Tasks', { exact:true }).filter({ visible:true })).toBeVisible();
   await frame.getByRole('button', { name:labels.next }).click();
   await expect(frame.getByText(labels.privateWorker).filter({ visible:true })).toBeVisible();

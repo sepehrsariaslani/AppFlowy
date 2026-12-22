@@ -69,7 +69,7 @@ export function WorkspaceAdmin({ init }: { init: StudioInit }) {
     } catch { setActionError(true); } finally { setPending(false); }
   };
   const knownKinds = ['database','sync','tool','webhook','oauth','pacer','customBlock','customView','customPage'];
-  const knownStatuses = ['running','completed','uncertain'];
+  const knownStatuses = ['running','completed','uncertain','rate_limited'];
   const jobStatus = (job: Job) => l(job.admin_paused ? 'blocked' : job.has_error ? 'jobError' : job.enabled ? 'active' : 'paused');
   const select = (job: Job) => { setActionError(false); setSelected(job); };
   const jobName = (job: Job) => <VStack gap={1}>

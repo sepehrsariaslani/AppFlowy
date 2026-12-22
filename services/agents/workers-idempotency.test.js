@@ -25,7 +25,7 @@ test('publishing reuses the committed result and rejects reuse with another pack
   },release(){}};
   const service=makeWorkers({pool:{connect:async()=>client,query:async sql => ({
     rows:sql.includes('AS restricted') ? [{ restricted:false,allowed:false }] : [],
-  })},auth:{},vault:{},
+  })},auth:{},vault:{},budgets:{reserve:async()=>{}},
     env:{WORKER_RUNNER_URL:'https://runner.example',WORKER_RUNNER_SECRET:'s'.repeat(40)},
     fetchImpl:async()=>{builds++;return new Response(JSON.stringify({bundle:'bundle'}),{status:200});}});
   const first=await service.handle(principal,['definitions'],'POST',{...pkg,idempotencyKey:key});
@@ -37,7 +37,7 @@ test('publishing reuses the committed result and rejects reuse with another pack
   }),{code:'worker_conflict'});
   assert.equal(builds,1);
   assert.equal(inserts,1);
-  assert.equal(locks,3);
+  assert.equal(locks,4); // The first publish rechecks the key after compiling.
 });
 
 test('install retry rechecks page access and reuses the committed instance',async()=>{

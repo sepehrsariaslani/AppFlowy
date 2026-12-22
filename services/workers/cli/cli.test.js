@@ -7,7 +7,7 @@ import path from 'node:path';
 import { execFile, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { cliText } from './messages.js';
+import { cliText, formatCliError } from './messages.js';
 
 const cli=fileURLToPath(new URL('./index.js',import.meta.url));
 test('sync CLI scaffolds pagination and routes explicit operations',async()=>{
@@ -40,6 +40,26 @@ test('sync CLI scaffolds pagination and routes explicit operations',async()=>{
 test('CLI messages support Persian and English',()=>{
   assert.notEqual(cliText('worker_conflict','fa-IR'),cliText('worker_conflict','en-US'));
   assert.equal(cliText('unknown','fa'),cliText('unavailable','fa'));
+});
+
+test('CLI reports worker rate limits and retry times in text and JSON',async()=>{
+  assert.match(formatCliError({message:'worker_rate_limited',retryAfterSeconds:42},'fa'),/۴۲/);
+  const id='12345678-1234-4234-8234-123456789abc';
+  const server=createServer((_req,res)=>{
+    res.writeHead(429,{'content-type':'application/json'});
+    res.end(JSON.stringify({error:'worker_rate_limited',retryAfterSeconds:42}));
+  });
+  try {
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    await assert.rejects(promisify(execFile)(process.execPath,[cli,'sync','preview','--id',id,'--bindings','{}','--json'],{
+      env:{...process.env,HAMBAFT_URL:'http://127.0.0.1:'+server.address().port,HAMBAFT_WORKSPACE_ID:id,
+        HAMBAFT_ACCESS_TOKEN:'test',HAMBAFT_LOCALE:'en'},
+    }),error=>{
+      const output=JSON.parse(error.stderr);
+      assert.equal(output.error,'worker_rate_limited'); assert.equal(output.retryAfterSeconds,42);
+      assert.match(output.message,/42/); return true;
+    });
+  } finally { server.close(); }
 });
 test('scaffolds a custom page without overwriting an existing project',async()=>{
   const tmp=await mkdtemp(path.join(tmpdir(),'hambaft-workers-test-')), dir=path.join(tmp,'page');

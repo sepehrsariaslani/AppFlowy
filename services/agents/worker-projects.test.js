@@ -36,6 +36,9 @@ function fixture() {
     if (sql.startsWith('SELECT manifest,files,capabilities')) {
       const row=state.snapshots.get(a+':'+b); return result(row ? [row] : []);
     }
+    if (sql.startsWith('SELECT manifest FROM hambaft_workers.project_versions')) {
+      const row=state.snapshots.get(a+':'+b); return result(row ? [{manifest:row.manifest}] : []);
+    }
     if (sql.startsWith('SELECT id,name,current_version')) return result([...state.projects.values()]
       .filter(row=>row.workspace_id===a && row.owner_id===b));
     if (sql.startsWith('SELECT current_version FROM hambaft_workers.projects')) {

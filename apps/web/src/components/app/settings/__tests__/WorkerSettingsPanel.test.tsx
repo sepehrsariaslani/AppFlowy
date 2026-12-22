@@ -19,10 +19,6 @@ jest.mock('@/components/workers/WorkerStudioDialog', () => ({
 }));
 const api = agentApi as jest.Mock;
 
-function selectTab(name: string) {
-  fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0, ctrlKey: false });
-}
-
 beforeEach(() => {
   api.mockReset();
   api.mockImplementation((_workspace, path, method) => {
@@ -46,13 +42,14 @@ test('creation is unavailable when the workspace denies it or the access check f
     ? unavailable ? Promise.reject(new Error('unavailable')) : Promise.resolve({ canCreate: false })
     : implementation(workspace, path, ...args));
   const { unmount } = render(<WorkerSettingsPanel workspaceId='ws' onManageAIAccount={jest.fn()} />);
+
   expect(await screen.findByText('workerCreation.denied')).toBeTruthy();
-  expect((screen.getByRole('button', { name:'workerSettings.createWorker' }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByRole('button', { name:'workerSettings.createWorker' })).toHaveProperty('disabled',true);
   unmount();
   unavailable = true;
   render(<WorkerSettingsPanel workspaceId='ws' onManageAIAccount={jest.fn()} />);
   expect(await screen.findByText('workerCreation.loadError')).toBeTruthy();
-  expect((screen.getByRole('button', { name:'workerSettings.createWorker' }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByRole('button', { name:'workerSettings.createWorker' })).toHaveProperty('disabled',true);
 });
 
 afterEach(() => jest.restoreAllMocks());
@@ -71,6 +68,7 @@ test('shows accessible workers, filters them, and pauses a real job', async () =
 
 test('groups project capabilities into one workspace row and opens the project editor', async () => {
   const implementation = api.getMockImplementation()!;
+
   api.mockImplementation((workspace, path, ...args) => path === 'workers/definitions' ? Promise.resolve([
     {id:'c1',name:'CRM · lookup',kind:'tool',current_version:4,can_manage:true,project_id:'p1',project_name:'CRM',project_version:2},
     {id:'c2',name:'CRM · events',kind:'webhook',current_version:4,can_manage:true,project_id:'p1',project_name:'CRM',project_version:2},
@@ -100,7 +98,7 @@ test('shows a retry when the service is unavailable', async () => {
   expect(await screen.findByRole('cell', { name: 'Alpha' })).toBeTruthy();
 });
 
-test('opens worker management in place and retains drafts while switching tabs', async () => {
+test('opens worker settings in place and retains drafts when returning to the list', async () => {
   const manageAI = jest.fn();
 
   render(<WorkerSettingsPanel workspaceId='ws' onManageAIAccount={manageAI} />);
@@ -110,12 +108,12 @@ test('opens worker management in place and retains drafts while switching tabs',
   expect(surface.getAttribute('data-worker')).toBe('w1');
   expect(surface.getAttribute('data-embedded')).toBe('true');
   fireEvent.change(screen.getByLabelText('draft'), { target: { value: 'unfinished' } });
-  selectTab('workerSettings.overviewTab');
-  selectTab('workerSettings.editorTab');
-  expect((screen.getByLabelText('draft') as HTMLInputElement).value).toBe('unfinished');
+  fireEvent.click(screen.getByRole('button',{name:'workerSettings.backToWorkers'}));
+  fireEvent.click(await screen.findByRole('button',{name:'workerSettings.manageWorker'}));
+  expect(screen.getByLabelText('draft')).toHaveProperty('value','unfinished');
   fireEvent.click(screen.getByRole('button', { name: 'manage AI' }));
   expect(manageAI).toHaveBeenCalled();
-  expect(screen.queryByRole('tab', { name: 'workerSettings.adminTab' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'workerSettings.adminTab' })).toBeNull();
 });
 
 test('only owners get workspace controls and replacing a dirty editor requires consent', async () => {
@@ -126,16 +124,17 @@ test('only owners get workspace controls and replacing a dirty editor requires c
   const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false);
 
   render(<WorkerSettingsPanel workspaceId='ws' onManageAIAccount={jest.fn()} />);
-  expect(await screen.findByRole('tab', { name: 'workerSettings.adminTab' })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: 'workerSettings.adminTab' })).toBeTruthy();
   fireEvent.click(await screen.findByRole('button', { name: 'workerSettings.manageWorker' }));
-  await waitFor(() => expect((screen.getByRole('button', { name:'workerSettings.createWorker' }) as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(screen.getByRole('button', { name: 'dirty' }));
-  fireEvent.click(screen.getByRole('button', { name: 'workerSettings.createWorker' }));
+  fireEvent.click(screen.getByRole('button',{name:'workerSettings.backToWorkers'}));
+  fireEvent.click(await screen.findByRole('button', { name: 'workerSettings.createWorker' }));
   expect(confirm).toHaveBeenCalledWith('workerSettings.replaceEditorNotice');
   expect(screen.getByTestId('studio-surface').getAttribute('data-worker')).toBe('w1');
   confirm.mockReturnValue(true);
   fireEvent.click(screen.getByRole('button', { name: 'workerSettings.createWorker' }));
   expect(screen.getByTestId('studio-surface').getAttribute('data-worker')).toBe('new');
-  selectTab('workerSettings.adminTab');
+  fireEvent.click(screen.getByRole('button',{name:'workerSettings.backToWorkers'}));
+  fireEvent.click(screen.getByRole('button',{name:'workerSettings.adminTab'}));
   expect(screen.getAllByTestId('studio-surface').some(surface => surface.getAttribute('data-admin') === 'true')).toBe(true);
 });

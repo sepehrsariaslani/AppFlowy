@@ -1,4 +1,5 @@
 import { validateToolDescriptor } from './tool-schema.js';
+import { validateOAuthProviders } from './oauth-config.js';
 
 export const KINDS = ['database', 'sync', 'tool', 'webhook', 'oauth', 'pacer', 'customBlock', 'customView', 'customPage'];
 export const isWebhookHeader = value => typeof value==='string' && /^[a-z][a-z0-9-]{0,63}$/.test(value) &&
@@ -53,6 +54,10 @@ export function validatePackage(input) {
           return u.protocol !== 'https:' || u.origin !== origin || !!u.username || !!u.password;
         } catch { return true; }
       })) fail();
+  let oauthProviders;
+  if (m.oauthProviders !== undefined) {
+    try { oauthProviders=validateOAuthProviders(m.oauthProviders,oauth,origins); } catch { fail(); }
+  }
   if (!record(pacers) || Object.keys(pacers).length > 20 || Object.entries(pacers).some(([name,p]) =>
     !isName(name) || !record(p) || !origins.includes(p.origin) || !Number.isSafeInteger(p.intervalMs) ||
     p.intervalMs < 100 || p.intervalMs > 60000) || new Set(Object.values(pacers).map(p=>p.origin)).size !== Object.keys(pacers).length) fail();
@@ -85,6 +90,7 @@ export function validatePackage(input) {
     ...(browser ? { placements:m.placements ?? [defaultPlacement[m.kind]],
       ...((m.placements ?? []).includes('row') ? { rowAccess:m.rowAccess ?? 'read' } : {}), pages, properties } : {}),
     secrets:[...new Set(secrets)], origins:[...new Set(origins)], oauth:[...new Set(oauth)], pacers,
+    ...(oauthProviders && Object.keys(oauthProviders).length ? {oauthProviders} : {}),
     allowReplace:m.kind === 'sync' && m.allowReplace === true,
     ...(m.tool!==undefined ? {tool:{...structuredClone(m.tool),title:m.tool.title.trim(),
       description:m.tool.description.trim(),readOnlyHint:m.tool.readOnlyHint===true}} : {}),
@@ -111,11 +117,17 @@ export function validateProject(input) {
   if (schemaVersion !== 2 || typeof name !== 'string' || !name.trim() || name.length > 100 ||
       !record(capabilities) || !Object.keys(capabilities).length || Object.keys(capabilities).length > 8) fail();
   const normalized = {};
+  const providers = new Map();
   for (const [key, value] of Object.entries(capabilities)) {
     if (!isName(key) || !record(value)) fail();
     const { name:ignored, ...capability } = capabilityPackage({
       manifest:{ name:name.trim(), capabilities }, files:input.files,
     },key).manifest;
+    for (const [provider,config] of Object.entries(capability.oauthProviders ?? {})) {
+      const serialized=JSON.stringify(config);
+      if (providers.has(provider) && providers.get(provider)!==serialized) fail();
+      providers.set(provider,serialized);
+    }
     normalized[key] = capability;
   }
   return { manifest:{ schemaVersion:2, name:name.trim(), capabilities:normalized }, files:{ ...input.files } };

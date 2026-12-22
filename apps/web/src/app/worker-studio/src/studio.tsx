@@ -6,7 +6,6 @@ import { Selector } from '@astryxdesign/core/Selector';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { TextArea } from '@astryxdesign/core/TextArea';
-import { Tab, TabList } from '@astryxdesign/core/TabList';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -15,10 +14,8 @@ import { browserKind, capabilitySource, editProject, projectCapabilityPackage, p
   validCapabilityKey, validProjectFile, validToolDraft, type ProjectCapability, type ProjectPublication, type ProjectResult, type PublishedCapability } from './project-editor';
 import { ProjectCapabilitySettings } from './project-capability-settings';
 import { MemberAccess } from './member-access';
-import { SyncProgressList, SyncSettings, type SyncProgress } from './sync-settings';
-import { WebhookSettings } from './webhook-settings';
+import { SyncProgressList, type SyncProgress } from './sync-settings';
 import { WebhookDeliveries } from './webhook-deliveries';
-import { ToolSettings } from './tool-settings';
 import { ScopedSecrets, type SecretScope } from './scoped-secrets';
 
 export type StudioInit = {
@@ -43,8 +40,12 @@ export function request(operation: string, value?: unknown): Promise<unknown> {
       if (event.source !== parent || event.origin !== location.origin ||
           event.data?.type !== 'worker-studio-response' || event.data.id !== id) return;
       clearTimeout(timer); removeEventListener('message',receive);
-      event.data.error ? reject(new Error(typeof event.data.error === 'string' ? event.data.error : 'unavailable'))
-        : resolve(event.data.result);
+      if (event.data.error) {
+        const error=new Error(typeof event.data.error === 'string' ? event.data.error : 'unavailable');
+        if (Number.isSafeInteger(event.data.retryAfterSeconds) && event.data.retryAfterSeconds>0 && event.data.retryAfterSeconds<=86401)
+          Object.assign(error,{retryAfterSeconds:event.data.retryAfterSeconds});
+        reject(error);
+      } else resolve(event.data.result);
     }
     addEventListener('message',receive);
     parent.postMessage({ type:'worker-studio-request',id,operation,value },location.origin);
@@ -131,9 +132,14 @@ export function Studio({ init }: { init: StudioInit }) {
   const [section,setSection] = useState<'editor'|'execution'|'connections'>('editor');
   const [connectionOnly,setConnectionOnly]=useState(false);
   const [shareDirty,setShareDirty]=useState(false);
-  const showEditor = !connectionOnly && (!init.workspaceSettings || section === 'editor');
-  const showExecution = !init.workspaceSettings || section === 'execution';
-  const showConnections = !init.workspaceSettings || section === 'connections';
+  const showEditor = !connectionOnly;
+  function goToSection(next:'editor'|'execution'|'connections') {
+    setSection(next);
+    document.getElementById('worker-' + next + '-panel')?.scrollIntoView({block:'start'});
+  }
+  useEffect(()=>{
+    if (connectionOnly) document.getElementById('worker-execution-panel')?.scrollIntoView({block:'start'});
+  },[connectionOnly]);
   const [definitions,setDefinitions] = useState<Definition[]>([]);
   const [projects,setProjects] = useState<ProjectSummary[]>([]);
   const [projectListError,setProjectListError] = useState(false);
@@ -150,7 +156,8 @@ export function Studio({ init }: { init: StudioInit }) {
   const [addingFile,setAddingFile] = useState(false);
   const [advanced,setAdvanced] = useState(false);
   const [invalidProjectEdit,setInvalidProjectEdit] = useState(false);
-  const [capabilitySettings,setCapabilitySettings] = useState(false);
+  const [capabilitySettings,setCapabilitySettings] = useState(true);
+  const [showCode,setShowCode] = useState(false);
   const projectOperation = useRef<{ signature:string; key:string } | undefined>(undefined);
   const [selected,setSelected] = useState('');
   const [kind,setKind] = useState('tool');
@@ -161,6 +168,7 @@ export function Studio({ init }: { init: StudioInit }) {
   const [output,setOutput] = useState('');
   const [syncProgress,setSyncProgress] = useState<SyncProgress[] | null>(null);
   const [error,setError] = useState(false);
+  const [rateWait,setRateWait] = useState<number | null>(null);
   useEffect(() => { setSyncProgress(null); },[selected]);
   const [creationDenied,setCreationDenied] = useState(false);
   const [projectConflict,setProjectConflict] = useState(false);
@@ -168,8 +176,12 @@ export function Studio({ init }: { init: StudioInit }) {
   const [secretMigrationRequired,setSecretMigrationRequired] = useState(false);
   const [toolError,setToolError] = useState<'input'|'output'|undefined>();
   const [busy,setBusy] = useState(false);
+  const [initialState,setInitialState] = useState<'loading'|'ready'|'error'>(init.workerId ? 'loading' : 'ready');
+  const [initialRevision,setInitialRevision] = useState(0);
   const [provider,setProvider] = useState('');
   const [authUrl,setAuthUrl] = useState('');
+  const [connectedProviders,setConnectedProviders]=useState<string[]>([]);
+  const [oauthError,setOauthError]=useState(false);
   const [interval,setIntervalValue] = useState('1800');
   const [rollback,setRollback] = useState('');
   const [jobId,setJobId] = useState('');
@@ -211,6 +223,14 @@ export function Studio({ init }: { init: StudioInit }) {
       return value && typeof value === 'object' && !Array.isArray(value) ? value : undefined;
     } catch { return undefined; }
   },[source,projectMode,project,activeKey]);
+  const standalone=useMemo(()=>{
+    if (projectMode) return undefined;
+    try {
+      const pkg=JSON.parse(source) as {manifest:ProjectCapability;files:Record<string,string>};
+      return pkg?.manifest && typeof pkg.manifest.kind==='string' && typeof pkg.manifest.entry==='string' &&
+        pkg.files && typeof pkg.files==='object' && !Array.isArray(pkg.files) ? pkg : undefined;
+    } catch { return undefined; }
+  },[source,projectMode]);
   const syncManifest = useMemo((): ProjectCapability | undefined => {
     if (connectionOnly) {
       const value=definitions.find(d=>d.id===selected)?.manifest as ProjectCapability | undefined;
@@ -269,6 +289,21 @@ export function Studio({ init }: { init: StudioInit }) {
   const changeProject = (change:Parameters<typeof editProject>[1]) => {
     try { setSource(editProject(source,change)); setInvalidProjectEdit(false); return true; }
     catch { setInvalidProjectEdit(true); return false; }
+  };
+  const changeCapability=(value:ProjectCapability)=>{
+    const previous=project?.capabilities[activeKey];
+    const changes=Object.entries(value.oauthProviders ?? {}).filter(([name,config])=>
+      JSON.stringify(previous?.oauthProviders?.[name])!==JSON.stringify(config));
+    const shared=changes.some(([name,config])=>Object.entries(project?.capabilities ?? {}).some(([key,cap])=>
+      key!==activeKey && cap.oauthProviders?.[name] && JSON.stringify(cap.oauthProviders[name])!==JSON.stringify(config)));
+    if (shared && !window.confirm(pl('oauthSharedNotice'))) return;
+    changeProject(p=>{
+      p.manifest.capabilities[activeKey]=value;
+      for (const [key,cap] of Object.entries(p.manifest.capabilities)) if (key!==activeKey) {
+        for (const [name,config] of changes) if (cap.oauthProviders?.[name])
+          cap.oauthProviders[name]=config;
+      }
+    });
   };
   const addCapability = () => {
     const key = newCapability.trim(), entry = key + '.ts';
@@ -331,10 +366,14 @@ export function Studio({ init }: { init: StudioInit }) {
   const owner = useRef(0);
   const run = async (action: () => Promise<void>) => {
     const current = ++owner.current;
-    setBusy(true); setError(false); setCreationDenied(false); setProjectConflict(false); setWebhookSecretMissing(false); setSecretMigrationRequired(false); setToolError(undefined);
+    setBusy(true); setError(false); setRateWait(null); setCreationDenied(false); setProjectConflict(false); setWebhookSecretMissing(false); setSecretMigrationRequired(false); setToolError(undefined);
     try { await action(); } catch (error) {
       if (current === owner.current) {
         setError(true);
+        if (error instanceof Error && error.message==='worker_rate_limited') {
+          const seconds=(error as Error & {retryAfterSeconds?:number}).retryAfterSeconds;
+          setRateWait(seconds ?? 0);
+        }
         setCreationDenied(error instanceof Error && error.message === 'worker_creation_denied');
         setProjectConflict(projectMode && error instanceof Error && error.message === 'worker_conflict');
         setWebhookSecretMissing(error instanceof Error && error.message === 'webhook_secret_missing');
@@ -372,7 +411,7 @@ export function Studio({ init }: { init: StudioInit }) {
     setOutput(''); projectOperation.current = undefined;
   };
   const loadDefinition = async (id: string) => {
-    setOutput(''); setAuthUrl('');
+    setOutput(''); setAuthUrl(''); setAdvanced(false); setShowCode(false); setCapabilitySettings(true);
     if (id === 'newProject') { newProject(); return; }
     if (id.startsWith('project:')) { await loadProject(id.slice(8)); return; }
     if (!id) {
@@ -396,17 +435,21 @@ export function Studio({ init }: { init: StudioInit }) {
   };
   useEffect(() => {
     let active = true;
+    setInitialState(init.workerId ? 'loading' : 'ready');
     void run(async () => {
       const list = await refresh();
       if (!active || !init.workerId) return;
       const item=list.find(d=>d.id===init.workerId);
-      if (!item) { setError(true); return; }
+      if (!item) throw new Error('unavailable');
       if (!item.can_manage || item.can_read_source===false) {
         setConnectionOnly(true); setSection('execution'); setSelected(item.id); setVersion(item.current_version); setKind(item.kind);
       } else await loadDefinition(init.workerId);
+      if (active) setInitialState('ready');
+    }).finally(() => {
+      if (active) setInitialState(state => state === 'loading' ? 'error' : state);
     });
     return () => { active = false; owner.current++; };
-  }, [init.workerId]);
+  }, [init.workerId, initialRevision]);
   const publish = () => run(async () => {
     const pkg: unknown = JSON.parse(source);
     if (projectMode) {
@@ -433,6 +476,26 @@ export function Studio({ init }: { init: StudioInit }) {
   const preferredSecretScope=projectMode && projectId ? 'project:'+projectId
     : selected ? 'worker:'+selected : '';
   const selectedProjectId=projectMode ? projectId : definitions.find(item=>item.id===selected)?.project_id;
+  const connectionWorker=projectMode ? projectCaps[activeKey]?.id : selected || undefined;
+  const connectionCapability=connectionOnly ? definitions.find(item=>item.id===selected)?.manifest as ProjectCapability | undefined
+    : projectMode ? project?.capabilities[activeKey] : standalone?.manifest;
+  useEffect(()=>{
+    let active=true;
+    setConnectedProviders([]); setOauthError(false); setAuthUrl(''); setProvider('');
+    const refreshConnections=()=>{
+      void rpc('oauthList',{workerId:connectionWorker}).then(result=>{
+        if (active) setConnectedProviders(Array.isArray(result) ? result.filter((v):v is string=>typeof v==='string') : []);
+      },()=>{if (active) setOauthError(true);});
+    };
+    refreshConnections();
+    const channel=typeof BroadcastChannel==='function' ? new BroadcastChannel('hambaft-worker-oauth') : undefined;
+    if (channel) channel.onmessage=event=>{
+      if (event.data?.type!=='worker-oauth-complete') return;
+      setAuthUrl(''); setOauthError(!event.data.ok);
+      if (event.data.ok) refreshConnections();
+    };
+    return ()=>{active=false; channel?.close();};
+  },[connectionWorker,version]);
   const selectedSecretScope=selectedProjectId ? {kind:'project' as const,id:selectedProjectId}
     : {kind:'worker' as const,id:selected};
   const canEditSelectedSecrets=selectedProjectId ? projects.some(item=>item.id===selectedProjectId && item.is_owner)
@@ -447,21 +510,33 @@ export function Studio({ init }: { init: StudioInit }) {
     search: l('searchResource'), loading: l('aiModelsLoading'), loadError: l('aiModelsUnavailable'),
     empty: l('aiModelsEmpty'), noMatch: l('noResources'), retry: l('retry'),
   };
+  const rateMessage=rateWait===null ? undefined : rateWait>0
+    ? l('rateLimited')+' · '+l('retryAfter')+' '+new Intl.NumberFormat(init.language).format(rateWait)
+    : l('rateLimited');
+  if (init.workerId && initialState !== 'ready') return <main className='worker-studio'>
+    <Layout height='auto' content={<LayoutContent isScrollable={false} padding={2}>
+      {initialState === 'loading' ? <Text>{l('loadingDefinitions')}</Text> : <VStack gap={2}>
+        <Banner title={l('unavailable')} status='error' />
+        <Button label={l('retry')} onClick={() => setInitialRevision(n => n + 1)} />
+      </VStack>}
+    </LayoutContent>} />
+  </main>;
   return <main className={init.workspaceSettings ? 'worker-studio worker-studio-settings' : 'worker-studio'}>
-    <Layout height='auto' contentWidth={init.workspaceSettings ? 1440 : 960} header={<LayoutHeader hasDivider>
+    <Layout height='auto' contentWidth={init.workspaceSettings ? 1440 : 960} header={init.workspaceSettings ? undefined : <LayoutHeader hasDivider>
       <VStack gap={1}><Heading level={1}>{l('studio')}</Heading><Text>{l('studioNotice')}</Text></VStack>
     </LayoutHeader>} content={<LayoutContent isScrollable={false} padding={2}>
     <VStack gap={4}>
-      {init.workspaceSettings && <TabList role='tablist' aria-label={l('studio')} value={section}
-        onChange={value => { if (value !== 'editor' && value !== 'execution' && value !== 'connections') return;
-          if (shareDirty && value!==section && !window.confirm(l('discardDraftNotice'))) return;
-          setShareDirty(false); setSection(value); }}>
-        {!connectionOnly && <Tab value='editor' label={l('editorTab')} panelId='worker-editor-panel' />}
-        <Tab value='execution' label={l('executionTab')} panelId='worker-execution-panel' />
-        <Tab value='connections' label={l('connections')} panelId='worker-connections-panel' />
-      </TabList>}
-      {showEditor && <div id='worker-editor-panel' role={init.workspaceSettings ? 'tabpanel' : undefined}
-        aria-label={init.workspaceSettings ? l('editorTab') : undefined}>
+      {init.workspaceSettings && <nav className='worker-section-nav' aria-label={l('studio')}>
+        {(!connectionOnly ? ['editor','execution','connections'] as const : ['execution','connections'] as const).map(item=>
+          <a key={item} href={'#worker-' + item + '-panel'} aria-current={section===item ? 'location' : undefined}
+            onClick={event=>{event.preventDefault(); goToSection(item);}}>
+            {l(item==='editor' ? 'editorTab' : item==='execution' ? 'executionTab' : 'connections')}
+          </a>)}
+        {showEditor && <div className='worker-section-action'>
+          <Button label={l('publish')} variant='primary' isLoading={busy} isDisabled={!toolDraftsValid} onClick={() => void publish()} />
+        </div>}
+      </nav>}
+      {showEditor && <section id='worker-editor-panel' aria-label={l('editorTab')}>
       <VStack gap={4}>
       <div className={init.workspaceSettings ? 'worker-studio-editor-grid' : undefined}>
       <div className='worker-studio-source-card'>
@@ -469,18 +544,18 @@ export function Studio({ init }: { init: StudioInit }) {
         {init.workspaceSettings && <TextInput label={l('workerName')}
           value={projectMode ? project?.name ?? '' : typeof manifest?.name === 'string' ? manifest.name : ''}
           onChange={changeName} isDisabled={!manifest || busy} />}
-        <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')} label={l('component')}
+        {(!init.workspaceSettings || !selected && !projectId) && <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')} label={l('component')}
           options={[{ value:'',label:l('newWorker') },{ value:'newProject',label:pl('newProject') },
             ...projects.filter(p=>p.can_manage!==false && p.can_read_source!==false).map(p => ({ value:'project:' + p.id,label:p.name })),
             ...definitions.filter(d => !d.project_id && d.can_manage && d.can_read_source!==false).map(d => ({ value:d.id,label:d.name }))]}
           value={projectMode ? projectId ? 'project:' + projectId : 'newProject' : selected}
-          onChange={v => void load(v ?? '')} isDisabled={busy} />
+          onChange={v => void load(v ?? '')} isDisabled={busy} />}
         {projectListError && <Banner title={pl('projectListError')} status='error' />}
         {projectMode && <>
           <Text>{pl('projectNotice')}</Text>
           {projectId && <Text>{l('version')} · {new Intl.NumberFormat(init.language).format(projectVersion)}</Text>}
           <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')}
-            label={pl('capability')} value={activeKey} onChange={v => { setCapability(v ?? ''); setFile(''); setCapabilitySettings(false); }}
+            label={pl('capability')} value={activeKey} onChange={v => { setCapability(v ?? ''); setFile(''); setCapabilitySettings(true); }}
             options={Object.keys(project?.capabilities ?? {}).map(key => ({ value:key,label:key }))} />
           {project?.capabilities[activeKey] && <>
             <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')}
@@ -508,7 +583,7 @@ export function Studio({ init }: { init: StudioInit }) {
             <Button variant='secondary' label={capabilitySettings ? pl('hideSettings') : pl('showSettings')}
               onClick={() => setCapabilitySettings(value => !value)} />
             {capabilitySettings && <ProjectCapabilitySettings key={activeKey} value={project.capabilities[activeKey]}
-              l={pl} platform={l} onChange={value => changeProject(p => { p.manifest.capabilities[activeKey] = value; })} />}
+              l={pl} platform={l} onChange={changeCapability} />}
             {!projectCaps[activeKey] && Object.keys(project.capabilities).length > 1 &&
               <Button variant='secondary' label={pl('removeCapability')} onClick={() => {
                 if (window.confirm(pl('removeNotice')) && changeProject(p => { delete p.manifest.capabilities[activeKey]; })) {
@@ -534,35 +609,44 @@ export function Studio({ init }: { init: StudioInit }) {
             setKind(v); setSource(pretty({...next,manifest:{...next.manifest,name:manifest?.name ?? ''}}));
           }
         }} />}
-        {projectMode && project && !advanced ? <>
-          <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')}
-            label={pl('sourceFile')} value={activeFile} onChange={v => setFile(v ?? '')}
-            options={Object.keys(files).map(f => ({value:f,label:f}))} />
-          <div className='worker-source'><TextArea label={pl('sourceCode')} value={files[activeFile] ?? ''} rows={16}
-            onChange={value => changeProject(p => { p.files[activeFile] = value; })} /></div>
-          {addingFile ? <VStack gap={2}>
-            <TextInput label={pl('newFile')} value={newFile} onChange={setNewFile} />
-            <HStack gap={2}><Button label={pl('addFile')} isDisabled={!newFile.trim()} onClick={addFile} />
-              <Button label={l('cancel')} variant='secondary' onClick={() => { setAddingFile(false); setInvalidProjectEdit(false); }} />
-            </HStack>
-          </VStack> : <Button label={pl('addFile')} variant='secondary' onClick={() => setAddingFile(true)} />}
-        </> : <div className='worker-source'><TextArea label={l('package')} value={source} onChange={setSource} rows={16} /></div>}
-        {!projectMode && syncManifest && <Card><SyncSettings value={syncManifest} l={pl} onChange={value => {
-          try { const pkg=JSON.parse(source) as {manifest:ProjectCapability}; setSource(pretty({...pkg,manifest:value})); }
-          catch { setError(true); }
-        }} /></Card>}
-        {webhookManifest && <Card><WebhookSettings value={webhookManifest} l={pl} onChange={value=>{
-          try { const pkg=JSON.parse(source) as {manifest:ProjectCapability}; setSource(pretty({...pkg,manifest:value})); }
-          catch { setError(true); }
-        }} /></Card>}
-        {toolManifest && <Card><ToolSettings value={toolManifest} l={pl} onChange={value=>{
-          try { const pkg=JSON.parse(source) as {manifest:ProjectCapability}; setSource(pretty({...pkg,manifest:value})); }
-          catch { setError(true); }
-        }} /></Card>}
-        {projectMode && <Button variant='secondary' label={advanced || !project ? pl('visualEditor') : pl('advancedEditor')}
-          onClick={() => setAdvanced(value => !value)} />}
+        {!projectMode && standalone && !advanced && <ProjectCapabilitySettings value={standalone.manifest}
+          l={pl} platform={l} onChange={value=>{
+            setSource(pretty({...standalone,manifest:value}));
+          }} />}
+        {advanced || (projectMode ? !project : !standalone) ? <div className='worker-source'>
+          <TextArea label={l('package')} value={source} onChange={setSource} rows={16} />
+        </div> : <>
+          {showCode && (projectMode && project ? <>
+            <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')}
+              label={pl('sourceFile')} value={activeFile} onChange={v => setFile(v ?? '')}
+              options={Object.keys(files).map(f => ({value:f,label:f}))} />
+            <div className='worker-source'><TextArea label={pl('sourceCode')} value={files[activeFile] ?? ''} rows={16}
+              onChange={value => changeProject(p => { p.files[activeFile] = value; })} /></div>
+            {addingFile ? <VStack gap={2}>
+              <TextInput label={pl('newFile')} value={newFile} onChange={setNewFile} />
+              <HStack gap={2}><Button label={pl('addFile')} isDisabled={!newFile.trim()} onClick={addFile} />
+                <Button label={l('cancel')} variant='secondary' onClick={() => { setAddingFile(false); setInvalidProjectEdit(false); }} />
+              </HStack>
+            </VStack> : <Button label={pl('addFile')} variant='secondary' onClick={() => setAddingFile(true)} />}
+          </> : standalone && <>
+            <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')}
+              label={pl('sourceFile')} value={Object.hasOwn(standalone.files,file) ? file : standalone.manifest.entry}
+              onChange={v=>setFile(v ?? '')} options={Object.keys(standalone.files).map(f=>({value:f,label:f}))} />
+            <div className='worker-source'><TextArea label={pl('sourceCode')} rows={16}
+              value={standalone.files[Object.hasOwn(standalone.files,file) ? file : standalone.manifest.entry] ?? ''}
+              onChange={value=>{
+                const key=Object.hasOwn(standalone.files,file) ? file : standalone.manifest.entry;
+                setSource(pretty({...standalone,files:{...standalone.files,[key]:value}}));
+              }} /></div>
+          </>)}
+        </>}
+        {(project || standalone) && !advanced && <Button variant='secondary'
+          label={showCode ? pl('hideSource') : pl('sourceCode')} onClick={()=>setShowCode(value=>!value)} />}
+        <Button variant='secondary' label={advanced ? pl('visualEditor') : pl('advancedEditor')}
+          onClick={() => {setAdvanced(value => !value); setShowCode(false);}} />
         <HStack gap={2}>
-          <Button label={l('publish')} variant='primary' isLoading={busy} isDisabled={!toolDraftsValid} onClick={() => void publish()} />
+          {!init.workspaceSettings && <Button label={l('publish')} variant='primary' isLoading={busy}
+            isDisabled={!toolDraftsValid} onClick={() => void publish()} />}
           {!projectMode && selected && definitions.find(d=>d.id===selected)?.is_owner!==false && <Button label={l('share')} onClick={() => {
             if (window.confirm(l('shareComponentNotice'))) void run(async () => {
               await rpc('share',{ id:selected,shared:!definitions.find(d => d.id===selected)?.shared }); await refresh();
@@ -598,6 +682,7 @@ export function Studio({ init }: { init: StudioInit }) {
         </HStack>}
       </VStack></Card>
       </div>
+      <details className='worker-draft-tools'><summary>{pl('draftTools')}</summary>
       <VStack gap={3}>
       <Card><VStack gap={2}>
         <Heading level={2}>{l('examples')}</Heading>
@@ -641,6 +726,7 @@ export function Studio({ init }: { init: StudioInit }) {
         }} />
       </VStack></Card>
       </VStack>
+      </details>
       </div>
       {placements.length > 0 && <Card><VStack gap={2}>
         <Heading level={2}>{l('preview')}</Heading>
@@ -667,12 +753,11 @@ export function Studio({ init }: { init: StudioInit }) {
               rowId,bindings:previewBindings,configuration:{pages:previewPages,
                 properties:Object.fromEntries(Object.keys(manifest?.properties ?? {}).map(name => [name,previewProperties[name] ?? {}]))}});
           })} />
-        {error && <Banner title={toolError ? pl(toolError==='input' ? 'toolInputInvalid' : 'toolOutputInvalid') : creationDenied ? init.creationLabels?.denied ?? l('unavailable') : projectConflict ? pl('projectConflict') : l('unavailable')} status='error' />}
+        {error && <Banner title={rateMessage ?? (toolError ? pl(toolError==='input' ? 'toolInputInvalid' : 'toolOutputInvalid') : creationDenied ? init.creationLabels?.denied ?? l('unavailable') : projectConflict ? pl('projectConflict') : l('unavailable'))} status='error' />}
       </VStack></Card>}
       </VStack>
-      </div>}
-      {showExecution && <div id='worker-execution-panel' role={init.workspaceSettings ? 'tabpanel' : undefined}
-        aria-label={init.workspaceSettings ? l('executionTab') : undefined}>
+      </section>}
+      <section id='worker-execution-panel' aria-label={l('executionTab')}>
       <VStack gap={4}>
       {connectionOnly && <Card><VStack gap={3}>
         <Text>{pl('connectionNotice')}</Text>
@@ -788,32 +873,46 @@ export function Studio({ init }: { init: StudioInit }) {
         </HStack>
       </VStack></Card>
       </VStack>
-      </div>}
-      {showConnections && <div id='worker-connections-panel' role={init.workspaceSettings ? 'tabpanel' : undefined}
-        aria-label={init.workspaceSettings ? l('connections') : undefined}>
+      </section>
+      <section id='worker-connections-panel' aria-label={l('connections')}>
       <VStack gap={3}>
       <ScopedSecrets key={preferredSecretScope} scopes={secretScopes} preferred={preferredSecretScope} request={rpc}
         l={key=>init.projectLabels?.[key] || init.labels[key] || key} />
       <Card><VStack gap={3}>
-        <Heading level={2}>{l('connections')}</Heading>
+        <Heading level={2}>{pl('oauthConnections')}</Heading>
+        {connectionCapability?.oauth?.length ? <Selector label={l('provider')} value={provider}
+          placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')}
+          options={connectionCapability.oauth.map(name=>({value:name,label:name}))}
+          onChange={name=>{setProvider(name ?? '');setAuthUrl('');}} />
+          :
         <TextInput label={l('provider')} value={provider} onChange={setProvider} />
-        <Button label={l('connect')} onClick={() => void run(async () => {
-          const result = await rpc('oauthConnect',{ provider }) as { url:string };
+        }
+        <Button label={l('connect')} isDisabled={!validCapabilityKey(provider) ||
+          Boolean(connectionCapability?.oauthProviders?.[provider] && (!connectionWorker || sourceDirty))}
+          onClick={() => void run(async () => {
+          const result = await rpc('oauthConnect',{ provider,
+            ...(connectionCapability?.oauthProviders?.[provider] ? {workerId:connectionWorker} : {}) }) as { url:string };
           if (new URL(result.url).protocol !== 'https:') throw new Error();
           setAuthUrl(result.url);
         })} />
         {authUrl && <a href={authUrl} target='_blank' rel='noopener noreferrer'>{l('continue')}</a>}
-        <HStack gap={2}>
-          <Button label={l('connections')} onClick={() => void show('oauthList')} />
-          <Button label={l('disconnect')} onClick={() => void show('oauthDisconnect',{provider})} />
-        </HStack>
+        {oauthError && <Banner title={pl('oauthConnectionError')} status='error' />}
+        {connectedProviders.length ? connectedProviders.map(name=><HStack key={name} gap={2}>
+          <Text><bdi dir='auto'>{name}</bdi></Text>
+          <Button variant='secondary' label={l('disconnect')} onClick={()=>{
+            if (window.confirm(pl('oauthDisconnectNotice'))) void run(async()=>{
+              await rpc('oauthDisconnect',{provider:name,workerId:connectionWorker});
+              setConnectedProviders(current=>current.filter(item=>item!==name));
+            });
+          }} />
+        </HStack>) : <Text>{pl('oauthNoConnections')}</Text>}
       </VStack></Card>
       </VStack>
-      </div>}
+      </section>
       {(error || output) && <Card><VStack gap={3}>
-        {error && <Banner title={secretMigrationRequired ? pl('scopedSecretLegacy') : toolError ? pl(toolError==='input' ? 'toolInputInvalid' : 'toolOutputInvalid') : webhookSecretMissing ? pl('webhookSecretMissing') : creationDenied ? init.creationLabels?.denied ?? l('unavailable') : projectConflict ? pl('projectConflict') : l('unavailable')} status='error' />}
+        {error && <Banner title={rateMessage ?? (secretMigrationRequired ? pl('scopedSecretLegacy') : toolError ? pl(toolError==='input' ? 'toolInputInvalid' : 'toolOutputInvalid') : webhookSecretMissing ? pl('webhookSecretMissing') : creationDenied ? init.creationLabels?.denied ?? l('unavailable') : projectConflict ? pl('projectConflict') : l('unavailable'))} status='error' />}
         {secretMigrationRequired && init.workspaceSettings && <Button label={l('connections')} onClick={()=>{
-          setSection('connections'); setError(false); setSecretMigrationRequired(false);
+          goToSection('connections'); setError(false); setSecretMigrationRequired(false);
         }} />}
         {output && <pre className='worker-result' dir='ltr' aria-live='polite'>{output}</pre>}
       </VStack></Card>}

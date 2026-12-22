@@ -1,5 +1,5 @@
 import { isName } from '../workers/sdk/contract.js';
-import { Problem, requireId } from './security.js';
+import { hash, Problem, requireId } from './security.js';
 
 const denied=()=>{ throw new Problem(403,'worker_denied'); };
 const missing=()=>{ throw new Problem(404,'worker_missing'); };
@@ -118,5 +118,20 @@ export function makeWorkerSecrets({pool,vault}) {
     return Object.fromEntries(rows.map(row=>[row.name,vault.open(row.sealed,row.scoped
       ? scopeContext(p.workspace,p.user,id,row.name) : legacyContext(p.workspace,p.user,row.name))]));
   }
-  return {create,resolve,list,set,remove,migrate,read};
+  // OAuth credentials are resolved only by the server for an authorized definition.
+  // They are never exposed through secret.get unless separately declared there.
+  async function providerCredentials(def,provider) {
+    const config=def.manifest.oauthProviders?.[provider];
+    if (!config || !isName(config.clientIdSecret) || config.clientSecret && !isName(config.clientSecret)) denied();
+    const names=[config.clientIdSecret,...(config.clientSecret ? [config.clientSecret] : [])];
+    const id=def.project_id ?? def.id, workspace=def.workspace_id, owner=def.owner_id;
+    const rows=(await pool.query(`SELECT name,sealed FROM hambaft_workers.scoped_secrets
+      WHERE workspace_id=$1 AND owner_id=$2 AND scope_id=$3 AND name=ANY($4::text[]) ORDER BY name`,
+    [workspace,owner,id,names])).rows;
+    if (rows.length!==names.length) throw new Problem(409,'worker_oauth_credentials_missing');
+    const values=Object.fromEntries(rows.map(row=>[row.name,vault.open(row.sealed,scopeContext(workspace,owner,id,row.name))]));
+    return {clientId:values[config.clientIdSecret],...(config.clientSecret ? {clientSecret:values[config.clientSecret]} : {}),
+      revision:hash(JSON.stringify(rows.map(row=>[row.name,row.sealed])))};
+  }
+  return {create,resolve,list,set,remove,migrate,read,providerCredentials};
 }

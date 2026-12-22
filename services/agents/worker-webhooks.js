@@ -71,7 +71,7 @@ export function verifyWebhookSignature(signature,headers,bytes,secret) {
   if (a.length!==b.length || !timingSafeEqual(a,b)) throw new Problem(401,'webhook_signature_invalid');
 }
 
-export function makeWorkerWebhooks({pool,auth,vault,policy,personalDefinition,execute,verify,env,secretStore}) {
+export function makeWorkerWebhooks({pool,auth,vault,policy,personalDefinition,execute,verify,env,secretStore,budgets}) {
   let lastCleanup=0;
   function url(id,token) { return webhookOrigin(env.AGENTS_PUBLIC_ORIGIN)+'/agent-api/worker-hooks/'+id+'/'+token; }
   async function ingest(id,token,request) {
@@ -87,6 +87,8 @@ export function makeWorkerWebhooks({pool,auth,vault,policy,personalDefinition,ex
     if (!config || !['GET','HEAD','POST'].includes(request.method) || request.method!=='POST' && !verifying)
       throw new Problem(405,'webhook_method');
     if (verifying && job.verification_failures>=5) throw new Problem(503,'webhook_verification_blocked');
+    await auth.workspace(job.principal);
+    await budgets.reserve(job.workspace_id,[{kind:'webhookWorkspace'},{kind:'webhookWorker',scope:def.id}]);
     // A fixed window is reserved atomically across all agent processes.
     const limit=await pool.query(`INSERT INTO hambaft_workers.webhook_limits(job_id,window_start,count)
       VALUES($1,date_trunc('minute',clock_timestamp()),1)
@@ -95,8 +97,9 @@ export function makeWorkerWebhooks({pool,auth,vault,policy,personalDefinition,ex
         ELSE hambaft_workers.webhook_limits.count+1 END
       WHERE hambaft_workers.webhook_limits.window_start<>EXCLUDED.window_start OR hambaft_workers.webhook_limits.count<$2
       RETURNING count`,[id,config.ratePerMinute]);
-    if (!limit.rowCount) throw new Problem(429,'worker_rate_limited');
-    await auth.workspace(job.principal);
+    if (!limit.rowCount) {
+      const error=new Problem(429,'worker_rate_limited'); error.retryAfterSeconds=60; throw error;
+    }
     const bytes=await request.readBody(), deliveryId=randomUUID();
     const event=webhookEvent(request.method,request.headers,bytes,deliveryId);
     let reply;
@@ -153,6 +156,7 @@ export function makeWorkerWebhooks({pool,auth,vault,policy,personalDefinition,ex
       const backlog=(await client.query(`SELECT count(*)::integer AS count FROM hambaft_workers.webhook_deliveries
         WHERE job_id=$1 AND status IN ('pending','running')`,[id])).rows[0].count;
       if (backlog>=1000) throw new Problem(429,'worker_rate_limited');
+      await budgets.reserve(job.workspace_id,[{kind:'webhookAdmission'}],client);
       await client.query(`INSERT INTO hambaft_workers.webhook_deliveries(id,job_id,sealed,retry_safe,dedupe_hash)
         VALUES($1,$2,$3,$4,$5)`,[deliveryId,id,sealed,config.retrySafe,dedupeHash]);
       await client.query('COMMIT');
@@ -209,6 +213,13 @@ export function makeWorkerWebhooks({pool,auth,vault,policy,personalDefinition,ex
         run_id=$2,error_code=NULL,finished_at=now(),lease_token=NULL
         WHERE id=$1 AND status='running' AND lease_token=$3`,[delivery.id,result.runId,leaseToken]);
     } catch (error) {
+      if (error.code==='worker_rate_limited' && error.retryAfterSeconds && !started) {
+        await pool.query(`UPDATE hambaft_workers.webhook_deliveries SET status='pending',attempts=greatest(0,attempts-1),
+          lease_until=NULL,lease_token=NULL,error_code='rate_limit_error',run_id=COALESCE($4,run_id),
+          next_at=now()+($3::integer * interval '1 second') WHERE id=$1 AND lease_token=$2`,
+        [delivery.id,leaseToken,error.retryAfterSeconds,error.runId ?? null]);
+        return true;
+      }
       const retry=started && delivery.retry_safe && delivery.attempts<3;
       const status=retry ? 'pending' : started ? 'uncertain' : 'failed';
       await pool.query(`UPDATE hambaft_workers.webhook_deliveries SET status=$2,lease_until=NULL,

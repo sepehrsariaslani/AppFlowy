@@ -42,7 +42,12 @@ function configuration() {
     let data;
     try { data=response.status===204 ? {ok:true} : await response.json(); }
     catch { data={ error:'invalid_response' }; }
-    if (!response.ok) throw new Error(data.error ?? 'worker_request_failed');
+    if (!response.ok) {
+      const error=new Error(data.error ?? 'worker_request_failed');
+      if (Number.isSafeInteger(data.retryAfterSeconds) && data.retryAfterSeconds>0 && data.retryAfterSeconds<=86401)
+        error.retryAfterSeconds=data.retryAfterSeconds;
+      throw error;
+    }
     return data;
   };
   const api = (route,method='GET',body) => request('/agent-api/w/' + workspace + '/workers/' + route,method,body);
@@ -390,7 +395,8 @@ async function main() {
   }
 }
 main().catch(error=>{
-  if (values.json) console.error(JSON.stringify({ error:error?.cliKey ?? error?.code ?? error?.message ?? 'unavailable', message:formatCliError(error) }));
+  if (values.json) console.error(JSON.stringify({ error:error?.cliKey ?? error?.code ?? error?.message ?? 'unavailable', message:formatCliError(error),
+    ...(error?.retryAfterSeconds ? {retryAfterSeconds:error.retryAfterSeconds} : {}) }));
   else console.error(formatCliError(error));
   process.exitCode=1;
 });

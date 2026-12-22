@@ -19,7 +19,7 @@ export type ChatAttachment = AttachmentInfo & { text?: string; data?: string };
 export type Run = { id: string; chat_id: string; agent_id?: string | null; status: string; prompt?: string; created_at?: string; updated_at?: string; attachments?: AttachmentInfo[]; feedback?: 'positive' | 'negative' | null; retryable?: boolean };
 export type RunEvent = { type: string; text?: string; name?: string; title?: string; args?: Record<string, unknown>; result?: string; tokens?: number; truncated?: boolean; digest?: string; description?: string; code?: string; approved?: boolean; approvalMode?: 'ask' | 'run' | 'always' };
 export class AgentError extends Error {
-  constructor(public code: string) { super(code); }
+  constructor(public code: string, public retryAfterSeconds?: number) { super(code); }
 }
 async function request(workspace: string, path: string, init: RequestInit = {}) {
   const initial = getTokenParsed();
@@ -35,9 +35,11 @@ async function request(workspace: string, path: string, init: RequestInit = {}) 
   });
 
   if (!response.ok) {
-    const error = await response.json().catch(() => ({})) as { error?: string };
+    const error = await response.json().catch(() => ({})) as { error?: string; retryAfterSeconds?: number };
 
-    throw new AgentError(error.error || 'unavailable');
+    const retry=error.retryAfterSeconds;
+
+    throw new AgentError(error.error || 'unavailable', typeof retry==='number' && Number.isSafeInteger(retry) && retry>0 && retry<=86401 ? retry : undefined);
   }
 
   return response;

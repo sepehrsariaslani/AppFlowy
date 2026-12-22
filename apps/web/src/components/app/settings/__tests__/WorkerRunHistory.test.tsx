@@ -22,6 +22,7 @@ test('shows scoped summaries and loads results only when details are opened', as
   expect(api).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole('button', { name: 'workerHistory.details' }));
   const dialog = await screen.findByRole('dialog');
+
   await waitFor(() => expect(within(dialog).getByText(/"count": 3/)).toBeTruthy());
   expect(within(dialog).getByText(/"done"/)).toBeTruthy();
   expect(api).toHaveBeenCalledWith('ws', 'workers/runs/run-1', 'GET', undefined, expect.any(AbortSignal));
@@ -33,4 +34,14 @@ test('keeps history failure independent and retries the summary', async () => {
   expect(await screen.findByRole('alert')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'workerHistory.refresh' }));
   expect(await screen.findByRole('button', { name: 'workerHistory.details' })).toBeTruthy();
+});
+
+test('shows rate-limited runs with their recorded retry information', async () => {
+  api.mockImplementation((_workspace, path) => Promise.resolve(path === 'workers/runs/summary'
+    ? [{ ...run, status:'rate_limited' }] : { ...run, status:'rate_limited',
+      result:{error:'rate_limit_error',retryAfterSeconds:42},logs:[] }));
+  render(<WorkerRunHistory workspaceId='ws' workers={[]} />);
+  expect(await screen.findByText('workerHistory.rate_limited')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name:'workerHistory.details' }));
+  expect(await screen.findByText(/"retryAfterSeconds": 42/)).toBeTruthy();
 });

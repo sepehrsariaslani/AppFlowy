@@ -9,7 +9,7 @@ const deny = () => { throw new Problem(403,'worker_denied'); };
 const invalid = () => { throw new Problem(400,'invalid_worker'); };
 const conflict = () => { throw new Problem(409,'worker_sync_conflict'); };
 
-export function makeWorkerSync({ pool, auth }) {
+export function makeWorkerSync({ pool, auth, budgets }) {
   async function reconcile(p,def,bindings,args,internal = {}) {
     const { binding,records,mode } = args;
     if (def.manifest.kind !== 'sync' || !isName(binding) || def.manifest.databases[binding] !== 'write' ||
@@ -51,6 +51,7 @@ export function makeWorkerSync({ pool, auth }) {
         const previous=map.get(record.key), fingerprint=hash(JSON.stringify(record.cells));
         if (previous?.fingerprint===fingerprint) continue;
         if (previous) await verify(previous);
+        await budgets.reserve(p.workspace,[{kind:'syncOperations'}],client);
         state.pending={operation:previous ? 'update' : 'create',key:record.key,rowId:previous?.rowId ?? null};
         await persist();
         const result=previous
@@ -73,6 +74,7 @@ export function makeWorkerSync({ pool, auth }) {
           try { if (writable.revision!==row.revision) conflict(); } finally { writable.doc.destroy(); }
           const database=await readNativeDatabase(native);
           const revision=database.revision; database.doc.destroy();
+          await budgets.reserve(p.workspace,[{kind:'syncOperations'}],client);
           state.pending={operation:'remove',key,rowId:row.rowId}; await persist();
           await updateRowOrders(native,[row.rowId],true,revision);
           map.delete(key); state.pending=null; await persist(); count.removed++;
@@ -89,6 +91,7 @@ export function makeWorkerSync({ pool, auth }) {
         try { if (writable.revision!==row.revision) conflict(); } finally { writable.doc.destroy(); }
         const database=await readNativeDatabase(native);
         const revision=database.revision; database.doc.destroy();
+        await budgets.reserve(p.workspace,[{kind:'syncOperations'}],client);
         state.pending={operation:'remove',key:row.key,rowId:row.rowId}; await persist();
         await updateRowOrders(native,[row.rowId],true,revision);
         map.delete(row.key); state.pending=null; await persist(); count.removed++;

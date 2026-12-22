@@ -16,6 +16,7 @@ type WorkerName = { id: string; name: string };
 
 function runTime(value: string, locale: string) {
   const date = new Date(value);
+
   if (Number.isNaN(date.getTime())) return '—';
   return new Intl.DateTimeFormat(locale, {
     year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
@@ -35,6 +36,7 @@ export function WorkerRunHistory({ workspaceId, workers }: { workspaceId: string
 
   useEffect(() => {
     const controller = new AbortController();
+
     setState('loading');
     void agentApi<RunSummary[]>(workspaceId, 'workers/runs/summary', 'GET', undefined, controller.signal)
       .then(data => { if (!controller.signal.aborted) { setRuns(data); setState('ready'); } })
@@ -45,6 +47,7 @@ export function WorkerRunHistory({ workspaceId, workers }: { workspaceId: string
   useEffect(() => {
     if (!selected) return;
     const controller = new AbortController();
+
     setDetail(undefined); setDetailState('loading');
     void agentApi<RunDetail>(workspaceId, `workers/runs/${encodeURIComponent(selected)}`, 'GET', undefined, controller.signal)
       .then(data => { if (!controller.signal.aborted) { setDetail(data); setDetailState('ready'); } })
@@ -53,7 +56,7 @@ export function WorkerRunHistory({ workspaceId, workers }: { workspaceId: string
   }, [workspaceId, selected, detailRevision]);
 
   const statusText = (status: string) => t(`workerHistory.${
-    ['running', 'completed', 'uncertain'].includes(status) ? status : 'unknown'
+    ['running', 'completed', 'uncertain', 'rate_limited'].includes(status) ? status : 'unknown'
   }`);
 
   return <SettingsSection title={t('workerHistory.title')}>

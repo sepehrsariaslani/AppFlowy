@@ -1,3 +1,7 @@
+export type OAuthProviderConfig = {
+  authorizationUrl:string; tokenUrl:string; clientIdSecret:string; clientSecret?:string;
+  scopes:string[]; resourceOrigins:string[]; authorizationParams?:Record<string,string>; accessTokenExpireMs?:number;
+};
 export type ProjectCapability = {
   kind: string;
   entry: string;
@@ -8,6 +12,7 @@ export type ProjectCapability = {
   secrets?: string[];
   origins?: string[];
   oauth?: string[];
+  oauthProviders?: Record<string,OAuthProviderConfig>;
   pacers?: Record<string,{origin:string;intervalMs:number}>;
   rowAccess?: string;
   allowReplace?: boolean;
@@ -56,6 +61,12 @@ export function projectManifest(source:string): ProjectManifest | undefined {
           (!record(cap.webhook.signature) || typeof cap.webhook.signature.header !== 'string' ||
             typeof cap.webhook.signature.secret !== 'string' || !['','sha256='].includes(String(cap.webhook.signature.prefix))) ||
           cap.webhook.verify !== undefined && (!record(cap.webhook.verify) || !strings(cap.webhook.verify.secrets))) ||
+        cap.oauthProviders !== undefined && (!record(cap.oauthProviders) || Object.values(cap.oauthProviders).some(p =>
+          !record(p) || typeof p.authorizationUrl!=='string' || typeof p.tokenUrl!=='string' ||
+          typeof p.clientIdSecret!=='string' || p.clientSecret!==undefined && typeof p.clientSecret!=='string' ||
+          !strings(p.scopes) || !strings(p.resourceOrigins) ||
+          p.authorizationParams!==undefined && !stringMap(p.authorizationParams) ||
+          p.accessTokenExpireMs!==undefined && typeof p.accessTokenExpireMs!=='number')) ||
         cap.pacers !== undefined && (!record(cap.pacers) || Object.values(cap.pacers).some(p =>
           !record(p) || typeof p.origin !== 'string' || typeof p.intervalMs !== 'number')) ||
         cap.properties !== undefined && (!record(cap.properties) || Object.values(cap.properties).some(fields =>

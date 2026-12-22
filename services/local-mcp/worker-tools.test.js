@@ -4,6 +4,13 @@ import { executeWorkerTool, isWorkerTool, workerDefinitions } from './worker-too
 import { MANAGEMENT_TOOLS } from './tool-profiles.js';
 
 const id='11111111-1111-4111-8111-111111111111';
+
+test('worker tools preserve rate limit retry details',async()=>{
+  await assert.rejects(executeWorkerTool('run_worker',{id,bindings:{}},{workspace_id:id},
+    {agentsUrl:'http://hambaft_agents:8030'},'caller',async()=>new Response(
+      JSON.stringify({error:'worker_rate_limited',retryAfterSeconds:42}),{status:429})),
+  {code:'RATE_LIMITED',retryable:true,details:{retryAfterSeconds:42}});
+});
 test('worker tools route through the configured internal agent with the caller token',async()=>{
   let request;
   const result=await executeWorkerTool('run_worker',{id,bindings:{source:id}},

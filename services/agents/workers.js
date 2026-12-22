@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { executeExtended, databaseAccess } from '../local-mcp/workspace-tools.js';
 import { cellKeys } from '../local-mcp/tool-query.js';
 import { validatePackage, validateBindings, isName } from '../workers/sdk/contract.js';
@@ -20,6 +21,7 @@ import { makeWorkerProjects } from './worker-projects.js';
 import { makeWorkerSharing } from './worker-sharing.js';
 import { makeWorkerWebhooks } from './worker-webhooks.js';
 import { makeWorkerSecrets } from './worker-secrets.js';
+import { makeWorkerBudgets } from './worker-budgets.js';
 import { redactWorkerValue, workerRowCells } from './worker-values.js';
 
 const jsonSize = value => Buffer.byteLength(JSON.stringify(value ?? null));
@@ -53,18 +55,19 @@ function runnerUrl(value) {
     return u.origin;
   } catch { throw new Problem(503,'worker_runner_unavailable'); }
 }
-export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
+export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetchWorker, budgets=makeWorkerBudgets({pool}) }) {
   const policy = makeWorkerPolicy({ pool, auth });
-  const oauth = makeWorkerOAuth({ pool, auth, vault, env, requireEnabled:policy.requireEnabled });
-  const sync = makeWorkerSync({ pool, auth });
+  const sync = makeWorkerSync({ pool, auth, budgets });
   const syncJobs = makeWorkerSyncJobs({ pool, auth, sync });
   const managed = makeWorkerManaged({ pool, auth });
   const pacer = makeWorkerPacer({ pool });
   const admin = makeWorkerAdmin({ pool, auth, policy });
   const sharing = makeWorkerSharing({pool,policy});
   const secretStore = makeWorkerSecrets({pool,vault});
-  const projects = makeWorkerProjects({ pool, policy, sharing, runner, priorOperation, rememberOperation, secretStore });
-  const webhooks = makeWorkerWebhooks({pool,auth,vault,policy,personalDefinition,execute,env,secretStore,
+  const oauth = makeWorkerOAuth({ pool, auth, vault, env, requireEnabled:policy.requireEnabled,
+    resolveDefinition:personalDefinition,secretStore,fetchWorker:oauthFetchWorker });
+  const projects = makeWorkerProjects({ pool, policy, sharing, runner, build:buildWorker, priorOperation, rememberOperation, secretStore, oauth });
+  const webhooks = makeWorkerWebhooks({pool,auth,vault,policy,personalDefinition,execute,env,secretStore,budgets,
     verify:async(bundle,request,secrets)=>(await runner('/verify',{bundle,request,secrets})).result});
   // Placement routes verify the host and each bound resource through Cloud permissions.
   const access = p => p.placementOnly ? auth.token(p) : auth.workspace(p);
@@ -94,6 +97,10 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
       }
       throw new Problem(503,'worker_runner_unavailable');
     }
+  }
+  async function buildWorker(p,pkg) {
+    await budgets.reserve(p.workspace,[{kind:'build'}]);
+    return runner('/build',pkg);
   }
   async function definition(p,id,owner=false,version) {
     requireId(id);
@@ -233,6 +240,24 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
       if (current.project_id) conflict();
     }
     else await policy.requireCreate(p);
+    if (!id || input.idempotencyKey!==undefined) {
+      const probe=await pool.connect();
+      try {
+        await probe.query('BEGIN');
+        if (!id) {
+          await policy.lockCreation(probe,p.workspace);
+          await policy.requireCreate(p,probe);
+        }
+        const prior=await priorOperation(probe,p,'publish',input.idempotencyKey,
+          {id:id ?? null,expectedVersion:input.expectedVersion ?? null,package:pkg});
+        await probe.query('COMMIT');
+        if (prior?.result) return prior.result;
+      } catch (error) { await probe.query('ROLLBACK'); throw error; }
+      finally { probe.release(); }
+    }
+    const compiled=await buildWorker(p,pkg);
+    if (typeof compiled.bundle !== 'string' || Buffer.byteLength(compiled.bundle) > 2 * 1024 * 1024)
+      throw new Problem(502,'worker_build_failed');
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -244,14 +269,17 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
       const prior = await priorOperation(client,p,'publish',input.idempotencyKey,
         { id:id ?? null,expectedVersion:input.expectedVersion ?? null,package:pkg });
       if (prior?.result) { await client.query('COMMIT'); return prior.result; }
-      const compiled = await runner('/build',pkg);
-      if (typeof compiled.bundle !== 'string' || Buffer.byteLength(compiled.bundle) > 2 * 1024 * 1024)
-        throw new Problem(502,'worker_build_failed');
       let workerId = id, version = 1;
       if (id) {
         const locked = await lockManageable(client,p,id);
         if (input.expectedVersion !== locked.current_version) conflict();
         if (locked.kind !== pkg.manifest.kind) conflict();
+        const current=(await client.query('SELECT manifest FROM hambaft_workers.versions WHERE worker_id=$1 AND version=$2',
+          [id,locked.current_version])).rows[0];
+        if (!current) conflict();
+        const oauthChanged=!isDeepStrictEqual(current.manifest.oauthProviders ?? {},pkg.manifest.oauthProviders ?? {});
+        if (oauthChanged && locked.owner_id!==p.user) denied();
+        if (oauthChanged) await oauth.invalidate(client,p.workspace,id);
         const latest = (await client.query('SELECT MAX(version) AS version FROM hambaft_workers.versions WHERE worker_id=$1',[id])).rows[0];
         version = Number(latest.version) + 1;
         await client.query('UPDATE hambaft_workers.definitions SET current_version=$2,name=$3,kind=$4 WHERE id=$1',
@@ -406,7 +434,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
       if (method === 'oauth.fetch' && !manifest.oauth?.includes(args.provider)) denied();
       const url = publicWorkerUrl(args.url,manifest.origins);
       await pacer.reserve(p,def,url.origin);
-      return method === 'http.fetch' ? workerFetch(args.url,args,manifest.origins) : oauth.request(p,manifest,args);
+      return method === 'http.fetch' ? workerFetch(args.url,args,manifest.origins) : oauth.request(p,def,args);
     }
     if (method === 'log') {
       const values = redactWorkerValue(safeJson(args.values,8192),await secretValues(p,def));
@@ -416,9 +444,24 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     }
     denied();
   }
-  async function executeOnce(p,def,bindings,input,state,internal=false,readOnly=false,memberRequired=false) {
+  async function executeOnce(p,def,bindings,input,state,internal=false,readOnly=false,memberRequired=false,beforeRun) {
     readOnly=readOnly || def.kind==='tool' && def.manifest.tool?.readOnlyHint===true;
     const runId = randomUUID(), token = random();
+    const kind=def.kind==='sync' ? 'sync' : ['tool','webhook'].includes(def.kind) ? 'execution' : null;
+    if (kind) {
+      try { await budgets.reserve(p.workspace,[{kind}]); }
+      catch (error) {
+        if (error.code!=='worker_rate_limited') throw error;
+        await pool.query(`INSERT INTO hambaft_workers.runs
+          (id,workspace_id,user_id,session_id,principal,worker_id,version,bindings,expires_at,status,result,finished_at,read_only,member_required)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8,now(),'rate_limited',$9,now(),$10,$11)`,
+        [runId,p.workspace,p.user,p.session,p,def.id,def.version,bindings,
+          {error:'rate_limit_error',retryAfterSeconds:error.retryAfterSeconds},readOnly,memberRequired]);
+        error.runId=runId;
+        throw error;
+      }
+    }
+    if (beforeRun) await beforeRun();
     await pool.query(`INSERT INTO hambaft_workers.runs
       (id,workspace_id,user_id,session_id,principal,worker_id,version,bindings,broker_hash,expires_at,status,read_only,member_required)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now()+interval '90 seconds','running',$10,$11)`,
@@ -448,9 +491,8 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     if (def.kind==='tool' && def.manifest.tool &&
         !matchesToolSchema(def.manifest.tool.inputSchema,safeJson(input))) throw new Problem(400,'worker_tool_input_invalid');
     const bindings = await authorizeBindings(p,def.manifest,bindingInput,!def.manifest.tool?.readOnlyHint);
-    if (beforeRun) await beforeRun();
     if (def.manifest.sync) return { runId:null,result:await syncJobs.enqueue(p,def,bindings,safeJson(input)) };
-    return executeOnce(p,def,bindings,input,undefined,false,false,memberRequired);
+    return executeOnce(p,def,bindings,input,undefined,false,false,memberRequired,beforeRun);
   }
   async function broker(token,input) {
     if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token) || typeof input.method !== 'string') denied();
@@ -518,7 +560,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     await target(p,input.targetType,input.targetId);
     const bindings = await authorizeBindings(p,pkg.manifest,input.bindings,false);
     const configuration = await authorizeConfiguration(p,pkg.manifest,bindings,input.configuration,false);
-    const compiled = await runner('/build',pkg);
+    const compiled = await buildWorker(p,pkg);
     if (typeof compiled.bundle !== 'string' || Buffer.byteLength(compiled.bundle)>2*1024*1024) invalid();
     const id = randomUUID();
     await pool.query('DELETE FROM hambaft_workers.previews WHERE expires_at<now()');
@@ -636,6 +678,11 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
         await pool.query("UPDATE hambaft_workers.jobs SET lease_until=NULL,next_at=now()+interval '5 seconds' WHERE id=$1",[job.id]);
         return;
       }
+      if (e.code==='worker_rate_limited' && e.retryAfterSeconds) {
+        await pool.query(`UPDATE hambaft_workers.jobs SET lease_until=NULL,last_error='worker_rate_limited',
+          next_at=now()+($2::integer * interval '1 second') WHERE id=$1`,[job.id,e.retryAfterSeconds]);
+        return;
+      }
       if (e.code === 'worker_workspace_disabled') {
         await pool.query('UPDATE hambaft_workers.jobs SET lease_until=NULL WHERE id=$1',[job.id]);
         return;
@@ -659,11 +706,18 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     try {
       await policy.requireEnabled(job.principal);
       await personalDefinition(job.principal,job.worker_id,job.version);
+      await budgets.reserve(job.workspace_id,[{kind:'webhookWorkspace'},{kind:'webhookWorker',scope:job.worker_id},
+        {kind:'webhookAdmission'}]);
       const result = await execute(job.principal,job.worker_id,safeJson(input),job.bindings,job.version,true);
       await pool.query('UPDATE hambaft_workers.jobs SET lease_until=NULL,last_error=NULL WHERE id=$1',[id]);
       // Do not return privileged worker results to the public caller.
       return { accepted:true, runId:result.runId };
     } catch (e) {
+      if (e.code==='worker_rate_limited' && e.retryAfterSeconds) {
+        await pool.query(`UPDATE hambaft_workers.jobs SET lease_until=NULL,last_error='worker_rate_limited',
+          next_at=now()+($2::integer * interval '1 second') WHERE id=$1`,[id,e.retryAfterSeconds]);
+        throw e;
+      }
       if (e.code === 'worker_workspace_disabled') {
         await pool.query('UPDATE hambaft_workers.jobs SET lease_until=NULL WHERE id=$1',[id]);
         throw e;
@@ -688,7 +742,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
       resource === 'jobs' && id && !action && method === 'POST' && input.enabled === false;
     if (!readOnly && !revoke) await policy.requireEnabled(p);
     if (resource === 'creation-access' && route.length === 1 && method === 'GET') return policy.creationAccess(p);
-    if (resource === 'projects' && id === 'build' && route.length === 2 && method === 'POST') return projects.build(input);
+    if (resource === 'projects' && id === 'build' && route.length === 2 && method === 'POST') return projects.build(p,input);
     if (resource === 'projects' && route.length === 1 && method === 'GET') return projects.list(p);
     if (resource === 'projects' && route.length === 1 && method === 'POST') return projects.publish(p,input);
     if (resource === 'projects' && id && route.length === 2 && method === 'GET') return projects.get(p,id,queryVersion(input.version));
@@ -756,7 +810,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     }
     if (resource === 'build' && !id && method === 'POST') {
       const pkg = packageValue(input);
-      const compiled = await runner('/build',pkg);
+      const compiled = await buildWorker(p,pkg);
       if (typeof compiled.bundle !== 'string' || Buffer.byteLength(compiled.bundle)>2*1024*1024) invalid();
       return { digest:hash(JSON.stringify(pkg)),bundle:compiled.bundle };
     }
@@ -830,6 +884,9 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
         await client.query('BEGIN');
         const locked=await lockManageable(client,p,id);
         if (locked.current_version!==current.version) conflict();
+        const oauthChanged=!isDeepStrictEqual(current.manifest.oauthProviders ?? {},old.manifest.oauthProviders ?? {});
+        if (oauthChanged && locked.owner_id!==p.user) denied();
+        if (oauthChanged) await oauth.invalidate(client,p.workspace,id);
         await client.query(`UPDATE hambaft_workers.definitions SET current_version=$2,name=$3,kind=$4 WHERE id=$1`,
           [id,old.version,old.manifest.name,old.manifest.kind]);
         await client.query('COMMIT');
@@ -914,8 +971,8 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
       if (!row) missing();
       return row;
     }
-    if (resource === 'oauth' && id === 'connections' && !action && method === 'GET') return oauth.list(p);
-    if (resource === 'oauth' && id === 'disconnect' && action && method === 'POST') return oauth.disconnect(p,action);
+    if (resource === 'oauth' && id === 'connections' && !action && method === 'GET') return oauth.list(p,input.workerId);
+    if (resource === 'oauth' && id === 'disconnect' && action && method === 'POST') return oauth.disconnect(p,action,input.workerId);
     if (resource === 'secret-scopes' && id && action) {
       const scope=await secretStore.resolve(p,id,action), name=route[3];
       if (route.length===3 && method==='GET') return secretStore.list(p,scope);

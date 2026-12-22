@@ -1,6 +1,7 @@
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
+import { Collapsible, CollapsibleGroup } from '@astryxdesign/core/Collapsible';
 import { Selector } from '@astryxdesign/core/Selector';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { Heading, Text } from '@astryxdesign/core/Text';
@@ -11,6 +12,7 @@ import { browserKind, validCapabilityKey, type ProjectCapability } from './proje
 import { SyncSettings } from './sync-settings';
 import { ToolSettings } from './tool-settings';
 import { WebhookSettings } from './webhook-settings';
+import { OAuthSettings } from './oauth-settings';
 
 type Labels = (key:string) => string;
 type Props = { value:ProjectCapability; onChange:(value:ProjectCapability) => void; l:Labels; platform:Labels };
@@ -23,12 +25,12 @@ const originValid = (value:string) => {
 };
 
 function Bindings({ title, value = {}, onChange, l }: {
-  title:string; value?:Record<string,string>; onChange:(value:Record<string,string>) => void; l:Labels;
+  title?:string; value?:Record<string,string>; onChange:(value:Record<string,string>) => void; l:Labels;
 }) {
   const [name,setName] = useState(''), [access,setAccess] = useState('read');
   const key = name.trim(), valid = validCapabilityKey(key) && !Object.hasOwn(value,key);
   return <VStack gap={2}>
-    <Heading level={3}>{title}</Heading>
+    {title && <Heading level={3}>{title}</Heading>}
     {Object.entries(value).map(([key,level]) => <HStack key={key} gap={2}>
       <Text><bdi dir='auto'>{key}</bdi></Text>
       <Selector label={l('accessLevel')} value={level} options={accessOptions(l)}
@@ -45,12 +47,12 @@ function Bindings({ title, value = {}, onChange, l }: {
 }
 
 function StringList({ title, value = [], onChange, l, origin = false, limit = 20 }: {
-  title:string; value?:string[]; onChange:(value:string[]) => void; l:Labels; origin?:boolean; limit?:number;
+  title?:string; value?:string[]; onChange:(value:string[]) => void; l:Labels; origin?:boolean; limit?:number;
 }) {
   const [input,setInput] = useState('');
   const item = input.trim(), valid = (origin ? originValid(item) : validCapabilityKey(item)) && !value.includes(item);
   return <VStack gap={2}>
-    <Heading level={3}>{title}</Heading>
+    {title && <Heading level={3}>{title}</Heading>}
     {value.map(item => <HStack key={item} gap={2}><Text><bdi dir='auto'>{item}</bdi></Text>
       <Button variant='secondary' label={l('removeSetting')} onClick={() => onChange(value.filter(x => x !== item))} />
     </HStack>)}
@@ -68,7 +70,6 @@ function Pacers({ value = {}, origins = [], onChange, l }: {
   const valid = validCapabilityKey(key) && !Object.hasOwn(value,key) && origins.includes(origin) &&
     !Object.values(value).some(p => p.origin === origin) && Number.isSafeInteger(ms) && ms >= 100 && ms <= 60000;
   return <VStack gap={2}>
-    <Heading level={3}>{l('rateLimits')}</Heading>
     {Object.entries(value).map(([key,pacer]) => <HStack key={key} gap={2}>
       <Text><bdi dir='auto'>{key + ' · ' + pacer.origin + ' · ' + pacer.intervalMs}</bdi></Text>
       <Button variant='secondary' label={l('removeSetting')} onClick={() => {
@@ -118,8 +119,15 @@ function Properties({ value = {}, databases = {}, onChange, l }: {
 export function ProjectCapabilitySettings({ value, onChange, l, platform }: Props) {
   const browser = browserKind(value.kind);
   const selected = value.placements ?? (defaults[value.kind] ? [defaults[value.kind]] : []);
-  return <Card><VStack gap={4}>
-    <Bindings title={platform('database')} value={value.databases} l={l}
+  return <Card><VStack gap={3}>
+    {!browser && <>
+      {value.kind === 'sync' && <SyncSettings value={value} onChange={onChange} l={l} />}
+      {value.kind === 'tool' && <ToolSettings value={value} onChange={onChange} l={l} />}
+      {value.kind === 'webhook' && <WebhookSettings value={value} onChange={onChange} l={l} />}
+    </>}
+    <CollapsibleGroup type='multiple' hasDividers>
+    <Collapsible value='databases' trigger={platform('database')}>
+    <Bindings value={value.databases} l={l}
       onChange={databases => {
         const properties = {...value.properties};
         const removed = Object.keys(properties).some(key => !Object.hasOwn(databases,key));
@@ -130,6 +138,7 @@ export function ProjectCapabilitySettings({ value, onChange, l, platform }: Prop
         if (removeSync) { delete next.sync; next.allowReplace=false; }
         onChange(next);
       }} />
+    </Collapsible>
     {browser ? <>
       <Bindings title={l('pageBindings')} value={value.pages} l={l} onChange={pages => onChange({...value,pages})} />
       <Properties value={value.properties} databases={value.databases} l={l} onChange={properties => onChange({...value,properties})} />
@@ -143,7 +152,8 @@ export function ProjectCapabilitySettings({ value, onChange, l, platform }: Prop
       {selected.includes('row') && <Selector label={l('rowAccess')} value={value.rowAccess ?? 'read'}
         options={accessOptions(l)} onChange={v => { if (v) onChange({...value,rowAccess:v}); }} />}
     </> : <>
-      <StringList title={platform('secrets')} value={value.secrets} l={l} onChange={secrets => {
+      <Collapsible value='secrets' trigger={l('secretReferences')}>
+      <StringList value={value.secrets} l={l} onChange={secrets => {
         if (value.webhook?.verify && value.webhook.verify.secrets.some(secret=>!secrets.includes(secret))) {
           if (!window.confirm(l('webhookRemoveVerifySecretNotice'))) return;
           onChange({...value,secrets,webhook:{...value.webhook,verify:{secrets:value.webhook.verify.secrets.filter(s=>secrets.includes(s))}}});
@@ -155,17 +165,34 @@ export function ProjectCapabilitySettings({ value, onChange, l, platform }: Prop
           onChange({...value,secrets,webhook});
         } else onChange({...value,secrets});
       }} />
-      <StringList title={l('origins')} value={value.origins} l={l} origin onChange={origins => {
+      </Collapsible>
+      <Collapsible value='origins' trigger={l('origins')}>
+      <StringList value={value.origins} l={l} origin onChange={origins => {
         const pacers = Object.fromEntries(Object.entries(value.pacers ?? {}).filter(([,p]) => origins.includes(p.origin)));
+        const providers=Object.entries(value.oauthProviders ?? {}).filter(([,p])=>p.resourceOrigins.some(o=>!origins.includes(o)));
         if (Object.keys(pacers).length !== Object.keys(value.pacers ?? {}).length &&
             !window.confirm(l('removeOriginNotice'))) return;
-        onChange({...value,origins,pacers});
+        if (providers.length && !window.confirm(l('oauthRemoveOriginNotice'))) return;
+        const oauthProviders={...value.oauthProviders};
+        for (const [name] of providers) delete oauthProviders[name];
+        onChange({...value,origins,pacers,oauthProviders,
+          oauth:(value.oauth ?? []).filter(name=>!providers.some(([key])=>key===name))});
       }} />
-      <StringList title={platform('oauth')} value={value.oauth} l={l} limit={10} onChange={oauth => onChange({...value,oauth})} />
+      </Collapsible>
+      <Collapsible value='oauth' trigger={platform('oauth')}>
+      <StringList value={value.oauth} l={l} limit={10} onChange={oauth => {
+        const removed=Object.keys(value.oauthProviders ?? {}).filter(name=>!oauth.includes(name));
+        if (removed.length && !window.confirm(l('oauthRemoveNotice'))) return;
+        const oauthProviders={...value.oauthProviders};
+        for (const name of removed) delete oauthProviders[name];
+        onChange({...value,oauth,oauthProviders});
+      }} />
+      <OAuthSettings value={value} onChange={onChange} l={l} />
+      </Collapsible>
+      <Collapsible value='pacers' trigger={l('rateLimits')}>
       <Pacers value={value.pacers} origins={value.origins} l={l} onChange={pacers => onChange({...value,pacers})} />
-      {value.kind === 'sync' && <SyncSettings value={value} onChange={onChange} l={l} />}
-      {value.kind === 'tool' && <ToolSettings value={value} onChange={onChange} l={l} />}
-      {value.kind === 'webhook' && <WebhookSettings value={value} onChange={onChange} l={l} />}
+      </Collapsible>
     </>}
+    </CollapsibleGroup>
   </VStack></Card>;
 }

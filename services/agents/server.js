@@ -161,10 +161,15 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
         try {
           ws=await workers.oauth.callback(url.searchParams.get('state'),url.searchParams.get('code'),cookie(req,workerCookie));
         } catch {}
-        res.writeHead(303,{'location':origin+(ws ? '/app/'+ws+'?agents=connections' : '/app'),
-          'cache-control':'no-store','referrer-policy':'no-referrer',
+        const nonce=random(), destination=origin+(ws ? '/app/'+ws+'?setting=WORKERS' : '/app');
+        res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store',
+          'referrer-policy':'no-referrer','x-content-type-options':'nosniff',
+          'content-security-policy':"default-src 'none'; script-src 'nonce-"+nonce+"'; frame-ancestors 'none'",
           'set-cookie':workerCookie+'=; Max-Age=0'+cookieFlags});
-        res.end(); return;
+        res.end('<!doctype html><meta charset="utf-8"><script nonce="'+nonce+'">'+
+          'if("BroadcastChannel" in window){const c=new BroadcastChannel("hambaft-worker-oauth");'+
+          'c.postMessage('+JSON.stringify({type:'worker-oauth-complete',ok:Boolean(ws)})+');c.close();}'+
+          'window.close();setTimeout(()=>location.replace('+JSON.stringify(destination)+'),300);</script>'); return;
       }
       if (url.pathname==='/agent-api/worker-broker' && req.method==='POST') {
         const bearer=req.headers.authorization;
@@ -199,7 +204,8 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
       if (resource==='workers') {
         if (id==='oauth' && action==='connect' && parts.length===7 && req.method==='POST') {
           const browser=random(), provider=parts[6];
-          const result=await workers.oauth.connect(p,provider,browser);
+          const input=await body(req);
+          const result=await workers.oauth.connect(p,provider,browser,input.workerId);
           return json(res,200,result,{'set-cookie':workerCookie+'='+browser+'; Max-Age=600'+cookieFlags});
         }
         const input=['POST','PUT','DELETE','GET'].includes(req.method) && req.method!=='GET' ? await body(req) :
@@ -594,8 +600,10 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
       const toolErrors={PERMISSION_DENIED:[403,'access_denied'],RESOURCE_NOT_FOUND:[404,'resource_missing'],
         VERSION_CONFLICT:[409,'version_conflict'],VALIDATION_ERROR:[400,'invalid_mapping'],PARTIAL_FAILURE:[409,'search_console_provision']};
       const mapped=toolErrors[e?.code];
-      json(res,e instanceof Problem ? e.status : mapped?.[0] ?? 500,{error:e instanceof Problem ? e.code : mapped?.[1] ?? 'internal_error'},
+      json(res,e instanceof Problem ? e.status : mapped?.[0] ?? 500,{error:e instanceof Problem ? e.code : mapped?.[1] ?? 'internal_error',
+        ...(e instanceof Problem && e.retryAfterSeconds ? {retryAfterSeconds:e.retryAfterSeconds} : {})},
         e instanceof Problem && e.code==='body_too_large' ? {connection:'close'} :
+          e instanceof Problem && e.status===429 ? {'retry-after':String(e.retryAfterSeconds ?? 60)} :
           e instanceof Problem && ['webhook_verification_unavailable','webhook_verification_blocked'].includes(e.code)
             ? {'retry-after':'5'} : {});
     }

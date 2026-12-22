@@ -1,5 +1,6 @@
 const messages = {
   en: {
+    worker_rate_limited:'The workspace worker rate limit was reached.', retryAfter:'Try again after (seconds)',
     secretScope:'Use env list|set|delete|migrate --id ID [--project]. Set requires --name NAME --value-file PATH|-; delete requires --name NAME --confirm, and migrate requires --confirm.',
     worker_secret_migration_required:'Move this worker’s declared secrets with env migrate --id ID --confirm before editing.',
     webhookConfirm:'Use webhook create --id ID --confirm, status or verification --job ID, retry --job ID --delivery ID --confirm, or verify --job ID --enable|--disable --confirm. Disabling bypasses custom verification.',
@@ -32,6 +33,7 @@ const messages = {
     unavailable:'The worker operation failed. Check the connection, permissions and project settings.',
   },
   fa: {
+    worker_rate_limited:'به سقف نرخ ورکرهای فضای کاری رسیدید.', retryAfter:'زمان تلاش مجدد (ثانیه)',
     secretScope:'از env list|set|delete|migrate با --id ID و در صورت نیاز --project استفاده کنید. برای set گزینه‌های --name NAME و --value-file PATH|-، برای delete نام و --confirm و برای migrate گزینهٔ --confirm لازم است.',
     worker_secret_migration_required:'پیش از ویرایش، رازهای تعریف‌شده را با env migrate --id ID --confirm منتقل کنید.',
     webhookConfirm:'برای ساخت از webhook create --id ID --confirm، برای وضعیت از status یا verification با --job ID و برای تلاش دوباره از retry با --job و --delivery و --confirm استفاده کنید. تغییر بررسی به verify با --job و یکی از --enable یا --disable و --confirm نیاز دارد. غیرفعال کردن، بررسی سفارشی را دور می‌زند.',
@@ -71,4 +73,10 @@ export function cliText(key, locale=process.env.HAMBAFT_LOCALE ?? process.env.LC
   return Object.hasOwn(messages[language],key) ? messages[language][key] : messages[language].unavailable;
 }
 export const cliError = key => Object.assign(new Error(key),{ cliKey:key });
-export const formatCliError = error => cliText(error?.cliKey ?? (error?.code === 'EEXIST' ? 'EEXIST' : error?.message) ?? 'unavailable');
+export function formatCliError(error, locale=process.env.HAMBAFT_LOCALE ?? process.env.LC_ALL ?? process.env.LANG ?? 'en') {
+  const key=error?.cliKey ?? (error?.code === 'EEXIST' ? 'EEXIST' : error?.message) ?? 'unavailable';
+  const text=cliText(key,locale), seconds=error?.retryAfterSeconds;
+  return key==='worker_rate_limited' && Number.isSafeInteger(seconds) && seconds>0 && seconds<=86401
+    ? text+' · '+cliText('retryAfter',locale)+' '+new Intl.NumberFormat(locale.toLowerCase().startsWith('fa') ? 'fa' : 'en').format(seconds)
+    : text;
+}

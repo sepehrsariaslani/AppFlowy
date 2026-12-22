@@ -144,7 +144,7 @@ test('draft previews accept read-only access and deny database, page, and row mu
     throw new Error('Unexpected cloud request: ' + path);
   }};
   let builds=0;
-  const service=makeWorkers({pool,auth,vault:{},env:{WORKER_RUNNER_URL:'https://runner.example',WORKER_RUNNER_SECRET:'s'.repeat(40)},
+  const service=makeWorkers({pool,auth,vault:{},budgets:{reserve:async()=>{}},env:{WORKER_RUNNER_URL:'https://runner.example',WORKER_RUNNER_SECRET:'s'.repeat(40)},
     fetchImpl:async()=>{builds++;return new Response(JSON.stringify({bundle:'bundle'}),{status:200});}});
 
   const created=await service.handle(p,['previews'],'POST',{package:pkg,targetType:'page',targetId:page,placement:'block',

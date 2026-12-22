@@ -41,6 +41,35 @@ body { font-family: Peyda, var(--font-family-body, sans-serif); color: var(--col
 .worker-studio-editor-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
 .worker-studio-source-card { min-width: 0; }
 .worker-studio-settings .worker-source textarea { min-height: 24rem; }
-@media (min-width: 1000px) {
-  .worker-studio-editor-grid { grid-template-columns: minmax(0, 2fr) minmax(18rem, 1fr); }
+
+.worker-section-nav {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-block: 0.25rem;
+  background: var(--color-background-surface);
+  border-block-end: 1px solid var(--color-border);
 }
+.worker-section-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 0.75rem;
+  color: var(--color-text-secondary);
+  text-decoration: none;
+}
+.worker-section-nav a[aria-current] {
+  color: var(--color-text-primary);
+  border-block-end: 2px solid var(--color-accent);
+}
+.worker-section-action { margin-inline-start: auto; align-self: center; }
+.worker-studio-settings section[id^='worker-'] { scroll-margin-block-start: 5rem; }
+.worker-studio-settings button.astryx-button { align-self: flex-start; }
+.worker-studio-settings .astryx-collapsible-trigger { min-height: 44px; }
+@media (max-width: 600px) {
+  .worker-studio-settings section[id^='worker-'] { scroll-margin-block-start: 8rem; }
+}
+.worker-draft-tools summary { cursor: pointer; color: var(--color-text-secondary); padding-block: 0.75rem; }

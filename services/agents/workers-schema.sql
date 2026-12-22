@@ -111,6 +111,18 @@ CREATE TABLE IF NOT EXISTS hambaft_workers.oauth_tokens (
   workspace_id uuid NOT NULL, user_id uuid NOT NULL, provider text NOT NULL,
   sealed text NOT NULL, PRIMARY KEY(workspace_id,user_id,provider)
 );
+ALTER TABLE hambaft_workers.oauth_states ADD COLUMN IF NOT EXISTS worker_id uuid;
+ALTER TABLE hambaft_workers.oauth_states ADD COLUMN IF NOT EXISTS scope_id uuid;
+ALTER TABLE hambaft_workers.oauth_states ADD COLUMN IF NOT EXISTS config_hash text;
+CREATE TABLE IF NOT EXISTS hambaft_workers.oauth_scoped_tokens (
+  workspace_id uuid NOT NULL, user_id uuid NOT NULL, scope_id uuid NOT NULL,
+  provider text NOT NULL, config_hash text NOT NULL, sealed text NOT NULL,
+  PRIMARY KEY(workspace_id,user_id,scope_id,provider)
+);
+CREATE TABLE IF NOT EXISTS hambaft_workers.oauth_scopes (
+  workspace_id uuid NOT NULL, scope_id uuid NOT NULL, revision bigint NOT NULL,
+  PRIMARY KEY(workspace_id,scope_id)
+);
 CREATE TABLE IF NOT EXISTS hambaft_workers.previews (
   id uuid PRIMARY KEY, workspace_id uuid NOT NULL, owner_id uuid NOT NULL,
   manifest jsonb NOT NULL, bundle text NOT NULL, target_type text NOT NULL,
@@ -195,3 +207,59 @@ ALTER TABLE hambaft_workers.webhook_deliveries ADD COLUMN IF NOT EXISTS dedupe_h
 CREATE UNIQUE INDEX IF NOT EXISTS worker_webhook_dedupe ON hambaft_workers.webhook_deliveries(job_id,dedupe_hash)
   WHERE dedupe_hash IS NOT NULL;
 CREATE INDEX IF NOT EXISTS worker_webhook_history ON hambaft_workers.webhook_deliveries(job_id,created_at DESC);
+
+-- Rolling workspace budgets. Reservations are serialized in the database across
+-- agent instances. One-second buckets conservatively include the boundary second.
+CREATE TABLE IF NOT EXISTS hambaft_workers.budget_seconds (
+  workspace_id uuid NOT NULL, kind text NOT NULL, scope text NOT NULL DEFAULT '',
+  slot_second bigint NOT NULL, units integer NOT NULL CHECK (units>0),
+  PRIMARY KEY(workspace_id,kind,scope,slot_second)
+);
+CREATE INDEX IF NOT EXISTS worker_budget_cleanup ON hambaft_workers.budget_seconds(slot_second);
+
+CREATE OR REPLACE FUNCTION hambaft_workers.reserve_budget(workspace uuid, charges jsonb)
+RETURNS integer LANGUAGE plpgsql AS $$
+DECLARE
+  charge jsonb;
+  win jsonb;
+  stamp bigint;
+  seconds integer;
+  ceiling bigint;
+  requested integer;
+  used bigint;
+  expires bigint;
+  delay integer := 0;
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended('worker-budget:' || workspace::text,0));
+  stamp := floor(extract(epoch FROM clock_timestamp()))::bigint;
+  FOR charge IN SELECT value FROM jsonb_array_elements(charges) LOOP
+    requested := (charge->>'units')::integer;
+    IF requested IS NULL OR requested<1 THEN RAISE EXCEPTION 'invalid budget charge'; END IF;
+    FOR win IN SELECT value FROM jsonb_array_elements(charge->'windows') LOOP
+      seconds := (win->>0)::integer;
+      ceiling := (win->>1)::bigint;
+      IF seconds<1 OR seconds>86400 OR ceiling<requested THEN RAISE EXCEPTION 'invalid budget window'; END IF;
+      SELECT coalesce(sum(b.units),0) INTO used FROM hambaft_workers.budget_seconds b
+        WHERE b.workspace_id=workspace AND b.kind=charge->>'kind' AND b.scope=charge->>'scope'
+          AND b.slot_second>=stamp-seconds;
+      IF used+requested>ceiling THEN
+        SELECT min(q.slot_second) INTO expires FROM (
+          SELECT b.slot_second,sum(b.units) OVER (ORDER BY b.slot_second) AS released
+          FROM hambaft_workers.budget_seconds b
+          WHERE b.workspace_id=workspace AND b.kind=charge->>'kind' AND b.scope=charge->>'scope'
+            AND b.slot_second>=stamp-seconds
+        ) q WHERE q.released>=used+requested-ceiling;
+        delay := greatest(delay,(expires+seconds+1-stamp)::integer);
+      END IF;
+    END LOOP;
+  END LOOP;
+  IF delay>0 THEN RETURN delay; END IF;
+  FOR charge IN SELECT value FROM jsonb_array_elements(charges) LOOP
+    INSERT INTO hambaft_workers.budget_seconds(workspace_id,kind,scope,slot_second,units)
+      VALUES(workspace,charge->>'kind',charge->>'scope',stamp,(charge->>'units')::integer)
+      ON CONFLICT(workspace_id,kind,scope,slot_second) DO UPDATE
+        SET units=hambaft_workers.budget_seconds.units+EXCLUDED.units;
+  END LOOP;
+  RETURN 0;
+END;
+$$;

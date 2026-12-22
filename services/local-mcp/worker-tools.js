@@ -136,9 +136,18 @@ export async function executeWorkerTool(name,args,session,config,token,fetchImpl
       { method, redirect:'error', signal:AbortSignal.timeout(['deploy_worker_project','restore_worker_project'].includes(name) ? 300000 : 60000),
         headers:{ authorization:'Bearer ' + token,'content-type':'application/json' },
         ...(body === undefined ? {} : { body:JSON.stringify(body) }) });
-    if (!response.ok) throw new Error();
     const raw = await response.text();
     if (Buffer.byteLength(raw) > 3 * 1024 * 1024) throw new Error();
-    return JSON.parse(raw);
-  } catch { throw new ToolError('UPSTREAM_ERROR','سرویس ورکر درخواست را تأیید نکرد.',true); }
+    const data=JSON.parse(raw);
+    if (response.status===429 && data.error==='worker_rate_limited') {
+      const seconds=data.retryAfterSeconds;
+      throw new ToolError('RATE_LIMITED','به سقف نرخ ورکرهای فضای کاری رسیدید.',true,
+        Number.isSafeInteger(seconds) && seconds>0 && seconds<=86401 ? {retryAfterSeconds:seconds} : {});
+    }
+    if (!response.ok) throw new Error();
+    return data;
+  } catch (error) {
+    if (error instanceof ToolError) throw error;
+    throw new ToolError('UPSTREAM_ERROR','سرویس ورکر درخواست را تأیید نکرد.',true);
+  }
 }
