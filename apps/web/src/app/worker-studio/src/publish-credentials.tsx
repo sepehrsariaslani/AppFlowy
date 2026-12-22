@@ -16,8 +16,8 @@ type Page={credentials:Credential[];events:Event[];nextCursor:string|null};
 const valid=(value:unknown):value is Page=>isPublicationPage(value) && Array.isArray(value.credentials);
 const eventKey=(event:Event)=>String(event.version);
 
-export function PublishCredentials({id,language,request,l}:{
-  id:string;language:'fa'|'en';request:Request;l:(key:string)=>string;
+export function PublishCredentials({id,version,language,request,onRestore,l}:{
+  id:string;version:number;language:'fa'|'en';request:Request;onRestore:(version:number)=>Promise<boolean>;l:(key:string)=>string;
 }) {
   const {data,failed,moreError,loadingMore,refreshing,refresh,loadMore}=usePublicationPages<Page>(
     id,'projectPublishCredentials',request,valid,eventKey);
@@ -25,6 +25,8 @@ export function PublishCredentials({id,language,request,l}:{
   const [token,setToken]=useState<{id:string;value:string}>();
   const [confirm,setConfirm]=useState<'create'|string>();
   const [busy,setBusy]=useState(false), [error,setError]=useState(false), [copyError,setCopyError]=useState(false);
+  const [restoreVersion,setRestoreVersion]=useState<number>();
+  const [restoreError,setRestoreError]=useState(false), [restored,setRestored]=useState(false);
 
   const date=(value:string)=>{
     const time=new Date(value);
@@ -51,6 +53,16 @@ export function PublishCredentials({id,language,request,l}:{
 
       await refresh();
     } catch {setError(true);}
+    finally {setBusy(false);}
+  }
+
+  async function restore(target:number) {
+    setRestoreVersion(undefined);setBusy(true);setRestoreError(false);setRestored(false);
+    try {
+      if (!await onRestore(target)) {setRestoreError(true);return;}
+      setRestored(true);
+      await refresh().catch(()=>{});
+    } catch {setRestoreError(true);}
     finally {setBusy(false);}
   }
 
@@ -89,6 +101,8 @@ export function PublishCredentials({id,language,request,l}:{
       </VStack></Card>)}
 
       <Heading level={3}>{l('publishAudit')}</Heading>
+      {restoreError && <Banner status='error' title={l('publishAuditRestoreError')} />}
+      {restored && <Banner status='success' title={l('publishAuditRestored')} />}
       {data.events.length ? data.events.map(event=><VStack key={event.version} gap={1}>
         <Text>{l('version')} · {new Intl.NumberFormat(language).format(event.version)} · {date(event.created_at)} ·
           {' '}{l(event.channel==='ci' ? 'publishChannelCi' : 'publishChannelSession')}
@@ -98,6 +112,9 @@ export function PublishCredentials({id,language,request,l}:{
         </Text>
         <Text type='supporting' color='secondary'>{l('publishActor')} · <bdi dir='ltr'>{event.actor_id}</bdi></Text>
         <Text type='supporting' color='secondary'><bdi dir='ltr'>{event.digest}</bdi></Text>
+        {event.version<version && <Button variant='secondary'
+          label={l('publishAuditRestore')+' · '+new Intl.NumberFormat(language).format(event.version)}
+          isDisabled={busy || loadingMore || refreshing} onClick={()=>setRestoreVersion(event.version)} />}
       </VStack>) : <Text>{l('publishAuditEmpty')}</Text>}
       {data.nextCursor && <Button variant='secondary' label={l('publicationLoadMore')} isDisabled={busy || loadingMore || refreshing}
         onClick={()=>{void loadMore();}} />}
@@ -109,5 +126,9 @@ export function PublishCredentials({id,language,request,l}:{
       title={l(confirm==='create' ? 'publishCredentialCreate' : 'publishCredentialRevoke')}
       description={l(confirm==='create' ? 'publishCredentialCreateNotice' : 'publishCredentialRevokeNotice')}
       cancelLabel={l('cancel')} actionLabel={l('confirm')} onAction={()=>{if (confirm) void apply(confirm);}} />
+    <AlertDialog isOpen={restoreVersion!==undefined} onOpenChange={open=>{if (!open) setRestoreVersion(undefined);}}
+      title={l('publishAuditRestore')} description={l('publishAuditRestoreNotice')}
+      cancelLabel={l('cancel')} actionLabel={l('confirm')} actionVariant='primary'
+      onAction={()=>{if (restoreVersion!==undefined) void restore(restoreVersion);}} />
   </VStack></Card>;
 }

@@ -75,18 +75,31 @@ test('standalone publications and restores record authorized, idempotent history
     await assert.rejects(call(owner,[...path,'publications'],'GET',{page:'invalid'}),{code:'invalid_worker'});
     await assert.rejects(call(manager,[...path,'publications'],'GET',{page:'1',before:firstPage.nextCursor}));
     assert.equal((await call(owner,[...path,'publications'],'GET')).length,50);
-    const project=await call(owner,['projects'],'POST',{
+    const projectInput={
       manifest:{schemaVersion:2,name:'Project',capabilities:{lookup:{kind:'tool',entry:'index.ts'}}},
       files,idempotencyKey:randomUUID(),
-    });
+    };
+    const project=await call(owner,['projects'],'POST',projectInput);
     await assert.rejects(call(owner,['definitions',project.capabilities.lookup.id,'publications'],'GET'),
       {code:'worker_conflict'});
+    await call(owner,['projects',project.id],'PUT',{...projectInput,manifest:{...projectInput.manifest,name:'Project 2'},
+      expectedVersion:1,idempotencyKey:randomUUID()});
+    const restore={version:1,expectedVersion:2,idempotencyKey:randomUUID()};
+    const restored=await call(owner,['projects',project.id,'restore'],'POST',restore);
+    assert.equal(restored.version,3);
+    assert.deepEqual(await call(owner,['projects',project.id,'restore'],'POST',restore),restored);
+    await assert.rejects(call(viewer,['projects',project.id,'restore'],'POST',restore));
+    await assert.rejects(call(owner,['projects',project.id,'restore'],'POST',{...restore,version:2}),
+      {code:'worker_conflict'});
+    await assert.rejects(call(owner,['projects',project.id,'restore'],'POST',{...restore,idempotencyKey:randomUUID()}),
+      {code:'worker_conflict'});
+    assert.equal((await call(owner,['projects',project.id],'GET')).manifest.name,'Project');
     await pool.query(`INSERT INTO hambaft_workers.project_versions(project_id,version,manifest,files,capabilities)
       SELECT project_id,n,manifest,files,capabilities FROM hambaft_workers.project_versions
-      CROSS JOIN generate_series(2,53) n WHERE project_id=$1 AND version=1`,[project.id]);
+      CROSS JOIN generate_series(4,53) n WHERE project_id=$1 AND version=1`,[project.id]);
     await pool.query(`INSERT INTO hambaft_workers.project_publish_events
       (workspace_id,project_id,credential_id,actor_id,channel,version,digest)
-      SELECT $1,$2,NULL,$3,'session',n,$4 FROM generate_series(2,53) n`,
+      SELECT $1,$2,NULL,$3,'session',n,$4 FROM generate_series(4,53) n`,
     [owner.workspace,project.id,owner.user,first.digest]);
     const projectPath=['projects',project.id,'publish-credentials'];
     const projectPage=await call(owner,projectPath,'GET');

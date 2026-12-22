@@ -9,7 +9,7 @@ const databaseId = '66666666-6666-4666-8666-666666666666';
 const deliveryId = '88888888-8888-4888-8888-888888888888';
 const jobId = '99999999-9999-4999-8999-999999999999';
 
-async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark', sharing?:'owner'|'connect',legacySecrets=false,customOAuth=false,definitionFailure=false,rateLimited=false,managedFixture=false,typeChangeFixture=false,removalFixture=false,shell=false,typeDataFixture:false|'url'|'number'|'checkbox'|'date'|'select'|'multi_select'=false,publishFixture=false,publicationFailure=false) {
+async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark', sharing?:'owner'|'connect',legacySecrets=false,customOAuth=false,definitionFailure=false,rateLimited=false,managedFixture=false,typeChangeFixture=false,removalFixture=false,shell=false,typeDataFixture:false|'url'|'number'|'checkbox'|'date'|'select'|'multi_select'=false,publishFixture=false,publicationFailure=false,restoreFailure=false) {
   const projectRequests:Array<{path:string;body:unknown}> = [];
   const publishRequests:Array<{method:string;body:unknown}> = [];
   let publishCredential:{id:string;name:string;created_at:string;expires_at:string;revoked_at:string|null}|undefined;
@@ -19,6 +19,7 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
   const oauthRequests:Array<{path:string;body:unknown}> = [];
   const managedRequests:Array<{path:string;body:unknown}> = [];
   let failOlderPublication=publicationFailure;
+  let failProjectRestore=restoreFailure, fixtureProjectVersion=publishFixture ? 2 : 1;
   const managedCapability={kind:'sync',entry:'sync.ts',databases:{source:'write'},
     sync:{binding:'source',mode:'incremental'},managedDatabases:{source:{type:'managed',initialTitle:'Contacts',
       primaryKeyProperty:'ID',schema:{properties:{Name:{type:'title'},ID:{type:'text'},Status:{type:typeDataFixture || 'checkbox',
@@ -214,7 +215,7 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
       projectRequests.push({path,body:input});
       body = { id:projectId,version:1,capabilities };
     } else if (path === 'workers/projects') {
-      body = project ? [{id:projectId,name:'CRM',current_version:1,is_owner:true,can_manage:publishFixture}] : [];
+      body = project ? [{id:projectId,name:'CRM',current_version:fixtureProjectVersion,is_owner:true,can_manage:publishFixture}] : [];
     }
     if (publishFixture && path.startsWith('workers/projects/'+projectId+'/publish-credentials')) {
       const method=route.request().method();
@@ -228,13 +229,31 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
       } else if (method==='DELETE') {
         if (publishCredential) publishCredential.revoked_at='2026-12-22T00:00:00Z';
         body={revoked:true};
-      } else body={credentials:publishCredential ? [publishCredential] : [],events:[{
-        credential_id:null,actor_id:workerId,channel:'session',version:url.searchParams.has('before') ? 1 : 2,
-        digest:(url.searchParams.has('before') ? 'b' : 'a').repeat(64),created_at:'2026-12-22T00:00:00Z',
-      }],nextCursor:url.searchParams.has('before') ? null : '2'};
+      } else {
+        const event=(version:number,digest:string)=>({credential_id:null,actor_id:workerId,channel:'session',version,
+          digest:digest.repeat(64),created_at:'2026-12-22T00:00:00Z'});
+        const older=url.searchParams.has('before');
+
+        body={credentials:publishCredential ? [publishCredential] : [],
+          events:older ? [event(1,'b')] : [...(fixtureProjectVersion>2 ? [event(fixtureProjectVersion,'c')] : []),event(2,'a')],
+          nextCursor:older ? null : '2'};
+      }
+    }
+    if (path==='workers/projects/'+projectId+'/restore') {
+      const input=route.request().postDataJSON() as Record<string,unknown>;
+
+      projectRequests.push({path,body:input});
+      if (failProjectRestore) {
+        failProjectRestore=false;
+        return route.fulfill({status:503,json:{error:'unavailable'}});
+      }
+      fixtureProjectVersion++;
+      project={manifest:{schemaVersion:2,name:'Restored CRM',capabilities:{sync:managedCapability}},
+        files:{'sync.ts':'export default () => null;'}};
+      body={id:projectId,version:fixtureProjectVersion,capabilities};
     }
     if (path === 'workers/projects/' + projectId && project)
-      body = { id:projectId,version:1,currentVersion:1,capabilities,...project };
+      body = { id:projectId,version:fixtureProjectVersion,currentVersion:fixtureProjectVersion,capabilities,...project };
     if (path === 'workers/run/' + webhookId) {
       projectRequests.push({path,body:route.request().postDataJSON()});
       body = { result:'ok' };
@@ -797,4 +816,37 @@ for (const locale of ['en','fa'] as const) test('shows worker publication histor
     await frame.getByRole('button',{name:'نمایش رویدادهای قدیمی‌تر'}).click();
   }
   await expect(frame.getByText(fa ? 'منتشر شد' : 'Published',{exact:false})).toBeVisible();
+});
+
+for (const locale of ['en','fa'] as const) test('restores a project release from history in '+locale,async({page})=>{
+  test.setTimeout(420_000);
+  const fa=locale==='fa';
+  const {projectRequests}=await openSettings(page,locale,fa ? 'dark' : 'light',undefined,
+    false,false,false,false,true,false,false,false,false,true,false,fa);
+
+  await page.getByRole('button',{name:fa ? 'تنظیمات CRM' : 'Settings for CRM'}).click({timeout:240000});
+  const frame=page.frameLocator(fa ? 'iframe[title="استودیوی ورکر"]:visible' : 'iframe[title="Worker Studio"]:visible');
+  const draft=frame.getByRole('textbox',{name:fa ? 'نام ورکر' : 'Worker name'});
+
+  if (fa) await draft.fill('CRM draft');
+  await frame.getByRole('link',{name:fa ? 'اتصالات' : 'Connections'}).click();
+  await frame.getByRole('button',{name:fa ? 'نمایش رویدادهای قدیمی‌تر' : 'Load older entries'}).click();
+  const restore=frame.getByRole('button',{name:fa ? /بازگردانی نسخه · ۱/ : /Restore version · 1/});
+  const confirm=frame.getByRole('button',{name:fa ? 'تأیید' : 'Confirm',exact:true});
+
+  await restore.click();
+  await frame.getByRole('button',{name:fa ? 'انصراف' : 'Cancel',exact:true}).click();
+  expect(projectRequests).toHaveLength(0);
+  await restore.click();await confirm.click();
+  if (fa) {
+    await expect(frame.getByText('بازگردانی این نسخه ممکن نشد.',{exact:false})).toBeVisible();
+    await restore.click();await confirm.click();
+  }
+  await expect(frame.getByText(fa ? 'انتشار انتخاب‌شده به‌عنوان نسخهٔ تازه منتشر شد.'
+    : 'The selected release was published as a new version.')).toBeVisible();
+  expect(projectRequests).toHaveLength(fa ? 2 : 1);
+  expect(projectRequests[0].body).toMatchObject({version:1,expectedVersion:2});
+  if (fa) expect(projectRequests[1].body).toEqual(projectRequests[0].body);
+  await frame.getByRole('link',{name:fa ? 'تنظیمات' : 'Settings',exact:true}).click();
+  await expect(draft).toHaveValue(fa ? 'CRM draft' : 'Restored CRM');
 });

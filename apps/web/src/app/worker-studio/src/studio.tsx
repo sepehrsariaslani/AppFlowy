@@ -259,6 +259,8 @@ export function Studio({ init }: { init: StudioInit }) {
   const [baseline,setBaseline] = useState(() => ({ source:pretty(starter()), prompt:'' }));
   const sourceDirty = source !== baseline.source;
   const dirty = sourceDirty || shareDirty || prompt !== baseline.prompt;
+  const editorSnapshot=useRef({projectId,source,prompt});
+  editorSnapshot.current={projectId,source,prompt};
   useEffect(() => {
     if (init.workspaceSettings) parent.postMessage({ type:'worker-studio-dirty', dirty }, location.origin);
   }, [dirty, init.workspaceSettings]);
@@ -455,8 +457,7 @@ export function Studio({ init }: { init: StudioInit }) {
     } catch { setProjectListError(true); }
     return list;
   };
-  const loadProject = async (id:string, preferredWorker?:string) => {
-    const result = await rpc('projectGet',{id}) as ProjectResult;
+  const applyProject = (id:string,result:ProjectResult,preferredWorker?:string) => {
     const key = Object.keys(result.capabilities).find(k => result.capabilities[k].id === preferredWorker)
       ?? Object.keys(result.manifest.capabilities)[0] ?? '';
     const next = pretty({ manifest:result.manifest,files:result.files });
@@ -464,6 +465,11 @@ export function Studio({ init }: { init: StudioInit }) {
     setCapability(key); setSource(next); setBaseline({ source:next,prompt });
     setFile(''); setInvalidProjectEdit(false);
     setOutput(''); setAuthUrl(''); projectOperation.current = undefined;
+  };
+  const loadProject = async (id:string, preferredWorker?:string) => {
+    const result = await rpc('projectGet',{id}) as ProjectResult;
+
+    applyProject(id,result,preferredWorker);
   };
   const newProject = () => {
     const next = pretty(projectStarter());
@@ -531,6 +537,35 @@ export function Studio({ init }: { init: StudioInit }) {
     setSelected(result.id); setVersion(result.version); setBaseline({ source, prompt });
     setOutput(pretty(result)); await refresh();
   });
+  const restoreProjectVersion=async(target:number)=>{
+    let restored=false;
+    const preserveDraft=sourceDirty || prompt!==baseline.prompt;
+
+    await run(async()=>{
+      if (!projectId || !Number.isSafeInteger(target) || target<1) throw new Error();
+      const signature=JSON.stringify({projectId,projectVersion,restore:String(target)});
+
+      if (projectOperation.current?.signature!==signature)
+        projectOperation.current={signature,key:crypto.randomUUID()};
+      const result=await rpc('projectRestore',{id:projectId,version:target,expectedVersion:projectVersion,
+        idempotencyKey:projectOperation.current.key}) as ProjectPublication;
+
+      restored=true;
+      if (projectOperation.current?.signature===signature) projectOperation.current=undefined;
+      if (editorSnapshot.current.projectId===projectId) {
+        setProjectVersion(result.version);setProjectCaps(result.capabilities);
+        const saved=await rpc('projectGet',{id:projectId}) as ProjectResult;
+
+        if (editorSnapshot.current.projectId===projectId) {
+          if (!preserveDraft && editorSnapshot.current.source===source && editorSnapshot.current.prompt===prompt)
+            applyProject(projectId,saved,selected);
+          else setBaseline({source:pretty({manifest:saved.manifest,files:saved.files}),prompt:baseline.prompt});
+        }
+      }
+      await refresh();
+    });
+    return restored;
+  };
   const show = (operation: string, value?: unknown) => run(async () => { setOutput(pretty(await rpc(operation,value))); });
   const secretScopes:SecretScope[]=[
     ...projects.filter(item=>item.is_owner).map(item=>({kind:'project' as const,id:item.id,name:item.name+' · '+pl('project')})),
@@ -735,19 +770,16 @@ export function Studio({ init }: { init: StudioInit }) {
           <MemberAccess key={'worker:'+selected} type='worker' id={selected} l={pl} onDirty={setShareDirty} />}
         {(selected || projectId) && <HStack gap={2}>
           <TextInput label={l('version')} value={rollback} onChange={setRollback} />
-          <Button label={l('rollback')} onClick={() => void run(async () => {
+          <Button label={l('rollback')} onClick={() => {
             if (projectMode) {
-              const signature = JSON.stringify({ projectId,projectVersion,restore:rollback });
-              if (projectOperation.current?.signature !== signature)
-                projectOperation.current = { signature,key:crypto.randomUUID() };
-              await rpc('projectRestore',{ id:projectId,version:Number(rollback),expectedVersion:projectVersion,
-                idempotencyKey:projectOperation.current.key });
-              await loadProject(projectId,selected); await refresh(); return;
+              void restoreProjectVersion(Number(rollback)); return;
             }
-            await rpc('rollback',{ id:selected,version:Number(rollback),expectedVersion:version }); await refresh();
-            const r = await rpc('get',{id:selected}) as {version:number;manifest:unknown;files:unknown};
-            setVersion(r.version); setSource(pretty({manifest:r.manifest,files:r.files}));
-          })} />
+            void run(async () => {
+              await rpc('rollback',{ id:selected,version:Number(rollback),expectedVersion:version }); await refresh();
+              const r = await rpc('get',{id:selected}) as {version:number;manifest:unknown;files:unknown};
+              setVersion(r.version); setSource(pretty({manifest:r.manifest,files:r.files}));
+            });
+          }} />
         </HStack>}
       </VStack></Card>
       </div>
@@ -968,7 +1000,8 @@ export function Studio({ init }: { init: StudioInit }) {
       <ScopedSecrets key={preferredSecretScope} scopes={secretScopes} preferred={preferredSecretScope} request={rpc}
         l={key=>init.projectLabels?.[key] || init.labels[key] || key} />
       {projectMode && projectId && projects.find(item=>item.id===projectId)?.can_manage &&
-        <PublishCredentials key={projectId} id={projectId} language={init.language} request={rpc}
+        <PublishCredentials key={projectId} id={projectId} version={projectVersion} language={init.language} request={rpc}
+          onRestore={restoreProjectVersion}
           l={key=>key.startsWith('publish') || key.startsWith('publication') || key==='confirm' ? pl(key) : l(key)} />}
       <Card><VStack gap={3}>
         <Heading level={2}>{pl('oauthConnections')}</Heading>

@@ -73,6 +73,7 @@ const projectLabels = [
   'workerPublicationHistory','workerPublicationNotice','workerPublicationError','workerPublicationEmpty',
   'workerPublicationPublish','workerPublicationRestore','workerPublicationPrevious','workerPublicationActor',
   'publicationLoadMore','publicationMoreError',
+  'publishAuditRestore','publishAuditRestoreNotice','publishAuditRestoreError','publishAuditRestored',
   'newProject','project','capability','projectNotice','projectListError','projectConflict','entryFile',
   'removeCapability','removeNotice','capabilityKey','newCapabilityKind','addCapability','invalidEdit',
   'sourceFile','sourceCode','newFile','addFile','visualEditor','advancedEditor',
