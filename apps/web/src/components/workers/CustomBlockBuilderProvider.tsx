@@ -12,7 +12,8 @@ export function CustomBlockBuilderProvider({ children, openModalViewId }: { chil
   const viewId = useAppViewId();
   const { t } = useTranslation();
   const dirty = useRef(false);
-  const [session, setSession] = useState<{ target: CustomBuilderTarget; viewId?: string; modalId?: string }>();
+  const [activeChat,setActiveChat] = useState<string>();
+  const [session, setSession] = useState<{ target: CustomBuilderTarget; viewId?: string; modalId?: string; chatId?: string }>();
   const mayDiscard = useCallback(() => !dirty.current || window.confirm(t('workerPlatform.blockBuilderCloseNotice')), [t]);
   const clear = useCallback(() => { dirty.current = false; setSession(undefined); }, []);
   const close = useCallback((force = false) => {
@@ -25,19 +26,19 @@ export function CustomBlockBuilderProvider({ children, openModalViewId }: { chil
         session.target.pageId === target.pageId) return;
     if (!mayDiscard()) return;
     dirty.current = false;
-    setSession({ target, viewId, modalId:openModalViewId });
-  }, [session,viewId,openModalViewId,mayDiscard]);
+    setSession({ target, viewId, modalId:openModalViewId,chatId:activeChat });
+  }, [session,viewId,openModalViewId,mayDiscard,activeChat]);
   const setDirty = useCallback((value: boolean) => { dirty.current = value; }, []);
 
   useEffect(() => {
     if (session && (session.viewId !== viewId || session.modalId !== openModalViewId)) clear();
   }, [session, openModalViewId, viewId, clear]);
 
-  const value = useMemo(() => ({ target:session?.target, open, close }), [session, open, close]);
+  const value = useMemo(() => ({ target:session?.target, open, close,setActiveChat }), [session, open, close]);
 
   const builder = session && <Suspense fallback={null}>
     <CustomBlockBuilder key={session.target.workspaceId + ':' + session.target.pageId + ':' + session.target.blockId}
-      target={session.target} elevated={Boolean(session.modalId)} onClose={clear} onDirtyChange={setDirty} />
+      target={session.target} chatId={session.chatId} elevated={Boolean(session.modalId)} onClose={clear} onDirtyChange={setDirty} />
   </Suspense>;
   // A page dialog hides its DOM siblings from assistive technology. Keep the
   // chat panel inside that dialog while editing a page in the dialog.

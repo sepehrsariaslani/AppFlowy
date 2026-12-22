@@ -4,6 +4,15 @@ import { placementsFor, validateBindings, validateConfiguration } from '../worke
 const ordered = value => Array.isArray(value) ? value.map(ordered) : value && typeof value === 'object'
   ? Object.fromEntries(Object.keys(value).sort().map(key => [key,ordered(value[key])])) : value;
 
+const fieldTypeAliases = { text:'richtext', date:'datetime', select:'singleselect' };
+export function sameWorkerFieldType(a,b) {
+  const normalize = value => {
+    const type = String(value ?? '').toLowerCase().replace(/[_\s]/g,'');
+    return fieldTypeAliases[type] ?? type;
+  };
+  return Boolean(normalize(a)) && normalize(a) === normalize(b);
+}
+
 export function placementFor(manifest, requested) {
   const placements = placementsFor(manifest);
   const placement = requested ?? placements[0];

@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { WorkerStudioDialog } from '@/components/workers/WorkerStudioDialog';
+import { BuilderNotificationPermission, useBuilderPresence } from '@/components/workers/BuilderNotifications';
 
 import { AgentStudioSurface } from './AgentStudioSurface';
 import { AgentError, agentApi, type Agent, type AgentData, type AttachmentInfo, type ChatAttachment, type Connection, type Item, type Named, type Run, type RunEvent, type Status, type Trigger, notifyAgentsChanged, saveItem, streamRun } from './api';
@@ -1005,12 +1006,13 @@ function ToolActivity({ event, result, completed }: { event: RunEvent; result?: 
 
 type BuilderChat = {
   pageId: string; kind: 'customBlock' | 'customView' | 'customPage'; placement: 'block' | 'view' | 'row' | 'page';
+  databaseId?: string; targetKey?: string; result?: ReactNode;
   package?: unknown; onPackage?: (value: unknown) => void; intro: string;
   onSend?: (text: string, model: string) => Promise<boolean>; disabled?: boolean; refreshKey?: string; pending?: boolean; restoreLatest?: boolean;
 };
 
-export function ComponentBuilderChat({ workspace, builder, chatId, conversationKey, reset = false }: {
-  workspace: string; builder: BuilderChat; chatId?: string; conversationKey?: string; reset?: boolean;
+export function ComponentBuilderChat({ workspace, builder, chatId, initialChatId, conversationKey, reset = false }: {
+  workspace: string; builder: BuilderChat; chatId?: string; initialChatId?: string; conversationKey?: string; reset?: boolean;
 }) {
   const user = useCurrentUserOptional();
   const userId = user?.uuid ?? user?.uid ?? '';
@@ -1018,6 +1020,10 @@ export function ComponentBuilderChat({ workspace, builder, chatId, conversationK
   const [savedId,setSavedId] = useState(() => {
     try {
       if (reset && storageKey) window.localStorage.removeItem(storageKey);
+      if (!reset && initialChatId) {
+        if (storageKey) window.localStorage.setItem(storageKey,initialChatId);
+        return initialChatId;
+      }
       return storageKey ? window.localStorage.getItem(storageKey) ?? undefined : undefined;
     } catch { return undefined; }
   });
@@ -1048,6 +1054,7 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
   const builderRef = useRef(builder);
   builderRef.current = builder;
   const chatId = id || createdId;
+  useBuilderPresence(workspace,chatId);
   const [connectionRevision,setConnectionRevision] = useState(0);
   const chat = useLoad<Named>(workspace,!builder && id ? 'objects/chat/' + id : '',revision);
   const agentId = chat.value?.data.agentId;
@@ -1179,7 +1186,7 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
       if (builder) {
         const result = await agentApi<{id:string}>(workspace,'chats/' + currentChatId + '/component-draft','POST',{
           pageId:builder.pageId,kind:builder.kind,placement:builder.placement,requestId:uuid(),
-          prompt,model:effectiveModel,package:builder.package,
+          prompt,model:effectiveModel,package:builder.package,databaseId:builder.databaseId,targetKey:builder.targetKey,
         });
         builderRuns.current.add(result.id);
       } else {
@@ -1255,7 +1262,9 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
     if (!builder || builder.onSend) return;
     if (builder.restoreLatest && chatId && runs.value && restoredChat.current !== chatId) {
       restoredChat.current = chatId;
-      if (runs.value[0]) builderRuns.current.add(runs.value[0].id);
+      const latest=runs.value.find(run=>run.builder_page_id===builder.pageId && run.builder_kind===builder.kind &&
+        (!run.builder_target_key || run.builder_target_key===builder.targetKey));
+      if (latest) builderRuns.current.add(latest.id);
     }
     for (const run of runs.value ?? []) {
       if (!builderRuns.current.has(run.id) || !['completed','failed','cancelled','uncertain'].includes(run.status)) continue;
@@ -1435,6 +1444,7 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
           </div>
         </DialogContent>
       </Dialog>}
+      <BuilderNotificationPermission />
       <ChatGptControls workspace={workspace} connected={connected} onChanged={() => { setModel(''); setEffort(''); setError(''); setConnectionRevision(x => x+1); }} />
     </header>
     {id && !compact && <div className='flex shrink-0 flex-wrap justify-end gap-1 px-4 pt-2 md:px-6'>
@@ -1458,6 +1468,7 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
                 onFork={!builder && run.status === 'completed' && run.prompt && connected && selectedModel && !busy ? () => void fork(run.id,run.prompt!) : undefined}
                 onRetry={!builder && run.retryable && connected && selectedModel && !busy ? () => void retryRun(run) : undefined} />;
             }}</ThreadPrimitive.Messages>
+            {builder?.result}
           </div>
           <div className='pointer-events-none sticky bottom-3 z-10 h-0'>
             <ThreadPrimitive.ScrollToBottom asChild><Button type='button' variant='outline' size='icon'
@@ -1476,6 +1487,9 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
         <ChatComposer {...composerProps} />
         <p className='px-2 pt-2 text-center text-xs text-text-tertiary'>{t('agentStudio.chatDisclaimer')}</p>
       </div>
+    </> : builder?.result ? <>
+      <div className='min-h-0 flex-1 overflow-y-auto p-4'>{builder.result}</div>
+      <div ref={composerRoot} className='shrink-0 p-4'><ChatComposer {...composerProps} /></div>
     </> : loadingHistory ? <div role='status' aria-live='polite' className='flex min-h-0 flex-1 items-center justify-center gap-2 text-sm text-text-secondary'>
       <Loader2 className='animate-spin' size={18} aria-hidden='true' />{t('agentStudio.loadingChat')}
     </div> : <div className='flex min-h-0 flex-1 flex-col'>

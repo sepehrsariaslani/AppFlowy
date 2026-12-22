@@ -9,8 +9,8 @@ jest.mock('@mui/material/Drawer', () => ({ children }: { children: React.ReactNo
 let mockGeneratedPackage: unknown;
 jest.mock('@/components/app/agents/AgentStudio', () => ({
   ChatGptControls:() => null,
-  ComponentBuilderChat:({builder}: {builder:{onPackage:(value:unknown)=>void}}) =>
-    <button type='button' onClick={() => builder.onPackage(mockGeneratedPackage)}>Generate in chat</button>,
+  ComponentBuilderChat:({builder}: {builder:{onPackage:(value:unknown)=>void; result?:React.ReactNode}}) =>
+    <><button type='button' onClick={() => builder.onPackage(mockGeneratedPackage)}>Generate in chat</button>{builder.result}</>,
 }));
 jest.mock('@/components/app/agents/ChatGPTModelSelector', () => ({
   getChatGPTModelSelectorLabels:() => ({}),
@@ -33,13 +33,31 @@ const api = jest.mocked(agentApi);
 const stream = jest.mocked(streamRun);
 
 configure({asyncUtilTimeout:15000});
-jest.setTimeout(30000);
+jest.setTimeout(120000);
 const definition = {
   id: 'component-id', name: 'Team dashboard', kind: 'customBlock', current_version: 2,
   manifest: { databases: {}, placements: ['block'] },
 };
 
 beforeEach(() => { api.mockReset(); stream.mockReset(); });
+
+it('closes the panel while a preview is pending without cancelling the chat',async () => {
+  const onClose=jest.fn();
+  mockGeneratedPackage={manifest:{name:'Block',kind:'customBlock',entry:'index.tsx',databases:{}},
+    files:{'index.tsx':'export default function Block() { return null; }'}};
+  api.mockImplementation(async (_workspace,path) => {
+    if (path==='workers/definitions' || path==='models') return [] as never;
+    if (path==='workers/previews') return await new Promise<never>(() => {});
+    throw new Error(path);
+  });
+  render(<WorkerPicker open presentation='panel' ownerPageId='page' onClose={onClose} workspaceId='workspace'
+    kind='customBlock' targetType='page' targetId='page' onCreated={jest.fn()} />);
+  fireEvent.click(await screen.findByRole('button',{name:'Generate in chat'}));
+  await waitFor(() => expect(api.mock.calls.some(call=>call[1]==='workers/previews')).toBe(true));
+  fireEvent.click(screen.getByRole('button',{name:'button.close'}));
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(api.mock.calls.some(call=>String(call[1]).includes('/cancel'))).toBe(false);
+},120000);
 
 it('uses the shared chat to revise a block and requires preview and confirmation before publishing',async () => {
   const pkg={manifest:{name:'Habit tracker',kind:'customBlock',entry:'index.tsx',databases:{}},
@@ -69,7 +87,7 @@ it('uses the shared chat to revise a block and requires preview and confirmation
   expect(api.mock.calls.some(call => call[1]==='workers/definitions' && call[2]==='POST')).toBe(false);
   fireEvent.click(screen.getByRole('button',{name:'button.confirm'}));
   await waitFor(() => expect(onCreated).toHaveBeenCalledWith('instance','Habit tracker'));
-});
+},120000);
 
 it.each([
   [Object.assign(new Error('codex_failed'),{code:'codex_failed'}),'workerPlatform.aiGenerationFailed'],

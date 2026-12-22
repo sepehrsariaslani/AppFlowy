@@ -6,7 +6,7 @@ import { ErrorType } from '@/application/utils/error-utils';
 import { useOutlineDrawer } from '@/components/_shared/outline/outline.hooks';
 import { AFScroller } from '@/components/_shared/scroller';
 import { useAIChatContextOptional } from '@/components/ai-chat/AIChatProvider';
-import { useAppViewId, useOpenModalViewId, useViewErrorStatus } from '@/components/app/app.hooks';
+import { useAppViewId, useCurrentWorkspaceId, useOpenModalViewId, useViewErrorStatus } from '@/components/app/app.hooks';
 import { ClientCompatibilityBanner } from '@/components/app/compatibility/ClientCompatibilityBanner';
 import { ConnectBanner } from '@/components/app/ConnectBanner';
 import { AppNavigationContext } from '@/components/app/contexts/AppNavigationContext';
@@ -37,8 +37,23 @@ function MainLayoutContent() {
   const openViewDrawerWidth = aiChatContext?.drawerWidth ?? 0;
   const [assistantChatOpen, setAssistantChatOpen] = useState(false);
   const [assistantChatId, setAssistantChatId] = useState<string>();
+  const workspaceId = useCurrentWorkspaceId();
+  useEffect(() => {
+    const openChat = (event: Event) => {
+      const detail = (event as CustomEvent<{workspace:string; chatId:string}>).detail;
+      if (!detail || detail.workspace !== workspaceId || !detail.chatId) return;
+      setAssistantChatId(detail.chatId);
+      setAssistantChatOpen(true);
+    };
+    window.addEventListener('hambaft-open-agent-chat',openChat);
+    return () => window.removeEventListener('hambaft-open-agent-chat',openChat);
+  }, [workspaceId]);
   const [pageBuilder, setPageBuilder] = useState<CustomPageTarget>();
   const blockBuilder = useCustomBlockBuilder();
+  const setActiveBuilderChat = blockBuilder?.setActiveChat;
+  useEffect(() => {
+    setActiveBuilderChat?.(assistantChatOpen ? assistantChatId : undefined);
+  }, [assistantChatOpen,assistantChatId,setActiveBuilderChat]);
   const [installedPage, setInstalledPage] = useState<{ workspaceId: string; pageId: string; instanceId?: string }>();
   const [pagePreview, setPagePreview] = useState<PagePreview>();
   const openPageBuilder = useCallback((target: CustomPageTarget) => {
@@ -47,8 +62,8 @@ function MainLayoutContent() {
     setPagePreview(undefined);
     navigation?.closePageModal?.();
     aiChatContext?.setDrawerOpen(false);
-    setPageBuilder(target);
-  }, [aiChatContext,navigation,blockBuilder]);
+    setPageBuilder({...target,chatId:assistantChatOpen ? assistantChatId : target.chatId});
+  }, [aiChatContext,navigation,blockBuilder,assistantChatOpen,assistantChatId]);
   const closePageBuilder = useCallback(() => { setPageBuilder(undefined); setPagePreview(undefined); }, []);
   const builderContext = useMemo(() => ({ target:pageBuilder, installed:installedPage, open:openPageBuilder,
     preview:pagePreview, setPreview:setPagePreview, close:closePageBuilder, markInstalled:setInstalledPage }),

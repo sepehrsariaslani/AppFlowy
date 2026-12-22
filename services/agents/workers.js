@@ -5,7 +5,7 @@ import { cellKeys } from '../local-mcp/tool-query.js';
 import { validatePackage, validateBindings, isName } from '../workers/sdk/contract.js';
 import { matchesToolSchema } from '../workers/sdk/tool-schema.js';
 import { workerToolDefinition, workerToolName } from './worker-agent-tools.js';
-import { placementFor, placementConfiguration, compatiblePlacement, placementScope } from './worker-placement.js';
+import { placementFor, placementConfiguration, compatiblePlacement, placementScope, sameWorkerFieldType } from './worker-placement.js';
 import { workerExamples, workerExample } from './worker-generation.js';
 import { Problem, requireId, hash, random } from './security.js';
 import { publicWorkerUrl, workerFetch } from './worker-http.js';
@@ -212,7 +212,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       if (!Array.isArray(fields)) denied();
       for (const [key,id] of Object.entries(mapping)) {
         const field = fields.find(f => f.id === id);
-        if (!field || String(field.field_type).toLowerCase() !== manifest.properties[name][key].type.toLowerCase()) invalid();
+        if (!field || !sameWorkerFieldType(field.field_type,manifest.properties[name][key].type)) invalid();
       }
     }
     return configuration;
@@ -383,7 +383,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
         for (const [key,id] of Object.entries(properties)) {
           const field = schema.fields.find(item => item.id === id);
           if (!field || !manifest.managedDatabases?.[name] &&
-              String(field.field_type).toLowerCase() !== manifest.properties?.[name]?.[key]?.type.toLowerCase()) conflict();
+              !sameWorkerFieldType(field.field_type,manifest.properties?.[name]?.[key]?.type)) conflict();
         }
         return safeJson({ id:db, fields:schema.fields.map(({id,name,field_type}) => ({id,name,field_type})),
           properties },1024*1024);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compatiblePlacement, placementConfiguration, placementFor, placementScope } from './worker-placement.js';
+import { compatiblePlacement, placementConfiguration, placementFor, placementScope, sameWorkerFieldType } from './worker-placement.js';
 import { validatePackage } from '../workers/sdk/contract.js';
 
 const id = '11111111-1111-4111-8111-111111111111';
@@ -8,6 +8,13 @@ const manifest = validatePackage({manifest:{ name:'Example',kind:'customView',en
   placements:['view','row'],rowAccess:'write',databases:{source:'read'},pages:{guide:'read'},
   properties:{source:{title:{name:'Title',type:'RichText'}}} },files:{'index.ts':'export default () => {}'}}).manifest;
 const bindings = {source:id}, config = {pages:{guide:id},properties:{source:{title:'aBc_123'}}};
+
+test('field mappings accept Cloud type names and reject different or missing types',()=>{
+  for (const [a,b] of [['RichText','text'],['DateTime','date'],['SingleSelect','select'],['MultiSelect','multi_select']])
+    assert.equal(sameWorkerFieldType(a,b),true);
+  assert.equal(sameWorkerFieldType('Number','text'),false);
+  assert.equal(sameWorkerFieldType(undefined,undefined),false);
+});
 
 test('placements validate resource types, field mappings and legacy defaults',()=>{
   assert.equal(placementFor(manifest,'row'),'row');

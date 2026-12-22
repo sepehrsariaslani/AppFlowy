@@ -22,6 +22,7 @@ export const CustomBlockBuilderContext = createContext<{
   target?: CustomBuilderTarget;
   open: (target: CustomBuilderTarget) => void;
   close: (force?: boolean) => boolean;
+  setActiveChat: (id?: string) => void;
 } | null>(null);
 
 export function useCustomBlockBuilder() {

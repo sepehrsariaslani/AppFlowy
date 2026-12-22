@@ -11,6 +11,7 @@ import { InlineCommentComposer } from '@/components/inline-comment/InlineComment
 import { InlineCommentProvider } from '@/components/inline-comment/InlineCommentContext';
 import { useCurrentUser } from '@/components/main/app.hooks';
 import { CustomBlockBuilderProvider } from '@/components/workers/CustomBlockBuilderProvider';
+import { BuilderNotifications } from '@/components/workers/BuilderNotifications';
 
 const ViewModal = React.lazy(() => import('@/components/app/ViewModal'));
 
@@ -25,10 +26,12 @@ interface AppContextConsumerProps {
 export const AppContextConsumer: React.FC<AppContextConsumerProps> = memo(
   ({ children, requestAccessError, openModalViewId, setOpenModalViewId }) => {
     const closeModal = useCallback(() => setOpenModalViewId(undefined), [setOpenModalViewId]);
+    const workspaceId = useCurrentWorkspaceId();
 
     return (
       <AIChatProvider>
         <AppOverlayProvider>
+          <BuilderNotifications workspace={requestAccessError ? undefined : workspaceId} />
           {/* The provider wraps the page modal as well: its editor has to be able
               to register, otherwise selecting text there offers no comment entry. */}
           <CustomBlockBuilderProvider openModalViewId={openModalViewId}><InlineCommentScope openModalViewId={openModalViewId}>

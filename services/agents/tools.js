@@ -37,11 +37,58 @@ export function validateArgs(tool,args) {
 export async function readDocument(auth,base,id,token) {
   // The page endpoint checks folder access and the collab endpoint checks
   // document access using the same user's credentials.
+  const workspaceId=base.split('/').pop();
   const [page,document]=await Promise.all([
     auth.cloud(base+'/page-view/'+id,token),
-    auth.cloud('/api/workspace/v1/'+base.split('/').pop()+'/collab/'+id+'/json?collab_type=0',token),
+    auth.cloud('/api/workspace/v1/'+workspaceId+'/collab/'+id+'/json?collab_type=0',token).catch(async error=>{
+      if (error.code!=='cloud_unavailable' && !(error.status>=500)) throw error;
+      // Cloud JSON conversion can fail for a valid native document. The
+      // existing reader independently checks its permission and native state.
+      return await executeExtended('get_document',{page_id:id},{cloud:auth.cloud,token,workspaceId});
+    }),
   ]);
   return {view:page.view,collab:document.collab};
+}
+const componentFieldTypes = {
+  text:['text','richtext'], number:['number'], date:['date','datetime'], select:['select','singleselect'],
+  multi_select:['multiselect'], checkbox:['checkbox'], url:['url'],
+};
+const fieldName = value => String(value).trim().toLocaleLowerCase().replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/\s+/g,' ');
+
+export async function createComponentField({pool,auth,principal,databaseId,name,type}) {
+  requireId(databaseId);
+  if (!Object.hasOwn(componentFieldTypes,type) || typeof name!=='string' || !name.trim() || name.length>100)
+    throw new Problem(400,'invalid_arguments');
+  const token=await auth.workspace(principal), base='/api/workspace/'+principal.workspace;
+  await databaseAccess(auth.cloud,token,base,databaseId,true);
+  const client=await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',
+      [principal.workspace+':'+databaseId+':'+fieldName(name)]);
+    const list=async()=>{
+      const fields=await auth.cloud(base+'/database/'+databaseId+'/fields',token);
+      if (!Array.isArray(fields)) throw new Problem(502,'cloud_unavailable');
+      return fields.filter(field=>fieldName(field.name)===fieldName(name));
+    };
+    const match=fields=>{
+      if (fields.length!==1 || !componentFieldTypes[type].includes(fieldName(fields[0].field_type).replace(/[_\s]/g,'')))
+        throw new Problem(409,'field_conflict');
+      return {id:fields[0].id,name:fields[0].name,field_type:fields[0].field_type};
+    };
+    let fields=await list();
+    if (!fields.length) {
+      await executeExtended('create_database_field',{database_id:databaseId,name:name.trim(),type,idempotency_key:randomUUID()},
+        {cloud:auth.cloud,token,workspaceId:principal.workspace,userId:principal.user});
+      fields=await list();
+    }
+    const result=match(fields);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally { client.release(); }
 }
 const paragraphs=body=>body.split('\n').map(line=>({type:'paragraph',data:{delta:[{insert:line}]}}));
 export async function executeTool(name,args,p,auth,store) {
@@ -104,7 +151,11 @@ export async function executeTool(name,args,p,auth,store) {
   if (name==='create_database_field') {
     const field=parseJson(args.field_json,'object');
     const current=await extended('get_database_schema',{database_id:args.database_id,include_revision:true});
-    return await extended('create_database_field',{...field,database_id:args.database_id,expected_revision:current.revision,idempotency_key:randomUUID()});
+    if (typeof field.name!=='string' || current.fields?.some(item=>item.name===field.name))
+      throw new Problem(409,'field_conflict');
+    return await extended('create_database_field',{...field,database_id:args.database_id,
+      ...(['created_by','last_edited_by','subtable'].includes(field.type) ? {expected_revision:current.revision} : {}),
+      idempotency_key:randomUUID()});
   }
   if (name==='update_database_field') {
     const changes=parseJson(args.changes_json,'object');

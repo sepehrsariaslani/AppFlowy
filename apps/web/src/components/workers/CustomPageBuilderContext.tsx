@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 
-export type CustomPageTarget = { workspaceId: string; pageId: string; instanceId?: string };
+export type CustomPageTarget = { workspaceId: string; pageId: string; instanceId?: string; chatId?: string };
 type InstalledPage = { workspaceId: string; pageId: string; instanceId?: string };
 export type PagePreview = { workspaceId: string; pageId: string; id: string; size: 'desktop' | 'mobile' };
 

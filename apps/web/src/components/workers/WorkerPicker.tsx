@@ -111,11 +111,11 @@ function stringMap(value: unknown): value is Record<string,string> {
     Object.values(value).every(entry => typeof entry === 'string');
 }
 
-export function WorkerPicker({ open, onClose, workspaceId, kind, placement = defaultPlacement[kind], targetType, targetId, rowId, ownerPageId, instanceId, builderKey, onCreated, libraryOnly = false, presentation = 'dialog', elevated = false, onDirtyChange }: {
+export function WorkerPicker({ open, onClose, workspaceId, kind, placement = defaultPlacement[kind], targetType, targetId, rowId, ownerPageId, instanceId, builderKey, initialChatId, onCreated, libraryOnly = false, presentation = 'dialog', elevated = false, onDirtyChange }: {
   open: boolean; onClose: () => void; workspaceId: string; kind: WorkerKind;
   placement?: WorkerPlacement;
   targetType: 'page' | 'database'; targetId: string; rowId?: string;
-  ownerPageId?: string; instanceId?: string; builderKey?: string;
+  ownerPageId?: string; instanceId?: string; builderKey?: string; initialChatId?: string;
   libraryOnly?: boolean;
   presentation?: 'dialog' | 'panel';
   elevated?: boolean;
@@ -174,6 +174,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   const definitionsRequest = useRef(0);
   const operationKeys = useRef<{ publish?: { signature: string; key: string }; instance?: { signature: string; key: string } }>({});
   const previewRequest = useRef(0);
+  const editedCode = useRef(false);
   const item = definitions.find(d => d.id === selected);
   const draft = useMemo(() => generatedPackage(draftSource ? safeJsonParse(draftSource) : undefined,kind,placement),
     [draftSource,kind,placement]);
@@ -465,7 +466,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     void previewDraft();
     // Run once for each generated revision after its resources are mapped.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [panel,draft,configurationReady,previewing,busy,generating]);
+  }, [panel,draft,configurationReady,previewing,busy,generating,previewSignature]);
 
   const submit = async () => {
     if ((!draft && !activeDefinition) || !manifest || !ready || busy || generating || previewing ||
@@ -797,15 +798,16 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
                   {Object.keys(draft.files).map(file => <option key={file} value={file}>{file}</option>)}
                 </select>
               </label>
-              <TextareaAutosize value={draft.files[codeFile] ?? ''} onChange={event => setDraftSource(JSON.stringify({
-                ...draft, files:{...draft.files,[codeFile]:event.target.value},
-              },null,2))} aria-label={t('workerPlatform.reviewGeneratedCode')} minRows={8} maxRows={24}
+              <TextareaAutosize value={draft.files[codeFile] ?? ''} onChange={event => {
+                editedCode.current = true;
+                setDraftSource(JSON.stringify({...draft,files:{...draft.files,[codeFile]:event.target.value}},null,2));
+              }} aria-label={t('workerPlatform.reviewGeneratedCode')} minRows={8} maxRows={24}
                 disabled={busy || generating || previewing || Boolean(publishedDraft)} dir='ltr' spellCheck={false}
                 className='w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 font-mono text-xs text-text-primary' />
             </div>}
             {panel ? <details className='mt-2'>
               <summary className='cursor-pointer text-sm text-text-action'>{t('workerPlatform.blockBuilderPackage')}</summary>
-              <TextareaAutosize value={draftSource} onChange={event => setDraftSource(event.target.value)}
+              <TextareaAutosize value={draftSource} onChange={event => { editedCode.current = true; setDraftSource(event.target.value); }}
                 aria-label={t('workerPlatform.blockBuilderPackage')} minRows={8} maxRows={24}
                 disabled={busy || generating || previewing || Boolean(publishedDraft)} dir='ltr' spellCheck={false}
                 className='mt-2 w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 font-mono text-xs text-text-primary' />
@@ -838,13 +840,18 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
         <span>{name} · {t('workerPlatform.' + access)}</span>
           <WorkerResourcePicker workspaceId={workspaceId} type='database' value={bindings[name] ?? ''} disabled={busy || generating || previewing}
           onChange={value => {
+            autoPreview.current = true;
             setBindings(previous => ({ ...previous,[name]:value }));
             setProperties(previous => ({ ...previous,[name]:{} }));
           }} />
         {bindings[name] && manifest.properties?.[name] && <WorkerPropertyMapping key={bindings[name]}
-          workspaceId={workspaceId} databaseId={bindings[name]} properties={manifest.properties[name]}
+          workspaceId={workspaceId} databaseId={bindings[name]} pageId={ownerPageId} properties={manifest.properties[name]}
           value={properties[name] ?? {}} disabled={busy || generating || previewing}
-          onChange={mapping => setProperties(previous => ({ ...previous,[name]:mapping }))} />}
+          onChange={mapping => {
+            autoPreview.current = true;
+            setProperties(previous => JSON.stringify(previous[name] ?? {}) === JSON.stringify(mapping)
+              ? previous : { ...previous,[name]:mapping });
+          }} />}
       </div>)}
       {manifest && Object.entries(manifest.pages ?? {}).map(([name,access]) => <div key={name} className='flex flex-col gap-1 text-sm'>
         <span>{name} · {t('workerPlatform.' + access)}</span>
@@ -901,8 +908,8 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
 
   if (panel) {
     const requestClose = () => {
-      if (busy || generating || previewing) return;
-      if (draftSource || buildPrompt || excluded) setConfirmation('close');
+      if (busy) return;
+      if (editedCode.current || buildPrompt || excluded) setConfirmation('close');
       else onClose();
     };
 
@@ -926,7 +933,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
               disabled={busy || generating || previewing || Boolean(publishedDraft)} onClick={() => setConfirmation('reset')}>
               {t('workerPlatform.startOver')}
             </Button>}
-            <Button type='button' variant='ghost' size='icon' disabled={busy || generating || previewing}
+            <Button type='button' variant='ghost' size='icon' disabled={busy}
               aria-label={t('button.close')} onClick={requestClose}><X size={20} /></Button>
           </div>
         </ChatPanelHeader>
@@ -942,18 +949,20 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
         {seedState === 'error' && <p role='alert' className='text-sm text-text-error'>{t('workerPlatform.componentUnavailable')}</p>}
         {seedState === 'ready' && ownerPageId && (kind === 'customBlock' || kind === 'customView') && <div className='flex min-h-0 flex-1 flex-col'>
           <Suspense fallback={<p role='status'>{t('workerPlatform.loading')}</p>}>
-            <ComponentBuilderChat key={chatSession} workspace={workspaceId}
+            <ComponentBuilderChat key={chatSession} workspace={workspaceId} initialChatId={initialChatId}
               conversationKey={ownerPageId + ':' + (builderKey ?? targetId)} reset={chatSession > 0} builder={{pageId:ownerPageId,kind,
               placement:placement === 'row' ? 'row' : kind === 'customView' ? 'view' : 'block',
-              package:draft, onPackage:applyGeneratedDraft, restoreLatest:!instanceId, intro:t(kind === 'customView' ? 'workerPlatform.viewBuilderIntro' : 'workerPlatform.blockBuilderIntro')}} />
+              databaseId:kind === 'customView' ? targetId : undefined, targetKey:builderKey ?? targetId,
+              result:draftSource ? content : undefined,
+              package:draft, onPackage:applyGeneratedDraft, restoreLatest:true, intro:t(kind === 'customView' ? 'workerPlatform.viewBuilderIntro' : 'workerPlatform.blockBuilderIntro')}} />
           </Suspense>
         </div>}
-        <div ref={panelContent} className='min-h-0 max-h-[45%] shrink-0 overflow-y-auto border-t border-border-primary p-3'>
-          {draftSource || selected ? content : <details>
+        {!draftSource && <div ref={panelContent} className='min-h-0 max-h-[45%] shrink-0 overflow-y-auto border-t border-border-primary p-3'>
+          {selected ? content : <details>
             <summary className='cursor-pointer text-sm text-text-action'>{t('customPageChat.chooseExisting')}</summary>
             {content}
           </details>}
-        </div>
+        </div>}
       </div>
     </ChatSidePanel>;
   }

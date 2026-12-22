@@ -362,6 +362,19 @@
     "ownerAlways": "Workspace owners can always create workers."
   },
   "customPageChat": {"intro": "Describe the page you want to build. Ask for changes in this chat, then preview and publish it.", "placeholder": "Describe the page or request a change…", "send": "Send request", "publish": "Publish page", "published": "Custom page published.", "seedUnavailable": "The saved page changed or its source is unavailable. You can start a new draft without changing the published page.", "loadError": "Could not load the page draft. Try again.", "generationError": "The request could not be completed. Please try again.", "recoveryError": "Could not recover the request. Try again to resume it.", "publishError": "Could not publish the page. Check access and try again.", "edit": "Edit with AI", "editNotice": "Create a draft from this page. The published page changes only when you publish.", "chooseExisting": "Choose an existing page", "previewError": "Could not build the preview. Check the connected resources and permissions.", "restoreVersion": "Restore draft version"},
+  "componentBuilder": {
+    "enableNotifications": "Enable browser notifications",
+    "completed": "Your custom component draft is ready to review.",
+    "failed": "Custom component creation needs attention.",
+    "needsApproval": "Custom component creation needs your approval to continue.",
+    "chatCompleted": "Your chat response is ready.",
+    "chatFailed": "Your chat needs attention.",
+    "chatNeedsApproval": "Your chat needs your approval to continue.",
+    "openChat": "Open chat",
+    "openPage": "Open source page",
+    "createField": "Add missing field",
+    "createFieldNotice": "Add the field “{{name}}” to this database?"
+  },
   "workerPlatform": {
     "viewBuilderIntro": "Describe the view and how it should use this database. Request changes, review the code and preview before publishing.",
     "viewSourceRequired": "Connect this view to its database before publishing. Ask the assistant to use the current database as source.",

@@ -31,6 +31,10 @@ export class Store {
   async chatTranscript(p,id,{offset=0,limit=40}={}) {
     const chat=await this.get(p,'chat',id);
     if (chat.data.pageBuilderId) throw new Problem(404,'not_found');
+    if ((await this.chatScopes(p,id)).length) {
+      if (!this.authorizeChatScopes) throw new Problem(403,'access_denied');
+      await this.authorizeChatScopes(p,id);
+    }
     const total=Number((await this.pool.query(`SELECT count(*) AS total FROM hambaft_agents.runs
       WHERE workspace_id=$1 AND owner_id=$2 AND chat_id=$3`,[p.workspace,p.user,id])).rows[0].total);
     const messages=(await this.pool.query(`SELECT id,status,created_at,data->>'prompt' AS prompt,data->>'result' AS response
@@ -38,6 +42,13 @@ export class Store {
       ORDER BY created_at DESC,id DESC LIMIT $4 OFFSET $5`,[p.workspace,p.user,id,limit,offset])).rows.reverse();
     return {id:chat.id,name:chat.data.name,agent_id:chat.data.agentId ?? null,messages,
       next_offset:offset+messages.length<total ? offset+messages.length : null};
+  }
+  async chatScopes(p,id) {
+    requireId(id);
+    return (await this.pool.query(`SELECT DISTINCT data->'workerDraft'->>'pageId' AS page_id,
+      data->'workerDraft'->>'databaseId' AS database_id FROM hambaft_agents.runs
+      WHERE workspace_id=$1 AND owner_id=$2 AND chat_id=$3 AND data ? 'workerDraft'`,
+    [p.workspace,p.user,id])).rows;
   }
   async renameChat(p,id,name) {
     const current=await this.get(p,'chat',id);
@@ -114,7 +125,9 @@ export class Store {
         ...(workspaceAccess===undefined ? {} : {workspaceAccess:workspaceAccess===true}),
         ...(approvalMode ? {approvalMode:['ask','run','always'].includes(approvalMode) ? approvalMode : 'ask'} : {}),
         triggerId: triggerId ?? null, autoTitle: autoTitle ?? (!triggerId && !priorRuns.rowCount),
-        ...(workerDraft ? {workerDraft} : {}), ...(workspaceTask ? {workspaceTask} : {}), ...(requestId ? {requestHash} : {}) };
+        ...(workerDraft ? {workerDraft} : {}), ...(workspaceTask ? {workspaceTask} : {}),
+        ...(chatId && !triggerId && !workspaceTask && !workerDraft ? {notifyOnCompletion:true} : {}),
+        ...(requestId ? {requestHash} : {}) };
       const inserted=await client.query("INSERT INTO hambaft_agents.runs(id,workspace_id,owner_id,chat_id,agent_id,status,data) VALUES($1,$2,$3,$4,$5,'queued',$6)" +
         (requestId ? ' ON CONFLICT(id) DO NOTHING RETURNING id' : ''), [id,p.workspace,p.user,chatId,agentId ?? null,data]);
       if (requestId && !inserted.rowCount) {
@@ -192,13 +205,35 @@ export class Store {
   async runs(p,chatId) {
     if (chatId) requireId(chatId);
     return (await this.pool.query(`SELECT id,chat_id,agent_id,status,created_at,updated_at,data->>'prompt' AS prompt,
+      data->'workerDraft'->>'pageId' AS builder_page_id,data->'workerDraft'->>'targetKey' AS builder_target_key,
+      data->'workerDraft'->>'kind' AS builder_kind,
       data->>'feedback' AS feedback,
       (status IN ('failed','cancelled') AND coalesce(data->>'sideEffects','false')<>'true'
        AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(data->'history','[]'::jsonb)) history_item(value)
          WHERE history_item.value->>'type'='function_call_output')) AS retryable,
       (SELECT coalesce(jsonb_agg(jsonb_build_object('name',a->>'name','mediaType',a->>'mediaType')),'[]'::jsonb)
        FROM jsonb_array_elements(coalesce(data->'attachments','[]'::jsonb)) a) AS attachments
-      FROM hambaft_agents.runs WHERE workspace_id=$1 AND owner_id=$2 AND ($3::uuid IS NULL OR chat_id=$3) AND ($3::uuid IS NOT NULL OR NOT (data ? 'workspaceTask')) ORDER BY created_at DESC LIMIT 200`,[p.workspace,p.user,chatId ?? null])).rows;
+      FROM hambaft_agents.runs r WHERE workspace_id=$1 AND owner_id=$2 AND ($3::uuid IS NULL OR chat_id=$3)
+      AND ($3::uuid IS NOT NULL OR (NOT (data ? 'workspaceTask') AND NOT EXISTS (
+        SELECT 1 FROM hambaft_agents.runs scoped WHERE scoped.workspace_id=r.workspace_id AND scoped.owner_id=r.owner_id
+          AND scoped.chat_id=r.chat_id AND scoped.data ? 'workerDraft')))
+      ORDER BY created_at DESC LIMIT 200`,[p.workspace,p.user,chatId ?? null])).rows;
+  }
+  async claimBuilderNotifications(p,openChats=[]) {
+    // An approval and its eventual result can each be delivered once.
+    return (await this.pool.query(`WITH pending AS (
+      SELECT id FROM hambaft_agents.runs
+      WHERE workspace_id=$1 AND owner_id=$2
+        AND (data->'workerDraft'->>'notifyOnCompletion'='true' OR data->>'notifyOnCompletion'='true')
+        AND coalesce(data->>'builderNotificationClaimed','')<>status
+        AND status IN ('completed','failed','uncertain','approval')
+        AND (status<>'approval' OR NOT (chat_id=ANY($3::uuid[])))
+      ORDER BY updated_at LIMIT 20 FOR UPDATE SKIP LOCKED
+    ) UPDATE hambaft_agents.runs r
+      SET data=jsonb_set(r.data,'{builderNotificationClaimed}',to_jsonb(r.status::text),true)
+      FROM pending WHERE r.id=pending.id
+      RETURNING r.id,r.chat_id,r.status,r.data->'workerDraft'->>'pageId' AS page_id`,
+    [p.workspace,p.user,openChats])).rows;
   }
   async setFeedback(p,id,feedback) {
     requireId(id);
@@ -217,8 +252,8 @@ export class Store {
   }
   async retryRun(p,id,{model,effort,mode,skillIds,workspaceAccess,approvalMode}) {
     const original=await this.run(p,id);
-    if (original.data.workspaceTask) throw new Problem(409,'retry_unavailable');
 
+    if (original.data.workspaceTask) throw new Problem(409,'retry_unavailable');
     if (!['failed','cancelled'].includes(original.status)) throw new Problem(409,'retry_unavailable');
     if (!original.data?.prompt) throw new Problem(409,'retry_unavailable');
     const hasToolOutput=Array.isArray(original.data.history) && original.data.history.some(item=>item.type==='function_call_output');

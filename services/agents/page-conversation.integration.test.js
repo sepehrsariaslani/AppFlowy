@@ -132,7 +132,27 @@ test('page chat persists, resumes and checks access through the HTTP API', {skip
   });
   await complete(revision.id);
   assert.ok(modelRequests.at(-1).input.some(item=>item.role==='assistant' && item.content==='صفحه آماده است'));
+  const normalChat=await api('objects/chat','POST',{name:'گفتگوی من'});
+  const normalRun=await api('chats/'+normalChat.id+'/run','POST',{prompt:'رقبا را بررسی کن',model:'test-model'});
+  await complete(normalRun.id);
+  const shared=await api('chats/'+normalChat.id+'/component-draft','POST',{
+    ...componentRequest,requestId:randomUUID(),prompt:'نمای SWOT بساز',
+  });
+  await complete(shared.id);
+  assert.ok(modelRequests.at(-1).input.some(item=>item.role==='user' && item.content==='رقبا را بررسی کن'));
+  assert.ok((await api('runs?chatId='+normalChat.id)).some(item=>item.id===shared.id));
+  const savedPage=await api('workers/page-drafts/'+page);
+  await api('workers/page-drafts/'+page,'PUT',{expectedRevision:savedPage.revision,data:{chatId:normalChat.id}});
+  responsePackage=pkg;
+  const sharedPage=await api('chats/'+normalChat.id+'/page-draft','POST',{
+    ...first,requestId:randomUUID(),prompt:'صفحه سفارشی بساز',
+  });
+  await complete(sharedPage.id);
+  assert.equal((await api('runs/'+sharedPage.id+'/page-draft?pageId='+page)).package.manifest.kind,'customPage');
   allowed=false;
   assert.equal((await request('runs/'+componentRun.id+'/page-draft?pageId='+page)).status,403);
+  assert.equal((await request('runs?chatId='+normalChat.id)).status,403);
+  assert.equal((await request('runs/'+shared.id)).status,403);
+  assert.equal((await request('chats/'+normalChat.id+'/run','POST',{prompt:'ادامه بده',model:'test-model'})).status,403);
 
 });

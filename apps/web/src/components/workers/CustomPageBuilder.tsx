@@ -16,6 +16,7 @@ import {
 import { Button } from '@/components/ui/button';
 
 import { useCustomPageBuilder, type CustomPageTarget } from './CustomPageBuilderContext';
+import { WorkerFrame } from './WorkerFrame';
 import { WorkerPropertyMapping, type WorkerProperty } from './WorkerPropertyMapping';
 import { WorkerResourcePicker } from './WorkerResourcePicker';
 
@@ -144,7 +145,8 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
     if (!chatId) { if (alive.current) setTurns([]); return; }
 
     const runs = await agentApi<Run[]>(workspaceId,'runs?chatId=' + encodeURIComponent(chatId),'GET',undefined,signal);
-    const items = await Promise.all(runs.slice().reverse().map(async run => {
+    const items = await Promise.all(runs.filter(run => run.builder_page_id===pageId &&
+      (!run.builder_kind || run.builder_kind==='customPage')).slice().reverse().map(async run => {
       if (run.status === 'completed') {
         try {
           const reply = await agentApi<Reply>(workspaceId,'runs/' + run.id + '/page-draft?pageId=' + encodeURIComponent(pageId),'GET',undefined,signal);
@@ -186,6 +188,7 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
             !publishedMatches) setBlocked(true);
         if (instanceId && next.publication?.instance?.id === instanceId) next = {...next,baseInstanceId:instanceId};
         if (saved && !next.conversationVersion) next = {...next,chatId:undefined,pending:undefined,conversationVersion:1};
+        if (!next.chatId && target.chatId) next = {...next,chatId:target.chatId};
         if (controller.signal.aborted) return;
         replace(next);
         if (next.chatId) await loadTurns(next.chatId,controller.signal);
@@ -196,7 +199,7 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
 
     void load();
     return () => { alive.current = false; controller.abort(); };
-  }, [workspaceId,pageId,instanceId,replace,loadTurns,retry]);
+  }, [workspaceId,pageId,instanceId,target.chatId,replace,loadTurns,retry]);
 
   useEffect(() => {
     if (loading || !dirty || saving || working || building || publishing || draft.pending) return;
@@ -404,21 +407,7 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
 
   const disabled = loading || saving || working || building || publishing || Boolean(draft.pending) || blocked || error === 'customPageChat.loadError';
 
-  return <ChatSidePanel direction={i18n.dir()} label={t('workerPlatform.customPage')} testId='custom-page-builder'>
-      <ChatPanelHeader>
-        <div className='flex min-w-0 items-center gap-2'>
-          <ChatPanelMark />
-          <h2 className='truncate text-base font-medium'>{t('workerPlatform.customPage')}</h2>
-        </div>
-        <Button type='button' size='icon' variant='ghost' disabled={saving || building || publishing}
-          aria-label={t('button.close')} onClick={() => void close()}><X size={20} /></Button>
-      </ChatPanelHeader>
-      {!loading && !blocked && <div className='flex min-h-0 flex-1 flex-col'>
-        <ComponentBuilderChat workspace={workspaceId} chatId={draft.chatId}
-          builder={{pageId,kind:'customPage',placement:'page',intro:t('customPageChat.intro'),
-            onSend:send,disabled,pending:Boolean(draft.pending),refreshKey:String(draft.pending?.id ?? '')}} />
-      </div>}
-      <div className='min-h-0 max-h-[45%] shrink-0 overflow-y-auto border-t border-border-primary p-4'>
+  const controls = <>
         {loading && <p role='status'>{t('workerPlatform.loading')}</p>}
         {blocked && <div className='mt-3 flex flex-col gap-2'>
           <p role='alert' className='text-sm text-text-error'>{t('customPageChat.seedUnavailable')}</p>
@@ -447,7 +436,7 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
             <WorkerResourcePicker workspaceId={workspaceId} type='database' value={draft.bindings[key] ?? ''} disabled={disabled}
               onChange={value => change({...draft,bindings:{...draft.bindings,[key]:value},properties:{...draft.properties,[key]:{}}})} />
             {draft.bindings[key] && pkg.manifest.properties?.[key] && <WorkerPropertyMapping workspaceId={workspaceId}
-              databaseId={draft.bindings[key]} properties={pkg.manifest.properties[key]} value={draft.properties[key] ?? {}}
+              databaseId={draft.bindings[key]} pageId={pageId} properties={pkg.manifest.properties[key]} value={draft.properties[key] ?? {}}
               disabled={disabled} onChange={value => {
                 if (JSON.stringify(value) !== JSON.stringify(current.current.properties[key] ?? {}))
                   change({...current.current,properties:{...current.current.properties,[key]:value}});
@@ -462,6 +451,8 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
           <Button type='button' variant='outline' disabled={disabled || !previewReady} onClick={() => void buildPreview()}>
             {t(building ? 'workerPlatform.previewingDraft' : 'workerPlatform.previewDraft')}
           </Button>
+          {activePreview && preview && <WorkerFrame workspaceId={workspaceId} instanceId={preview.id} kind='customPage'
+            targetId={pageId} placement='page' preview />}
           {activePreview && <div className='flex flex-wrap gap-2'>
             {(['desktop','mobile'] as const).map(size => <Button key={size} size='sm'
               variant={preview?.size === size ? 'outline' : 'ghost'} aria-pressed={preview?.size === size} onClick={() => {
@@ -478,7 +469,25 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
               {t('workerPlatform.retry')}
             </Button>}
         </div>}
-      </div>
+  </>;
+
+  return <ChatSidePanel direction={i18n.dir()} label={t('workerPlatform.customPage')} testId='custom-page-builder'>
+      <ChatPanelHeader>
+        <div className='flex min-w-0 items-center gap-2'>
+          <ChatPanelMark />
+          <h2 className='truncate text-base font-medium'>{t('workerPlatform.customPage')}</h2>
+        </div>
+        <Button type='button' size='icon' variant='ghost' disabled={saving || building || publishing}
+          aria-label={t('button.close')} onClick={() => void close()}><X size={20} /></Button>
+      </ChatPanelHeader>
+      {!loading && !blocked && <div className='flex min-h-0 flex-1 flex-col'>
+        <ComponentBuilderChat workspace={workspaceId} chatId={draft.chatId}
+          builder={{pageId,kind:'customPage',placement:'page',intro:t('customPageChat.intro'),result:pkg ? controls : undefined,
+            onSend:send,disabled,pending:Boolean(draft.pending),refreshKey:String(draft.pending?.id ?? '')}} />
+      </div>}
+      {(!pkg || loading || blocked) && <div className='min-h-0 max-h-[45%] shrink-0 overflow-y-auto border-t border-border-primary p-4'>
+        {controls}
+      </div>}
       <AlertDialog open={confirm} onOpenChange={setConfirm}>
         <AlertDialogContent>
           <AlertDialogTitle>{t('customPageChat.publish')}</AlertDialogTitle>
