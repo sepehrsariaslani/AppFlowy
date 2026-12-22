@@ -15,6 +15,7 @@ COPY services/agents/auth.js services/agents/integrations.js services/agents/mig
      services/agents/tools.js services/agents/worker.js services/agents/schema.sql \
      services/agents/workers.js services/agents/worker-placement.js services/agents/worker-generation.js services/agents/worker-http.js services/agents/worker-oauth.js services/agents/worker-sync.js services/agents/worker-managed.js services/agents/worker-values.js services/agents/worker-pacer.js services/agents/worker-admin.js services/agents/workers-schema.sql ./
 COPY services/agents/worker-policy.js services/agents/worker-agent-tools.js \
+     services/agents/worker-publish-credentials.js \
      services/agents/worker-managed-schema.js services/agents/worker-managed-fields.js \
      services/agents/worker-projects.js services/agents/worker-sharing.js \
      services/agents/worker-sync-cycle.js services/agents/worker-sync-jobs.js \

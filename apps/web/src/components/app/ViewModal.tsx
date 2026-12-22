@@ -57,6 +57,7 @@ import {
 import { useCurrentUser } from '@/components/main/app.hooks';
 import { usePresentationEntryEnabled } from '@/components/presentation/feature-flags';
 import PresentEntry from '@/components/presentation/PresentEntry';
+import { useCustomBlockBuilder } from '@/components/workers/CustomBlockBuilderContext';
 import { cn } from '@/lib/utils';
 
 import ShareButton from 'src/components/app/share/ShareButton';
@@ -73,6 +74,7 @@ const Transition = React.forwardRef(function Transition(
 });
 
 function ViewModal({ viewId, open, onClose }: { viewId?: string; open: boolean; onClose: () => void }) {
+  const blockBuilder = useCustomBlockBuilder();
   const presentationEntryEnabled = usePresentationEntryEnabled();
   const workspaceId = useCurrentWorkspaceId();
   const { t } = useTranslation();
@@ -563,7 +565,7 @@ function ViewModal({ viewId, open, onClose }: { viewId?: string; open: boolean; 
       // Comment controls use viewport coordinates and therefore portal to the
       // body. Relax focus enforcement only while an external comment surface
       // needs focus; otherwise the modal keeps its normal focus boundary.
-      disableEnforceFocus={isCommentPanelOpen || hasPendingComment}
+      disableEnforceFocus={isCommentPanelOpen || hasPendingComment || Boolean(blockBuilder?.target)}
       disableRestoreFocus={true}
       disableScrollLock={true}
       disablePortal={false}

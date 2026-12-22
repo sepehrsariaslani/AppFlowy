@@ -1,0 +1,43 @@
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import { useAppViewId } from '@/components/app/app.hooks';
+
+import { CustomBlockBuilderContext, type CustomBlockTarget } from './CustomBlockBuilderContext';
+
+const CustomBlockBuilder = lazy(() => import('./CustomBlockBuilder').then(module => ({ default: module.CustomBlockBuilder })));
+
+export function CustomBlockBuilderProvider({ children, openModalViewId }: { children: ReactNode; openModalViewId?: string }) {
+  const viewId = useAppViewId();
+  const { t } = useTranslation();
+  const dirty = useRef(false);
+  const [session, setSession] = useState<{ target: CustomBlockTarget; viewId?: string; modalId?: string }>();
+  const mayDiscard = useCallback(() => !dirty.current || window.confirm(t('workerPlatform.blockBuilderCloseNotice')), [t]);
+  const clear = useCallback(() => { dirty.current = false; setSession(undefined); }, []);
+  const close = useCallback((force = false) => {
+    if (!force && !mayDiscard()) return false;
+    clear();
+    return true;
+  }, [clear,mayDiscard]);
+  const open = useCallback((target: CustomBlockTarget) => {
+    if (session?.target.blockId === target.blockId && session.target.pageId === target.pageId) return;
+    if (!mayDiscard()) return;
+    dirty.current = false;
+    setSession({ target, viewId, modalId:openModalViewId });
+  }, [session,viewId,openModalViewId,mayDiscard]);
+  const setDirty = useCallback((value: boolean) => { dirty.current = value; }, []);
+
+  useEffect(() => {
+    if (session && (session.viewId !== viewId || session.modalId !== openModalViewId)) clear();
+  }, [session, openModalViewId, viewId, clear]);
+
+  const value = useMemo(() => ({ target:session?.target, open, close }), [session, open, close]);
+
+  return <CustomBlockBuilderContext.Provider value={value}>
+    {children}
+    {session && <Suspense fallback={null}>
+      <CustomBlockBuilder key={session.target.workspaceId + ':' + session.target.pageId + ':' + session.target.blockId}
+        target={session.target} elevated={Boolean(session.modalId)} onClose={clear} onDirtyChange={setDirty} />
+    </Suspense>}
+  </CustomBlockBuilderContext.Provider>;
+}

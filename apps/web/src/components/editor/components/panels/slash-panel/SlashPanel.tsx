@@ -117,6 +117,8 @@ import { usePanelContext } from '@/components/editor/components/panels/Panels.ho
 import { PanelType } from '@/components/editor/components/panels/PanelsContext';
 import { getRangeRect } from '@/components/editor/components/toolbar/selection-toolbar/utils';
 import { useEditorContext } from '@/components/editor/EditorContext';
+import { useCustomBlockBuilder } from '@/components/workers/CustomBlockBuilderContext';
+import { saveWorkerBlock } from '@/components/workers/worker-block-data';
 import { createSubpage } from '@/components/editor/subpage/create-subpage';
 import {
   captureBlockCreationTarget,
@@ -291,6 +293,7 @@ export function SlashPanel({
   const [databaseError, setDatabaseError] = useState<string | null>(null);
 
   const editor = useSlateStatic() as YjsEditor;
+  const blockBuilder = useCustomBlockBuilder();
 
   const { t } = useTranslation();
   const optionsRef = useRef<HTMLDivElement>(null);
@@ -1813,7 +1816,14 @@ export function SlashPanel({
         icon: <CodeIcon />,
         group: SlashMenuGroupKey.AdvancedBlocks,
         keywords: ['worker', 'custom block', 'بلوک سفارشی'],
-        onClick: () => { turnInto(BlockType.HtmlEmbedBlock, { hambaftWorkerBlock: { version: 1 } }); },
+        onClick: () => {
+          const blockId = turnInto(BlockType.HtmlEmbedBlock, { hambaftWorkerBlock: { version: 1 } });
+
+          if (blockId && blockBuilder && workspaceId && documentId) {
+            blockBuilder.open({workspaceId,pageId:documentId,blockId,
+              onCreated:id => saveWorkerBlock(editor,blockId,undefined,id)});
+          }
+        },
       },
       {
         label: t('interactiveBlocks.html'),
@@ -1980,6 +1990,8 @@ export function SlashPanel({
     continueWriting,
     turnInto,
     editorContext,
+    blockBuilder,
+    workspaceId,
     openPanel,
     documentId,
     addPage,

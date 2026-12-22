@@ -21,6 +21,7 @@ import RecordNotFound from '@/components/error/RecordNotFound';
 import SomethingError from '@/components/error/SomethingError';
 import { INLINE_COMMENT_DRAWER_WIDTH, useInlineCommentPanel } from '@/components/inline-comment/InlineCommentContext';
 import { InlineCommentSidebar } from '@/components/inline-comment/InlineCommentSidebar';
+import { useCustomBlockBuilder } from '@/components/workers/CustomBlockBuilderContext';
 import { CustomPageBuilderContext, type CustomPageTarget, type PagePreview } from '@/components/workers/CustomPageBuilderContext';
 import { getTextDirection } from '@/i18n/document-locale';
 
@@ -37,15 +38,17 @@ function MainLayoutContent() {
   const [assistantChatOpen, setAssistantChatOpen] = useState(false);
   const [assistantChatId, setAssistantChatId] = useState<string>();
   const [pageBuilder, setPageBuilder] = useState<CustomPageTarget>();
+  const blockBuilder = useCustomBlockBuilder();
   const [installedPage, setInstalledPage] = useState<{ workspaceId: string; pageId: string; instanceId?: string }>();
   const [pagePreview, setPagePreview] = useState<PagePreview>();
   const openPageBuilder = useCallback((target: CustomPageTarget) => {
+    if (blockBuilder && !blockBuilder.close()) return;
     setAssistantChatOpen(false);
     setPagePreview(undefined);
     navigation?.closePageModal?.();
     aiChatContext?.setDrawerOpen(false);
     setPageBuilder(target);
-  }, [aiChatContext,navigation]);
+  }, [aiChatContext,navigation,blockBuilder]);
   const closePageBuilder = useCallback(() => { setPageBuilder(undefined); setPagePreview(undefined); }, []);
   const builderContext = useMemo(() => ({ target:pageBuilder, installed:installedPage, open:openPageBuilder,
     preview:pagePreview, setPreview:setPagePreview, close:closePageBuilder, markInstalled:setInstalledPage }),
@@ -70,13 +73,21 @@ function MainLayoutContent() {
   const openPageModalViewId = useOpenModalViewId();
   const viewId = useAppViewId();
   const previousView = useRef(viewId);
-  const builderWidth = pageBuilder ? Math.min(viewportWidth, 520) : 0;
+  const builderWidth = pageBuilder || blockBuilder?.target ? Math.min(viewportWidth, 520) : 0;
 
   useEffect(() => {
     if (pageBuilder && previousView.current === pageBuilder.pageId && viewId !== pageBuilder.pageId) closePageBuilder();
     previousView.current = viewId;
   }, [viewId,pageBuilder,closePageBuilder]);
-  useEffect(() => { if (chatViewDrawerOpen) closePageBuilder(); }, [chatViewDrawerOpen,closePageBuilder]);
+  useEffect(() => {
+    if (!blockBuilder?.target) return;
+    setAssistantChatOpen(false);
+    closePageBuilder();
+    if (chatViewDrawerOpen) aiChatContext?.setDrawerOpen(false);
+  }, [blockBuilder?.target,closePageBuilder,chatViewDrawerOpen,aiChatContext]);
+  useEffect(() => {
+    if (chatViewDrawerOpen) closePageBuilder();
+  }, [chatViewDrawerOpen,closePageBuilder]);
   const { notFound, deleted, noAccess } = useViewErrorStatus();
   const { t, i18n } = useTranslation();
   const direction = getTextDirection(i18n.resolvedLanguage ?? i18n.language);
@@ -142,6 +153,7 @@ function MainLayoutContent() {
             openDrawer={drawerOpened}
             assistantPanelOpen={assistantChatOpen}
             onToggleAssistantPanel={() => {
+              if (blockBuilder && !blockBuilder.close()) return;
               closePageBuilder();
               if (!assistantChatOpen) aiChatContext?.setDrawerOpen(false);
               setAssistantChatOpen((open) => !open);

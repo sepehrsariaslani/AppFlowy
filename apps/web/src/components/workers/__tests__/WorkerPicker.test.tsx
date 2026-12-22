@@ -5,6 +5,16 @@ import { agentApi, streamRun } from '@/components/app/agents/api';
 import { WorkerPicker } from '../WorkerPicker';
 
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+jest.mock('@mui/material/Drawer', () => ({ children }: { children: React.ReactNode }) => <div>{children}</div>);
+jest.mock('@/components/app/agents/AgentStudio', () => ({ ChatGptControls:() => null }));
+jest.mock('@/components/app/agents/ChatGPTModelSelector', () => ({
+  getChatGPTModelSelectorLabels:() => ({}),
+  ChatGPTModelSelector:({selectedModel,modelOptions,onModelChange}: {
+    selectedModel:string; modelOptions:Array<{value:string;label:string}>; onModelChange:(value:string)=>void;
+  }) => <select aria-label='model' value={selectedModel} onChange={event => onModelChange(event.target.value)}>
+    {modelOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+  </select>,
+}));
 jest.mock('@/components/app/agents/api', () => ({ agentApi: jest.fn(), streamRun: jest.fn() }));
 jest.mock('../WorkerResourcePicker', () => ({ WorkerResourcePicker: () => null }));
 jest.mock('../WorkerFrame', () => {
@@ -18,12 +28,79 @@ const api = jest.mocked(agentApi);
 const stream = jest.mocked(streamRun);
 
 configure({asyncUtilTimeout:15000});
+jest.setTimeout(30000);
 const definition = {
   id: 'component-id', name: 'Team dashboard', kind: 'customBlock', current_version: 2,
   manifest: { databases: {}, placements: ['block'] },
 };
 
 beforeEach(() => { api.mockReset(); stream.mockReset(); });
+
+it('builds and revises a block in the side panel and publishes only after confirmation',async () => {
+  const pkg={manifest:{name:'Habit tracker',kind:'customBlock',entry:'index.tsx',databases:{}},
+    files:{'index.tsx':'export default function Block() { return null; }'}};
+  const revised={...pkg,files:{'index.tsx':'export default function Block() { return "Done"; }'}};
+  const onCreated=jest.fn();
+  let generations=0;
+
+  api.mockImplementation(async (_workspace,path,method) => {
+    if (path==='models') return [{id:'first',isDefault:true},{id:'second'}] as never;
+    if (path==='workers/definitions' && method!=='POST') return [] as never;
+    if (path==='worker-generation') return (++generations===1 ? pkg : revised) as never;
+    if (path==='workers/previews') return {id:'preview-'+generations} as never;
+    if (path==='workers/definitions' && method==='POST') return {id:'definition',version:1} as never;
+    if (path==='workers/instances') return {id:'instance'} as never;
+    throw new Error(path);
+  });
+  render(<WorkerPicker open presentation='panel' onClose={jest.fn()} workspaceId='workspace' kind='customBlock'
+    targetType='page' targetId='page' onCreated={onCreated} />);
+  await waitFor(() => expect((screen.getByLabelText('model') as HTMLSelectElement).value).toBe('first'));
+  fireEvent.change(screen.getByLabelText('model'),{target:{value:'second'}});
+  fireEvent.change(screen.getByLabelText('workerPlatform.blockBuilderPrompt'),{target:{value:'Track habits'}});
+  fireEvent.change(screen.getByLabelText('workerPlatform.blockBuilderAvoid'),{target:{value:'No notifications'}});
+  fireEvent.click(screen.getByRole('button',{name:'workerPlatform.generateCustomDraft'}));
+  await screen.findByTestId('worker-frame');
+  expect(api.mock.calls.find(call => call[1]==='worker-generation')?.[3]).toMatchObject({model:'second',
+    prompt:'Requirements:\nTrack habits\nAvoid:\nNo notifications'});
+  fireEvent.change(screen.getByLabelText('workerPlatform.blockBuilderPrompt'),{target:{value:'Show a done label'}});
+  expect((screen.getByRole('button',{name:'workerPlatform.publishAndAdd'}) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button',{name:'workerPlatform.generateCustomDraft'}));
+  await waitFor(() => expect(api.mock.calls.filter(call => call[1]==='workers/previews')).toHaveLength(2));
+  await screen.findByTestId('worker-frame');
+  expect(api.mock.calls.filter(call => call[1]==='worker-generation')[1][3]).toMatchObject({package:pkg});
+  fireEvent.click(screen.getByRole('button',{name:'workerPlatform.publishAndAdd'}));
+  expect(api.mock.calls.some(call => call[1]==='workers/definitions' && call[2]==='POST')).toBe(false);
+  fireEvent.click(screen.getByRole('button',{name:'button.confirm'}));
+  await waitFor(() => expect(onCreated).toHaveBeenCalledWith('instance','Habit tracker'));
+});
+
+it('previews edited source again before allowing the block to be added',async () => {
+  const pkg={manifest:{name:'Block',kind:'customBlock',entry:'index.tsx',databases:{}},
+    files:{'index.tsx':'export default function Block() { return null; }','style.css':'p { color: red; }'}};
+
+  api.mockImplementation(async (_workspace,path) => {
+    if (path==='models') return [{id:'model'}] as never;
+    if (path==='workers/definitions') return [] as never;
+    if (path==='worker-generation') return pkg as never;
+    if (path==='workers/previews') return {id:'preview'} as never;
+    throw new Error(path);
+  });
+  render(<WorkerPicker open presentation='panel' onClose={jest.fn()} workspaceId='workspace' kind='customBlock'
+    targetType='page' targetId='page' onCreated={jest.fn()} />);
+  await waitFor(() => expect((screen.getByLabelText('model') as HTMLSelectElement).value).toBe('model'));
+  fireEvent.change(screen.getByLabelText('workerPlatform.blockBuilderPrompt'),{target:{value:'Create a block'}});
+  fireEvent.click(screen.getByRole('button',{name:'workerPlatform.generateCustomDraft'}));
+  await screen.findByTestId('worker-frame');
+  fireEvent.change(screen.getByLabelText('workerPlatform.blockBuilderFile'),{target:{value:'style.css'}});
+  fireEvent.change(screen.getByLabelText('workerPlatform.reviewGeneratedCode'),{target:{value:'p { color: blue; }'}});
+  expect(screen.queryByTestId('worker-frame')).toBeNull();
+  expect(screen.queryByRole('button',{name:'workerPlatform.publishAndAdd'})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'workerPlatform.refreshPreview'}));
+  await screen.findByTestId('worker-frame');
+  expect(api.mock.calls.filter(call => call[1]==='workers/previews')[1][3]).toMatchObject({
+    package:{files:{'style.css':'p { color: blue; }'}},
+  });
+});
 
 it.each([
   [Object.assign(new Error('codex_failed'),{code:'codex_failed'}),'workerPlatform.aiGenerationFailed'],

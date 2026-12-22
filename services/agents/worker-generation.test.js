@@ -1,6 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseWorkerDraft, workerDraftInstructions, workerExample, workerExamples } from './worker-generation.js';
+import { parseWorkerDraft, workerDraftInstructions, workerRevisionPrompt, workerExample, workerExamples } from './worker-generation.js';
+
+test('block revisions include validated source and reject mismatched packages',async()=>{
+  const example=await workerExample('movie-carousel');
+  const block={...example,manifest:{...example.manifest,kind:'customBlock',placements:['block']}};
+  assert.equal(workerRevisionPrompt('Make it smaller',null,{kind:'customBlock',placement:'block'}),'Make it smaller');
+  const prompt=workerRevisionPrompt('Make it smaller',block,{kind:'customBlock',placement:'block'});
+  assert.ok(prompt.includes('Make it smaller') && prompt.includes(JSON.stringify(block)));
+  assert.throws(()=>workerRevisionPrompt('Change',example,{kind:'customBlock',placement:'block'}),{code:'invalid_worker'});
+  assert.throws(()=>workerRevisionPrompt('Change',{}, {kind:'customBlock',placement:'block'}),{code:'invalid_worker'});
+});
 
 test('examples are validated and only known examples can be loaded',async()=>{
   for (const name of workerExamples()) {

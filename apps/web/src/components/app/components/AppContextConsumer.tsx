@@ -10,6 +10,7 @@ import RequestAccess from '@/components/app/landing-pages/RequestAccess';
 import { InlineCommentComposer } from '@/components/inline-comment/InlineCommentComposer';
 import { InlineCommentProvider } from '@/components/inline-comment/InlineCommentContext';
 import { useCurrentUser } from '@/components/main/app.hooks';
+import { CustomBlockBuilderProvider } from '@/components/workers/CustomBlockBuilderProvider';
 
 const ViewModal = React.lazy(() => import('@/components/app/ViewModal'));
 
@@ -30,7 +31,7 @@ export const AppContextConsumer: React.FC<AppContextConsumerProps> = memo(
         <AppOverlayProvider>
           {/* The provider wraps the page modal as well: its editor has to be able
               to register, otherwise selecting text there offers no comment entry. */}
-          <InlineCommentScope openModalViewId={openModalViewId}>
+          <CustomBlockBuilderProvider openModalViewId={openModalViewId}><InlineCommentScope openModalViewId={openModalViewId}>
             {requestAccessError ? <RequestAccess error={requestAccessError} /> : children}
             {
               <Suspense>
@@ -42,7 +43,7 @@ export const AppContextConsumer: React.FC<AppContextConsumerProps> = memo(
               </Suspense>
             }
             <InlineCommentComposer />
-          </InlineCommentScope>
+          </InlineCommentScope></CustomBlockBuilderProvider>
           {<OpenClient />}
         </AppOverlayProvider>
       </AIChatProvider>

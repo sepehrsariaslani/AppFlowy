@@ -22,6 +22,7 @@ const mockLoadCatalog = jest.fn();
 const mockCreateLinkedView = jest.fn();
 /** The block the editor's selection is in (`getBlockEntry`); none unless a test sets it. */
 let mockBlockEntry: unknown;
+let mockFoundBlock: unknown;
 const mockCapturedBlockIds: string[] = [];
 const mockPlaceBlock = jest.fn();
 const mockInitializeMeetingSections = jest.fn();
@@ -33,6 +34,9 @@ const mockEditorDom = document.createElement('div');
 const mockEditor = Object.assign(createEditor(), { flushLocalChanges: jest.fn() });
 const mockFocus = jest.fn();
 const mockBlur = jest.fn();
+const mockOpenBlockBuilder = jest.fn();
+const mockSaveWorkerBlock = jest.fn();
+let mockBlockBuilderAvailable = false;
 const mockEditorContext = {
   workspaceId: 'workspace',
   viewId: 'document',
@@ -63,6 +67,12 @@ jest.mock('@/components/_shared/popover', () => ({
   calculateOptimalOrigins: () => ({ transformOrigin: { vertical: 'top', horizontal: 'left' } }),
 }));
 jest.mock('@/components/editor/EditorContext', () => ({ useEditorContext: () => mockEditorContext }));
+jest.mock('@/components/workers/CustomBlockBuilderContext', () => ({
+  useCustomBlockBuilder: () => mockBlockBuilderAvailable ? {open:mockOpenBlockBuilder} : null,
+}));
+jest.mock('@/components/workers/worker-block-data', () => ({
+  saveWorkerBlock: (...args: unknown[]) => mockSaveWorkerBlock(...args),
+}));
 jest.mock('@/components/editor/components/block-popover/BlockPopoverContext', () => ({ usePopoverContext: () => ({}) }));
 jest.mock('@/components/editor/components/panels/Panels.hooks', () => ({
   usePanelContext: () => ({
@@ -72,7 +82,9 @@ jest.mock('@/components/editor/components/panels/Panels.hooks', () => ({
     closePanel: mockClosePanel,
   }),
 }));
-jest.mock('@/application/slate-yjs/utils/editor', () => ({ getBlockEntry: () => mockBlockEntry }));
+jest.mock('@/application/slate-yjs/utils/editor', () => ({
+  getBlockEntry: () => mockBlockEntry, findSlateEntryByBlockId: () => mockFoundBlock,
+}));
 jest.mock('@/components/editor/utils/block-creation-target', () => ({
   captureBlockCreationTarget: (_editor: unknown, blockId: string) => {
     mockCapturedBlockIds.push(blockId);
@@ -480,4 +492,25 @@ describe('slash Notetaker availability', () => {
     );
     expect(mockInitializeMeetingSections).toHaveBeenCalledWith(mockEditor, 'meeting-block');
   });
+});
+
+it('opens the custom block side panel immediately after inserting a block', () => {
+  mockSearch='custom block';
+  mockBlockBuilderAvailable=true;
+  mockBlockEntry=[{blockId:'slash-block',type:BlockType.Paragraph,children:[{text:'/'}]},[0]];
+  mockFoundBlock=[{blockId:'new-block'},[0]];
+  Object.assign(mockEditor,{start:jest.fn(() => ({path:[0,0],offset:0})),select:jest.fn()});
+  jest.spyOn(CustomEditor,'getBlockTextContent').mockReturnValue('');
+  const insert=jest.spyOn(CustomEditor,'turnToBlock').mockReturnValue('new-block');
+
+  try {
+    render(<SlashPanel setEmojiPosition={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('slash-menu-hambaftWorkerBlock'));
+    expect(insert).toHaveBeenCalledWith(mockEditor,'slash-block',BlockType.HtmlEmbedBlock,{hambaftWorkerBlock:{version:1}});
+    expect(mockOpenBlockBuilder).toHaveBeenCalledWith(expect.objectContaining({workspaceId:'workspace',pageId:'document',blockId:'new-block'}));
+    mockOpenBlockBuilder.mock.calls[0][0].onCreated('instance','Block');
+    expect(mockSaveWorkerBlock).toHaveBeenCalledWith(mockEditor,'new-block',undefined,'instance');
+  } finally {
+    mockBlockBuilderAvailable=false; mockBlockEntry=undefined; mockFoundBlock=undefined; mockSearch=''; jest.restoreAllMocks();
+  }
 });

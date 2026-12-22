@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Drawer from '@mui/material/Drawer';
+import { X } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { v4 as uuidv4 } from 'uuid';
 
 import { agentApi, streamRun, type Agent, type Run } from '@/components/app/agents/api';
+import { ChatGPTModelSelector, getChatGPTModelSelectorLabels } from '@/components/app/agents/ChatGPTModelSelector';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { TextareaAutosize } from '@/components/ui/textarea-autosize';
@@ -13,13 +16,16 @@ import { WorkerResourcePicker } from './WorkerResourcePicker';
 
 import type { WorkerKind, WorkerPlacement } from './WorkerFrame';
 
+const ChatGptControls = lazy(() => import('@/components/app/agents/AgentStudio')
+  .then(module => ({ default:module.ChatGptControls })));
+
 type Definition = {
   id: string; name: string; kind: string; current_version: number;
   manifest: { databases: Record<string, 'read' | 'write'>; pages?: Record<string, 'read' | 'write'>;
     properties?: Record<string,Record<string,WorkerProperty>>; placements?: WorkerPlacement[] };
 };
 type WorkerPackage = { manifest: Definition['manifest'] & { name: string; kind: WorkerKind; entry: string }; files: Record<string,string> };
-type Model = { id: string; isDefault?: boolean; hidden?: boolean };
+type Model = { id: string; name?: string; isDefault?: boolean; hidden?: boolean };
 type SavedPageDraft = { revision: number; data: { source: string; prompt: string;
   bindings: Record<string,string>; pages: Record<string,string>; properties: Record<string,Record<string,string>>;
   agentId?: string; chatId?: string; model?: string } };
@@ -57,6 +63,9 @@ function generatedPackage(value: unknown, kind: WorkerKind, placement: WorkerPla
       !pages || typeof pages !== 'object' || Array.isArray(pages) ||
       Object.values(pages).some(access => access !== 'read' && access !== 'write') ||
       !properties || typeof properties !== 'object' || Array.isArray(properties) ||
+      Object.entries(properties).some(([database,fields]) => !Object.hasOwn(databases,database) || !fields ||
+        typeof fields !== 'object' || Array.isArray(fields) || Object.values(fields).some(field => !field ||
+          typeof field !== 'object' || typeof field.name !== 'string' || typeof field.type !== 'string')) ||
       !files || typeof files !== 'object' || Array.isArray(files) || !Array.isArray(placements) ||
       !placements.includes(placement) ||
       typeof files[manifest.entry] !== 'string' || Object.values(files).some(file => typeof file !== 'string')) return undefined;
@@ -97,14 +106,18 @@ function stringMap(value: unknown): value is Record<string,string> {
     Object.values(value).every(entry => typeof entry === 'string');
 }
 
-export function WorkerPicker({ open, onClose, workspaceId, kind, placement = defaultPlacement[kind], targetType, targetId, rowId, onCreated, libraryOnly = false }: {
+export function WorkerPicker({ open, onClose, workspaceId, kind, placement = defaultPlacement[kind], targetType, targetId, rowId, onCreated, libraryOnly = false, presentation = 'dialog', elevated = false, onDirtyChange }: {
   open: boolean; onClose: () => void; workspaceId: string; kind: WorkerKind;
   placement?: WorkerPlacement;
   targetType: 'page' | 'database'; targetId: string; rowId?: string;
   libraryOnly?: boolean;
+  presentation?: 'dialog' | 'panel';
+  elevated?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
   onCreated: (id: string, name: string) => Promise<void> | void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const panel = presentation === 'panel';
   const [definitions, setDefinitions] = useState<Definition[]>([]);
   const [selected, setSelected] = useState('');
   const [bindings, setBindings] = useState<Record<string, string>>({});
@@ -115,9 +128,20 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   const [definitionsError,setDefinitionsError] = useState(false);
   const [submitError,setSubmitError] = useState<string | null>(null);
   const [buildPrompt,setBuildPrompt] = useState('');
+  const [excluded,setExcluded] = useState('');
+  const [turns,setTurns] = useState<Array<{prompt: string; excluded: string}>>([]);
+  const [models,setModels] = useState<Model[]>([]);
+  const [modelStatus,setModelStatus] = useState<'loading' | 'ready' | 'empty' | 'error'>('loading');
+  const [model,setModel] = useState('');
+  const [modelRetry,setModelRetry] = useState(0);
+  const [connected,setConnected] = useState(false);
+  const [confirmation,setConfirmation] = useState<'publish' | 'close' | 'reset' | null>(null);
+  const autoPreview = useRef(false);
+  const panelContent = useRef<HTMLDivElement>(null);
   const [generating,setGenerating] = useState(false);
   const [generationError,setGenerationError] = useState<string | null>(null);
   const [draftSource,setDraftSource] = useState('');
+  const [selectedFile,setSelectedFile] = useState('');
   const [publishedDraft,setPublishedDraft] = useState<{ id: string; version: number }>();
   const [pendingInstance,setPendingInstance] = useState<{ id: string; signature: string }>();
   const [previewItem,setPreviewItem] = useState<{ id: string; signature: string }>();
@@ -145,6 +169,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   const item = definitions.find(d => d.id === selected);
   const draft = useMemo(() => generatedPackage(draftSource ? safeJsonParse(draftSource) : undefined,kind,placement),
     [draftSource,kind,placement]);
+  const codeFile = draft && Object.hasOwn(draft.files,selectedFile) ? selectedFile : draft?.manifest.entry ?? '';
   const manifest = draft?.manifest ?? (draftSource ? undefined : item?.manifest);
   const bindingNames = Object.keys(manifest?.databases ?? {}).sort().join('|');
   const pageNames = Object.keys(manifest?.pages ?? {}).sort().join('|');
@@ -157,6 +182,43 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
 
   currentPreviewSignature.current = previewSignature;
   const currentPreview = previewItem?.signature === previewSignature;
+
+  useEffect(() => {
+    if (panel) onDirtyChange?.(Boolean(draftSource || buildPrompt || excluded || selected));
+  }, [panel,onDirtyChange,draftSource,buildPrompt,excluded,selected]);
+
+  useEffect(() => {
+    if (panel && panelContent.current) panelContent.current.scrollTop = panelContent.current.scrollHeight;
+  }, [panel,turns,previewItem]);
+
+  useEffect(() => {
+    setConfirmation(previous => previous === 'publish' ? null : previous);
+  }, [previewSignature,buildPrompt,excluded,selected]);
+
+  useEffect(() => {
+    if (!open || !panel) return;
+    const controller = new AbortController();
+
+    setModelStatus('loading');
+    void agentApi<Model[]>(workspaceId,'models','GET',undefined,controller.signal).then(items => {
+      if (controller.signal.aborted) return;
+      const available = items.filter(item => !item.hidden);
+
+      setModels(available); setModelStatus(available.length ? 'ready' : 'empty');
+      setModel(previous => available.some(item => item.id === previous) ? previous :
+        (available.find(item => item.isDefault) ?? available[0])?.id ?? '');
+    },() => { if (!controller.signal.aborted) { setModels([]); setModel(''); setModelStatus('error'); } });
+    return () => controller.abort();
+  }, [open,panel,workspaceId,modelRetry]);
+
+  useEffect(() => {
+    if (!open || !panel || (modelStatus !== 'error' && modelStatus !== 'empty')) return;
+    const controller = new AbortController();
+
+    void agentApi<{activeChatgptId: string | null}>(workspaceId,'status','GET',undefined,controller.signal)
+      .then(status => { if (!controller.signal.aborted) setConnected(Boolean(status.activeChatgptId)); },() => undefined);
+    return () => controller.abort();
+  }, [open,panel,workspaceId,modelStatus]);
 
 
   const loadDefinitions = useCallback(async (current: number, isCurrent = () => current === generation.current) => {
@@ -190,7 +252,9 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     setDraftVersions([]); setReviewedVersion(undefined);
     setAgents([]); setAgentModels([]); setAgentId(''); setAgentModel(''); setAgentChatId(''); setAgentPrompt(''); setAgentRuns([]); setAgentPanel(false);
     setDefinitions([]); setSelected(''); setBindings({}); setPages({}); setProperties({}); setSubmitError(null); setBusy(false);
-    setBuildPrompt(''); setGenerating(false); setGenerationError(null); setDraftSource(''); setPublishedDraft(undefined); setPendingInstance(undefined);
+    setBuildPrompt(''); setGenerating(false); setGenerationError(null); setDraftSource(''); setSelectedFile('');
+    setPublishedDraft(undefined); setPendingInstance(undefined);
+    setExcluded(''); setTurns([]); setConfirmation(null); autoPreview.current = false;
     setPreviewItem(undefined); setPreviewing(false); setPreviewError(null); setPreviewSize('desktop');
     previewRequest.current++;
     void loadDefinitions(current,() => active && current === generation.current);
@@ -244,30 +308,53 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   }, [loadDefinitions, open]);
 
   const generateDraft = async () => {
-    if (!buildPrompt.trim() || generating || busy) return;
+    if (!buildPrompt.trim() || generating || busy || (panel && (!model || publishedDraft || (draftSource && !draft)))) return;
     const current = generation.current;
+    const requestText = buildPrompt.trim();
+    const avoid = excluded.trim();
 
     setGenerating(true); setGenerationError(null); setSubmitError(null);
     try {
-      const models = await withTimeout(30000,signal => agentApi<Model[]>(workspaceId,'models','GET',undefined,signal));
+      const availableModels = panel ? models : await withTimeout(30000,signal => agentApi<Model[]>(workspaceId,'models','GET',undefined,signal));
 
       if (current !== generation.current) return;
-      const available = models.filter(model => !model.hidden);
-      const model = available.find(candidate => candidate.isDefault) ?? available[0];
+      const available = availableModels.filter(item => !item.hidden);
+      const selectedModel = panel ? available.find(item => item.id === model) :
+        available.find(candidate => candidate.isDefault) ?? available[0];
 
-      if (!model) throw Object.assign(new Error('no_available_model'),{ code:'no_available_model' });
+      if (!selectedModel) throw Object.assign(new Error('no_available_model'),{ code:'no_available_model' });
       const value = await withTimeout(180000,signal => agentApi<unknown>(workspaceId,'worker-generation','POST',{
-        model:model.id,prompt:buildPrompt.trim().slice(0,4000),kind,placement,
+        model:selectedModel.id,prompt:(panel && avoid ? `Requirements:\n${requestText}\nAvoid:\n${avoid}` : requestText).slice(0,4000),kind,placement,
+        ...(panel && draft ? {package:draft} : {}),
       },signal));
 
       if (current !== generation.current) return;
       const source = JSON.stringify(value,null,2);
 
-      if (!generatedPackage(value,kind,placement)) throw Object.assign(new Error('invalid_output'),{ code:'invalid_output' });
-      setSelected(''); setBindings({}); setPages({}); setProperties({}); setPublishedDraft(undefined);
+      const nextDraft = generatedPackage(value,kind,placement);
+
+      if (!nextDraft) throw Object.assign(new Error('invalid_output'),{ code:'invalid_output' });
+      setSelected('');
+      if (panel && draft) {
+        const next = nextDraft.manifest;
+
+        setBindings(Object.fromEntries(Object.keys(next.databases ?? {}).map(key => [key,bindings[key] ?? ''])));
+        setPages(Object.fromEntries(Object.keys(next.pages ?? {}).map(key => [key,pages[key] ?? ''])));
+        setProperties(Object.fromEntries(Object.entries(next.properties ?? {}).map(([db,fields]) => [db,
+          Object.fromEntries(Object.entries(fields).map(([key,field]) => [key,
+            draft.manifest.properties?.[db]?.[key]?.type === field.type ? properties[db]?.[key] ?? '' : '']))])));
+        restoredMappings.current = true;
+      } else { setBindings({}); setPages({}); setProperties({}); }
+
+      setPublishedDraft(undefined);
       setPreviewItem(undefined); setPreviewError(null);
       previousMappingSignature.current = '';
+      setSelectedFile('');
       setDraftSource(source);
+      if (panel) {
+        setTurns(previous => [...previous,{prompt:requestText,excluded:avoid}]);
+        setBuildPrompt(''); setExcluded(''); autoPreview.current = true;
+      }
     } catch (error) {
       if (current === generation.current) setGenerationError(aiErrorKey(error));
     } finally {
@@ -276,9 +363,10 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   };
 
   const startOver = () => {
-    setDraftSource(''); setPublishedDraft(undefined); setGenerationError(null); setSubmitError(null);
+    setDraftSource(''); setSelectedFile(''); setPublishedDraft(undefined); setGenerationError(null); setSubmitError(null);
     setPreviewItem(undefined); setPreviewError(null);
     setSelected(''); setBindings({}); setPages({}); setProperties({}); previousMappingSignature.current = '';
+    if (panel) { setTurns([]); setBuildPrompt(''); setExcluded(''); autoPreview.current = false; }
   };
 
   const choose = (id: string) => {
@@ -295,8 +383,8 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   };
 
   const activeDefinition = item && !draftSource ? item : undefined;
-  const configurationReady = (draft || activeDefinition) && Object.entries(bindings).every(([,value]) => !!value) &&
-    Object.values(pages).every(Boolean) && Object.entries(manifest?.properties ?? {}).every(([name,fields]) =>
+  const configurationReady = (draft || activeDefinition) && Object.keys(manifest?.databases ?? {}).every(name => !!bindings[name]) &&
+    Object.keys(manifest?.pages ?? {}).every(name => !!pages[name]) && Object.entries(manifest?.properties ?? {}).every(([name,fields]) =>
       Object.keys(fields).every(key => !!properties[name]?.[key]) &&
       new Set(Object.values(properties[name] ?? {})).size === Object.keys(fields).length);
   const ready = configurationReady && (!draft || currentPreview);
@@ -321,8 +409,17 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     }
   };
 
+  useEffect(() => {
+    if (!panel || !autoPreview.current || !draft || !configurationReady || previewing || busy || generating) return;
+    autoPreview.current = false;
+    void previewDraft();
+    // Run once for each generated revision after its resources are mapped.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panel,draft,configurationReady,previewing,busy,generating]);
+
   const submit = async () => {
-    if ((!draft && !activeDefinition) || !manifest || busy) return;
+    if ((!draft && !activeDefinition) || !manifest || !ready || busy || generating || previewing ||
+      (panel && (buildPrompt.trim() || excluded.trim()))) return;
     const current = generation.current;
     const name = draft?.manifest.name ?? activeDefinition?.name ?? '';
 
@@ -550,10 +647,14 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     } finally { if (current === generation.current) { setBusy(false); setGenerating(false); } }
   };
 
-  return <Dialog open={open} onOpenChange={value => { if (!value && !busy && !generating && !previewing) onClose(); }}>
-    <DialogContent className='max-h-[85dvh] overflow-y-auto'>
-      <DialogTitle>{t(libraryOnly ? 'workerPlatform.choose' : 'workerPlatform.' + kind)}</DialogTitle>
-      <DialogDescription>{t(libraryOnly ? 'workerPlatform.consent' : 'workerPlatform.chooseOrCreate')}</DialogDescription>
+  const content = <>
+      {panel && turns.length === 0 && <p className='text-sm text-text-secondary'>{t('workerPlatform.blockBuilderIntro')}</p>}
+      {panel && turns.map((turn,index) => <div key={index} className='flex flex-col gap-2'>
+        <p dir='auto' className='max-w-[90%] self-end whitespace-pre-wrap rounded-2xl bg-fill-theme-thick px-4 py-2 text-sm text-text-on-fill'>{turn.prompt}</p>
+        {turn.excluded && <p dir='auto' className='max-w-[90%] self-end whitespace-pre-wrap rounded-xl bg-fill-content px-3 py-2 text-sm'>
+          {t('workerPlatform.blockBuilderAvoid')} · {turn.excluded}
+        </p>}
+      </div>)}
       {!libraryOnly && kind === 'customPage' && <div className='flex flex-wrap gap-2'>
         <Button type='button' variant='outline' disabled={busy || generating || previewing || draftStorageBusy || !draft}
           onClick={() => void storeDraft()}>{t('workerPlatform.saveDraft')}</Button>
@@ -612,7 +713,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
         </Button></>}
       </div>}
       {!libraryOnly && <section className='flex flex-col gap-2 rounded-md border border-border-primary bg-background-primary p-3' aria-label={t('workerPlatform.createWithAI')}>
-        <h3 className='text-sm font-semibold text-text-primary'>{t('workerPlatform.createWithAI')}</h3>
+        {!panel && <><h3 className='text-sm font-semibold text-text-primary'>{t('workerPlatform.createWithAI')}</h3>
         <label className='flex flex-col gap-1 text-sm text-text-primary'>
           <span>{t('workerPlatform.describeWhatToBuild')}</span>
           <TextareaAutosize value={buildPrompt} onChange={event => setBuildPrompt(event.target.value)}
@@ -631,7 +732,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
               {generating ? t('workerPlatform.aiWorking') : t('workerPlatform.generateCustomDraft')}
             </Button>
           </div>
-        </div>
+        </div></>}
         {generating && <p role='status' className='text-sm text-text-secondary'>{t('workerPlatform.aiWorking')}</p>}
         {generationError && <p role='alert' className='text-sm text-text-error'>{t(generationError)}</p>}
         {draftSource && <div className='flex flex-col gap-2 rounded-md border border-border-primary bg-fill-content p-3'>
@@ -641,10 +742,30 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
             <summary className='cursor-pointer text-sm text-text-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-theme-thick'>
               {t('workerPlatform.reviewGeneratedCode')}
             </summary>
-            <TextareaAutosize value={draftSource} onChange={event => setDraftSource(event.target.value)}
-              aria-label={t('workerPlatform.reviewGeneratedCode')} minRows={8} maxRows={24} disabled={busy || previewing || Boolean(publishedDraft)}
+            {panel && draft && <div className='mt-2 flex flex-col gap-2'>
+              <label className='flex flex-col gap-1 text-sm'>{t('workerPlatform.blockBuilderFile')}
+                <select value={codeFile} dir='ltr' disabled={busy || generating || previewing || Boolean(publishedDraft)}
+                  onChange={event => setSelectedFile(event.target.value)}
+                  className='min-h-10 rounded-md border border-border-primary bg-surface-primary px-2 text-text-primary'>
+                  {Object.keys(draft.files).map(file => <option key={file} value={file}>{file}</option>)}
+                </select>
+              </label>
+              <TextareaAutosize value={draft.files[codeFile] ?? ''} onChange={event => setDraftSource(JSON.stringify({
+                ...draft, files:{...draft.files,[codeFile]:event.target.value},
+              },null,2))} aria-label={t('workerPlatform.reviewGeneratedCode')} minRows={8} maxRows={24}
+                disabled={busy || generating || previewing || Boolean(publishedDraft)} dir='ltr' spellCheck={false}
+                className='w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 font-mono text-xs text-text-primary' />
+            </div>}
+            {panel ? <details className='mt-2'>
+              <summary className='cursor-pointer text-sm text-text-action'>{t('workerPlatform.blockBuilderPackage')}</summary>
+              <TextareaAutosize value={draftSource} onChange={event => setDraftSource(event.target.value)}
+                aria-label={t('workerPlatform.blockBuilderPackage')} minRows={8} maxRows={24}
+                disabled={busy || generating || previewing || Boolean(publishedDraft)} dir='ltr' spellCheck={false}
+                className='mt-2 w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 font-mono text-xs text-text-primary' />
+            </details> : <TextareaAutosize value={draftSource} onChange={event => setDraftSource(event.target.value)}
+              aria-label={t('workerPlatform.reviewGeneratedCode')} minRows={8} maxRows={24} disabled={busy || generating || previewing || Boolean(publishedDraft)}
               dir='ltr' spellCheck={false}
-              className='mt-2 w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 font-mono text-xs text-text-primary focus-visible:border-border-theme-thick focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-border-theme-thick' />
+              className='mt-2 w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 font-mono text-xs text-text-primary focus-visible:border-border-theme-thick focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-border-theme-thick' />}
             {publishedDraft && <p className='mt-1 text-xs text-text-secondary'>{t('workerPlatform.publishedRetryNotice')}</p>}
           </details>
         </div>}
@@ -668,19 +789,19 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
       </label>}
       {manifest && Object.entries(manifest.databases ?? {}).map(([name, access]) => <div key={name} className='flex flex-col gap-1 text-sm'>
         <span>{name} · {t('workerPlatform.' + access)}</span>
-        <WorkerResourcePicker workspaceId={workspaceId} type='database' value={bindings[name] ?? ''} disabled={busy || previewing}
+          <WorkerResourcePicker workspaceId={workspaceId} type='database' value={bindings[name] ?? ''} disabled={busy || generating || previewing}
           onChange={value => {
             setBindings(previous => ({ ...previous,[name]:value }));
             setProperties(previous => ({ ...previous,[name]:{} }));
           }} />
         {bindings[name] && manifest.properties?.[name] && <WorkerPropertyMapping key={bindings[name]}
           workspaceId={workspaceId} databaseId={bindings[name]} properties={manifest.properties[name]}
-          value={properties[name] ?? {}} disabled={busy || previewing}
+          value={properties[name] ?? {}} disabled={busy || generating || previewing}
           onChange={mapping => setProperties(previous => ({ ...previous,[name]:mapping }))} />}
       </div>)}
       {manifest && Object.entries(manifest.pages ?? {}).map(([name,access]) => <div key={name} className='flex flex-col gap-1 text-sm'>
         <span>{name} · {t('workerPlatform.' + access)}</span>
-        <WorkerResourcePicker workspaceId={workspaceId} type='page' value={pages[name] ?? ''} disabled={busy || previewing}
+        <WorkerResourcePicker workspaceId={workspaceId} type='page' value={pages[name] ?? ''} disabled={busy || generating || previewing}
           onChange={value => setPages(previous => ({ ...previous,[name]:value }))} />
       </div>)}
       {draft && configurationReady && <section className='flex flex-col gap-2 rounded-md border border-border-primary bg-background-primary p-3'>
@@ -714,12 +835,97 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
       </section>}
       {(draft || activeDefinition) && <p className='text-xs text-text-secondary'>{t('workerPlatform.consent')}</p>}
       {submitError && <p role='alert' className='text-sm text-text-error'>{t(submitError)}</p>}
-      <div className='flex justify-end gap-2'>
+      {!panel && <div className='flex justify-end gap-2'>
         <Button type='button' variant='ghost' disabled={busy || generating || previewing} onClick={onClose}>{t('workerPlatform.cancel')}</Button>
         <Button type='button' disabled={!ready || busy || generating || previewing || invalidDraft} onClick={() => void submit()}>
           {busy ? t('workerPlatform.adding') : draft ? t('workerPlatform.publishAndAdd') : t('workerPlatform.add')}
         </Button>
-      </div>
+      </div>}
+      {panel && ready && <div className='flex flex-wrap gap-2'>
+        {confirmation === 'publish' ? <>
+          <p className='w-full text-sm text-text-secondary'>{t('workerPlatform.consent')}</p>
+          <Button type='button' disabled={busy || generating || previewing || Boolean(buildPrompt.trim() || excluded.trim())}
+            onClick={() => { setConfirmation(null); void submit(); }}>{t('button.confirm')}</Button>
+          <Button type='button' variant='ghost' onClick={() => setConfirmation(null)}>{t('workerPlatform.cancel')}</Button>
+        </> : <Button type='button' disabled={busy || generating || previewing || invalidDraft || Boolean(buildPrompt.trim() || excluded.trim())}
+          onClick={() => setConfirmation('publish')}>{t(draft ? 'workerPlatform.publishAndAdd' : 'workerPlatform.add')}</Button>}
+      </div>}
+    </>;
+
+  if (panel) {
+    const requestClose = () => {
+      if (busy || generating || previewing) return;
+      if (draftSource || buildPrompt || excluded) setConfirmation('close');
+      else onClose();
+    };
+
+    return <Drawer anchor={i18n?.dir?.() === 'rtl' ? 'left' : 'right'} variant='persistent' open={open}
+      PaperProps={{className:'flex h-full flex-col border-border-primary bg-background-primary text-text-primary',
+        sx:{width:'min(520px, 100vw)',...(elevated ? {zIndex:1350} : {})}}}>
+      <aside dir={i18n?.dir?.() ?? 'ltr'} aria-label={t('workerPlatform.' + kind)} data-testid='custom-block-builder'
+        onKeyDown={event => {
+          if (event.key === 'Escape' && !event.defaultPrevented &&
+            !(event.target instanceof HTMLElement && ['SELECT','CHATGPT-MODEL-SELECTOR'].includes(event.target.tagName))) {
+            event.stopPropagation();
+            if (confirmation) setConfirmation(null);
+            else requestClose();
+          }
+        }}
+        className='flex h-full min-h-0 flex-col'>
+        <header className='flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-border-primary px-4'>
+          <h2 className='font-semibold'>{t('workerPlatform.' + kind)}</h2>
+          <div className='flex items-center gap-1'>
+            {(draftSource || selected || turns.length > 0) && <Button type='button' variant='ghost' size='sm'
+              disabled={busy || generating || previewing || Boolean(publishedDraft)} onClick={() => setConfirmation('reset')}>
+              {t('workerPlatform.startOver')}
+            </Button>}
+            <Button type='button' variant='ghost' size='icon' disabled={busy || generating || previewing}
+              aria-label={t('button.close')} onClick={requestClose}><X size={20} /></Button>
+          </div>
+        </header>
+        {(confirmation === 'close' || confirmation === 'reset') && <div role='alert' className='flex flex-wrap gap-2 border-b border-border-primary p-3'>
+          <p className='w-full text-sm'>{t(confirmation === 'close' ? 'workerPlatform.blockBuilderCloseNotice' : 'workerPlatform.blockBuilderResetNotice')}</p>
+          <Button type='button' onClick={() => { if (confirmation === 'close') onClose(); else { startOver(); setConfirmation(null); } }}>
+            {t('button.confirm')}
+          </Button>
+          <Button type='button' variant='ghost' onClick={() => setConfirmation(null)}>{t('workerPlatform.cancel')}</Button>
+        </div>}
+        <div ref={panelContent} className='flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4'>{content}</div>
+        <div className='flex shrink-0 flex-col gap-2 border-t border-border-primary p-3'>
+          <TextareaAutosize value={buildPrompt} onChange={event => setBuildPrompt(event.target.value)}
+            aria-label={t('workerPlatform.blockBuilderPrompt')} placeholder={t('workerPlatform.blockBuilderPrompt')}
+            minRows={2} maxRows={6} maxLength={2900} autoFocus disabled={busy || generating || previewing}
+            className='w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 text-sm text-text-primary' />
+          <TextareaAutosize value={excluded} onChange={event => setExcluded(event.target.value)}
+            aria-label={t('workerPlatform.blockBuilderAvoid')} placeholder={t('workerPlatform.blockBuilderAvoid')}
+            minRows={1} maxRows={3} maxLength={900} disabled={busy || generating || previewing}
+            className='w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 text-sm text-text-primary' />
+          <div className='flex items-center justify-between gap-2'>
+            <ChatGPTModelSelector modelName={models.find(item => item.id === model)?.name || model || t('workerPlatform.model')}
+              modelOptions={models.map(item => ({value:item.id,label:item.name || item.id}))} effortOptions={[]}
+              selectedModel={model} selectedEffort='' labels={getChatGPTModelSelectorLabels(t)} modelOnly
+              modelStatus={modelStatus} onRetryModels={() => setModelRetry(value => value + 1)} dir={i18n?.dir?.() ?? 'ltr'}
+              disabled={busy || generating || modelStatus !== 'ready'} onModelChange={setModel} onEffortChange={() => undefined} />
+            <Button type='button' disabled={busy || generating || previewing || Boolean(publishedDraft) || !model || !buildPrompt.trim() || invalidDraft}
+              onClick={() => void generateDraft()}>{t(generating ? 'workerPlatform.aiWorking' : 'workerPlatform.generateCustomDraft')}</Button>
+          </div>
+          {modelStatus !== 'ready' && <p role='status' className='text-xs text-text-secondary'>
+            {t(modelStatus === 'loading' ? 'workerPlatform.aiModelsLoading' : modelStatus === 'empty' ?
+              'workerPlatform.aiModelsEmpty' : 'workerPlatform.aiModelsUnavailable')}
+          </p>}
+          {(modelStatus === 'error' || modelStatus === 'empty') && <Suspense fallback={null}>
+            <ChatGptControls workspace={workspaceId} connected={connected} onChanged={() => setModelRetry(value => value + 1)} />
+          </Suspense>}
+        </div>
+      </aside>
+    </Drawer>;
+  }
+
+  return <Dialog open={open} onOpenChange={value => { if (!value && !busy && !generating && !previewing) onClose(); }}>
+    <DialogContent className='max-h-[85dvh] overflow-y-auto'>
+      <DialogTitle>{t(libraryOnly ? 'workerPlatform.choose' : 'workerPlatform.' + kind)}</DialogTitle>
+      <DialogDescription>{t(libraryOnly ? 'workerPlatform.consent' : 'workerPlatform.chooseOrCreate')}</DialogDescription>
+      {content}
     </DialogContent>
   </Dialog>;
 }

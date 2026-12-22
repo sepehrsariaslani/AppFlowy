@@ -20,7 +20,7 @@ import { executeBlockAction } from './block-actions.js';
 import { makeSearchConsole } from './search-console.js';
 import { makeWorkers } from './workers.js';
 import { WEBHOOK_BODY_LIMIT } from './worker-webhooks.js';
-import { parseWorkerDraft, workerDraftInstructions } from './worker-generation.js';
+import { parseWorkerDraft, workerDraftInstructions, workerRevisionPrompt } from './worker-generation.js';
 import { parsePageConversation } from './page-conversation.js';
 import { validatePackage } from '../workers/sdk/contract.js';
 import { makeSkillsAnalytics } from './skills-analytics.js';
@@ -321,7 +321,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
       if (resource==='models' && req.method==='GET') return json(res,200,await runtime.models(p));
       if (resource==='worker-generation' && !id && req.method==='POST') {
         await workers.requireEnabled(p);
-        const input=await body(req);
+        const input=await body(req,2*1024*1024);
         const prompt=textValue(input.prompt,4000), model=textValue(input.model,100);
         if (!prompt || !model) throw new Problem(400,'invalid_text');
         const kind=input.kind, placement=input.placement;
@@ -333,7 +333,8 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
         const abort=()=>{ if (!res.writableEnded) controller.abort(); };
         res.once('close',abort);
         try {
-          const output=await runtime.generateContent(p,{model,prompt,signal:controller.signal,instructions});
+          const revisionPrompt=workerRevisionPrompt(prompt,input.package,{kind,placement});
+          const output=await runtime.generateContent(p,{model,prompt:revisionPrompt,signal:controller.signal,instructions});
           return json(res,200,parseWorkerDraft(output,{kind,placement}));
         } finally { res.off('close',abort); }
       }

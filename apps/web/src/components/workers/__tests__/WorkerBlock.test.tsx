@@ -6,6 +6,7 @@ import { BlockType } from '@/application/types';
 import { canEditInteractiveBlock } from '@/components/editor/components/blocks/interactive/block-data';
 
 import { WorkerAwareHtmlEmbed } from '../WorkerBlock';
+import { CustomBlockBuilderContext } from '../CustomBlockBuilderContext';
 
 const mockInstallFailure = jest.fn();
 
@@ -38,6 +39,21 @@ it('opens the custom block picker and attaches the created instance', () => {
   showBlock();
   fireEvent.click(screen.getByRole('button',{name:'install fixture'}));
   expect(save).toHaveBeenCalledWith(expect.anything(),'block',{hambaftWorkerBlock:{version:1,instanceId:'new-instance'}});
+});
+
+it('opens the shared side panel for this block and checks permissions on insertion', () => {
+  const open=jest.fn();
+  const node={blockId:'block',type:BlockType.HtmlEmbedBlock,data:{hambaftWorkerBlock:{version:1}},children:[]};
+
+  find.mockReturnValue([{data:{hambaftWorkerBlock:{version:1}}},[0]] as never);
+  render(<CustomBlockBuilderContext.Provider value={{open,close:jest.fn()}}>
+    <WorkerAwareHtmlEmbed node={node as never} attributes={{} as never}><span /></WorkerAwareHtmlEmbed>
+  </CustomBlockBuilderContext.Provider>);
+  fireEvent.click(screen.getByRole('button',{name:'workerPlatform.createCustomBlock'}));
+  expect(open).toHaveBeenCalledWith(expect.objectContaining({workspaceId:'workspace',pageId:'page',blockId:'block'}));
+  canEdit.mockReturnValue(false);
+  expect(() => open.mock.calls[0][0].onCreated('instance','Block')).toThrow('changed');
+  expect(save).not.toHaveBeenCalled();
 });
 
 it('does not write the same instance again after an uncertain save', () => {
