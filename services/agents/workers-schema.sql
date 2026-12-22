@@ -164,6 +164,13 @@ ALTER TABLE hambaft_workers.managed_databases ADD COLUMN IF NOT EXISTS operation
 ALTER TABLE hambaft_workers.managed_databases ADD COLUMN IF NOT EXISTS controlled boolean NOT NULL DEFAULT false;
 ALTER TABLE hambaft_workers.managed_databases ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 CREATE INDEX IF NOT EXISTS worker_managed_database_owner ON hambaft_workers.managed_databases(workspace_id,database_id);
+CREATE TABLE IF NOT EXISTS hambaft_workers.managed_field_backups (
+  id uuid PRIMARY KEY, workspace_id uuid NOT NULL, user_id uuid NOT NULL, worker_id uuid NOT NULL,
+  binding text NOT NULL, database_id uuid NOT NULL, field_id text NOT NULL, property text NOT NULL,
+  field_type text NOT NULL, snapshot text NOT NULL, status text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS worker_managed_field_backups_owner
+  ON hambaft_workers.managed_field_backups(workspace_id,user_id,worker_id,binding,created_at DESC);
 CREATE TABLE IF NOT EXISTS hambaft_workers.pacers (
   workspace_id uuid NOT NULL, worker_id uuid NOT NULL, name text NOT NULL, next_at timestamptz NOT NULL,
   PRIMARY KEY(workspace_id,worker_id,name)

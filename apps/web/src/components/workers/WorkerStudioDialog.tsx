@@ -36,6 +36,7 @@ const projectLabels = [
   "managedMode_attached","managedTitle","managedPrimary","managedFields","managedFieldName",
   "managedSchemaNotice","managedRemoveFieldNotice","managedRemoveNotice","managedBindingInUse","managedAddDatabase",
   "managedAddField","managedOption","managedConvertEmpty","managedSinglePerson","managedTarget","managedTwoWay",
+  "managedRemoveEmpty","managedRemoveNotice","managedBackups","managedRestoreNotice","managedReviewRestore","managedRestore",
   "managedRelatedName","managedDefaultName","managedDefaultId","managedType_title","managedType_text",
   "managedType_number","managedType_date","managedType_checkbox","managedType_url","managedType_select",
   "managedType_multi_select","managedType_person","managedType_relation","managedStatus_none",
@@ -222,7 +223,7 @@ async function studioRequest(workspace: string, operation: string, value: unknow
     case 'provision': return call('managed/' + id(v.id) + '/provision','POST',v.data);
     case 'attach': return call('managed/' + id(v.id) + '/attach','POST',v.data);
     case 'managedAction': {
-      if (!['plan','migrate','detach','recover'].includes(String(v.action))) throw new Error();
+      if (!['plan','migrate','detach','recover','restore-plan','restore'].includes(String(v.action))) throw new Error();
       return call('managed/' + id(v.id) + '/' + String(v.action),'POST',v.data);
     }
     case 'syncStatus': return call('sync/' + id(v.id) + '/status');

@@ -47,10 +47,10 @@ export const workerDefinitions = [
     {id:uuid,binding:string,databaseId:uuid,confirm:{type:'boolean'}},['id','binding','databaseId','confirm']),
   spec('get_worker_managed_databases','وضعیت اتصال پایگاه‌های مدیریت‌شدهٔ ورکر را می‌خواند.','read',{id:uuid},['id']),
   spec('plan_worker_database','تغییرات شِمای پایگاه و تعارض‌ها را بدون نوشتن پیش‌نمایش می‌کند.','read',
-    {id:uuid,binding:string,renames:object,adopt:object,typeChanges:object},['id','binding']),
+    {id:uuid,binding:string,renames:object,adopt:object,typeChanges:object,removeFields:object,backupId:uuid},['id','binding']),
   spec('manage_worker_database','پس از تأیید، پایگاه را می‌سازد، متصل می‌کند، تغییرات پیش‌نمایش‌شده را اعمال می‌کند یا اتصال را آزاد می‌کند.','write',
-    {id:uuid,binding:string,action:{type:'string',enum:['provision','attach','migrate','detach','recover']},
-      parentId:uuid,databaseId:uuid,viewId:uuid,planHash:string,revision:string,renames:object,adopt:object,typeChanges:object,
+    {id:uuid,binding:string,action:{type:'string',enum:['provision','attach','migrate','detach','recover','restore']},
+      parentId:uuid,databaseId:uuid,viewId:uuid,planHash:string,revision:string,renames:object,adopt:object,typeChanges:object,removeFields:object,backupId:uuid,
       confirm:{type:'boolean'}},['id','binding','action','confirm']),
   spec('create_worker_webhook','پس از تأیید، ورودی وب‌هوک ورکر را می‌سازد. نشانی بازگشتی محرمانه است.','write',
     {id:uuid,version:{type:'integer',minimum:1},bindings:object,confirm:{type:'boolean'}},['id','bindings','confirm']),
@@ -95,12 +95,15 @@ export async function executeWorkerTool(name,args,session,config,token,fetchImpl
     const typeChanges=value=>value===undefined || value && typeof value==='object' && !Array.isArray(value) &&
       Object.keys(value).length<=20 && Object.values(value).every(item=>item===true);
     if (typeof args.binding!=='string' || !/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(args.binding) ||
-        !mapValue(args.renames) || !mapValue(args.adopt) || !typeChanges(args.typeChanges) ||
+        !mapValue(args.renames) || !mapValue(args.adopt) || !typeChanges(args.typeChanges) || !typeChanges(args.removeFields) ||
+        args.backupId!==undefined && (!uuidValue(args.backupId) || name==='plan_worker_database' &&
+          [args.renames,args.adopt,args.typeChanges,args.removeFields].some(value=>value!==undefined)) ||
         name==='manage_worker_database' && (args.confirm!==true ||
-          !['provision','attach','migrate','detach','recover'].includes(args.action) ||
+          !['provision','attach','migrate','detach','recover','restore'].includes(args.action) ||
           args.action==='provision' && !uuidValue(args.parentId) ||
           args.action==='attach' && (!uuidValue(args.databaseId) || args.viewId!==undefined && !uuidValue(args.viewId)) ||
-          args.action==='migrate' && (!hashValue(args.planHash) || !hashValue(args.revision))))
+          ['migrate','restore'].includes(args.action) && (!hashValue(args.planHash) || !hashValue(args.revision)) ||
+          args.action==='restore' && !uuidValue(args.backupId)))
       throw new ToolError('VALIDATION_ERROR','اتصال معتبر و تأیید متناسب با عملیات لازم است.');
   }
   if (['create_worker_webhook','retry_worker_webhook_delivery'].includes(name) && args.confirm!==true ||
@@ -146,11 +149,13 @@ export async function executeWorkerTool(name,args,session,config,token,fetchImpl
     preview_worker_sync:['sync/' + id + '/preview','POST',{version:args.version,bindings:args.bindings,input:args.input ?? {}}],
     reset_worker_sync:['sync/' + id + '/reset','POST',{binding:args.binding,databaseId:args.databaseId,confirm:true}],
     get_worker_managed_databases:['managed/' + id + '/status','GET'],
-    plan_worker_database:['managed/' + id + '/plan','POST',{binding:args.binding,renames:args.renames,adopt:args.adopt,typeChanges:args.typeChanges}],
+    plan_worker_database:args.backupId ? ['managed/' + id + '/restore-plan','POST',{binding:args.binding,backupId:args.backupId}] :
+      ['managed/' + id + '/plan','POST',{binding:args.binding,renames:args.renames,adopt:args.adopt,typeChanges:args.typeChanges,removeFields:args.removeFields}],
     manage_worker_database:['managed/' + id + '/' + args.action,'POST',{binding:args.binding,confirm:true,
       ...(args.action==='provision' ? {parentId:args.parentId} : {}),
       ...(args.action==='attach' ? {databaseId:args.databaseId,viewId:args.viewId} : {}),
-      ...(args.action==='migrate' ? {planHash:args.planHash,revision:args.revision,renames:args.renames,adopt:args.adopt,typeChanges:args.typeChanges} : {})}],
+      ...(args.action==='migrate' ? {planHash:args.planHash,revision:args.revision,renames:args.renames,adopt:args.adopt,typeChanges:args.typeChanges,removeFields:args.removeFields} : {}),
+      ...(args.action==='restore' ? {backupId:args.backupId,planHash:args.planHash,revision:args.revision} : {})}],
     create_worker_webhook:['jobs','POST',{workerId:id,version:args.version,kind:'webhook',bindings:args.bindings,consent:true}],
     list_worker_webhook_deliveries:['webhook-deliveries/' + id,'GET'],
     get_worker_webhook_verification:['webhook-deliveries/' + id + '/verification','GET'],
@@ -160,9 +165,10 @@ export async function executeWorkerTool(name,args,session,config,token,fetchImpl
   const [path,method,body] = routes[name];
   const query = ['get_worker','get_worker_project'].includes(name) && args.version !== undefined
     ? '?version=' + encodeURIComponent(args.version) : '';
+  const managedMutation=name==='manage_worker_database';
   try {
     const response = await fetchImpl(origin.origin + '/agent-api/w/' + session.workspace_id + '/workers/' + path + query,
-      { method, redirect:'error', signal:AbortSignal.timeout(['deploy_worker_project','restore_worker_project'].includes(name) ? 300000 : 60000),
+      { method, redirect:'error', signal:AbortSignal.timeout(['deploy_worker_project','restore_worker_project','plan_worker_database','manage_worker_database'].includes(name) ? 300000 : 60000),
         headers:{ authorization:'Bearer ' + token,'content-type':'application/json' },
         ...(body === undefined ? {} : { body:JSON.stringify(body) }) });
     const raw = await response.text();
@@ -173,10 +179,12 @@ export async function executeWorkerTool(name,args,session,config,token,fetchImpl
       throw new ToolError('RATE_LIMITED','به سقف نرخ ورکرهای فضای کاری رسیدید.',true,
         Number.isSafeInteger(seconds) && seconds>0 && seconds<=86401 ? {retryAfterSeconds:seconds} : {});
     }
+    if (!response.ok && managedMutation) throw new ToolError('UPSTREAM_ERROR','سرویس ورکر عملیات را نپذیرفت.');
     if (!response.ok) throw new Error();
     return data;
   } catch (error) {
     if (error instanceof ToolError) throw error;
+    if (managedMutation) throw new ToolError('PARTIAL_FAILURE','نتیجهٔ عملیات تأیید نشد. پیش از تلاش دوباره وضعیت پایگاه را بررسی کنید.');
     throw new ToolError('UPSTREAM_ERROR','سرویس ورکر درخواست را تأیید نکرد.',true);
   }
 }

@@ -14,26 +14,38 @@ const cli=fileURLToPath(new URL('./index.js',import.meta.url));
 test('managed database CLI requires confirmation and reuses a saved plan',async()=>{
   const tmp=await mkdtemp(path.join(tmpdir(),'hambaft-managed-cli-'));
   const id='12345678-1234-4234-8234-123456789abc', hash='a'.repeat(64), requests=[];
+  let disconnect=false;
   const server=createServer(async(req,res)=>{
     let raw='';for await (const chunk of req) raw+=chunk;
     requests.push({url:req.url,body:raw ? JSON.parse(raw) : null});
+    if (disconnect) {res.destroy();return;}
     res.setHeader('content-type','application/json');
     res.end(JSON.stringify(req.url.endsWith('/plan') ? {planHash:hash,revision:hash,renames:[{from:'Old',to:'New'}],
-      typeChanges:[{property:'Status'}],adopted:{}} : {ok:true}));
+      typeChanges:[{property:'Status'}],removals:[{property:'Note'}],adopted:{}} : {ok:true}));
   });
   try {
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
     const run=(...args)=>promisify(execFile)(process.execPath,[cli,...args],{env:{...process.env,
-      HAMBAFT_URL:'http://127.0.0.1:'+server.address().port,HAMBAFT_WORKSPACE_ID:id,HAMBAFT_ACCESS_TOKEN:'test'}});
+      HAMBAFT_URL:'http://127.0.0.1:'+server.address().port,HAMBAFT_WORKSPACE_ID:id,HAMBAFT_ACCESS_TOKEN:'test',HAMBAFT_LOCALE:'en'}});
     const result=await run('databases','plan','--id',id,'--binding','source','--renames','{"Old":"New"}',
-      '--type-changes','{"Status":true}','--json');
+      '--type-changes','{"Status":true}','--remove-fields','{"Note":true}','--json');
     assert.deepEqual(requests[0].body.typeChanges,{Status:true});
+    assert.deepEqual(requests[0].body.removeFields,{Note:true});
     const file=path.join(tmp,'plan.json');await writeFile(file,result.stdout);
     await assert.rejects(run('databases','migrate','--id',id,'--binding','source','--plan-file',file));
     await run('databases','migrate','--id',id,'--binding','source','--plan-file',file,'--confirm');
-    assert.deepEqual(requests[1].body,{binding:'source',confirm:true,planHash:hash,revision:hash,adopt:{},renames:{Old:'New'},typeChanges:{Status:true}});
+    assert.deepEqual(requests[1].body,{binding:'source',confirm:true,planHash:hash,revision:hash,adopt:{},renames:{Old:'New'},typeChanges:{Status:true},removeFields:{Note:true}});
     await run('databases','detach','--id',id,'--binding','source','--confirm');
     assert.deepEqual(requests[2].body,{binding:'source',confirm:true});
+    await run('databases','restore-plan','--id',id,'--binding','source','--backup',id);
+    assert.deepEqual(requests[3].body,{binding:'source',backupId:id});
+    await writeFile(file,JSON.stringify({backupId:id,planHash:hash,revision:hash}));
+    await assert.rejects(run('databases','restore','--id',id,'--binding','source','--plan-file',file));
+    await run('databases','restore','--id',id,'--binding','source','--plan-file',file,'--confirm');
+    assert.deepEqual(requests[4].body,{binding:'source',confirm:true,backupId:id,planHash:hash,revision:hash});
+    disconnect=true;
+    await assert.rejects(run('databases','restore','--id',id,'--binding','source','--plan-file',file,'--confirm'),
+      error=>error.stderr.includes('could not be confirmed'));
   } finally {server.close();await rm(tmp,{recursive:true,force:true});}
 });
 test('sync CLI scaffolds pagination and routes explicit operations',async()=>{

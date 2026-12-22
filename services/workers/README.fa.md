@@ -455,7 +455,11 @@ hambaft databases attach --id "$WORKER_ID" --binding source --database "$DATABAS
 hambaft databases plan --id "$WORKER_ID" --binding source > plan.json
 hambaft databases plan --id "$WORKER_ID" --binding source --renames '{"Old":"New"}' --adopt '{"Name":"FIELD_ID"}' > plan.json
 hambaft databases plan --id "$WORKER_ID" --binding source --type-changes '{"Status":true}' > plan.json
+hambaft databases plan --id "$WORKER_ID" --binding source --remove-fields '{"Note":true}' > plan.json
 hambaft databases migrate --id "$WORKER_ID" --binding source --plan-file plan.json --confirm
+hambaft databases status --id "$WORKER_ID"
+hambaft databases restore-plan --id "$WORKER_ID" --binding source --backup "$BACKUP_ID" > restore.json
+hambaft databases restore --id "$WORKER_ID" --binding source --plan-file restore.json --confirm
 hambaft databases recover --id "$WORKER_ID" --binding source --confirm
 hambaft databases detach --id "$WORKER_ID" --binding source --confirm
 ```
@@ -465,3 +469,5 @@ hambaft databases detach --id "$WORKER_ID" --binding source --confirm
 مدیریت شِما و همگام‌سازی پایگاه مدیریت‌شده فعلاً به مالک ورکر محدود است. قفل بومی ویرایش ستون در رابط پایگاه در دسترس این سرویس نیست. تغییر بیرونی ساختار یا ردیف با بررسی نسخه متوقف می‌شود و به بررسی دوباره نیاز دارد. پذیرش با Cloud واقعی و runner ایزوله همچنان لازم است.
 
 برای تغییر نوع، نوع مقصد را در تعریف ویژگی تغییر دهید و سپس نام آن را در `type-changes` تأیید کنید. تغییر به متن، تیک یا نشانی برای ویژگی‌های خالی و غیرکلیدی پشتیبانی می‌شود. پیش‌نمایش همهٔ ردیف‌های شناخته‌شده، از جمله ردیف‌های بایگانی، را تا سقف ۵۰ ردیف و وابستگی‌های نما بررسی می‌کند. اعمال دوباره بررسی می‌کند. سلول موجود، وابستگی و عبور از سقف عملیات را متوقف می‌کنند. Cloud تراکنش مشترک شِما و ردیف ندارد و برای تغییر هم‌زمان بیرونی بررسی دوباره لازم است.
+
+برای حذف، ابتدا ویژگی را از تعریف منتشرشده کنار بگذارید و سپس حذف ویژگی خالی را با `remove-fields` در پیش‌نمایش تأیید کنید. شناسه و تنظیمات نما در پشتیبان ماندگار نگه داشته می‌شوند. بازیابی با شناسهٔ پشتیبان و پیش‌نمایش تازه انجام می‌شود و ویژگی را بدون مدیریت ورکر برمی‌گرداند. برای مدیریت دوباره، ویژگی را در تعریف منتشر و صریحاً واگذار کنید. حذف ویژگی کلیدی، رابطه، ویژگی دارای سلول یا وابستگی پشتیبانی نمی‌شود. بررسی وابستگی‌ها به ساختار همین پایگاه محدود است. پس از پاسخ نامشخص ابتدا `recover` را اجرا کنید. ابزار MCP با `plan_worker_database` و `backupId` پیش‌نمایش بازیابی و با `manage_worker_database` و عمل `restore` آن را اعمال می‌کند. مهاجرت پایگاه سرویس برای جدول پشتیبان لازم است.

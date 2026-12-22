@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { checkEmptyDatabaseFieldType, databaseAccess, executeExtended } from '../local-mcp/workspace-tools.js';
 import { describeNativeFields, readNativeDatabase } from '../local-mcp/native-database.js';
-import { managedFieldTypes, planManagedSchema, projectManagedRenames, projectManagedTypeChanges } from '../workers/sdk/managed-schema.js';
+import { managedFieldTypes, planManagedSchema, projectManagedRemovals, projectManagedRenames, projectManagedTypeChanges } from '../workers/sdk/managed-schema.js';
 import { isName } from '../workers/sdk/contract.js';
 import { Problem, hash, requireId } from './security.js';
+import { managedFieldOperations } from './worker-managed-fields.js';
 
 const denied = () => { throw new Problem(403,'worker_denied'); };
 const conflict = () => { throw new Problem(409,'worker_managed_conflict'); };
@@ -26,7 +27,8 @@ async function readSchema(native) {
   } finally { state.doc.destroy(); }
 }
 
-export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExtended,checkType=checkEmptyDatabaseFieldType}) {
+export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExtended,checkType=checkEmptyDatabaseFieldType,
+  fieldOperations=managedFieldOperations}) {
   async function withLock(p,def,binding,shared,fn) {
     if (!isName(binding)) denied();
     const client=await pool.connect(), keys=keysFor(p,def,binding), lock=lockKey(...keys);
@@ -87,12 +89,17 @@ export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExt
     const binding=input.binding;
     if (def.owner_id!==p.user || !['database','sync'].includes(def.kind) || !isName(binding)) denied();
     const decl=['detach','recover'].includes(action) ? null : declaration(p,def,binding);
-    if (action!=='plan' && input.confirm!==true) denied();
+    if (!['plan','restore-plan'].includes(action) && input.confirm!==true) denied();
     return withLock(p,def,binding,false,async({client,keys,get})=>{
       let row=await get();
       const token=await auth.workspace(p), base='/api/workspace/'+p.workspace;
       const cloudContext={cloud:auth.cloud,token,workspaceId:p.workspace,userId:p.user,scope:'write'};
       const saveRow=patch=>save(client,keys,patch);
+      const getBackup=async id=>(await client.query(`SELECT * FROM hambaft_workers.managed_field_backups
+        WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3 AND binding=$4 AND id=$5 AND database_id=$6`,
+      [...keys,requireId(id),row?.database_id])).rows[0];
+      const backupStatus=async(id,status)=>client.query(`UPDATE hambaft_workers.managed_field_backups SET status=$6
+        WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3 AND binding=$4 AND id=$5`,[...keys,id,status]);
       if (action==='provision') {
         if (decl.type!=='managed') denied();
         const parent=requireId(input.parentId);
@@ -144,8 +151,47 @@ export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExt
         if (!['migrating','uncertain'].includes(row.status)) conflict();
         // The operator must inspect the remote database before acknowledging the journal.
         const current=await read(context(auth,token,p,row.database_id));
+        if (['delete','restore'].includes(row.operation?.action)) {
+          const backup=await getBackup(row.operation.backupId);
+          if (!backup) conflict();
+          const field=current.fields.find(item=>item.id===backup.field_id);
+          if (field && (field.name!==backup.property ||
+              String(field.field_type).toLowerCase()!==managedFieldTypes[backup.field_type]?.toLowerCase())) conflict();
+          if (row.operation.action==='delete') {
+            const properties={...row.properties}, saved=structuredClone(row.declaration);
+            if (!field) {delete properties[backup.property]; if (saved) delete saved.schema.properties[backup.property];}
+            await saveRow({properties,declaration:saved});
+            await backupStatus(backup.id,field ? 'cancelled' : 'deleted');
+          } else await backupStatus(backup.id,field ? 'restored' : 'deleted');
+        }
         await saveRow({status:'unconfigured',operation:{...row.operation,recoveredRevision:current.revision}});
         return {status:'unconfigured',revision:current.revision};
+      }
+      if (['restore-plan','restore'].includes(action)) {
+        if (!['ready','unconfigured'].includes(row.status)) conflict();
+        const backup=await getBackup(input.backupId);
+        if (!backup || backup.status!=='deleted' || Object.hasOwn(decl.schema.properties,backup.property) ||
+            Object.hasOwn(row.properties ?? {},backup.property)) conflict();
+        const native=context(auth,token,p,row.database_id);
+        const revision=await fieldOperations.prepareRestore(native,backup);
+        const planHash=hash(JSON.stringify({keys,backupId:backup.id,fieldId:backup.field_id,property:backup.property,
+          snapshotHash:hash(backup.snapshot),revision}));
+        if (action==='restore-plan') return {backupId:backup.id,property:backup.property,revision,planHash};
+        if (input.revision!==revision || input.planHash!==planHash) conflict();
+        const previousStatus=row.status;
+        await saveRow({status:'migrating',operation:{action:'restore',backupId:backup.id,planHash}});
+        try {
+          await fieldOperations.restore(native,backup,revision);
+          const after=await read(native);
+          if (!after.fields.some(field=>field.id===backup.field_id && field.name===backup.property &&
+              String(field.field_type).toLowerCase()===managedFieldTypes[backup.field_type].toLowerCase())) conflict();
+          await backupStatus(backup.id,'restored');
+          await saveRow({status:previousStatus,operation:null});
+          return {status:'restored',backupId:backup.id,revision:after.revision};
+        } catch (error) {
+          await saveRow({status:'uncertain'}).catch(()=>{});
+          throw error instanceof Problem ? error : new Problem(409,'worker_managed_conflict');
+        }
       }
       if (action==='detach') {
         if (!['ready','unconfigured'].includes(row.status)) conflict();
@@ -177,13 +223,14 @@ export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExt
         primaryKeyProperty:row.declaration?.primaryKeyProperty ?? decl.primaryKeyProperty,
         properties:row.properties ?? {},declaration:row.declaration,
       } : null;
-      let projected, converted;
+      let projected, converted, removed;
       try {
         projected=projectManagedRenames(decl,schema.fields,previous,input.renames ?? {});
         converted=projectManagedTypeChanges(decl,projected.fields,projected.previous,input.typeChanges ?? {});
+        removed=projectManagedRemovals(decl,converted.fields,converted.previous,input.removeFields ?? {});
       } catch { invalid(); }
-      const renames=projected.operations, typeChanges=converted.operations;
-      const plan=planManagedSchema(decl,converted.fields,converted.previous,targets,adopted);
+      const renames=projected.operations, typeChanges=converted.operations, removals=removed.operations;
+      const plan=planManagedSchema(decl,removed.fields,removed.previous,targets,adopted);
       for (const change of typeChanges.filter(item=>!item.alreadyApplied)) {
         try { await checkType(native,change.fieldId,change.to,schema.revision); }
         catch (error) {
@@ -194,8 +241,18 @@ export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExt
           plan.conflicts.push({property:change.property,reason});
         }
       }
-      const planHash=hash(JSON.stringify({declaration:decl,previous,targets,adopted,renames,typeChanges,revision:schema.revision,plan}));
-      if (action==='plan') return {...plan,renames,typeChanges,revision:schema.revision,planHash,adopted,
+      for (const removal of removals) {
+        try { await fieldOperations.prepareRemove(native,removal.fieldId,schema.revision); }
+        catch (error) {
+          const reason=error.details?.reason==='field_not_empty' ? 'field_not_empty' :
+            error.code==='LIMIT_EXCEEDED' ? 'field_type_limit' :
+            error.code==='VALIDATION_ERROR' || error.code==='UNSUPPORTED_CAPABILITY' ? 'field_type_dependency' : null;
+          if (!reason) throw error;
+          plan.conflicts.push({property:removal.property,reason});
+        }
+      }
+      const planHash=hash(JSON.stringify({declaration:decl,previous,targets,adopted,renames,typeChanges,removals,revision:schema.revision,plan}));
+      if (action==='plan') return {...plan,renames,typeChanges,removals,revision:schema.revision,planHash,adopted,
         fields:schema.fields.map(({id,name,field_type,is_primary})=>({id,name,field_type,is_primary}))};
       if (input.planHash!==planHash || input.revision!==schema.revision || plan.conflicts.length) conflict();
       // Acquire target locks before modifying either side of a relation.
@@ -255,6 +312,28 @@ export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExt
             if (!savedDeclaration) conflict();
             savedDeclaration.schema.properties[change.property]=structuredClone(decl.schema.properties[change.property]);
             await saveRow({declaration:savedDeclaration});
+          }
+          for (const removal of removals) {
+            const current=await read(native), field=current.fields.find(item=>item.id===removal.fieldId);
+            if (!field || field.name!==removal.property || field.is_primary ||
+                String(field.field_type).toLowerCase()!==managedFieldTypes[removal.type].toLowerCase()) conflict();
+            const snapshot=await fieldOperations.prepareRemove(native,field.id,current.revision), backupId=randomUUID();
+            if (typeof snapshot!=='string' || !snapshot.length || snapshot.length>65536) conflict();
+            await client.query('BEGIN');
+            try {
+              await client.query(`INSERT INTO hambaft_workers.managed_field_backups
+                (id,workspace_id,user_id,worker_id,binding,database_id,field_id,property,field_type,snapshot,status)
+                VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'pending')`,
+              [backupId,...keys,row.database_id,field.id,removal.property,removal.type,snapshot]);
+              await saveRow({operation:{action:'delete',backupId,property:removal.property,planHash}});
+              await client.query('COMMIT');
+            } catch (error) {await client.query('ROLLBACK');throw error;}
+            await fieldOperations.remove(native,field.id,current.revision);
+            const after=await read(native);
+            if (after.fields.some(item=>item.id===field.id) || !savedDeclaration) conflict();
+            delete tracked[removal.property]; delete savedDeclaration.schema.properties[removal.property];
+            await saveRow({properties:tracked,declaration:savedDeclaration});
+            await backupStatus(backupId,'deleted');
           }
           for (const addition of plan.additions) {
             const current=await read(native);
@@ -441,5 +520,10 @@ export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExt
       FROM hambaft_workers.managed_databases WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3`,
     [p.workspace,p.user,def.id])).rows;
   }
-  return {handle,assertBindings,withUnmanagedWrite,withBinding,directWrite,records,status,claim};
+  async function backups(p,workerId) {
+    return (await pool.query(`SELECT id,binding,database_id,field_id,property,field_type,status,created_at
+      FROM hambaft_workers.managed_field_backups WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3
+      AND status='deleted' ORDER BY created_at DESC LIMIT 100`,[p.workspace,p.user,workerId])).rows;
+  }
+  return {handle,assertBindings,withUnmanagedWrite,withBinding,directWrite,records,status,backups,claim};
 }

@@ -13,9 +13,9 @@ test('managed database tools require confirmation and preserve the reviewed plan
   };
   for (const name of ['get_worker_managed_databases','plan_worker_database','manage_worker_database'])
     assert.ok(isWorkerTool(name) && MANAGEMENT_TOOLS.includes(name));
-  await executeWorkerTool('plan_worker_database',{id,binding:'source',renames:{Old:'New'},typeChanges:{Status:true}},session,config,'caller',fetchImpl);
+  await executeWorkerTool('plan_worker_database',{id,binding:'source',renames:{Old:'New'},typeChanges:{Status:true},removeFields:{Note:true}},session,config,'caller',fetchImpl);
   assert.match(requests[0].url,/\/managed\/.*\/plan$/);
-  assert.deepEqual(requests[0].body,{binding:'source',renames:{Old:'New'},typeChanges:{Status:true}});
+  assert.deepEqual(requests[0].body,{binding:'source',renames:{Old:'New'},typeChanges:{Status:true},removeFields:{Note:true}});
   await assert.rejects(executeWorkerTool('plan_worker_database',{id,binding:'source',typeChanges:{Status:'yes'}},
     session,config,'caller',fetchImpl),{code:'VALIDATION_ERROR'});
   await assert.rejects(executeWorkerTool('manage_worker_database',{id,binding:'source',action:'detach',confirm:false},
@@ -24,6 +24,14 @@ test('managed database tools require confirmation and preserve the reviewed plan
   await executeWorkerTool('manage_worker_database',{id,binding:'source',action:'migrate',confirm:true,
     planHash:hash,revision:hash,renames:{Old:'New'},typeChanges:{Status:true}},session,config,'caller',fetchImpl);
   assert.deepEqual(requests[1].body,{binding:'source',confirm:true,planHash:hash,revision:hash,renames:{Old:'New'},typeChanges:{Status:true}});
+  await executeWorkerTool('plan_worker_database',{id,binding:'source',backupId:id},session,config,'caller',fetchImpl);
+  assert.match(requests[2].url,/\/restore-plan$/);assert.deepEqual(requests[2].body,{binding:'source',backupId:id});
+  await executeWorkerTool('manage_worker_database',{id,binding:'source',action:'restore',backupId:id,confirm:true,
+    planHash:hash,revision:hash},session,config,'caller',fetchImpl);
+  assert.deepEqual(requests[3].body,{binding:'source',confirm:true,backupId:id,planHash:hash,revision:hash});
+  await assert.rejects(executeWorkerTool('manage_worker_database',{id,binding:'source',action:'restore',backupId:id,
+    confirm:true,planHash:hash,revision:hash},session,config,'caller',async()=>{throw Error('connection lost');}),
+    {code:'PARTIAL_FAILURE',retryable:false});
 });
 
 test('worker tools preserve rate limit retry details',async()=>{

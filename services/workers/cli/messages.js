@@ -2,6 +2,7 @@ const messages = {
   en: {
     managedOptions:'Specify a valid binding and operation. Migration requires a saved plan file.',
     managedConfirm:'Review the operation and pass --confirm.',
+    managedUncertain:'The operation could not be confirmed. Check database status and recover before retrying.',
     worker_rate_limited:'The workspace worker rate limit was reached.', retryAfter:'Try again after (seconds)',
     secretScope:'Use env list|set|delete|migrate --id ID [--project]. Set requires --name NAME --value-file PATH|-; delete requires --name NAME --confirm, and migrate requires --confirm.',
     worker_secret_migration_required:'Move this worker’s declared secrets with env migrate --id ID --confirm before editing.',
@@ -37,6 +38,7 @@ const messages = {
   fa: {
     managedOptions:'اتصال و عملیات معتبر را مشخص کنید. مهاجرت به فایل پیش‌نمایش نیاز دارد.',
     managedConfirm:'عملیات را بررسی کنید و گزینهٔ --confirm را بفرستید.',
+    managedUncertain:'نتیجهٔ عملیات تأیید نشد. پیش از تلاش دوباره وضعیت پایگاه را بررسی و در صورت نیاز بازیابی کنید.',
     worker_rate_limited:'به سقف نرخ ورکرهای فضای کاری رسیدید.', retryAfter:'زمان تلاش مجدد (ثانیه)',
     secretScope:'از env list|set|delete|migrate با --id ID و در صورت نیاز --project استفاده کنید. برای set گزینه‌های --name NAME و --value-file PATH|-، برای delete نام و --confirm و برای migrate گزینهٔ --confirm لازم است.',
     worker_secret_migration_required:'پیش از ویرایش، رازهای تعریف‌شده را با env migrate --id ID --confirm منتقل کنید.',

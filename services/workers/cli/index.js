@@ -17,7 +17,8 @@ const { values, positionals } = parseArgs({ allowPositionals:true, options:{
   input:{type:'string'}, body:{type:'string'}, 'body-file':{type:'string'}, workspace:{type:'string'}, url:{type:'string'},
   capability:{type:'string'},
   bindings:{type:'string'}, binding:{type:'string'}, database:{type:'string'}, job:{type:'string'}, delivery:{type:'string'},
-  parent:{type:'string'}, view:{type:'string'}, renames:{type:'string'}, adopt:{type:'string'}, 'type-changes':{type:'string'}, 'plan-file':{type:'string'},
+  parent:{type:'string'}, view:{type:'string'}, renames:{type:'string'}, adopt:{type:'string'}, 'type-changes':{type:'string'},
+  'remove-fields':{type:'string'}, backup:{type:'string'}, 'plan-file':{type:'string'},
   interval:{type:'string'}, confirm:{type:'boolean'}, enable:{type:'boolean'}, disable:{type:'boolean'},
   name:{type:'string'}, 'value-file':{type:'string'},
 } });
@@ -36,13 +37,18 @@ function configuration() {
       url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost','127.0.0.1'].includes(url.hostname)))
     throw cliError('configuration');
   const request = async (route,method='GET',body) => {
-    const response=await fetch(url.origin + route,{
-      method,redirect:'error',headers:{ authorization:'Bearer ' + token,'content-type':'application/json' },
-      ...(body === undefined ? {} : {body:JSON.stringify(body)}),signal:AbortSignal.timeout(60000),
-    });
+    const managed=route.includes('/workers/managed/');
+    const mutation=managed && /\/(provision|attach|migrate|detach|recover|restore)$/.test(route);
+    let response;
+    try {
+      response=await fetch(url.origin + route,{
+        method,redirect:'error',headers:{ authorization:'Bearer ' + token,'content-type':'application/json' },
+        ...(body === undefined ? {} : {body:JSON.stringify(body)}),signal:AbortSignal.timeout(managed ? 300000 : 60000),
+      });
+    } catch (error) {if (mutation) throw cliError('managedUncertain');throw error;}
     let data;
     try { data=response.status===204 ? {ok:true} : await response.json(); }
-    catch { data={ error:'invalid_response' }; }
+    catch { if (mutation) throw cliError('managedUncertain'); data={ error:'invalid_response' }; }
     if (!response.ok) {
       const error=new Error(data.error ?? 'worker_request_failed');
       if (Number.isSafeInteger(data.retryAfterSeconds) && data.retryAfterSeconds>0 && data.retryAfterSeconds<=86401)
@@ -283,10 +289,10 @@ async function main() {
     if (!validId(id)) throw cliError('workerId');
     const action=location;
     if (action==='status') return print(await api('managed/' + id + '/status'));
-    if (!['plan','provision','attach','migrate','detach','recover'].includes(action) ||
+    if (!['plan','provision','attach','migrate','detach','recover','restore-plan','restore'].includes(action) ||
         !/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(values.binding ?? '')) throw cliError('managedOptions');
-    if (action!=='plan' && !values.confirm) throw cliError('managedConfirm');
-    const body={binding:values.binding,...(action==='plan' ? {} : {confirm:true})};
+    if (!['plan','restore-plan'].includes(action) && !values.confirm) throw cliError('managedConfirm');
+    const body={binding:values.binding,...(['plan','restore-plan'].includes(action) ? {} : {confirm:true})};
     if (action==='provision') {
       if (!validId(values.parent)) throw cliError('managedOptions');
       body.parentId=values.parent;
@@ -301,17 +307,30 @@ async function main() {
         if (values.renames) body.renames=JSON.parse(values.renames);
         if (values.adopt) body.adopt=JSON.parse(values.adopt);
         if (values['type-changes']) body.typeChanges=JSON.parse(values['type-changes']);
+        if (values['remove-fields']) body.removeFields=JSON.parse(values['remove-fields']);
       } catch { throw cliError('managedOptions'); }
     }
-    if (action==='migrate') {
+    if (action==='restore-plan') {
+      if (!validId(values.backup)) throw cliError('managedOptions');
+      body.backupId=values.backup;
+    }
+    if (['migrate','restore'].includes(action)) {
       if (!values['plan-file']) throw cliError('managedOptions');
       let plan;
       try { plan=JSON.parse(await readFile(values['plan-file'],'utf8')); } catch { throw cliError('managedOptions'); }
-      if (!/^[a-f0-9]{64}$/.test(plan.planHash ?? '') || !/^[a-f0-9]{64}$/.test(plan.revision ?? '') ||
-          !Array.isArray(plan.renames) || !Array.isArray(plan.typeChanges) || !plan.adopted || typeof plan.adopted!=='object') throw cliError('managedOptions');
-      body.planHash=plan.planHash; body.revision=plan.revision; body.adopt=plan.adopted;
-      body.renames=Object.fromEntries(plan.renames.map(item=>[item.from,item.to]));
-      body.typeChanges=Object.fromEntries(plan.typeChanges.map(item=>[item.property,true]));
+      if (!/^[a-f0-9]{64}$/.test(plan.planHash ?? '') || !/^[a-f0-9]{64}$/.test(plan.revision ?? '')) throw cliError('managedOptions');
+      body.planHash=plan.planHash; body.revision=plan.revision;
+      if (action==='restore') {
+        if (!validId(plan.backupId)) throw cliError('managedOptions');
+        body.backupId=plan.backupId;
+      } else {
+        if (!Array.isArray(plan.renames) || !Array.isArray(plan.typeChanges) || !Array.isArray(plan.removals) ||
+            !plan.adopted || typeof plan.adopted!=='object') throw cliError('managedOptions');
+        body.adopt=plan.adopted;
+        body.renames=Object.fromEntries(plan.renames.map(item=>[item.from,item.to]));
+        body.typeChanges=Object.fromEntries(plan.typeChanges.map(item=>[item.property,true]));
+        body.removeFields=Object.fromEntries(plan.removals.map(item=>[item.property,true]));
+      }
     }
     return print(await api('managed/' + id + '/' + action,'POST',body));
   }

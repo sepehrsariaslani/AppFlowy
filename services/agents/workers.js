@@ -931,7 +931,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       const def = await personalDefinition(p,id);
       return managed.status(p,def.id);
     }
-    if (resource === 'managed' && id && ['provision','attach','plan','migrate','detach','recover'].includes(action) && method === 'POST') {
+    if (resource === 'managed' && id && ['provision','attach','plan','migrate','detach','recover','restore-plan','restore'].includes(action) && method === 'POST') {
       const def = await personalDefinition(p,id);
       return managed.handle(p,def,action,input);
     }

@@ -67,9 +67,11 @@ export function makeWorkerManaged({pool,auth,schemas}) {
     }
   }
   async function status(p,workerId) {
-    return (await pool.query(`SELECT binding,database_id,view_id,status,declaration,properties,operation,controlled
+    const rows=(await pool.query(`SELECT binding,database_id,view_id,status,declaration,properties,operation,controlled
       FROM hambaft_workers.managed_databases WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3`,
     [p.workspace,p.user,workerId])).rows;
+    const backups=await schemas.backups(p,workerId);
+    return rows.map(row=>({...row,backups:backups.filter(item=>item.binding===row.binding && item.database_id===row.database_id)}));
   }
   return {handle,status};
 }

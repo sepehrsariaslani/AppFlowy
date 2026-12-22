@@ -2779,9 +2779,8 @@ async function prepareDashboardFilters(context, current, requested, rows) {
 
 // Inspect the same rows and dependencies used by the writer. Deleted rows are
 // included so restoring a row cannot expose a cell encoded for the old type.
-export async function checkEmptyDatabaseFieldType(native, fieldId, newType, expectedRevision) {
+async function inspectEmptyDatabaseField(native, fieldId, expectedRevision, inspect) {
   const {cloud,token,workspaceId,databaseId}=native, base='/api/workspace/'+workspaceId;
-  if (!['text','checkbox','url'].includes(newType)) throw new ToolError('UNSUPPORTED_CAPABILITY','نوع مقصد پشتیبانی نمی‌شود.');
   await databaseAccess(cloud,token,base,databaseId,true);
   const readIds=async()=>{
     const state=await readNativeDatabase(native);
@@ -2789,25 +2788,38 @@ export async function checkEmptyDatabaseFieldType(native, fieldId, newType, expe
       requireRevision(state.revision,expectedRevision,'ساختار پایگاه داده تغییر کرده است.');
       const ordered=listNativeRowIds(state);
       if (ordered.some(id=>!isUuid(id))) throw new ToolError('UPSTREAM_ERROR','شناسه ردیف معتبر نیست.',true);
-      if (describeNativeFields(state).find(field=>field.id===fieldId)?.type===fieldTypes[newType])
-        throw new ToolError('VALIDATION_ERROR','نوع فیلد از قبل همین است.');
       // Dry run validates field type and references without writing to Cloud.
-      switchNativeEmptyField(state,fieldId,fieldTypes[newType]);
+      const result=inspect(state);
       const rows=await cloud(base+'/database/'+databaseId+'/row',token);
       if (!Array.isArray(rows) || rows.some(r=>!isUuid(r.id)) || new Set(rows.map(r=>r.id)).size!==rows.length)
         throw new ToolError('UPSTREAM_ERROR','شناسه ردیف‌های پایگاه معتبر نیست.',true);
       const ids=[...new Set([...rows.map(r=>r.id),...ordered])].sort();
       if (ids.length>50) throw new ToolError('LIMIT_EXCEEDED','بررسی تغییر نوع تا ۵۰ ردیف پشتیبانی می‌شود.');
-      return ids;
+      return {ids,result};
     } finally { state.doc.destroy(); }
   };
-  const ids=await readIds();
+  const {ids,result}=await readIds();
   for await (const {row} of readNativeRows(native,ids)) {
     if (row.row.get('cells').has(fieldId))
       throw new ToolError('UNSUPPORTED_CAPABILITY','فیلد دارای سلول است.',false,{reason:'field_not_empty'});
   }
-  if (JSON.stringify(ids)!==JSON.stringify(await readIds()))
+  if (JSON.stringify(ids)!==JSON.stringify((await readIds()).ids))
     throw new ToolError('VERSION_CONFLICT','ردیف‌های پایگاه داده تغییر کرده‌اند.',true);
+  return result;
+}
+
+export async function checkEmptyDatabaseFieldType(native, fieldId, newType, expectedRevision) {
+  if (!['text','checkbox','url'].includes(newType)) throw new ToolError('UNSUPPORTED_CAPABILITY','نوع مقصد پشتیبانی نمی‌شود.');
+  return inspectEmptyDatabaseField(native,fieldId,expectedRevision,state=>{
+    if (describeNativeFields(state).find(field=>field.id===fieldId)?.type===fieldTypes[newType])
+      throw new ToolError('VALIDATION_ERROR','نوع فیلد از قبل همین است.');
+    switchNativeEmptyField(state,fieldId,fieldTypes[newType]);
+  });
+}
+
+// The returned snapshot restores the field and view settings with the same ID.
+export async function prepareEmptyDatabaseFieldRemoval(native, fieldId, expectedRevision) {
+  return inspectEmptyDatabaseField(native,fieldId,expectedRevision,state=>deleteNativeSimpleField(state,fieldId));
 }
 
 export async function executeExtended(name, args, context) {

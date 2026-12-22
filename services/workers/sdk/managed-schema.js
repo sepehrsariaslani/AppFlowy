@@ -110,6 +110,25 @@ export function projectManagedTypeChanges(declaration, fields, previous, changes
   return {fields:projected,previous:prior,operations};
 }
 
+// Removing a published field requires explicit consent and a durable snapshot.
+// Relations and the primary key require separate migration support.
+export function projectManagedRemovals(declaration, fields, previous, removals = {}) {
+  if (!record(removals) || Object.keys(removals).length > 20) fail();
+  const projected=fields.map(field=>({...field})), prior=previous ? structuredClone(previous) : null, operations=[];
+  for (const [property,requested] of Object.entries(removals)) {
+    const old=previous?.declaration?.schema?.properties?.[property], id=previous?.properties?.[property];
+    const index=projected.findIndex(item=>item.id===id), field=projected[index];
+    if (requested!==true || !name(property) || !old || !id || !field || field.name!==property || field.is_primary ||
+        Object.hasOwn(declaration.schema.properties,property) || property===previous.primaryKeyProperty ||
+        !['text','number','date','select','multi_select','checkbox','url'].includes(old.type) ||
+        String(field.field_type).toLowerCase()!==managedFieldTypes[old.type].toLowerCase()) fail();
+    operations.push({property,fieldId:id,type:old.type});
+    projected.splice(index,1);
+    delete prior.properties[property]; delete prior.declaration.schema.properties[property];
+  }
+  return {fields:projected,previous:prior,operations};
+}
+
 // Applying a plan requires a fresh schema revision and explicit consent.
 // Unrequested changes and untracked columns remain conflicts.
 export function planManagedSchema(declaration, fields, previous = null, targets = {}, adopted = {}) {

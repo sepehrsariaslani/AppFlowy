@@ -15,7 +15,7 @@ test('managed schemas provision, migrate, relate and detach without deleting Clo
   const pool=new pg.Pool({connectionString:url,max:8});
   const p={workspace:randomUUID(),user:randomUUID(),session:randomUUID()};
   const worker=randomUUID(), parent=randomUUID(), databases=new Map();
-  let writes=[], failAfter, blockedType=false, dedicated=false, writable=true;
+  let writes=[], failAfter, blockedType=false, blockedRemove=false, dedicated=false, writable=true;
   const directKeys=new Map();
   const auth={workspace:async()=>p.user,cloud:async path=>{
     const match=path.match(/\/collab\/([0-9a-f-]+)\/permission/);
@@ -84,7 +84,29 @@ test('managed schemas provision, migrate, relate and detach without deleting Clo
   const checkType=async()=>{
     if (blockedType) throw Object.assign(Error('cell'),{code:'UNSUPPORTED_CAPABILITY',details:{reason:'field_not_empty'}});
   };
-  const service=makeManagedSchemas({pool,auth,read,execute,checkType});
+  const fieldOperations={
+    async prepareRemove({databaseId},id,expected) {
+      const db=databases.get(databaseId);assert.equal(revision(db),expected);
+      if (blockedRemove) throw Object.assign(Error('cell'),{code:'UNSUPPORTED_CAPABILITY',details:{reason:'field_not_empty'}});
+      return Buffer.from(JSON.stringify(db.fields.find(field=>field.id===id))).toString('base64');
+    },
+    async remove({databaseId},id,expected) {
+      const db=databases.get(databaseId);assert.equal(revision(db),expected);
+      db.fields=db.fields.filter(field=>field.id!==id);db.version++;
+      if (failAfter==='delete') {failAfter=null;throw Error('lost response');}
+    },
+    async prepareRestore({databaseId},backup) {
+      const db=databases.get(databaseId);
+      assert.ok(!db.fields.some(field=>field.id===backup.field_id || field.name===backup.property));
+      return revision(db);
+    },
+    async restore({databaseId},backup,expected) {
+      const db=databases.get(databaseId);assert.equal(revision(db),expected);
+      db.fields.push(JSON.parse(Buffer.from(backup.snapshot,'base64').toString()));db.version++;
+      if (failAfter==='restore') {failAfter=null;throw Error('lost response');}
+    },
+  };
+  const service=makeManagedSchemas({pool,auth,read,execute,checkType,fieldOperations});
   const declaration=(type='managed')=>({type,initialTitle:'Contacts',primaryKeyProperty:'ID',
     schema:{properties:{Name:{type:'title'},ID:{type:'text'},Status:{type:'select',options:[{name:'Open',color:'Blue'}]}}}});
   const def={id:worker,owner_id:p.user,kind:'sync',manifest:{kind:'sync',databases:{contacts:'write',projects:'write'},
@@ -195,6 +217,37 @@ test('managed schemas provision, migrate, relate and detach without deleting Clo
     await call('migrate','contacts',{typeChanges,planHash:resumed.planHash,revision:resumed.revision});
     assert.equal((await service.status(p,def)).find(row=>row.binding==='contacts').declaration.schema.properties.Status.type,'checkbox');
 
+    delete schema.schema.properties.Note;
+    const removeFields={Note:true};
+    blockedRemove=true;
+    const blockedRemoval=await call('plan','contacts',{removeFields});
+    assert.ok(blockedRemoval.conflicts.some(item=>item.reason==='field_not_empty'));
+    await assert.rejects(call('migrate','contacts',{removeFields,planHash:blockedRemoval.planHash,revision:blockedRemoval.revision}),
+      {code:'worker_managed_conflict'});
+    blockedRemove=false;
+    const removal=await call('plan','contacts',{removeFields});
+    assert.deepEqual(removal.conflicts,[]);assert.equal(removal.removals[0].fieldId,note.id);
+    failAfter='delete';
+    await assert.rejects(call('migrate','contacts',{removeFields,planHash:removal.planHash,revision:removal.revision}),
+      {code:'worker_managed_conflict'});
+    await call('recover');
+    const [backup]=await service.backups(p,worker);
+    assert.equal(backup.property,'Note');assert.equal(backup.field_id,note.id);assert.equal(backup.snapshot,undefined);
+    assert.ok(!databases.get(db).fields.some(field=>field.id===note.id));
+    await assert.rejects(call('restore-plan','projects',{backupId:backup.id}),{code:'worker_managed_conflict'});
+    const restore=await call('restore-plan','contacts',{backupId:backup.id,confirm:false});
+    await assert.rejects(call('restore','contacts',{backupId:backup.id,planHash:restore.planHash,
+      revision:restore.revision,confirm:false}),{code:'worker_denied'});
+    await assert.rejects(call('restore','contacts',{backupId:backup.id,planHash:restore.planHash,revision:'bad'}),
+      {code:'worker_managed_conflict'});
+    failAfter='restore';
+    await assert.rejects(call('restore','contacts',{backupId:backup.id,planHash:restore.planHash,revision:restore.revision}),
+      {code:'worker_managed_conflict'});
+    await call('recover');
+    assert.deepEqual(await service.backups(p,worker),[]);
+    assert.equal(databases.get(db).fields.find(field=>field.id===note.id).name,'Note');
+    assert.ok(!(await service.status(p,def)).find(row=>row.binding==='contacts').properties.Note);
+
     const before=structuredClone(databases.get(db)), count=writes.length;
     await call('detach');
     assert.deepEqual(databases.get(db),before); assert.equal(writes.length,count);
@@ -231,7 +284,7 @@ test('managed schemas provision, migrate, relate and detach without deleting Clo
     await assert.rejects(service.handle(p,other,'attach',{binding:'contacts',databaseId:db,confirm:true}),{code:'PERMISSION_DENIED'});
   } finally {
     try {
-      if (dedicated) for (const table of ['sync_state','sync_cycles','managed_databases'])
+      if (dedicated) for (const table of ['sync_state','sync_cycles','managed_field_backups','managed_databases'])
         await pool.query('DELETE FROM hambaft_workers.'+table+' WHERE workspace_id=$1',[p.workspace]);
     } finally { await pool.end(); }
   }

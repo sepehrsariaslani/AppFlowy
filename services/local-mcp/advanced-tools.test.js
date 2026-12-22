@@ -6,6 +6,7 @@ import { describeNativeFields, describeNativeView, mergeNativeFieldDescriptors, 
 import { readNativeRow, readNativeGroupIds, readNativeRelationIds } from './native-row.js';
 import { appendNativeBlocks } from './native-document.js';
 import { calculateGoalProgress, checkEmptyDatabaseFieldType, executeExtended, runAudited, validateSchema } from './workspace-tools.js';
+import { managedFieldOperations } from '../agents/worker-managed-fields.js';
 
 const ws = '12345678-1234-4234-8234-123456789abc';
 const db = '12345678-1234-4234-8234-123456789aaa';
@@ -1288,6 +1289,26 @@ test('type conversion checks deleted rows even when the row listing omits them',
   await assert.rejects(checkEmptyDatabaseFieldType(native,'price','url',revision),
     error=>error.code==='UNSUPPORTED_CAPABILITY' && error.details.reason==='field_not_empty');
   assert.equal(f.writes(),0);
+});
+
+test('backs up, removes and restores an empty managed field with its original identity',async t=>{
+  const f=fixture();t.after(f.close);
+  const rowId='12345678-1234-4234-8234-123456789111';f.addRow(rowId,'Archived',12);
+  const viewData=f.docs.get(db).data.get('views').get(view);
+  viewData.get('field_orders').push([{id:'title'},{id:'price'}]);
+  const native={cloud:f.cloud,token:'test',workspaceId:ws,databaseId:db};
+  const revision=async()=>{const s=await readNativeDatabase(native);try{return s.revision;}finally{s.doc.destroy();}};
+  await assert.rejects(managedFieldOperations.prepareRemove(native,'price',await revision()),
+    e=>e.details?.reason==='field_not_empty');
+  f.rowDocs.get(rowId).getMap('data').get('data').get('cells').delete('price');
+  const initial=await revision(), snapshot=await managedFieldOperations.prepareRemove(native,'price',initial);
+  await managedFieldOperations.remove(native,'price',initial);
+  assert.equal(f.docs.get(db).data.get('fields').has('price'),false);
+  const backup={field_id:'price',property:'قیمت',snapshot};
+  const restoreRevision=await managedFieldOperations.prepareRestore(native,backup);
+  await managedFieldOperations.restore(native,backup,restoreRevision);
+  assert.equal(f.docs.get(db).data.get('fields').get('price').get('name'),'قیمت');
+  assert.deepEqual(viewData.get('field_orders').toArray().map(item=>item.id),['title','price']);
 });
 
 test('previews, deletes and restores a simple field without deleting row cells', async (t) => {

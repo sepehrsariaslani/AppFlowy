@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateManagedDatabases, planManagedSchema, projectManagedRenames, projectManagedTypeChanges } from './managed-schema.js';
+import { validateManagedDatabases, planManagedSchema, projectManagedRemovals, projectManagedRenames, projectManagedTypeChanges } from './managed-schema.js';
 
 const declaration = () => ({type:'managed',initialTitle:'مشتریان',primaryKeyProperty:'شناسه',
   schema:{properties:{نام:{type:'title'},شناسه:{type:'text'},وضعیت:{type:'select',options:[{name:'باز',color:'Blue'}]}}}});
@@ -77,4 +77,17 @@ test('projects only explicit supported conversions of tracked non-key properties
   for (const change of [{نام:true},{شناسه:true},{missing:true},{وضعیت:false}])
     assert.throws(()=>projectManagedTypeChanges(next,fields,previous,change),/invalid_worker/);
   assert.throws(()=>projectManagedTypeChanges(next,[...fields.slice(0,2),{...fields[2],field_type:'number'}],previous,{وضعیت:true}),/invalid_worker/);
+});
+
+test('removals require an explicit tracked non-key simple property',()=>{
+  const old=declaration(),next=declaration();delete next.schema.properties.وضعیت;
+  const fields=[{id:'title',name:'نام',field_type:'text',is_primary:true},
+    {id:'key',name:'شناسه',field_type:'text',is_primary:false},
+    {id:'status',name:'وضعیت',field_type:'SingleSelect',is_primary:false}];
+  const previous={primaryKeyProperty:'شناسه',properties:{نام:'title',شناسه:'key',وضعیت:'status'},declaration:old};
+  const result=projectManagedRemovals(next,fields,previous,{وضعیت:true});
+  assert.deepEqual(result.operations,[{property:'وضعیت',fieldId:'status',type:'select'}]);
+  assert.equal(result.fields.length,2);assert.ok(previous.properties.وضعیت);
+  for (const request of [{نام:true},{شناسه:true},{missing:true},{وضعیت:false}])
+    assert.throws(()=>projectManagedRemovals(next,fields,previous,request),/invalid_worker/);
 });
