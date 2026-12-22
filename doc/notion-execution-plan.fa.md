@@ -49,9 +49,11 @@ services/agent-browser/README.fa.md
 services/agent-browser/prepare-browser.js
 services/agent-browser/browser.js
 services/agent-browser/browser.test.js
+services/agent-browser/deploy/hambaft-agent-browser.nginx.conf
 services/agent-browser/deploy/hambaft-agent-browser.service
 services/agent-browser/network.js
 services/agent-browser/network.test.js
+services/agent-browser/package-lock.json
 services/agent-browser/package.json
 services/agent-browser/server.js
 services/agents/Dockerfile

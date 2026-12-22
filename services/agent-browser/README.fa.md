@@ -6,11 +6,11 @@
 
 ۱. تصویر `services/agent-browser/Dockerfile.browser` را با ریشهٔ مخزن و Node 24 بسازید. در صورت نیاز `NODE_IMAGE` را به تصویر تأییدشدهٔ میزبان تنظیم کنید. Chromium با نسخه و صحت ثبت‌شده در فایل قفل نصب و هنگام ساخت تصویر باز می‌شود. تصویر را با digest ثابت به موتور خصوصی gVisor منتقل کنید.
 
-۲. فایل‌های `server.js`، `network.js`، `package.json` و `package-lock.json` را از کامیت انتشار در `/opt/hambaft-agent-browser` قرار دهید و با `npm ci --omit=dev` نصب کنید. کاربر سرویس باید فقط به socket موتور خصوصی دسترسی داشته باشد. واحد نمونه در `deploy/hambaft-agent-browser.service` از کاربر موتور ورکر استفاده می‌کند.
+۲. فایل‌های `server.js`، `network.js`، `package.json` و `package-lock.json` را از کامیت انتشار در پوشهٔ نسخه در `/opt/hambaft-agent-browser` قرار دهید و پیوند `current` را به آن نسخه بسازید و با `npm ci --omit=dev` نصب کنید. کاربر سرویس باید فقط به socket موتور خصوصی دسترسی داشته باشد. واحد نمونه در `deploy/hambaft-agent-browser.service` از کاربر موتور ورکر استفاده می‌کند.
 
 ۳. در فایل خصوصی `/etc/hambaft-agent-browser/runner.env`، مقدار `AGENT_BROWSER_IMAGE` را به نام تصویر همراه digest، `AGENT_BROWSER_DOCKER_HOST` را به `unix:///run/hambaft-worker-docker/docker.sock` و `AGENTS_BROWSER_RUNNER_SECRET` را به راز تصادفی حداقل ۳۲ نویسه تنظیم کنید. راز را در تنظیم خصوصی Agent نیز با همین نام قرار دهید. کارگزار بدون تصویر، راز یا runtime معتبر آغاز نمی‌شود.
 
-۴. برای دسترسی Agent از شبکهٔ Compose یک ورودی TLS داخلی و محدود به همان شبکه بسازید. کارگزار به‌صورت پیش‌فرض فقط روی loopback درگاه ۸۰۴۲ گوش می‌دهد. `AGENTS_BROWSER_RUNNER_URL` باید نشانی HTTPS داخلی معتبر یا HTTP روی loopback باشد. گواهی و فایروال را پیش از فعال‌سازی بررسی کنید.
+۴. برای دسترسی Agent از شبکهٔ Compose یک ورودی TLS داخلی و محدود به همان شبکه بسازید. نمونهٔ `deploy/hambaft-agent-browser.nginx.conf` ورودی محدود درگاه ۸۰۴۳ را تعریف می‌کند. کارگزار به‌صورت پیش‌فرض فقط روی loopback درگاه ۸۰۴۲ گوش می‌دهد. `AGENTS_BROWSER_RUNNER_URL` باید نشانی HTTPS داخلی معتبر یا HTTP روی loopback باشد. گواهی و فایروال را پیش از فعال‌سازی بررسی کنید.
 
 ۵. پس از اعتبارسنجی واحد و تنظیم Nginx، سلامت احراز هویت‌شده، رد راز نادرست، اجرای واقعی با `runsc`، منع مقصد خصوصی، ورود دستی، انقضا، لغو دسترسی و عدم نمایش کوکی به مدل را بررسی کنید. تا پیش از موفقیت این آزمون‌ها متغیرهای مرورگر را در Agent فعال نکنید.
 

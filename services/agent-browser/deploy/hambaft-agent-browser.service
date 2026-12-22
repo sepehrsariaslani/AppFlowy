@@ -10,7 +10,8 @@ Group=hambaft-worker
 EnvironmentFile=/etc/hambaft-agent-browser/runner.env
 Environment=AGENT_BROWSER_HOST=127.0.0.1
 Environment=PORT=8042
-ExecStart=/usr/bin/node /opt/hambaft-agent-browser/server.js
+Environment=HOME=/nonexistent
+ExecStart=/usr/bin/node /opt/hambaft-agent-browser/current/server.js
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
@@ -18,6 +19,8 @@ ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=512M
+TasksMax=128
 
 [Install]
 WantedBy=multi-user.target
