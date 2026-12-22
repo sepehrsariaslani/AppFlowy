@@ -9,6 +9,7 @@ import { Table } from '@astryxdesign/core/Table';
 import { useEffect, useState } from 'react';
 
 import { request, type StudioInit } from './studio';
+import { CreationPolicy } from './creation-policy';
 
 type Summary = {
   enabled: boolean;
@@ -94,6 +95,7 @@ export function WorkspaceAdmin({ init }: { init: StudioInit }) {
             <Button label={l(summary.enabled ? 'disableWorkers' : 'enableWorkers')}
               onClick={() => { setActionError(false); setPolicyChange(!summary.enabled); }} />
           </VStack></Card>
+          <CreationPolicy labels={{ ...init.labels, ...init.creationLabels }} />
           <Card><VStack gap={2}>
             <Text>{l('definitions')}: {number.format(summary.definitions.reduce((n, item) => n + item.count, 0))}</Text>
             <Text>{l('runs')}: {number.format(summary.runs.reduce((n, item) => n + item.count, 0))}</Text>

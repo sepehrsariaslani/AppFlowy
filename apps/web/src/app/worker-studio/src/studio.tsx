@@ -16,6 +16,7 @@ export type StudioInit = {
   type: 'worker-studio-init'; language: 'fa' | 'en'; mode: 'light' | 'dark'; labels: Record<string,string>;
   workerId?: string;
   workspaceAdmin?: boolean; workspaceSettings?: boolean; workspaceVisible?: boolean; adminLabels?: Record<string,string>;
+  creationLabels?: Record<string,string>;
 };
 type Definition = { id: string; name: string; kind: string; current_version: number; shared: boolean;
   source_shared: boolean; can_manage: boolean };
@@ -118,6 +119,7 @@ export function Studio({ init }: { init: StudioInit }) {
   const [input,setInput] = useState('{}');
   const [output,setOutput] = useState('');
   const [error,setError] = useState(false);
+  const [creationDenied,setCreationDenied] = useState(false);
   const [busy,setBusy] = useState(false);
   const [secretName,setSecretName] = useState('');
   const [secretValue,setSecretValue] = useState('');
@@ -205,8 +207,13 @@ export function Studio({ init }: { init: StudioInit }) {
   const owner = useRef(0);
   const run = async (action: () => Promise<void>) => {
     const current = ++owner.current;
-    setBusy(true); setError(false);
-    try { await action(); } catch { if (current === owner.current) setError(true); }
+    setBusy(true); setError(false); setCreationDenied(false);
+    try { await action(); } catch (error) {
+      if (current === owner.current) {
+        setError(true);
+        setCreationDenied(error instanceof Error && error.message === 'worker_creation_denied');
+      }
+    }
     finally { if (current === owner.current) setBusy(false); }
   };
   const refresh = async () => {
@@ -377,7 +384,7 @@ export function Studio({ init }: { init: StudioInit }) {
               rowId,bindings:previewBindings,configuration:{pages:previewPages,
                 properties:Object.fromEntries(Object.keys(manifest?.properties ?? {}).map(name => [name,previewProperties[name] ?? {}]))}});
           })} />
-        {error && <Banner title={l('unavailable')} status='error' />}
+        {error && <Banner title={creationDenied ? init.creationLabels?.denied ?? l('unavailable') : l('unavailable')} status='error' />}
       </VStack></Card>}
       </VStack>
       </div>}
@@ -476,7 +483,7 @@ export function Studio({ init }: { init: StudioInit }) {
       </VStack></Card>
       </div>}
       {(error || output) && <Card><VStack gap={3}>
-        {error && <Banner title={l('unavailable')} status='error' />}
+        {error && <Banner title={creationDenied ? init.creationLabels?.denied ?? l('unavailable') : l('unavailable')} status='error' />}
         {output && <pre className='worker-result' dir='ltr' aria-live='polite'>{output}</pre>}
       </VStack></Card>}
     </VStack>

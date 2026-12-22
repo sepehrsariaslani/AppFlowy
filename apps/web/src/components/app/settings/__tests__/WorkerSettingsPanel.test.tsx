@@ -32,9 +32,27 @@ beforeEach(() => {
       { id: 'w2', name: 'Beta', kind: 'sync', current_version: 1, can_manage: false },
     ]);
     if (path === 'workers/workspace-admin/access') return Promise.reject(new Error('access_denied'));
+    if (path === 'workers/creation-access') return Promise.resolve({ canCreate: true });
     if (path === 'workers/runs/summary') return Promise.resolve([]);
     return Promise.resolve([{ id: 'j1', worker_id: 'w1', enabled: true, kind: 'schedule', last_error: null }]);
   });
+});
+
+test('creation is unavailable when the workspace denies it or the access check fails', async () => {
+  const implementation = api.getMockImplementation()!;
+  let unavailable = false;
+
+  api.mockImplementation((workspace, path, ...args) => path === 'workers/creation-access'
+    ? unavailable ? Promise.reject(new Error('unavailable')) : Promise.resolve({ canCreate: false })
+    : implementation(workspace, path, ...args));
+  const { unmount } = render(<WorkerSettingsPanel workspaceId='ws' onManageAIAccount={jest.fn()} />);
+  expect(await screen.findByText('workerCreation.denied')).toBeTruthy();
+  expect((screen.getByRole('button', { name:'workerSettings.createWorker' }) as HTMLButtonElement).disabled).toBe(true);
+  unmount();
+  unavailable = true;
+  render(<WorkerSettingsPanel workspaceId='ws' onManageAIAccount={jest.fn()} />);
+  expect(await screen.findByText('workerCreation.loadError')).toBeTruthy();
+  expect((screen.getByRole('button', { name:'workerSettings.createWorker' }) as HTMLButtonElement).disabled).toBe(true);
 });
 
 afterEach(() => jest.restoreAllMocks());
@@ -97,6 +115,7 @@ test('only owners get workspace controls and replacing a dirty editor requires c
   render(<WorkerSettingsPanel workspaceId='ws' onManageAIAccount={jest.fn()} />);
   expect(await screen.findByRole('tab', { name: 'workerSettings.adminTab' })).toBeTruthy();
   fireEvent.click(await screen.findByRole('button', { name: 'workerSettings.manageWorker' }));
+  await waitFor(() => expect((screen.getByRole('button', { name:'workerSettings.createWorker' }) as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(screen.getByRole('button', { name: 'dirty' }));
   fireEvent.click(screen.getByRole('button', { name: 'workerSettings.createWorker' }));
   expect(confirm).toHaveBeenCalledWith('workerSettings.replaceEditorNotice');

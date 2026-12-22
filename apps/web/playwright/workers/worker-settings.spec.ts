@@ -46,12 +46,14 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
       files:{ 'index.ts':'export default async function run() { return 1; }' },
     };
     if (path === 'workers/workspace-admin/access') body = { allowed:true };
+    if (path === 'workers/creation-access') body = { canCreate:true };
     if (path === 'status') body = { activeChatgptId:null, connections:[] };
     if (path === 'models') body = [{ id:'model', name:'Model' }];
     if (path === 'workers/workspace-admin') body = {
       enabled:true, definitions:[], runs:[], jobs:{ enabled:0, paused:0 },
     };
     if (path === 'workers/workspace-admin/jobs') body = { jobs:[], next:null };
+    if (path === 'workers/workspace-admin/creation-access') body = { restricted:false, revision:0, userIds:[], members:[] };
     await route.fulfill({ json:body });
   });
   await page.goto('/worker-settings-test-host?lang=' + language + '&mode=' + mode);

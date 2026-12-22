@@ -93,6 +93,12 @@ CREATE TABLE IF NOT EXISTS hambaft_workers.workspace_policy (
   workspace_id uuid PRIMARY KEY, enabled boolean NOT NULL, updated_by uuid NOT NULL,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE hambaft_workers.workspace_policy ADD COLUMN IF NOT EXISTS creation_restricted boolean NOT NULL DEFAULT false;
+ALTER TABLE hambaft_workers.workspace_policy ADD COLUMN IF NOT EXISTS creation_revision bigint NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS hambaft_workers.creation_grants (
+  workspace_id uuid NOT NULL, user_id uuid NOT NULL,
+  PRIMARY KEY(workspace_id,user_id)
+);
 CREATE TABLE IF NOT EXISTS hambaft_workers.sync_state (
   workspace_id uuid NOT NULL, user_id uuid NOT NULL, worker_id uuid NOT NULL,
   binding text NOT NULL, database_id uuid NOT NULL, value jsonb NOT NULL,

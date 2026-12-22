@@ -1,13 +1,8 @@
 import { Problem, requireId } from './security.js';
 
-export function makeWorkerAdmin({ pool, auth, policy }) {
+export function makeWorkerAdmin({ pool, policy }) {
   async function requireOwner(p) {
-    const token = await auth.token(p);
-    const workspaces = await auth.cloud('/api/workspace?include_role=true', token);
-    const member = Array.isArray(workspaces) && workspaces.find(workspace =>
-      String(workspace.workspace_id ?? workspace.id).toLowerCase() === p.workspace.toLowerCase());
-    if (!member || !(member.role === 1 || String(member.role).toLowerCase() === 'owner'))
-      throw new Problem(403, 'access_denied');
+    if (!await policy.owner(p)) throw new Problem(403, 'access_denied');
   }
 
   async function handle(p, route, method, input = {}) {
@@ -16,10 +11,12 @@ export function makeWorkerAdmin({ pool, auth, policy }) {
     const access = route.length === 1 && resource === 'access' && method === 'GET';
     const jobs = route.length === 1 && resource === 'jobs' && method === 'GET';
     const policyChange = route.length === 1 && resource === 'policy' && method === 'POST';
+    const creation = route.length === 1 && resource === 'creation-access' && ['GET','POST'].includes(method);
     const change = route.length === 3 && resource === 'jobs' && ['pause','release'].includes(action) && method === 'POST';
-    if (!summary && !access && !jobs && !change && !policyChange) throw new Problem(404, 'not_found');
+    if (!summary && !access && !jobs && !change && !policyChange && !creation) throw new Problem(404, 'not_found');
     await requireOwner(p);
     if (access) return { allowed: true };
+    if (creation) return method === 'GET' ? policy.creationSettings(p) : policy.setCreation(p,input);
     if (policyChange) {
       if (input.confirm !== true || typeof input.enabled !== 'boolean') throw new Problem(400, 'invalid_worker');
       return policy.set(p,input.enabled);

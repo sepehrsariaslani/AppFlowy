@@ -17,14 +17,18 @@ const labels = [
   'placement','block','view','page','row','database','searchResource','configuration','select','noResources',
   'examples','loadExample','movieCarousel','diaryBook','imageMap','replaceDraftNotice',
   'shareSource','shareSourceNotice','shareComponentNotice','aiConnectionRequired','aiReconnectRequired','aiModelsEmpty',
-  'aiModelsUnavailable','aiModelsLoading','manageAIAccount','aiBudgetExhausted','usingAIAccount','retry','editorTab','executionTab','discardDraftNotice','workerName',
+  'aiModelsUnavailable','aiModelsLoading','manageAIAccount','aiBudgetExhausted','usingAIAccount','retry','cancel','editorTab','executionTab','discardDraftNotice','workerName',
 ] as const;
-const studioErrorCodes = ['chatgpt_disconnected','provider_reconnect','model_unavailable','budget_exhausted','access_denied'] as const;
+const studioErrorCodes = ['chatgpt_disconnected','provider_reconnect','model_unavailable','budget_exhausted','access_denied','worker_creation_denied'] as const;
 const adminLabels = [
   'title','description','definitions','runs','calls','byType','byStatus','shared','jobs','privateWorker','webhook','schedule',
   'nextRun','blocked','release','noJobs','previous','next','pauseTitle','pauseNotice','releaseTitle','releaseNotice',
   'confirm','actionError','loadError','accessDenied',
   'policyTitle','policyEnabled','policyDisabled','enableWorkers','disableWorkers','enableTitle','disableTitle','enableNotice','disableNotice',
+] as const;
+const creationLabels = [
+  'title','description','restrict','allMembers','selectedMembers','search','noMembers','save','confirmTitle','confirmNotice',
+  'conflict','loadError','denied','actionError','ownerAlways',
 ] as const;
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const id = (value: unknown) => {
@@ -111,6 +115,9 @@ async function studioRequest(workspace: string, operation: string, value: unknow
       return call('workspace-admin/policy','POST',{ enabled:v.enabled,confirm:true });
     }
 
+    case 'adminCreation': return call('workspace-admin/creation-access');
+    case 'adminCreationSet': return call('workspace-admin/creation-access','POST',v);
+
     case 'adminChange': {
       if (v.action !== 'pause' && v.action !== 'release') throw new Error();
       return call('workspace-admin/jobs/' + id(v.id) + '/' + v.action,'POST',{ confirm:true });
@@ -156,6 +163,7 @@ export function WorkerStudioSurface({ workspaceId, onManageAI, workerId, workspa
         ...Object.fromEntries(['running','completed','uncertain','unknown','worker','status'].map(key => [key, latest.current.t('workerHistory.' + key)])),
         ...Object.fromEntries(['active','paused','jobError','manage'].map(key => [key, latest.current.t('workerSettings.' + key)])),
       },
+      creationLabels:Object.fromEntries(creationLabels.map(key => [key, latest.current.t('workerCreation.' + key)])),
     },location.origin);
     const receive = (event: MessageEvent<unknown>) => {
       if (event.source !== frame.current?.contentWindow || event.origin !== location.origin || !record(event.data)) return;
@@ -196,7 +204,8 @@ export function WorkerStudioSurface({ workspaceId, onManageAI, workerId, workspa
         },
         error => {
           if (!active) return;
-          const code = error instanceof AgentError && studioErrorCodes.includes(error.code as typeof studioErrorCodes[number])
+          const code = error instanceof AgentError && (studioErrorCodes.includes(error.code as typeof studioErrorCodes[number]) ||
+            error.code === 'worker_conflict')
             ? error.code : 'unavailable';
 
           target?.postMessage({ type:'worker-studio-response',id:data.id,error:code },location.origin);

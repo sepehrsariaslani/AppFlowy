@@ -10,7 +10,11 @@ const pkg={manifest:{name:'Page',kind:'customPage',entry:'index.tsx',databases:{
 test('publishing reuses the committed result and rejects reuse with another package',async()=>{
   let saved,builds=0,inserts=0,locks=0;
   const client={async query(sql,params) {
-    if (sql.includes('pg_advisory_xact_lock')) { locks++; return {rows:[]}; }
+    if (sql.includes('pg_advisory_xact_lock')) {
+      if (!String(params[0]).startsWith('worker-creation:')) locks++;
+      return {rows:[]};
+    }
+    if (sql.includes('AS restricted')) return { rows:[{ restricted:false,allowed:false }] };
     if (sql.includes('SELECT request_hash,result')) return {rows:saved ? [saved] : []};
     if (sql.includes('INSERT INTO hambaft_workers.idempotency')) {
       saved={request_hash:params[4],result:params[5]}; return {rows:[]};
@@ -18,7 +22,9 @@ test('publishing reuses the committed result and rejects reuse with another pack
     if (sql.includes('INSERT INTO hambaft_workers.definitions')) inserts++;
     return {rows:[]};
   },release(){}};
-  const service=makeWorkers({pool:{connect:async()=>client,query:async()=>({rows:[]})},auth:{},vault:{},
+  const service=makeWorkers({pool:{connect:async()=>client,query:async sql => ({
+    rows:sql.includes('AS restricted') ? [{ restricted:false,allowed:false }] : [],
+  })},auth:{},vault:{},
     env:{WORKER_RUNNER_URL:'https://runner.example',WORKER_RUNNER_SECRET:'s'.repeat(40)},
     fetchImpl:async()=>{builds++;return new Response(JSON.stringify({bundle:'bundle'}),{status:200});}});
   const first=await service.handle(principal,['definitions'],'POST',{...pkg,idempotencyKey:key});

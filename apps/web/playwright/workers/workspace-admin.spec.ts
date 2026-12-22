@@ -9,7 +9,7 @@ const second = '22222222-2222-4222-8222-222222222222';
 async function openAdmin(page: Page, language: Language, mode: 'light' | 'dark', denied = false) {
   const messages = JSON.parse(readFileSync(resolve(process.cwd(), `src/@types/translations/${language}.json`), 'utf8')) as {
     workerPlatform: Record<string, string>; workerAdmin: Record<string, string>;
-    workerHistory: Record<string, string>; workerSettings: Record<string, string>;
+    workerHistory: Record<string, string>; workerSettings: Record<string, string>; workerCreation: Record<string, string>;
   };
   const adminLabels = { ...messages.workerAdmin,
     ...Object.fromEntries(['running','completed','uncertain','unknown','worker','status'].map(key => [key, messages.workerHistory[key]])),
@@ -27,16 +27,17 @@ async function openAdmin(page: Page, language: Language, mode: 'light' | 'dark',
     return route.abort();
   });
   await page.goto('/worker-admin-test-host');
-  await page.evaluate(({ language, mode, denied, labels, adminLabels, first, second }) => {
+  await page.evaluate(({ language, mode, denied, labels, adminLabels, creationLabels, first, second }) => {
     const frame = document.createElement('iframe');
     frame.title = 'Worker administration test';
     frame.style.cssText = 'width:100%;height:95vh;border:0';
-    let blocked = false, released = false, enabled = true;
+    let blocked = false, released = false, enabled = true, restricted = false, revision = 0;
+    let userIds: string[] = [];
     window.addEventListener('message', event => {
       if (event.origin !== location.origin || event.source !== frame.contentWindow) return;
       const data = event.data;
       if (data?.type === 'worker-studio-ready') {
-        frame.contentWindow?.postMessage({ type:'worker-studio-init', language, mode, labels, adminLabels, workspaceAdmin:true }, location.origin);
+        frame.contentWindow?.postMessage({ type:'worker-studio-init', language, mode, labels, adminLabels, creationLabels, workspaceAdmin:true }, location.origin);
       }
       if (data?.type !== 'worker-studio-request') return;
       let result: unknown;
@@ -66,13 +67,52 @@ async function openAdmin(page: Page, language: Language, mode: 'light' | 'dark',
         document.body.dataset.policy = String(enabled);
         result = { enabled };
       }
+      if (data.operation === 'adminCreation') result = { restricted, revision, userIds,
+        members:[{ id:first, name:'Owner', owner:true }, { id:second, name:'Member', owner:false }] };
+      if (data.operation === 'adminCreationSet') {
+        if (document.body.dataset.conflict === 'true') {
+          frame.contentWindow?.postMessage({ type:'worker-studio-response', id:data.id, error:'worker_conflict' }, location.origin);
+          return;
+        }
+        restricted = data.value.restricted; userIds = data.value.userIds; revision++;
+        document.body.dataset.creation = JSON.stringify({ restricted, userIds });
+        result = { restricted, userIds, revision };
+      }
       frame.contentWindow?.postMessage({ type:'worker-studio-response', id:data.id, result }, location.origin);
     });
     frame.src = '/worker-studio/index.html';
     document.body.append(frame);
-  }, { language, mode, denied, labels:messages.workerPlatform, adminLabels, first, second });
-  return { frame:page.frameLocator('iframe'), labels:messages.workerAdmin, platform:messages.workerPlatform };
+  }, { language, mode, denied, labels:messages.workerPlatform, adminLabels, creationLabels:messages.workerCreation, first, second });
+  return { frame:page.frameLocator('iframe'), labels:messages.workerAdmin, platform:messages.workerPlatform, creation:messages.workerCreation };
 }
+
+test('owner selects who may publish new workers', async ({ page }) => {
+  const { frame, creation } = await openAdmin(page, 'en', 'light');
+  await frame.getByRole('checkbox', { name:creation.restrict }).check();
+  await frame.getByRole('checkbox', { name:'Member', exact:true }).check();
+  await frame.getByRole('button', { name:creation.save }).click();
+  await expect(frame.getByRole('alertdialog')).toBeVisible();
+  await frame.getByRole('button', { name:creation.save }).last().click();
+  await expect(page.locator('body')).toHaveAttribute('data-creation', JSON.stringify({ restricted:true, userIds:[second] }));
+  await expect(frame.getByRole('checkbox', { name:'Owner', exact:true })).toHaveCount(0);
+});
+
+test('conflicting access changes can be reloaded without overwriting them', async ({ page }) => {
+  const { frame, creation, platform } = await openAdmin(page, 'en', 'light');
+  await frame.getByRole('checkbox', { name:creation.restrict }).check();
+  await frame.getByRole('textbox', { name:creation.search }).fill('missing');
+  await expect(frame.getByText(creation.noMembers)).toBeVisible();
+  await frame.getByRole('textbox', { name:creation.search }).fill('Member');
+  await frame.getByRole('checkbox', { name:'Member', exact:true }).check();
+  await page.locator('body').evaluate(element => { element.dataset.conflict = 'true'; });
+  await frame.getByRole('button', { name:creation.save }).click();
+  await frame.getByRole('button', { name:creation.save }).last().click();
+  await expect(frame.getByText(creation.conflict)).toBeVisible();
+  page.once('dialog', dialog => dialog.accept());
+  await frame.getByRole('button', { name:platform.retry }).click();
+  await expect(frame.getByRole('checkbox', { name:creation.restrict })).not.toBeChecked();
+  expect(await page.locator('body').getAttribute('data-creation')).toBeNull();
+});
 
 test('owner pages through jobs and confirms pause and release', async ({ page }) => {
   const { frame, labels, platform } = await openAdmin(page, 'en', 'light');

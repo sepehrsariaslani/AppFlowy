@@ -31,10 +31,13 @@ export function WorkerSettingsPanel({ workspaceId, onManageAIAccount, onClose, o
   const [query, setQuery] = useState('');
   const [adminAccess, setAdminAccess] = useState<'loading' | 'allowed' | 'denied' | 'error'>('loading');
   const [adminRevision, setAdminRevision] = useState(0);
+  const [creationAccess, setCreationAccess] = useState<'loading'|'allowed'|'denied'|'error'>('loading');
+  const [creationRevision, setCreationRevision] = useState(0);
   const [view, setView] = useState<'overview' | 'studio' | 'admin'>('overview');
   const [editor, setEditor] = useState<{ workerId?: string; revision: number }>();
   const editorDirty = useRef(false);
   const openEditor = (workerId?: string, reset = false) => {
+    if (!workerId && creationAccess !== 'allowed' && (!editor || reset)) return;
     if (!editor || editor.workerId !== workerId || reset) {
       if (editorDirty.current && !window.confirm(t('workerSettings.replaceEditorNotice'))) return;
       editorDirty.current = false;
@@ -79,6 +82,19 @@ export function WorkerSettingsPanel({ workspaceId, onManageAIAccount, onClose, o
     if (view === 'overview' && editor) void refresh();
   }, [view, editor, refresh]);
   useEffect(() => {
+    if (!visible) return;
+    const controller = new AbortController();
+
+    setCreationAccess('loading');
+    void agentApi<{ canCreate: boolean }>(workspaceId, 'workers/creation-access', 'GET', undefined, controller.signal)
+      .then(result => { if (!controller.signal.aborted) setCreationAccess(result.canCreate === true ? 'allowed' : 'denied'); })
+      .catch(() => { if (!controller.signal.aborted) setCreationAccess('error'); });
+    const refreshAccess = () => setCreationRevision(n => n + 1);
+
+    window.addEventListener('focus', refreshAccess);
+    return () => { controller.abort(); window.removeEventListener('focus', refreshAccess); };
+  }, [workspaceId, visible, view, creationRevision]);
+  useEffect(() => {
     const controller = new AbortController();
 
     setAdminAccess('loading');
@@ -111,7 +127,7 @@ export function WorkerSettingsPanel({ workspaceId, onManageAIAccount, onClose, o
             <p className='mt-1 max-w-3xl text-sm leading-6 text-text-secondary'>{t('workerSettings.description')}</p>
           </div>
           <div className='flex items-center gap-2'>
-            <Button onClick={() => openEditor(undefined, true)} className='shrink-0'>
+            <Button disabled={creationAccess !== 'allowed'} onClick={() => openEditor(undefined, true)} className='shrink-0'>
               <Plus aria-hidden='true' className='h-4 w-4' /> {t('workerSettings.createWorker')}
             </Button>
             {onClose && <Button variant='ghost' size='icon' className='hidden md:inline-flex'
@@ -119,10 +135,14 @@ export function WorkerSettingsPanel({ workspaceId, onManageAIAccount, onClose, o
           </div>
         </div>
       </header>
+      {creationAccess === 'denied' && <p role='status' className='px-4 py-2 text-sm text-text-secondary md:px-8'>{t('workerCreation.denied')}</p>}
+      {creationAccess === 'error' && <div role='alert' className='flex items-center gap-2 px-4 py-2 text-sm text-text-secondary md:px-8'>
+        {t('workerCreation.loadError')} <Button variant='outline' size='sm' onClick={() => setCreationRevision(n => n + 1)}>{t('workerPlatform.retry')}</Button>
+      </div>}
       <Tabs value={view} onValueChange={changeView} className='min-h-0 flex-1 gap-0'>
         <TabsList aria-label={t('workerSettings.title')} className='w-full justify-start gap-2 overflow-x-auto border-b border-border-primary px-4 md:px-8'>
           <TabsTrigger value='overview' className='min-h-[44px] shrink-0 items-center px-3'>{t('workerSettings.overviewTab')}</TabsTrigger>
-          <TabsTrigger value='studio' className='min-h-[44px] shrink-0 items-center px-3'>{t('workerSettings.editorTab')}</TabsTrigger>
+          <TabsTrigger value='studio' disabled={!editor && creationAccess !== 'allowed'} className='min-h-[44px] shrink-0 items-center px-3'>{t('workerSettings.editorTab')}</TabsTrigger>
           {adminAccess === 'allowed' && <TabsTrigger value='admin' className='min-h-[44px] shrink-0 items-center px-3'>{t('workerSettings.adminTab')}</TabsTrigger>}
         </TabsList>
         <TabsContent value='overview' className='appflowy-scroller overflow-y-auto px-4 py-6 md:px-8'>

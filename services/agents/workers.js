@@ -46,7 +46,7 @@ function runnerUrl(value) {
   } catch { throw new Problem(503,'worker_runner_unavailable'); }
 }
 export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
-  const policy = makeWorkerPolicy({ pool });
+  const policy = makeWorkerPolicy({ pool, auth });
   const oauth = makeWorkerOAuth({ pool, auth, vault, env, requireEnabled:policy.requireEnabled });
   const sync = makeWorkerSync({ pool, auth });
   const managed = makeWorkerManaged({ pool, auth });
@@ -153,9 +153,15 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
   async function publish(p,input,id) {
     const pkg = packageValue(input);
     if (id) await definition(p,id,true);
+    else await policy.requireCreate(p);
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      if (!id) {
+        // Serialize creation with owner policy changes and recheck inside the transaction.
+        await policy.lockCreation(client,p.workspace);
+        await policy.requireCreate(p,client);
+      }
       const prior = await priorOperation(client,p,'publish',input.idempotencyKey,
         { id:id ?? null,expectedVersion:input.expectedVersion ?? null,package:pkg });
       if (prior?.result) { await client.query('COMMIT'); return prior.result; }
@@ -540,13 +546,14 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     const [resource,id,action] = route;
     if (resource === 'workspace-admin') return admin.handle(p,route.slice(1),method,input);
     // Keep history, credentials revocation and pausing available while workers are disabled.
-    const readOnly = method === 'GET' && ['definitions','jobs','runs','secrets'].includes(resource) ||
+    const readOnly = method === 'GET' && ['definitions','jobs','runs','secrets','creation-access'].includes(resource) ||
       method === 'GET' && resource === 'oauth' && id === 'connections';
     const revoke = resource === 'secrets' && method === 'DELETE' ||
       resource === 'oauth' && id === 'disconnect' && method === 'POST' ||
       resource === 'instances' && action === 'grants' && method === 'DELETE' ||
       resource === 'jobs' && id && !action && method === 'POST' && input.enabled === false;
     if (!readOnly && !revoke) await policy.requireEnabled(p);
+    if (resource === 'creation-access' && route.length === 1 && method === 'GET') return policy.creationAccess(p);
     if (resource === 'page-drafts' && id && action === 'versions' && method === 'GET') {
       await target(p,'page',id,true);
       if (route.length === 3) return (await pool.query(`SELECT revision,created_at FROM hambaft_workers.page_draft_versions
