@@ -70,6 +70,8 @@ const projectLabels = [
   'publishCredentialsEmpty','publishCredentialRevoked','publishCredentialExpired','publishCredentialExpires',
   'publishCredentialRevoke','publishCredentialRevokeNotice','publishAudit','publishAuditEmpty',
   'publishChannelCi','publishChannelSession','publishActor',
+  'workerPublicationHistory','workerPublicationNotice','workerPublicationError','workerPublicationEmpty',
+  'workerPublicationPublish','workerPublicationRestore','workerPublicationPrevious','workerPublicationActor',
   'newProject','project','capability','projectNotice','projectListError','projectConflict','entryFile',
   'removeCapability','removeNotice','capabilityKey','newCapabilityKind','addCapability','invalidEdit',
   'sourceFile','sourceCode','newFile','addFile','visualEditor','advancedEditor',
@@ -150,6 +152,7 @@ async function studioRequest(workspace: string, operation: string, value: unknow
     case 'list': return call('definitions');
     case 'projectList': return call('projects');
     case 'projectGet': return call('projects/' + id(v.id));
+    case 'workerPublicationHistory': return call('definitions/' + id(v.id) + '/publications');
     case 'projectPublishCredentials': return call('projects/' + id(v.id) + '/publish-credentials');
     case 'projectCreatePublishCredential': return call('projects/' + id(v.id) + '/publish-credentials','POST',{
       name:v.name,days:v.days,confirm:v.confirm===true,

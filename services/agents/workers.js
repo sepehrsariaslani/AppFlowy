@@ -237,6 +237,21 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       (workspace_id,owner_id,operation,operation_key,request_hash,result) VALUES($1,$2,$3,$4,$5,$6)`,
     [p.workspace,p.user,operation,key,prior.digest,result]);
   }
+  async function recordPublication(client,p,workerId,action,version,previousVersion,digest) {
+    await client.query(`INSERT INTO hambaft_workers.worker_publication_events
+      (workspace_id,worker_id,actor_id,action,version,previous_version,digest) VALUES($1,$2,$3,$4,$5,$6,$7)`,
+    [p.workspace,workerId,p.user,action,version,previousVersion,digest]);
+  }
+  async function publicationHistory(p,id) {
+    const worker=await manageable(p,id);
+    if (worker.project_id) conflict();
+    return (await pool.query(`SELECT e.id::text,e.actor_id,e.action,e.version,e.previous_version,e.digest,e.created_at
+      FROM hambaft_workers.worker_publication_events e JOIN hambaft_workers.definitions d
+      ON d.id=e.worker_id AND d.workspace_id=e.workspace_id
+      LEFT JOIN hambaft_workers.worker_member_grants g ON g.worker_id=d.id AND g.user_id=$3
+      WHERE e.workspace_id=$1 AND e.worker_id=$2 AND (d.owner_id=$3 OR g.level='manage')
+      ORDER BY e.id DESC LIMIT 50`,[p.workspace,id,p.user])).rows;
+  }
   async function publish(p,input,id) {
     const pkg = packageValue(input);
     if (id) {
@@ -273,11 +288,12 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       const prior = await priorOperation(client,p,'publish',input.idempotencyKey,
         { id:id ?? null,expectedVersion:input.expectedVersion ?? null,package:pkg });
       if (prior?.result) { await client.query('COMMIT'); return prior.result; }
-      let workerId = id, version = 1;
+      let workerId = id, version = 1, previousVersion = null;
       if (id) {
         const locked = await lockManageable(client,p,id);
         if (input.expectedVersion !== locked.current_version) conflict();
         if (locked.kind !== pkg.manifest.kind) conflict();
+        previousVersion=locked.current_version;
         const current=(await client.query('SELECT manifest FROM hambaft_workers.versions WHERE worker_id=$1 AND version=$2',
           [id,locked.current_version])).rows[0];
         if (!current) conflict();
@@ -299,6 +315,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
         VALUES($1,$2,$3,$4,$5,$6)`,[workerId,version,pkg.manifest,pkg.files,compiled.bundle,digest]);
       const result = { id:workerId, version, digest };
       await rememberOperation(client,p,'publish',input.idempotencyKey,prior,result);
+      await recordPublication(client,p,workerId,'publish',version,previousVersion,digest);
       await client.query('COMMIT');
       return result;
     } catch (e) { await client.query('ROLLBACK'); throw e; }
@@ -893,6 +910,8 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       return { id:def.id, version:def.version, manifest:def.manifest, files:def.files, shared:def.shared,
         canManage:canManage(p,def), isOwner:def.owner_id===p.user, digest:def.digest, projectId:def.project_id ?? null };
     }
+    if (resource === 'definitions' && id && action === 'publications' && route.length===3 && method==='GET')
+      return publicationHistory(p,id);
     if (resource === 'definitions' && id && action === 'members' && ['GET','POST'].includes(method))
       return method==='GET' ? sharing.get(p,'worker',id) : sharing.set(p,'worker',id,input);
     if (resource === 'projects' && id && action === 'members' && ['GET','POST'].includes(method))
@@ -928,6 +947,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
         if (oauthChanged) await oauth.invalidate(client,p.workspace,id);
         await client.query(`UPDATE hambaft_workers.definitions SET current_version=$2,name=$3,kind=$4 WHERE id=$1`,
           [id,old.version,old.manifest.name,old.manifest.kind]);
+        await recordPublication(client,p,id,'restore',old.version,current.version,old.digest);
         await client.query('COMMIT');
         return { id, version:old.version };
       } catch (error) { await client.query('ROLLBACK'); throw error; }

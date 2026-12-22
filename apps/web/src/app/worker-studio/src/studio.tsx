@@ -16,6 +16,7 @@ import { ProjectCapabilitySettings } from './project-capability-settings';
 import { ManagedOperations } from './managed-operations';
 import { MemberAccess } from './member-access';
 import { PublishCredentials } from './publish-credentials';
+import { WorkerPublicationHistory } from './publication-history';
 import { SyncProgressList, type SyncProgress } from './sync-settings';
 import { WebhookDeliveries } from './webhook-deliveries';
 import { ScopedSecrets, type SecretScope } from './scoped-secrets';
@@ -831,6 +832,9 @@ export function Studio({ init }: { init: StudioInit }) {
         <Heading level={2}>{l('executionTab')}</Heading>
         <Text type='supporting' color='secondary'>{l('executionSectionDescription')}</Text>
       </VStack>}
+      {selected && selectedDefinition?.can_manage && !selectedDefinition.project_id &&
+        <WorkerPublicationHistory key={selected} id={selected} version={version} language={init.language} request={rpc}
+          l={key=>init.projectLabels?.[key] || init.labels[key] || key} />}
       {connectionOnly && <Card><VStack gap={3}>
         <Text>{pl('connectionNotice')}</Text>
         <Selector label={l('component')} value={selected} options={definitions.map(d=>({value:d.id,label:d.name}))}

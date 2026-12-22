@@ -294,3 +294,13 @@ CREATE TABLE IF NOT EXISTS hambaft_workers.project_publish_events (
   PRIMARY KEY(project_id,version),
   FOREIGN KEY(project_id,version) REFERENCES hambaft_workers.project_versions(project_id,version) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS hambaft_workers.worker_publication_events (
+  id bigserial PRIMARY KEY, workspace_id uuid NOT NULL, worker_id uuid NOT NULL,
+  actor_id uuid NOT NULL, action text NOT NULL CHECK (action IN ('publish','restore')),
+  version integer NOT NULL, previous_version integer, digest text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY(worker_id,version) REFERENCES hambaft_workers.versions(worker_id,version) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS worker_publication_events_worker
+  ON hambaft_workers.worker_publication_events(workspace_id,worker_id,id DESC);

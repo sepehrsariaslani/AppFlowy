@@ -82,6 +82,10 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
         can_read_source:true,project_id:projectId,project_name:'CRM',project_version:1,
         has_controlled_databases:managedRows.some(row=>row.controlled),manifest:managedCapability}] : []),
     ];
+    if (path === 'workers/definitions/' + workerId + '/publications') body = [{
+      id:'2',actor_id:workerId,action:'restore',version:1,previous_version:2,
+      digest:'a'.repeat(64),created_at:'2026-12-22T00:00:00Z',
+    }];
     if (managedFixture && path.startsWith('workers/managed/'+syncId+'/')) {
       const action=path.split('/').at(-1);
       if (action==='status') body=managedRows;
@@ -236,6 +240,15 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
     await route.fulfill({ json:body });
   });
   await page.goto('/worker-settings-test-host?lang=' + language + '&mode=' + mode + (shell ? '&shell=1' : ''),{waitUntil:'commit'});
+  // Retry an empty live preview host once before testing the settings UI.
+  if (!shell) {
+    try {
+      await page.locator('#root > *').first().waitFor({state:'attached',timeout:30000});
+    } catch {
+      await page.reload({waitUntil:'commit'});
+      await page.locator('#root > *').first().waitFor({state:'attached',timeout:60000});
+    }
+  }
     return { projectRequests,publishRequests,syncRequests,sharingRequests,secretRequests,oauthRequests,managedRequests,
     completeOAuth:()=>{connected=true;} };
 }
@@ -752,4 +765,18 @@ for (const locale of ['en','fa'] as const) test('manages scoped CI publishing cr
   await expect.poll(()=>publishRequests.filter(item=>item.method!=='GET').length).toBe(2);
   expect(publishRequests.find(item=>item.method==='POST')?.body).toMatchObject({name:'Release CI',days:7,confirm:true});
   expect(publishRequests.find(item=>item.method==='DELETE')?.body).toMatchObject({confirm:true});
+});
+
+for (const locale of ['en','fa'] as const) test('shows worker publication history in '+locale,async({page})=>{
+  test.setTimeout(420_000);
+  const fa=locale==='fa';
+
+  await openSettings(page,locale,fa ? 'dark' : 'light');
+  await page.getByRole('button',{name:fa ? 'تنظیمات Alpha' : 'Settings for Alpha'}).click({timeout:240000});
+  const frame=page.frameLocator(fa ? 'iframe[title="استودیوی ورکر"]:visible' : 'iframe[title="Worker Studio"]:visible');
+
+  await frame.getByRole('link',{name:fa ? 'اجرا و کارها' : 'Execution and jobs'}).click();
+  await expect(frame.getByRole('heading',{name:fa ? 'تاریخچهٔ انتشار ورکر' : 'Worker publication history'})).toBeVisible();
+  await expect(frame.getByText(fa ? 'بازگردانی شد' : 'Restored',{exact:false})).toBeVisible();
+  await expect(frame.getByText(fa ? 'شناسهٔ انجام‌دهنده' : 'Performed by',{exact:false})).toBeVisible();
 });
