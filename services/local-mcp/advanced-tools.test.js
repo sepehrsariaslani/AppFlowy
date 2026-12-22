@@ -7,6 +7,10 @@ import { readNativeRow, readNativeGroupIds, readNativeRelationIds } from './nati
 import { appendNativeBlocks } from './native-document.js';
 import { calculateGoalProgress, checkEmptyDatabaseFieldType, executeExtended, runAudited, validateSchema } from './workspace-tools.js';
 import { managedFieldOperations } from '../agents/worker-managed-fields.js';
+import {
+  inspectManagedFieldDataRestore, prepareManagedFieldDataRemoval, prepareManagedFieldDataRestore,
+  removeManagedFieldData, restoreManagedFieldData,
+} from './native-managed-field-data.js';
 
 const ws = '12345678-1234-4234-8234-123456789abc';
 const db = '12345678-1234-4234-8234-123456789aaa';
@@ -1309,6 +1313,101 @@ test('backs up, removes and restores an empty managed field with its original id
   await managedFieldOperations.restore(native,backup,restoreRevision);
   assert.equal(f.docs.get(db).data.get('fields').get('price').get('name'),'قیمت');
   assert.deepEqual(viewData.get('field_orders').toArray().map(item=>item.id),['title','price']);
+});
+
+test('backs up populated managed cells and resumes an interrupted restore without overwriting edits', async t => {
+  const f=fixture();t.after(f.close);
+  const ids=['12345678-1234-4234-8234-123456789111','12345678-1234-4234-8234-123456789112'];
+  for (const [index,id] of ids.entries()) f.addRow(id,'ردیف '+index,index*12);
+  const empty='12345678-1234-4234-8234-123456789113';
+  f.addRow(empty,'بدون مقدار',0);
+  f.rowDocs.get(empty).getMap('data').get('data').get('cells').delete('price');
+  const viewData=f.docs.get(db).data.get('views').get(view);
+  viewData.get('field_orders').push([{id:'title'},{id:'price'}]);
+  let interrupt=false;
+  const cloud=async (path,token,options)=>{
+    const result=await f.cloud(path,token,options);
+    if (interrupt && options?.body?.collab_type===4) {interrupt=false;throw Error('lost response');}
+    return result;
+  };
+  const native={cloud,token:'test',userId:'test',workspaceId:ws,databaseId:db};
+  const revision=async()=>{const state=await readNativeDatabase(native);try{return state.revision;}finally{state.doc.destroy();}};
+  const cells=id=>f.rowDocs.get(id).getMap('data').get('data').get('cells');
+  const initial=await revision(), prepared=await prepareManagedFieldDataRemoval(native,'price',initial);
+  assert.equal(prepared.dataRows,2);
+  assert.equal((await prepareManagedFieldDataRemoval(native,'price',initial)).dataRevision,prepared.dataRevision);
+  cells(ids[0]).get('price').set('data',99);
+  await assert.rejects(removeManagedFieldData(native,'price',initial,prepared.dataRevision),{code:'VERSION_CONFLICT'});
+  assert.equal(f.writes(),0);
+  cells(ids[0]).get('price').set('data',0);
+  const fresh=await prepareManagedFieldDataRemoval(native,'price',initial);
+  await removeManagedFieldData(native,'price',initial,fresh.dataRevision);
+  assert.equal(f.docs.get(db).data.get('fields').has('price'),false);
+  const backup={field_id:'price',property:'قیمت',field_type:'number',snapshot:fresh.snapshot,status:'deleted'};
+  cells(ids[0]).delete('price');cells(ids[1]).delete('price');
+  const plan=await prepareManagedFieldDataRestore(native,backup,await revision());
+  cells(ids[1]).set('price',new Y.Map([['field_type',1],['data',777]]));
+  await assert.rejects(prepareManagedFieldDataRestore(native,backup,await revision()),{code:'VERSION_CONFLICT'});
+  await assert.rejects(restoreManagedFieldData(native,backup,plan.revision,plan.dataRevision),{code:'VERSION_CONFLICT'});
+  assert.equal(cells(ids[1]).get('price').get('data'),777);
+  cells(ids[1]).delete('price');
+  const restore=await prepareManagedFieldDataRestore(native,backup,await revision());
+  await assert.rejects(restoreManagedFieldData({...native,userId:'other'},backup,restore.revision,restore.dataRevision),
+    {code:'PERMISSION_DENIED'});
+  assert.equal(f.docs.get(db).data.get('fields').has('price'),false);
+  interrupt=true;
+  await assert.rejects(restoreManagedFieldData(native,backup,restore.revision,restore.dataRevision),/lost response/);
+  assert.equal(f.docs.get(db).data.get('fields').has('price'),true);
+  assert.equal(await inspectManagedFieldDataRestore(native,backup,await revision()),false);
+  await assert.rejects(prepareManagedFieldDataRestore(native,backup,await revision()),{code:'VERSION_CONFLICT'});
+  backup.status='restore_pending';
+  const field=f.docs.get(db).data.get('fields').get('price');
+  field.get('type_option').set('changed',true);
+  await assert.rejects(prepareManagedFieldDataRestore(native,backup,await revision()),{code:'VERSION_CONFLICT'});
+  field.get('type_option').delete('changed');
+  const resume=await prepareManagedFieldDataRestore(native,backup,await revision());
+  await restoreManagedFieldData(native,backup,resume.revision,resume.dataRevision);
+  assert.equal(await inspectManagedFieldDataRestore(native,backup,await revision()),true);
+  assert.equal(cells(ids[0]).get('price').get('data'),0);
+  assert.equal(cells(ids[1]).get('price').get('data'),12);
+  assert.equal(f.rowDocs.get(ids[1]).getMap('data').get('data').get('last_edited_by'),'123');
+  assert.equal(cells(empty).has('price'),false);
+  assert.deepEqual(viewData.get('field_orders').toArray().map(item=>item.id),['title','price']);
+});
+
+test('requires write access to every row before backing up populated fields',async t=>{
+  const f=fixture();t.after(f.close);
+  const id='12345678-1234-4234-8234-123456789111';f.addRow(id,'نام',12);
+  f.docs.get(db).data.get('views').get(view).get('field_orders').push([{id:'title'},{id:'price'}]);
+  const cloud=async(path,token,options)=>{
+    const result=await f.cloud(path,token,options);
+    if (path.includes('/collab/'+id+'/permission')) return {...result,can_write:false};
+    return result;
+  };
+  const native={cloud,token:'test',workspaceId:ws,databaseId:db};
+  const state=await readNativeDatabase(native),revision=state.revision;state.doc.destroy();
+  await assert.rejects(prepareManagedFieldDataRemoval(native,'price',revision),{code:'PERMISSION_DENIED'});
+  assert.equal(f.writes(),0);
+});
+
+test('rejects oversized or inconsistent populated field backups before writing',async t=>{
+  const f=fixture();t.after(f.close);
+  const id='12345678-1234-4234-8234-123456789111';f.addRow(id,'نام',12);
+  f.docs.get(db).data.get('views').get(view).get('field_orders').push([{id:'title'},{id:'price'}]);
+  const native={cloud:f.cloud,token:'test',workspaceId:ws,databaseId:db};
+  const state=await readNativeDatabase(native),revision=state.revision;state.doc.destroy();
+  const cell=f.rowDocs.get(id).getMap('data').get('data').get('cells').get('price');
+  cell.set('field_type',0);
+  await assert.rejects(prepareManagedFieldDataRemoval(native,'price',revision),{code:'VERSION_CONFLICT'});
+  cell.set('field_type',1);
+  const orders=f.docs.get(db).data.get('views').get(view).get('row_orders');
+  for (let index=0;index<50;index++) {
+    const extra='22345678-1234-4234-8234-'+String(index).padStart(12,'0');
+    orders.push([{id:extra,is_deleted:true}]);
+  }
+  const updated=await readNativeDatabase(native),updatedRevision=updated.revision;updated.doc.destroy();
+  await assert.rejects(prepareManagedFieldDataRemoval(native,'price',updatedRevision),{code:'LIMIT_EXCEEDED'});
+  assert.equal(f.writes(),0);
 });
 
 test('previews, deletes and restores a simple field without deleting row cells', async (t) => {

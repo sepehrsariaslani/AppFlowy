@@ -37,7 +37,7 @@ export function request(operation: string, value?: unknown): Promise<unknown> {
   const id = crypto.randomUUID();
   return new Promise((resolve,reject) => {
     const timer = setTimeout(() => { removeEventListener('message',receive); reject(new Error('timeout')); },
-      ['projectDeploy','projectRestore'].includes(operation) ? 300000 : 65000);
+      ['projectDeploy','projectRestore','managedAction'].includes(operation) ? 300000 : 65000);
     function receive(event: MessageEvent) {
       if (event.source !== parent || event.origin !== location.origin ||
           event.data?.type !== 'worker-studio-response' || event.data.id !== id) return;

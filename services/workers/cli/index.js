@@ -18,7 +18,7 @@ const { values, positionals } = parseArgs({ allowPositionals:true, options:{
   capability:{type:'string'},
   bindings:{type:'string'}, binding:{type:'string'}, database:{type:'string'}, job:{type:'string'}, delivery:{type:'string'},
   parent:{type:'string'}, view:{type:'string'}, renames:{type:'string'}, adopt:{type:'string'}, 'type-changes':{type:'string'},
-  'remove-fields':{type:'string'}, backup:{type:'string'}, 'plan-file':{type:'string'},
+  'remove-fields':{type:'string'}, 'backup-field-data':{type:'boolean'}, backup:{type:'string'}, 'plan-file':{type:'string'},
   interval:{type:'string'}, confirm:{type:'boolean'}, enable:{type:'boolean'}, disable:{type:'boolean'},
   name:{type:'string'}, 'value-file':{type:'string'},
 } });
@@ -308,6 +308,10 @@ async function main() {
         if (values.adopt) body.adopt=JSON.parse(values.adopt);
         if (values['type-changes']) body.typeChanges=JSON.parse(values['type-changes']);
         if (values['remove-fields']) body.removeFields=JSON.parse(values['remove-fields']);
+        if (values['backup-field-data']) {
+          if (!Object.keys(body.removeFields ?? {}).length) throw cliError('managedOptions');
+          body.backupFieldData=true;
+        }
       } catch { throw cliError('managedOptions'); }
     }
     if (action==='restore-plan') {
@@ -330,6 +334,7 @@ async function main() {
         body.renames=Object.fromEntries(plan.renames.map(item=>[item.from,item.to]));
         body.typeChanges=Object.fromEntries(plan.typeChanges.map(item=>[item.property,true]));
         body.removeFields=Object.fromEntries(plan.removals.map(item=>[item.property,true]));
+        if (plan.removals.some(item=>typeof item.dataRevision==='string')) body.backupFieldData=true;
       }
     }
     return print(await api('managed/' + id + '/' + action,'POST',body));

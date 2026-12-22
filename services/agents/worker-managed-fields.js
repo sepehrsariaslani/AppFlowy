@@ -1,11 +1,20 @@
 import { deleteNativeSimpleField, describeNativeFields, mutateNativeDatabase, readNativeDatabase, restoreNativeSimpleField } from '../local-mcp/native-database.js';
 import { databaseAccess, prepareEmptyDatabaseFieldRemoval } from '../local-mcp/workspace-tools.js';
 import { Problem } from './security.js';
+import {
+  inspectManagedFieldDataRestore, prepareManagedFieldDataRemoval, prepareManagedFieldDataRestore,
+  removeManagedFieldData, restoreManagedFieldData,
+} from '../local-mcp/native-managed-field-data.js';
 
 const conflict=()=>{throw new Problem(409,'worker_managed_conflict');};
 
 export const managedFieldOperations={
   prepareRemove:prepareEmptyDatabaseFieldRemoval,
+  prepareRemoveWithData:prepareManagedFieldDataRemoval,
+  removeWithData:removeManagedFieldData,
+  prepareRestoreWithData:prepareManagedFieldDataRestore,
+  restoreWithData:restoreManagedFieldData,
+  inspectRestoredData:inspectManagedFieldDataRestore,
   async remove(native,fieldId,revision) {
     await prepareEmptyDatabaseFieldRemoval(native,fieldId,revision);
     return mutateNativeDatabase(native,revision,state=>deleteNativeSimpleField(state,fieldId));

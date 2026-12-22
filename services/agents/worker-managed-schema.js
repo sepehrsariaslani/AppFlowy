@@ -13,9 +13,10 @@ const invalid = () => { throw new Problem(400,'invalid_worker'); };
 const nativeTypes = {0:'text',1:'number',2:'date',3:'SingleSelect',4:'MultiSelect',5:'checkbox',
   6:'url',10:'Relation',14:'media',15:'person'};
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const dataBackup = backup => typeof backup?.snapshot === 'string' && backup.snapshot.startsWith('{');
 const lockKey = (workspace,owner,worker,binding) => JSON.stringify([workspace,owner,worker,binding]);
 const keysFor = (p,def,binding) => [p.workspace,def.owner_id,def.id,binding];
-const context = (auth,token,p,databaseId) => ({cloud:auth.cloud,token,workspaceId:p.workspace,databaseId});
+const context = (auth,token,p,databaseId) => ({cloud:auth.cloud,token,workspaceId:p.workspace,userId:p.user,databaseId});
 
 async function readSchema(native) {
   const state=await readNativeDatabase(native);
@@ -162,7 +163,11 @@ export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExt
             if (!field) {delete properties[backup.property]; if (saved) delete saved.schema.properties[backup.property];}
             await saveRow({properties,declaration:saved});
             await backupStatus(backup.id,field ? 'cancelled' : 'deleted');
-          } else await backupStatus(backup.id,field ? 'restored' : 'deleted');
+          } else {
+            const complete=field && (!dataBackup(backup) ||
+              await fieldOperations.inspectRestoredData(context(auth,token,p,row.database_id),backup,current.revision));
+            await backupStatus(backup.id,complete ? 'restored' : field ? 'restore_pending' : 'deleted');
+          }
         }
         await saveRow({status:'unconfigured',operation:{...row.operation,recoveredRevision:current.revision}});
         return {status:'unconfigured',revision:current.revision};
@@ -170,18 +175,23 @@ export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExt
       if (['restore-plan','restore'].includes(action)) {
         if (!['ready','unconfigured'].includes(row.status)) conflict();
         const backup=await getBackup(input.backupId);
-        if (!backup || backup.status!=='deleted' || Object.hasOwn(decl.schema.properties,backup.property) ||
+        if (!backup || !['deleted','restore_pending'].includes(backup.status) || Object.hasOwn(decl.schema.properties,backup.property) ||
             Object.hasOwn(row.properties ?? {},backup.property)) conflict();
         const native=context(auth,token,p,row.database_id);
-        const revision=await fieldOperations.prepareRestore(native,backup);
+        const prepared=dataBackup(backup)
+          ? await fieldOperations.prepareRestoreWithData(native,backup,(await read(native)).revision)
+          : {revision:await fieldOperations.prepareRestore(native,backup)};
+        const {revision,dataRevision,dataRows}=prepared;
         const planHash=hash(JSON.stringify({keys,backupId:backup.id,fieldId:backup.field_id,property:backup.property,
-          snapshotHash:hash(backup.snapshot),revision}));
-        if (action==='restore-plan') return {backupId:backup.id,property:backup.property,revision,planHash};
+          snapshotHash:hash(backup.snapshot),revision,dataRevision}));
+        if (action==='restore-plan') return {backupId:backup.id,property:backup.property,revision,planHash,
+          ...(dataRows===undefined ? {} : {dataRows})};
         if (input.revision!==revision || input.planHash!==planHash) conflict();
         const previousStatus=row.status;
         await saveRow({status:'migrating',operation:{action:'restore',backupId:backup.id,planHash}});
         try {
-          await fieldOperations.restore(native,backup,revision);
+          if (dataBackup(backup)) await fieldOperations.restoreWithData(native,backup,revision,dataRevision);
+          else await fieldOperations.restore(native,backup,revision);
           const after=await read(native);
           if (!after.fields.some(field=>field.id===backup.field_id && field.name===backup.property &&
               String(field.field_type).toLowerCase()===managedFieldTypes[backup.field_type].toLowerCase())) conflict();
@@ -210,6 +220,8 @@ export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExt
         return {status:'detached',database_id:row.database_id};
       }
       if (!['plan','migrate'].includes(action) || !['ready','unconfigured'].includes(row.status)) conflict();
+      if (input.backupFieldData!==undefined && typeof input.backupFieldData!=='boolean') invalid();
+      if (input.backupFieldData===true && !Object.keys(input.removeFields ?? {}).length) invalid();
       const adopted=input.adopt ?? {};
       if (!record(adopted) || Object.entries(adopted).some(([name,id])=>
         !Object.hasOwn(decl.schema.properties,name) || Object.hasOwn(row.properties ?? {},name) ||
@@ -242,10 +254,16 @@ export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExt
         }
       }
       for (const removal of removals) {
-        try { await fieldOperations.prepareRemove(native,removal.fieldId,schema.revision); }
+        try {
+          if (input.backupFieldData===true) {
+            const prepared=await fieldOperations.prepareRemoveWithData(native,removal.fieldId,schema.revision);
+            removal.dataRevision=prepared.dataRevision;
+            removal.dataRows=prepared.dataRows;
+          } else await fieldOperations.prepareRemove(native,removal.fieldId,schema.revision);
+        }
         catch (error) {
           const reason=error.details?.reason==='field_not_empty' ? 'field_not_empty' :
-            error.code==='LIMIT_EXCEEDED' ? 'field_type_limit' :
+            error.code==='LIMIT_EXCEEDED' ? input.backupFieldData===true ? 'field_data_limit' : 'field_type_limit' :
             error.code==='VALIDATION_ERROR' || error.code==='UNSUPPORTED_CAPABILITY' ? 'field_type_dependency' : null;
           if (!reason) throw error;
           plan.conflicts.push({property:removal.property,reason});
@@ -317,8 +335,13 @@ export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExt
             const current=await read(native), field=current.fields.find(item=>item.id===removal.fieldId);
             if (!field || field.name!==removal.property || field.is_primary ||
                 String(field.field_type).toLowerCase()!==managedFieldTypes[removal.type].toLowerCase()) conflict();
-            const snapshot=await fieldOperations.prepareRemove(native,field.id,current.revision), backupId=randomUUID();
-            if (typeof snapshot!=='string' || !snapshot.length || snapshot.length>65536) conflict();
+            const prepared=removal.dataRevision
+              ? await fieldOperations.prepareRemoveWithData(native,field.id,current.revision)
+              : {snapshot:await fieldOperations.prepareRemove(native,field.id,current.revision)};
+            if (removal.dataRevision && prepared.dataRevision!==removal.dataRevision) conflict();
+            const {snapshot}=prepared, backupId=randomUUID();
+            if (typeof snapshot!=='string' || !snapshot.length ||
+                Buffer.byteLength(snapshot)>(removal.dataRevision ? 1024*1024 : 65536)) conflict();
             await client.query('BEGIN');
             try {
               await client.query(`INSERT INTO hambaft_workers.managed_field_backups
@@ -328,7 +351,8 @@ export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExt
               await saveRow({operation:{action:'delete',backupId,property:removal.property,planHash}});
               await client.query('COMMIT');
             } catch (error) {await client.query('ROLLBACK');throw error;}
-            await fieldOperations.remove(native,field.id,current.revision);
+            if (removal.dataRevision) await fieldOperations.removeWithData(native,field.id,current.revision,removal.dataRevision);
+            else await fieldOperations.remove(native,field.id,current.revision);
             const after=await read(native);
             if (after.fields.some(item=>item.id===field.id) || !savedDeclaration) conflict();
             delete tracked[removal.property]; delete savedDeclaration.schema.properties[removal.property];
@@ -523,7 +547,7 @@ export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExt
   async function backups(p,workerId) {
     return (await pool.query(`SELECT id,binding,database_id,field_id,property,field_type,status,created_at
       FROM hambaft_workers.managed_field_backups WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3
-      AND status='deleted' ORDER BY created_at DESC LIMIT 100`,[p.workspace,p.user,workerId])).rows;
+      AND status IN ('deleted','restore_pending') ORDER BY created_at DESC LIMIT 100`,[p.workspace,p.user,workerId])).rows;
   }
   return {handle,assertBindings,withUnmanagedWrite,withBinding,directWrite,records,status,backups,claim};
 }

@@ -19,10 +19,10 @@ type Row = {binding:string;database_id:string|null;view_id:string|null;status:st
   backups?:{id:string;property:string;field_type:string}[]};
 type Plan = {revision:string;planHash:string;additions:{property:string}[];renames:{from:string;to:string}[];
   typeChanges:{property:string;from:string;to:string;alreadyApplied:boolean}[];
-  removals?:{property:string}[];
+  removals?:{property:string;dataRows?:number}[];
   optionUpdates:{property:string}[];conflicts:{property?:string;reason:string}[];
   fields:{id:string;name:string;field_type:string}[]};
-type RestorePlan={backupId:string;property:string;revision:string;planHash:string};
+type RestorePlan={backupId:string;property:string;revision:string;planHash:string;dataRows?:number};
 type Action = 'detach'|'recover'|'migrate'|'restore';
 
 function BindingOperations({binding,decl,row,request,workerId,l,onRefresh,onBound}:{
@@ -33,6 +33,8 @@ function BindingOperations({binding,decl,row,request,workerId,l,onRefresh,onBoun
   const [renames,setRenames]=useState<Record<string,string>>({}), [adopt,setAdopt]=useState<Record<string,string>>({});
   const [typeChanges,setTypeChanges]=useState<Record<string,boolean>>({});
   const [removeFields,setRemoveFields]=useState<Record<string,boolean>>({});
+  const [backupFieldData,setBackupFieldData]=useState(false);
+  const includeFieldData=backupFieldData && Object.keys(removeFields).length>0;
   const [restorePlan,setRestorePlan]=useState<RestorePlan|null>(null);
   const [plan,setPlan]=useState<Plan|null>(null), [confirm,setConfirm]=useState<Action|null>(null);
   const [busy,setBusy]=useState(false), [failed,setFailed]=useState(false);
@@ -47,7 +49,7 @@ function BindingOperations({binding,decl,row,request,workerId,l,onRefresh,onBoun
       if (action==='detach') onBound(binding,null);
       if (action==='plan') setPlan(result as Plan);
       else if (action==='restore-plan') {setRestorePlan(result as RestorePlan);setPlan(null);}
-      else {setPlan(null);setRestorePlan(null);setRenames({});setAdopt({});setTypeChanges({});setRemoveFields({});setConfirm(null);await onRefresh();}
+      else {setPlan(null);setRestorePlan(null);setRenames({});setAdopt({});setTypeChanges({});setRemoveFields({});setBackupFieldData(false);setConfirm(null);await onRefresh();}
     } catch {setFailed(true);setConfirm(null);setPlan(null);setRestorePlan(null);if (!['plan','restore-plan'].includes(action)) await onRefresh();}
     finally {setBusy(false);}
   }
@@ -62,7 +64,7 @@ function BindingOperations({binding,decl,row,request,workerId,l,onRefresh,onBoun
   const status=['pending','uncertain','migrating','ready','unconfigured','detached'].includes(row?.status ?? '') ? row!.status : 'none';
   const usablePlan=!!plan && !plan.conflicts.length;
   const confirmAction=()=> {
-    if (confirm==='migrate' && plan) void act('migrate',{confirm:true,revision:plan.revision,planHash:plan.planHash,renames,adopt,typeChanges,removeFields});
+    if (confirm==='migrate' && plan) void act('migrate',{confirm:true,revision:plan.revision,planHash:plan.planHash,renames,adopt,typeChanges,removeFields,...(includeFieldData ? {backupFieldData:true} : {})});
     else if (confirm==='restore' && restorePlan) void act('restore',{confirm:true,...restorePlan});
     else if (confirm) void act(confirm,{confirm:true});
   };
@@ -99,10 +101,13 @@ function BindingOperations({binding,decl,row,request,workerId,l,onRefresh,onBoun
             if (to) setRemoveFields(previous=>{const next={...previous};delete next[from];return next;});setPlan(null);}} />
         {from!==row?.declaration?.primaryKeyProperty && !renames[from] &&
           ['text','number','date','select','multi_select','checkbox','url'].includes(old[from].type) &&
-          <CheckboxInput label={l('managedRemoveEmpty')+' · '+from} value={removeFields[from]===true}
+          <CheckboxInput label={l(backupFieldData ? 'managedRemoveField' : 'managedRemoveEmpty')+' · '+from} value={removeFields[from]===true}
             onChange={checked=>{setRemoveFields(previous=>{const next={...previous};if (checked) next[from]=true;
               else delete next[from];return next;});setPlan(null);}} />}
       </VStack>)}
+      {!!removed.length && <CheckboxInput label={l('managedBackupFieldData')} value={backupFieldData}
+        onChange={checked=>{setBackupFieldData(checked);setPlan(null);}} />}
+      {!!removed.length && backupFieldData && <Text type='supporting' color='secondary'>{l('managedBackupFieldDataNotice')}</Text>}
       {Object.entries(adopt).map(([name,id])=><HStack key={name} gap={2}>
         <Text><bdi dir='auto'>{name}</bdi></Text>
         <Button variant='secondary' label={l('removeSetting')} onClick={()=>{
@@ -110,7 +115,7 @@ function BindingOperations({binding,decl,row,request,workerId,l,onRefresh,onBoun
         }} />
       </HStack>)}
       <Button variant='secondary' label={l('managedReview')} isLoading={busy}
-        onClick={()=>{setRestorePlan(null);void act('plan',{renames,adopt,typeChanges,removeFields});}} />
+        onClick={()=>{setRestorePlan(null);void act('plan',{renames,adopt,typeChanges,removeFields,...(includeFieldData ? {backupFieldData:true} : {})});}} />
       {plan && <Card><VStack gap={2}>
         <Heading level={3}>{l('managedPlan')}</Heading>
         {!plan.additions.length && !plan.renames.length && !plan.typeChanges?.length && !plan.removals?.length && !plan.optionUpdates.length && !plan.conflicts.length &&
@@ -118,7 +123,8 @@ function BindingOperations({binding,decl,row,request,workerId,l,onRefresh,onBoun
         {plan.additions.map(item=><Text key={'add'+item.property}>{l('managedAddField')} · <bdi dir='auto'>{item.property}</bdi></Text>)}
         {plan.renames.map(item=><Text key={'rename'+item.from}>{l('managedRenameTo')} · <bdi dir='auto'>{item.from + ' → ' + item.to}</bdi></Text>)}
         {plan.typeChanges?.map(item=><Text key={'type'+item.property}>{l('managedConvertEmpty')} · <bdi dir='auto'>{item.property}</bdi> · {l('managedType_'+item.to)}</Text>)}
-        {plan.removals?.map(item=><Text key={'remove'+item.property}>{l('managedRemoveEmpty')} · <bdi dir='auto'>{item.property}</bdi></Text>)}
+        {plan.removals?.map(item=><Text key={'remove'+item.property}>{l(item.dataRows===undefined ? 'managedRemoveEmpty' : 'managedRemoveField')} · <bdi dir='auto'>{item.property}</bdi>
+          {item.dataRows!==undefined && <> · {l('managedBackupRows')} {new Intl.NumberFormat(document.documentElement.lang).format(item.dataRows)}</>}</Text>)}
         {plan.optionUpdates.map(item=><Text key={'options'+item.property}>{l('managedOption')} · <bdi dir='auto'>{item.property}</bdi></Text>)}
         {plan.conflicts.map((item,index)=><VStack key={index} gap={1}>
           <Text>{l('managedConflict_' + item.reason)} {item.property && <bdi dir='auto'>{item.property}</bdi>}</Text>
@@ -142,6 +148,7 @@ function BindingOperations({binding,decl,row,request,workerId,l,onRefresh,onBoun
         </HStack>)}
         {restorePlan && <>
           <Text>{l('managedReviewRestore')} · <bdi dir='auto'>{restorePlan.property}</bdi></Text>
+          {restorePlan.dataRows!==undefined && <Text>{l('managedBackupRows')} {new Intl.NumberFormat(document.documentElement.lang).format(restorePlan.dataRows)}</Text>}
           <Button label={l('managedRestore')} isDisabled={busy} onClick={()=>setConfirm('restore')} />
         </>}
       </VStack></Card>}
@@ -152,7 +159,7 @@ function BindingOperations({binding,decl,row,request,workerId,l,onRefresh,onBoun
     <AlertDialog isOpen={!!confirm} onOpenChange={open=>{if (!open && !busy) setConfirm(null);}}
       title={l('managedConfirm')} description={l(confirm==='detach' ? 'managedDetachNotice' :
         confirm==='recover' ? 'managedRecoverNotice' : confirm==='restore' ? 'managedRestoreNotice' :
-        Object.keys(removeFields).length ? 'managedRemoveNotice' : 'managedApplyNotice')}
+        Object.keys(removeFields).length ? includeFieldData ? 'managedRemoveDataNotice' : 'managedRemoveNotice' : 'managedApplyNotice')}
       actionLabel={l('confirm')} cancelLabel={l('cancel')} actionVariant={confirm==='detach' || confirm==='migrate' && Object.keys(removeFields).length ? 'destructive' : 'primary'}
       isActionLoading={busy} onAction={confirmAction} />
   </VStack>;

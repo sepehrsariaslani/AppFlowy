@@ -16,6 +16,7 @@ test('managed schemas provision, migrate, relate and detach without deleting Clo
   const p={workspace:randomUUID(),user:randomUUID(),session:randomUUID()};
   const worker=randomUUID(), parent=randomUUID(), databases=new Map();
   let writes=[], failAfter, blockedType=false, blockedRemove=false, dedicated=false, writable=true;
+  let rowDataVersion=1, restoredData=true;
   const directKeys=new Map();
   const auth={workspace:async()=>p.user,cloud:async path=>{
     const match=path.match(/\/collab\/([0-9a-f-]+)\/permission/);
@@ -105,6 +106,26 @@ test('managed schemas provision, migrate, relate and detach without deleting Clo
       db.fields.push(JSON.parse(Buffer.from(backup.snapshot,'base64').toString()));db.version++;
       if (failAfter==='restore') {failAfter=null;throw Error('lost response');}
     },
+    async prepareRemoveWithData({databaseId},id,expected) {
+      const db=databases.get(databaseId);assert.equal(revision(db),expected);
+      return {snapshot:JSON.stringify({field:db.fields.find(field=>field.id===id)}),dataRevision:String(rowDataVersion),dataRows:1};
+    },
+    async removeWithData(native,id,expected,dataRevision) {
+      assert.equal(dataRevision,String(rowDataVersion));
+      await fieldOperations.remove(native,id,expected);restoredData=false;
+    },
+    async prepareRestoreWithData({databaseId},backup,expected) {
+      const db=databases.get(databaseId);assert.equal(revision(db),expected);
+      if (backup.status!=='restore_pending') assert.ok(!db.fields.some(field=>field.id===backup.field_id));
+      return {revision:expected,dataRevision:String(rowDataVersion),dataRows:1};
+    },
+    async restoreWithData({databaseId},backup,expected,dataRevision) {
+      const db=databases.get(databaseId);assert.equal(revision(db),expected);assert.equal(dataRevision,String(rowDataVersion));
+      if (!db.fields.some(field=>field.id===backup.field_id)) {db.fields.push(JSON.parse(backup.snapshot).field);db.version++;}
+      if (failAfter==='restorePartial') {failAfter=null;throw Error('lost response');}
+      restoredData=true;
+    },
+    async inspectRestoredData() {return restoredData;},
   };
   const service=makeManagedSchemas({pool,auth,read,execute,checkType,fieldOperations});
   const declaration=(type='managed')=>({type,initialTitle:'Contacts',primaryKeyProperty:'ID',
@@ -247,6 +268,34 @@ test('managed schemas provision, migrate, relate and detach without deleting Clo
     assert.deepEqual(await service.backups(p,worker),[]);
     assert.equal(databases.get(db).fields.find(field=>field.id===note.id).name,'Note');
     assert.ok(!(await service.status(p,def)).find(row=>row.binding==='contacts').properties.Note);
+
+    // A populated property requires explicit opt-in and a fresh row revision.
+    schema.schema.properties.Note={type:'text'};
+    const readopt=await call('plan','contacts',{adopt:{Note:note.id}});
+    await call('migrate','contacts',{adopt:{Note:note.id},planHash:readopt.planHash,revision:readopt.revision});
+    delete schema.schema.properties.Note;
+    await assert.rejects(call('plan','contacts',{backupFieldData:true}),{code:'invalid_worker'});
+    const options={removeFields:{Note:true},backupFieldData:true};
+    const dataPlan=await call('plan','contacts',options);
+    assert.equal(dataPlan.removals[0].dataRows,1);
+    rowDataVersion++;
+    await assert.rejects(call('migrate','contacts',{...options,planHash:dataPlan.planHash,revision:dataPlan.revision}),
+      {code:'worker_managed_conflict'});
+    const fresh=await call('plan','contacts',options);
+    await call('migrate','contacts',{...options,planHash:fresh.planHash,revision:fresh.revision});
+    const [dataBackup]=await service.backups(p,worker);
+    assert.equal(dataBackup.property,'Note');
+    const dataRestore=await call('restore-plan','contacts',{backupId:dataBackup.id});
+    assert.equal(dataRestore.dataRows,1);
+    failAfter='restorePartial';
+    await assert.rejects(call('restore','contacts',{backupId:dataBackup.id,planHash:dataRestore.planHash,revision:dataRestore.revision}),
+      {code:'worker_managed_conflict'});
+    await call('recover');
+    assert.equal((await service.backups(p,worker))[0].status,'restore_pending');
+    const resumeData=await call('restore-plan','contacts',{backupId:dataBackup.id});
+    await call('restore','contacts',{backupId:dataBackup.id,planHash:resumeData.planHash,revision:resumeData.revision});
+    assert.deepEqual(await service.backups(p,worker),[]);
+    assert.equal(restoredData,true);
 
     const before=structuredClone(databases.get(db)), count=writes.length;
     await call('detach');

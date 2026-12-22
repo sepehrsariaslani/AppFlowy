@@ -23,7 +23,7 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
     view_id:workerId,status:'ready',controlled:true,properties:{Name:'title',ID:'key',Status:'status',...(removalFixture ? {Note:'note'} : {})},
     declaration:{...managedCapability.managedDatabases.source,schema:{properties:{Name:{type:'title'},ID:{type:'text'},Status:{type:typeChangeFixture ? 'text' : 'checkbox'},
       ...(removalFixture ? {Note:{type:'text'}} : {})}}}}] : [];
-  let connected=false;
+  let connected=false, backedUpRows=0;
   const memberId='77777777-7777-4777-8777-777777777777';
   let grants:unknown[]=[], shareRevision=0;
   let customVerification=false, verificationEnabled=true, verificationBlocked=true;
@@ -92,13 +92,16 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
           additions:typeChangeFixture || removalFixture ? [] : [{property:'Name'}],renames:[],
           typeChanges:input.typeChanges && Object.keys(input.typeChanges).length ?
             [{property:'Status',from:'text',to:'checkbox',alreadyApplied:false}] : [],
-          removals:input.removeFields && Object.keys(input.removeFields).length ? [{property:'Note'}] : [],
+          removals:input.removeFields && Object.keys(input.removeFields).length ?
+            [{property:'Note',...(input.backupFieldData ? {dataRows:2,dataRevision:'c'.repeat(64)} : {})}] : [],
           optionUpdates:[],conflicts:[],fields:[]};
         else if (action==='migrate') {
+          backedUpRows=input.backupFieldData ? 2 : 0;
           managedRows=[{...managedRows[0],status:'ready',declaration:managedCapability.managedDatabases.source,
             properties:{Name:'title',ID:'key'},...(removalFixture ? {backups:[{id:jobId,property:'Note',field_type:'text'}]} : {})}]; body={status:'ready'};
         } else if (action==='restore-plan') {
-          body={backupId:jobId,property:'Note',revision:'a'.repeat(64),planHash:'b'.repeat(64)};
+          body={backupId:jobId,property:'Note',revision:'a'.repeat(64),planHash:'b'.repeat(64),
+            ...(backedUpRows ? {dataRows:backedUpRows} : {})};
         } else if (action==='restore') {
           managedRows=[{...managedRows[0],backups:[]}];body={status:'restored'};
         } else if (action==='detach') {
@@ -637,4 +640,29 @@ test('reviews removal and restores a property backup in place',async ({page})=>{
   await frame.getByRole('button',{name:'Confirm',exact:true}).click();
   await expect.poll(()=>managedRequests.length).toBe(4);
   expect(managedRequests[3].body).toMatchObject({backupId:jobId,confirm:true,revision:'a'.repeat(64)});
+});
+
+test('backs up row values before removing and restoring a property',async ({page})=>{
+  test.setTimeout(180_000);
+  const {managedRequests}=await openSettings(page,'en','light',undefined,false,false,false,false,true,false,true);
+
+  await page.getByRole('button',{name:'Settings for CRM'}).click({timeout:120000});
+  const frame=page.frameLocator('iframe[title="Worker Studio"]:visible');
+
+  await frame.getByRole('button',{name:'source',exact:true}).last().click();
+  await frame.getByRole('checkbox',{name:/Remove empty property.*Note/}).check();
+  await frame.getByRole('checkbox',{name:'Include row values in the backup'}).check();
+  await frame.getByRole('button',{name:'Review changes'}).click();
+  await expect(frame.getByText(/Rows with saved values.*2/)).toBeVisible();
+  await frame.getByRole('button',{name:'Apply changes'}).click();
+  await frame.getByRole('button',{name:'Confirm',exact:true}).click();
+  await expect.poll(()=>managedRequests.length).toBe(2);
+  expect(managedRequests[0].body).toMatchObject({removeFields:{Note:true},backupFieldData:true});
+  expect(managedRequests[1].body).toMatchObject({removeFields:{Note:true},backupFieldData:true,confirm:true});
+  await frame.getByRole('button',{name:'Review restoration'}).click();
+  await expect(frame.getByText(/Rows with saved values.*2/)).toBeVisible();
+  await frame.getByRole('button',{name:'Restore property'}).click();
+  await frame.getByRole('button',{name:'Confirm',exact:true}).click();
+  await expect.poll(()=>managedRequests.length).toBe(4);
+  expect(managedRequests[3].body).toMatchObject({backupId:jobId,confirm:true});
 });
