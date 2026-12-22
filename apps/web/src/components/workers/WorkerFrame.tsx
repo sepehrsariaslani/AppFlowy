@@ -198,9 +198,12 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
     sendTheme(port);
   };
 
-  if (error) return <p role='alert' className='text-sm text-text-secondary'>
-    {t(error === 'disabled' ? 'workerAdmin.policyDisabled' : 'workerPlatform.unavailable')}
-  </p>;
+  if (error) return <div role='alert' className='flex flex-wrap items-center gap-2 text-sm text-text-secondary'>
+    <span>{t(error === 'disabled' ? 'workerAdmin.policyDisabled' : 'workerPlatform.unavailable')}</span>
+    {error !== 'disabled' && <Button type='button' variant='ghost' size='sm' onClick={() => setReload(n => n + 1)}>
+      {t('workerPlatform.retry')}
+    </Button>}
+  </div>;
   if (grant && !grant.approved) return <div className='space-y-2 text-sm text-text-primary'>
     <p>{t('workerPlatform.grantNotice',{name:grant.name})}</p>
     {Object.entries(grant.databases).map(([name,access]) => <p key={name}>{name} · {t('workerPlatform.' + access)} · <bdi>{grant.bindings[name]}</bdi></p>)}

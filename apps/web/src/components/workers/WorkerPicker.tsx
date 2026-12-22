@@ -1,11 +1,12 @@
-import Drawer from '@mui/material/Drawer';
 import { X } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { v4 as uuidv4 } from 'uuid';
 
 import { agentApi, streamRun, type Agent, type Run } from '@/components/app/agents/api';
+import { ChatComposerSurface, ChatPanelHeader, ChatPanelMark, ChatSidePanel } from '@/components/app/agents/ChatPanelShell';
 import { ChatGPTModelSelector, getChatGPTModelSelectorLabels } from '@/components/app/agents/ChatGPTModelSelector';
+import { LocalModelDictation } from '@/components/shared/LocalModelDictation';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { TextareaAutosize } from '@/components/ui/textarea-autosize';
@@ -13,6 +14,7 @@ import { TextareaAutosize } from '@/components/ui/textarea-autosize';
 import { WorkerFrame } from './WorkerFrame';
 import { WorkerPropertyMapping, type WorkerProperty } from './WorkerPropertyMapping';
 import { WorkerResourcePicker } from './WorkerResourcePicker';
+import { retryWorkerRequest } from './worker-request';
 
 import type { WorkerKind, WorkerPlacement } from './WorkerFrame';
 
@@ -229,7 +231,10 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     setDefinitionsError(false);
     setSubmitError(null);
     try {
-      const rows = await agentApi<Definition[]>(workspaceId, 'workers/definitions');
+      const rows = await retryWorkerRequest(
+        () => agentApi<Definition[]>(workspaceId, 'workers/definitions'), canUpdate,
+        ['unavailable','worker_runner_unavailable']
+      );
 
       if (canUpdate()) setDefinitions(rows.filter(d => (!libraryOnly || d.kind === kind) && (d.manifest.placements
         ? d.manifest.placements.includes(placement) : defaultPlacement[d.kind as WorkerKind] === placement)));
@@ -387,6 +392,8 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     Object.keys(manifest?.pages ?? {}).every(name => !!pages[name]) && Object.entries(manifest?.properties ?? {}).every(([name,fields]) =>
       Object.keys(fields).every(key => !!properties[name]?.[key]) &&
       new Set(Object.values(properties[name] ?? {})).size === Object.keys(fields).length);
+  const hasConnectedResources = Boolean(Object.keys(manifest?.databases ?? {}).length ||
+    Object.keys(manifest?.pages ?? {}).length || placement === 'row');
   const ready = configurationReady && (!draft || currentPreview);
   const previewDraft = async () => {
     if (!draft || !configurationReady || previewing || busy) return;
@@ -430,9 +437,11 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
       if (draft && operationKeys.current.publish?.signature !== publishSignature)
         operationKeys.current.publish = { signature:publishSignature,key:uuidv4() };
       const published = draft
-        ? publishedDraft ?? await agentApi<{ id: string; version: number }>(workspaceId,'workers/definitions','POST',{
-          ...draft,idempotencyKey:operationKeys.current.publish!.key,
-        })
+        ? publishedDraft ?? await retryWorkerRequest(
+          () => agentApi<{ id: string; version: number }>(workspaceId,'workers/definitions','POST',{
+            ...draft,idempotencyKey:operationKeys.current.publish!.key,
+          }), () => current === generation.current, ['worker_runner_unavailable']
+        )
         : { id:activeDefinition!.id,version:activeDefinition!.current_version };
 
       if (draft && !publishedDraft && current === generation.current) setPublishedDraft(published);
@@ -833,7 +842,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
           </div>
         </div>}
       </section>}
-      {(draft || activeDefinition) && <p className='text-xs text-text-secondary'>{t('workerPlatform.consent')}</p>}
+      {(draft || activeDefinition) && hasConnectedResources && <p className='text-xs text-text-secondary'>{t('workerPlatform.consent')}</p>}
       {submitError && <p role='alert' className='text-sm text-text-error'>{t(submitError)}</p>}
       {!panel && <div className='flex justify-end gap-2'>
         <Button type='button' variant='ghost' disabled={busy || generating || previewing} onClick={onClose}>{t('workerPlatform.cancel')}</Button>
@@ -843,7 +852,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
       </div>}
       {panel && ready && <div className='flex flex-wrap gap-2'>
         {confirmation === 'publish' ? <>
-          <p className='w-full text-sm text-text-secondary'>{t('workerPlatform.consent')}</p>
+          <p className='w-full text-sm text-text-secondary'>{t(hasConnectedResources ? 'workerPlatform.consent' : 'workerPlatform.generationNotice')}</p>
           <Button type='button' disabled={busy || generating || previewing || Boolean(buildPrompt.trim() || excluded.trim())}
             onClick={() => { setConfirmation(null); void submit(); }}>{t('button.confirm')}</Button>
           <Button type='button' variant='ghost' onClick={() => setConfirmation(null)}>{t('workerPlatform.cancel')}</Button>
@@ -859,10 +868,8 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
       else onClose();
     };
 
-    return <Drawer anchor={i18n?.dir?.() === 'rtl' ? 'left' : 'right'} variant='persistent' open={open}
-      PaperProps={{className:'flex h-full flex-col border-border-primary bg-background-primary text-text-primary',
-        sx:{width:'min(520px, 100vw)',...(elevated ? {zIndex:1350} : {})}}}>
-      <aside dir={i18n?.dir?.() ?? 'ltr'} aria-label={t('workerPlatform.' + kind)} data-testid='custom-block-builder'
+    return <ChatSidePanel testId='custom-block-builder' label={t('workerPlatform.' + kind)} direction={i18n?.dir?.() ?? 'ltr'} elevated={elevated}>
+      <div dir={i18n?.dir?.() ?? 'ltr'} className='flex h-full min-h-0 flex-col'
         onKeyDown={event => {
           if (event.key === 'Escape' && !event.defaultPrevented &&
             !(event.target instanceof HTMLElement && ['SELECT','CHATGPT-MODEL-SELECTOR'].includes(event.target.tagName))) {
@@ -870,10 +877,12 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
             if (confirmation) setConfirmation(null);
             else requestClose();
           }
-        }}
-        className='flex h-full min-h-0 flex-col'>
-        <header className='flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-border-primary px-4'>
-          <h2 className='font-semibold'>{t('workerPlatform.' + kind)}</h2>
+        }}>
+        <ChatPanelHeader>
+          <div className='flex min-w-0 items-center gap-2'>
+            <ChatPanelMark />
+            <h2 className='truncate text-base font-medium'>{t('workerPlatform.' + kind)}</h2>
+          </div>
           <div className='flex items-center gap-1'>
             {(draftSource || selected || turns.length > 0) && <Button type='button' variant='ghost' size='sm'
               disabled={busy || generating || previewing || Boolean(publishedDraft)} onClick={() => setConfirmation('reset')}>
@@ -882,7 +891,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
             <Button type='button' variant='ghost' size='icon' disabled={busy || generating || previewing}
               aria-label={t('button.close')} onClick={requestClose}><X size={20} /></Button>
           </div>
-        </header>
+        </ChatPanelHeader>
         {(confirmation === 'close' || confirmation === 'reset') && <div role='alert' className='flex flex-wrap gap-2 border-b border-border-primary p-3'>
           <p className='w-full text-sm'>{t(confirmation === 'close' ? 'workerPlatform.blockBuilderCloseNotice' : 'workerPlatform.blockBuilderResetNotice')}</p>
           <Button type='button' onClick={() => { if (confirmation === 'close') onClose(); else { startOver(); setConfirmation(null); } }}>
@@ -891,24 +900,30 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
           <Button type='button' variant='ghost' onClick={() => setConfirmation(null)}>{t('workerPlatform.cancel')}</Button>
         </div>}
         <div ref={panelContent} className='flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4'>{content}</div>
-        <div className='flex shrink-0 flex-col gap-2 border-t border-border-primary p-3'>
+        <div className='mx-auto w-full max-w-3xl shrink-0 bg-background-primary px-3 pb-3 pt-2 md:px-8'>
+          <ChatComposerSurface>
           <TextareaAutosize value={buildPrompt} onChange={event => setBuildPrompt(event.target.value)}
             aria-label={t('workerPlatform.blockBuilderPrompt')} placeholder={t('workerPlatform.blockBuilderPrompt')}
             minRows={2} maxRows={6} maxLength={2900} autoFocus disabled={busy || generating || previewing}
-            className='w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 text-sm text-text-primary' />
+            className='w-full resize-none bg-transparent px-4 pt-3 text-base text-text-primary outline-none placeholder:text-text-tertiary' />
           <TextareaAutosize value={excluded} onChange={event => setExcluded(event.target.value)}
             aria-label={t('workerPlatform.blockBuilderAvoid')} placeholder={t('workerPlatform.blockBuilderAvoid')}
             minRows={1} maxRows={3} maxLength={900} disabled={busy || generating || previewing}
-            className='w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 text-sm text-text-primary' />
-          <div className='flex items-center justify-between gap-2'>
+            className='w-full resize-none bg-transparent px-4 py-1 text-sm text-text-secondary outline-none placeholder:text-text-tertiary' />
+          <div className='flex items-center justify-between gap-2 px-2 pb-2'>
             <ChatGPTModelSelector modelName={models.find(item => item.id === model)?.name || model || t('workerPlatform.model')}
               modelOptions={models.map(item => ({value:item.id,label:item.name || item.id}))} effortOptions={[]}
               selectedModel={model} selectedEffort='' labels={getChatGPTModelSelectorLabels(t)} modelOnly
               modelStatus={modelStatus} onRetryModels={() => setModelRetry(value => value + 1)} dir={i18n?.dir?.() ?? 'ltr'}
               disabled={busy || generating || modelStatus !== 'ready'} onModelChange={setModel} onEffortChange={() => undefined} />
-            <Button type='button' disabled={busy || generating || previewing || Boolean(publishedDraft) || !model || !buildPrompt.trim() || invalidDraft}
-              onClick={() => void generateDraft()}>{t(generating ? 'workerPlatform.aiWorking' : 'workerPlatform.generateCustomDraft')}</Button>
+            <div className='flex items-center gap-1'>
+              <LocalModelDictation disabled={busy || generating || previewing} onTranscript={text =>
+                setBuildPrompt(previous => [previous, text].filter(Boolean).join(' ').slice(0, 2900))} />
+              <Button type='button' disabled={busy || generating || previewing || Boolean(publishedDraft) || !model || !buildPrompt.trim() || invalidDraft}
+                onClick={() => void generateDraft()}>{t(generating ? 'workerPlatform.aiWorking' : 'workerPlatform.generateCustomDraft')}</Button>
+            </div>
           </div>
+          </ChatComposerSurface>
           {modelStatus !== 'ready' && <p role='status' className='text-xs text-text-secondary'>
             {t(modelStatus === 'loading' ? 'workerPlatform.aiModelsLoading' : modelStatus === 'empty' ?
               'workerPlatform.aiModelsEmpty' : 'workerPlatform.aiModelsUnavailable')}
@@ -917,8 +932,8 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
             <ChatGptControls workspace={workspaceId} connected={connected} onChanged={() => setModelRetry(value => value + 1)} />
           </Suspense>}
         </div>
-      </aside>
-    </Drawer>;
+      </div>
+    </ChatSidePanel>;
   }
 
   return <Dialog open={open} onOpenChange={value => { if (!value && !busy && !generating && !previewing) onClose(); }}>

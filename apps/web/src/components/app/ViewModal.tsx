@@ -561,7 +561,7 @@ function ViewModal({ viewId, open, onClose }: { viewId?: string; open: boolean; 
       onClose={handleClose}
       fullWidth={true}
       keepMounted={false}
-      disableAutoFocus={true}
+      id='appflowy-page-dialog'
       // Comment controls use viewport coordinates and therefore portal to the
       // body. Relax focus enforcement only while an external comment surface
       // needs focus; otherwise the modal keeps its normal focus boundary.

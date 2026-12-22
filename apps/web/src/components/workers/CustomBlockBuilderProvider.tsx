@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { createPortal } from 'react-dom';
 
 import { useAppViewId } from '@/components/app/app.hooks';
 
@@ -33,11 +34,16 @@ export function CustomBlockBuilderProvider({ children, openModalViewId }: { chil
 
   const value = useMemo(() => ({ target:session?.target, open, close }), [session, open, close]);
 
+  const builder = session && <Suspense fallback={null}>
+    <CustomBlockBuilder key={session.target.workspaceId + ':' + session.target.pageId + ':' + session.target.blockId}
+      target={session.target} elevated={Boolean(session.modalId)} onClose={clear} onDirtyChange={setDirty} />
+  </Suspense>;
+  // A page dialog hides its DOM siblings from assistive technology. Keep the
+  // chat panel inside that dialog while editing a page in the dialog.
+  const modalHost = session?.modalId ? document.getElementById('appflowy-page-dialog') : null;
+
   return <CustomBlockBuilderContext.Provider value={value}>
     {children}
-    {session && <Suspense fallback={null}>
-      <CustomBlockBuilder key={session.target.workspaceId + ':' + session.target.pageId + ':' + session.target.blockId}
-        target={session.target} elevated={Boolean(session.modalId)} onClose={clear} onDirtyChange={setDirty} />
-    </Suspense>}
+    {session?.modalId ? (modalHost && builder ? createPortal(builder, modalHost) : null) : builder}
   </CustomBlockBuilderContext.Provider>;
 }

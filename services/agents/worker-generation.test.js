@@ -46,3 +46,11 @@ test('custom view generation rejects a different kind or placement',async()=>{
   assert.throws(()=>parseWorkerDraft(JSON.stringify(view),{kind:'customView',placement:'row'}),{code:'invalid_output'});
   assert.match(workerDraftInstructions('customView','view'),/manifest\.kind must be exactly customView/);
 });
+
+test('generation guidance uses embedded actions and leaves unused resources empty', () => {
+  const instructions = workerDraftInstructions('customBlock','block');
+
+  assert.match(instructions,/type="button"/);
+  assert.match(instructions,/Avoid native form submission/);
+  assert.match(instructions,/leave databases and pages empty/);
+});

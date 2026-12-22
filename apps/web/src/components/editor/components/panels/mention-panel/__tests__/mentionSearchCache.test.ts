@@ -360,6 +360,25 @@ describe('mentionSearchCache', () => {
     });
   });
 
+  it('shares and releases workspace listeners as panels mount and unmount', () => {
+    const emitter = new EventEmitter();
+    const first = subscribeMentionSearchCacheInvalidation(emitter);
+    const second = subscribeMentionSearchCacheInvalidation(emitter);
+
+    expect(emitter.listenerCount(APP_EVENTS.PERMISSION_CHANGED)).toBe(1);
+    setCachedMentionSections('road', pages(page('Roadmap')));
+    first();
+    expect(emitter.listenerCount(APP_EVENTS.PERMISSION_CHANGED)).toBe(1);
+    second();
+    second();
+    expect(emitter.listenerCount(APP_EVENTS.PERMISSION_CHANGED)).toBe(0);
+    expect(getCachedMentionSearch('road')).toBeUndefined();
+    const third = subscribeMentionSearchCacheInvalidation(emitter);
+
+    expect(emitter.listenerCount(APP_EVENTS.PERMISSION_CHANGED)).toBe(1);
+    third();
+  });
+
   describe('workspace events', () => {
     it.each([
       APP_EVENTS.SECTION_CHANGED,

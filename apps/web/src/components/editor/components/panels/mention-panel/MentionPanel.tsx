@@ -1432,9 +1432,7 @@ export function MentionPanel({
   }, [mentionSearchCacheKey]);
 
   // One listener set per app emitter marks cached answers stale on workspace events.
-  useEffect(() => {
-    subscribeMentionSearchCacheInvalidation(eventEmitter);
-  }, [eventEmitter]);
+  useEffect(() => subscribeMentionSearchCacheInvalidation(eventEmitter), [eventEmitter]);
 
   // A view the user loses access to leaves the open panel at once, as it leaves the cache. Answers
   // to requests sent before the revoke leave it out too (see fetchMentionSections).

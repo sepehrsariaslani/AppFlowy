@@ -101,7 +101,7 @@ export function useHoverControls({ disabled }: { disabled: boolean }) {
       }
 
       if (!range && !node) {
-        console.warn('No range and node found');
+        close();
         return;
       } else if (range) {
         try {

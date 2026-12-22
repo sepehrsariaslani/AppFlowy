@@ -13,7 +13,10 @@ The SDK provides databases.byKey, databases.query/get/create/update/subscribe, p
 navigation.openPage/openDatabase/openRow and getContext/getTheme. React hooks include useDatabase, useCurrentRow,
 useWorkerContext and useWorkerTheme. Use only declared data and permissions. Never use network requests,
 external scripts, secrets or credentials. Include Persian and English labels based on document.documentElement.lang,
-respect direction, theme and accessibility. Do not invent database IDs or field IDs. Do not publish or execute code.`;
+respect direction, theme and accessibility. Use type="button" and explicit click handlers for interactive
+actions. Avoid native form submission because the component is displayed in an embedded frame.
+When the request needs no workspace data, leave databases and pages empty. Do not invent database IDs or field IDs.
+Do not publish or execute code.`;
 
 export function workerDraftInstructions(kind,placement) {
   return kind ? `${workerInstructions}\nThe requested manifest.kind must be exactly ${kind}.

@@ -82,7 +82,8 @@ let revokedViewIds: ReadonlySet<string> = new Set();
 const revokedViewListeners = new Set<() => void>();
 // The workspace and user of the entries, from the last panel that opened.
 let cacheScope: string | undefined;
-const invalidationEmitters = new WeakSet<EventEmitter>();
+type InvalidationSubscription = { count: number; dispose: () => void };
+const invalidationEmitters = new WeakMap<EventEmitter, InvalidationSubscription>();
 
 /** A cached answer as {@link MentionSearchCacheView} reads it, with when its request was sent. */
 export interface CachedMentionAnswer {
@@ -385,26 +386,47 @@ export function ensureMentionSearchCacheScope(scope: string) {
 }
 
 /**
- * Keeps the cache in step with the app's workspace events: answers turn stale when the outline,
- * the recent views, the people or permissions change, a revoked view is dropped, and a restored
- * one no longer counts as revoked. One listener set per app emitter, which stays while no panel is
- * open.
+ * Share one listener set between open panels and remove it when the last
+ * subscriber unmounts. Clearing the cache then prevents reuse of stale answers.
  */
 export function subscribeMentionSearchCacheInvalidation(eventEmitter: EventEmitter | undefined) {
-  if (!eventEmitter || invalidationEmitters.has(eventEmitter)) return;
+  if (!eventEmitter) return () => {};
+  let subscription = invalidationEmitters.get(eventEmitter);
 
-  invalidationEmitters.add(eventEmitter);
-  MENTION_SEARCH_STALE_EVENTS.forEach((event) => {
-    eventEmitter.on(event, () => markMentionSearchCacheStale());
-  });
-  eventEmitter.on(APP_EVENTS.PERMISSION_CHANGED, () => markMentionSearchAccessChanged());
-  eventEmitter.on(APP_EVENTS.VIEW_ACCESS_REVOKED, (payload?: { viewId?: string }) => {
-    if (payload?.viewId) forgetMentionSearchView(payload.viewId);
-    else markMentionSearchCacheStale();
-  });
-  eventEmitter.on(APP_EVENTS.VIEW_ACCESS_RESTORED, (payload?: { viewId?: string }) => {
-    if (payload?.viewId) restoreMentionSearchView(payload.viewId);
-  });
+  if (!subscription) {
+    type Listener = Parameters<EventEmitter['on']>[1];
+    const listeners: Array<[string, Listener]> = [];
+    const listen = (event: string, handler: Listener) => {
+      eventEmitter.on(event, handler);
+      listeners.push([event, handler]);
+    };
+
+    MENTION_SEARCH_STALE_EVENTS.forEach(event => listen(event, () => markMentionSearchCacheStale()));
+    listen(APP_EVENTS.PERMISSION_CHANGED, () => markMentionSearchAccessChanged());
+    listen(APP_EVENTS.VIEW_ACCESS_REVOKED, (payload?: { viewId?: string }) => {
+      if (payload?.viewId) forgetMentionSearchView(payload.viewId);
+      else markMentionSearchCacheStale();
+    });
+    listen(APP_EVENTS.VIEW_ACCESS_RESTORED, (payload?: { viewId?: string }) => {
+      if (payload?.viewId) restoreMentionSearchView(payload.viewId);
+    });
+    subscription = { count: 0, dispose: () => {
+      listeners.forEach(([event, handler]) => eventEmitter.off(event, handler));
+      invalidationEmitters.delete(eventEmitter);
+      clearMentionSearchCache();
+    } };
+    invalidationEmitters.set(eventEmitter, subscription);
+  }
+
+  subscription.count++;
+  const activeSubscription = subscription;
+  let released = false;
+
+  return () => {
+    if (released) return;
+    released = true;
+    if (--activeSubscription.count === 0) activeSubscription.dispose();
+  };
 }
 
 // Cached answers belong to the account that asked.

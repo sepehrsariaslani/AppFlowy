@@ -4,7 +4,7 @@ import { agentApi, streamRun } from '@/components/app/agents/api';
 
 import { WorkerPicker } from '../WorkerPicker';
 
-jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { dir: () => 'ltr', language: 'en' } }) }));
 jest.mock('@mui/material/Drawer', () => ({ children }: { children: React.ReactNode }) => <div>{children}</div>);
 jest.mock('@/components/app/agents/AgentStudio', () => ({ ChatGptControls:() => null }));
 jest.mock('@/components/app/agents/ChatGPTModelSelector', () => ({
@@ -68,6 +68,7 @@ it('builds and revises a block in the side panel and publishes only after confir
   await waitFor(() => expect(api.mock.calls.filter(call => call[1]==='workers/previews')).toHaveLength(2));
   await screen.findByTestId('worker-frame');
   expect(api.mock.calls.filter(call => call[1]==='worker-generation')[1][3]).toMatchObject({package:pkg});
+  expect(screen.queryByText('workerPlatform.consent')).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'workerPlatform.publishAndAdd'}));
   expect(api.mock.calls.some(call => call[1]==='workers/definitions' && call[2]==='POST')).toBe(false);
   fireEvent.click(screen.getByRole('button',{name:'button.confirm'}));
@@ -468,4 +469,37 @@ it('clears a revoked component selection and its stale error after refreshing th
   });
   expect(screen.queryByRole('option', { name: 'Team dashboard' })).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('retries a temporarily unavailable publication with the same operation key', async () => {
+  const pkg = { manifest:{name:'Block',kind:'customBlock',entry:'index.tsx',databases:{}},
+    files:{'index.tsx':'export default function Block() { return null; }'} };
+  const onCreated = jest.fn();
+  let publications = 0;
+
+  api.mockImplementation(async (_workspace,path,method) => {
+    if (path === 'models') return [{id:'first',isDefault:true}] as never;
+    if (path === 'workers/definitions' && method !== 'POST') return [] as never;
+    if (path === 'worker-generation') return pkg as never;
+    if (path === 'workers/previews') return {id:'preview'} as never;
+    if (path === 'workers/definitions' && method === 'POST') {
+      if (++publications === 1) throw {code:'worker_runner_unavailable'};
+      return {id:'definition',version:1} as never;
+    }
+    if (path === 'workers/instances') return {id:'instance'} as never;
+    throw new Error(path);
+  });
+  render(<WorkerPicker open presentation='panel' onClose={jest.fn()} workspaceId='workspace' kind='customBlock'
+    targetType='page' targetId='page' onCreated={onCreated} />);
+  await waitFor(() => expect((screen.getByLabelText('model') as HTMLSelectElement).value).toBe('first'));
+  fireEvent.change(screen.getByLabelText('workerPlatform.blockBuilderPrompt'), {target:{value:'A block'}});
+  fireEvent.click(screen.getByRole('button',{name:'workerPlatform.generateCustomDraft'}));
+  await screen.findByTestId('worker-frame');
+  fireEvent.click(screen.getByRole('button',{name:'workerPlatform.publishAndAdd'}));
+  fireEvent.click(screen.getByRole('button',{name:'button.confirm'}));
+  await waitFor(() => expect(onCreated).toHaveBeenCalledWith('instance','Block'));
+  const calls = api.mock.calls.filter(call => call[1] === 'workers/definitions' && call[2] === 'POST');
+
+  expect(calls).toHaveLength(2);
+  expect(calls[0][3]).toEqual(calls[1][3]);
 });

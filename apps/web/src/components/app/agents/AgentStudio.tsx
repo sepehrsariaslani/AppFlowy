@@ -1,5 +1,4 @@
 import { ActionBarMorePrimitive, ActionBarPrimitive, AssistantRuntimeProvider, ComposerPrimitive, ThreadPrimitive, useExternalStoreRuntime, type AssistantRuntime, type ThreadMessageLike } from '@assistant-ui/react';
-import Drawer from '@mui/material/Drawer';
 import { ArrowDown, ArrowUp, Check as CheckIcon, ChevronDown, Copy, Download, ExternalLink, Link2, Loader2, MoreHorizontal, Paperclip, Pencil, Plus, RotateCcw, Share2, Sparkles, Square, ThumbsDown, ThumbsUp, Volume2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 
@@ -16,6 +15,7 @@ import { WorkerStudioDialog } from '@/components/workers/WorkerStudioDialog';
 
 import { AgentError, agentApi, type Agent, type AgentData, type AttachmentInfo, type ChatAttachment, type Connection, type Item, type Named, type Run, type RunEvent, type Status, type Trigger, notifyAgentsChanged, saveItem, streamRun } from './api';
 import { readChatAttachment } from './attachments';
+import { ChatComposerSurface, ChatPanelHeader, ChatPanelMark, ChatSidePanel } from './ChatPanelShell';
 import {
   ChatGPTModelSelector,
   getChatGPTModelSelectorLabels,
@@ -197,21 +197,10 @@ export function AgentChatDrawer({ chatId, onChatIdChange, onClose }: {
     onClose();
   }, [go, loadChats, onChatIdChange, onClose]);
 
-  return <Drawer
-    anchor='right'
-    variant='persistent'
-    open
-    PaperProps={{
-      className: 'flex h-full flex-col overflow-hidden border-l border-border-primary bg-background-primary text-text-primary',
-      sx: { width: 'min(520px, 100vw)' },
-    }}
-  >
-    <aside data-testid='agent-chat-side-panel' dir={i18n.dir()} aria-label={t('agentStudio.assistantPanelTitle')} className='flex h-full min-h-0 flex-col'>
-      <header className='relative z-20 flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-border-primary px-3'>
+  return <ChatSidePanel testId='agent-chat-side-panel' label={t('agentStudio.assistantPanelTitle')} direction={i18n.dir()}>
+      <ChatPanelHeader>
         <div className='flex min-w-0 items-center gap-2'>
-          <div aria-hidden='true' className='flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border-primary bg-background-primary shadow-sm'>
-            <AIChatMark className='h-5 w-5 text-text-primary' />
-          </div>
+          <ChatPanelMark />
           <button type='button' aria-haspopup='menu' aria-expanded={historyOpen} aria-label={t('agentStudio.chatHistory')}
             onClick={() => { setHistoryOpen((open) => !open); if (!historyOpen) void loadChats(); }}
             className='flex min-w-0 min-h-10 items-center gap-2 rounded-lg px-2 text-start text-base font-medium text-text-primary hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-theme-thick'>
@@ -248,12 +237,11 @@ export function AgentChatDrawer({ chatId, onChatIdChange, onClose }: {
             <span className='truncate'>{chat.data.name || t('agentStudio.newChat')}</span>
           </button>)}
         </div>}
-      </header>
+      </ChatPanelHeader>
       <div className='min-h-0 flex-1'>
         <ChatPanel key={workspace + ':' + (chatId || 'new')} workspace={workspace} userId={userId} id={chatId} compact onNavigate={handleNavigate} />
       </div>
-    </aside>
-  </Drawer>;
+  </ChatSidePanel>;
 }
 
 function ScopedAgentStudio({ userId }: { userId: string }) {
@@ -834,7 +822,8 @@ function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, a
 
       setDragging(false);
     }}
-    className='relative rounded-2xl border border-border-primary bg-background-primary shadow-sm transition-colors focus-within:border-border-theme-thick'>
+    >
+    <ChatComposerSurface>
     <ComposerPrimitive.Input ref={inputRef} aria-label={t('agentStudio.message')} aria-haspopup='listbox'
       aria-expanded={Boolean(menu && options.length)} aria-controls={menu && options.length ? 'agent-composer-suggestions' : undefined}
       placeholder={t('agentStudio.chatPlaceholder')}
@@ -902,6 +891,7 @@ function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, a
     {dragging && <div aria-live='polite' className='pointer-events-none absolute inset-1 z-10 flex items-center justify-center rounded-[24px] border-2 border-dashed border-border-theme-thick bg-background-primary/90 text-sm font-medium text-text-primary'>
       {t('agentStudio.dropFiles')}
     </div>}
+    </ChatComposerSurface>
   </ComposerPrimitive.Root>;
 }
 
