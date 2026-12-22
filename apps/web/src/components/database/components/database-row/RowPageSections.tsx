@@ -706,7 +706,7 @@ export function RowPageSections({
         (view.access_level !== undefined && view.access_level < AccessLevel.ReadAndWrite) ||
         view.extra?.hambaft_worker_row_v1?.instanceId !== rowWorker) throw new Error('changed');
     const expected = isRecord(view.extra) ? view.extra : {};
-    const extra = { ...expected };
+    const extra: Record<string, unknown> = { ...expected };
 
     if (instanceId) extra.hambaft_worker_row_v1 = { instanceId };
     else delete extra.hambaft_worker_row_v1;

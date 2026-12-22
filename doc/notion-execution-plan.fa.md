@@ -7900,9 +7900,23 @@ flutter build macos --debug
 - آزمون‌های `page-conversation.test.js` و `worker-generation.test.js` با ۱۳ نتیجهٔ موفق و آزمون HTTP در پایگاه آزمایشی مستقل موفق بودند. آزمون‌های `WorkerPicker.test.tsx`، `WorkerGrid.test.tsx` و `CustomBlockBuilder.test.tsx` با ۳۱ نتیجهٔ موفق اجرا شدند. بررسی کامل نوع‌ها با سقف پیش‌فرض حافظه متوقف شد و با سقف ۵ گیگابایت دوباره در حال اجراست.
 - اقدام بعد بررسی نتیجهٔ نوع‌ها و آزمون گفت‌وگوی عادی، سپس ساخت نسخهٔ ثبت‌شدهٔ وب و Agent و بررسی سایت است. پذیرش تولید با حساب واقعی همچنان نیازمند آزمون کاربر مجاز است.
 
+## نتیجهٔ انتشار گفت‌وگوی سازنده و ویرایش نما — ۲۰۲۶-۱۲-۲۲
+
+- نسخهٔ `2155f0a469d7ba382f4ee8f81004d29f7779d74c` وب و تصویر `hambaft/agents:main-2155f0a469d7` روی https://app.hambaft.ir فعال شدند. تنظیم قبلی در `/root/.local/state/hambaft/release-2155f0a469d7/backup` و وب و تصویر قبلی برای بازگشت حفظ شدند. این انتشار مهاجرت پایگاه نداشت.
+- `apps/web/src/components/app/agents/AgentStudio.tsx` گفت‌وگوی مشترک و وضعیت تفکر را در سازنده ارائه می‌کند. `apps/web/src/components/workers/{WorkerPicker.tsx,CustomBlockBuilder.tsx,CustomPageBuilder.tsx,WorkerBlock.tsx,WorkerGrid.tsx}` و `apps/web/src/components/database/components/database-row/RowPageSections.tsx` مقصد و ویرایش را به آن متصل می‌کنند. ترجمه‌ها در `apps/web/src/@types/translations/{en,fa}.json` قرار دارند.
+- `services/agents/{server.js,worker-generation.js}` مسیر تولید و اعتبارسنجی نوع و جایگاه را پوشش می‌دهند. آزمون‌های `services/agents/{page-conversation.test.js,page-conversation.integration.test.js,worker-generation.test.js}` و `apps/web/src/components/workers/__tests__/{WorkerGrid.test.tsx,WorkerPicker.test.tsx,CustomBlockBuilder.test.tsx,CustomPageBuilder.test.tsx}` موفق بودند. آزمون گفت‌وگوی عادی یک بار با پایان مهلت روبه‌رو شد و اجرای جداگانهٔ همان آزمون موفق بود.
+- آزمون‌های `apps/web/playwright/workers/custom-block-builder-harness.tsx` و `custom-block-builder.spec.ts` برای بلوک، نما و صفحه در فارسی و انگلیسی با پاسخ آزمایشی موفق بودند. انتخاب مدل، نمایش تفکر و پیش‌نمایش هر سه، اتصال نما به پایگاه مقصد و ویرایش کد و تأیید بلوک و نما بررسی شدند.
+- ساخت وب و تصویر Agent، سلامت Agent و تطبیق عمومی ورودی وب، جاوااسکریپت، CSS، فونت و ورودی استودیو موفق بودند. صفحهٔ ورود عمومی در Chromium بدون خطای صفحه باز شد. بررسی کامل نوع‌ها با سقف پیش‌فرض حافظه پایان نیافت و بررسی محدود استاندارد با خطای داخلی Map متوقف شد. بررسی محدود فایل‌های تغییرکرده با ساده‌سازی نوع‌های ترجمه در محیط آزمایشی موفق شد. بررسی کامل نوع‌های ترجمه همچنان باقی است.
+- اجرای آزمایشی ساخت نمای سفارشی در محیط خصوصی Agent موفق بود و درخواست بدون مجوز رد شد. این بررسی داده‌ای در فضای کاری ایجاد نکرد.
+- گام بعد آزمون ساخت، ویرایش و درج با حساب واقعی مجاز و پایگاه قابل‌دسترسی است. نتیجهٔ تولید مدل و مجوزهای حساب واقعی هنوز تأیید نشده است.
+
 ## تبدیل دوطرفهٔ انتخاب و فیلدهای عدد، تیک و نشانی — ۲۰۲۶-۱۲-۲۲
 
 - تبدیل با پشتیبان میان انتخاب تکی یا چندگانه و عدد، تیک یا نشانی اضافه شد. مقدارهای ناسازگار، گزینهٔ ناشناخته و نشانی نامعتبر پیش از نوشتن رد می‌شوند. بازیابی سلول و شِما، شناسه و گزینه‌های اصلی را حفظ می‌کند. سقف بررسی ۵۰ ردیف و پشتیبان ۱ مگابایت برقرار است.
 - فایل‌های `services/workers/sdk/{managed-schema.js,managed-schema.test.js}`، `services/local-mcp/{native-managed-field-data.js,advanced-tools.test.js}`، `apps/web/src/app/worker-studio/src/managed-operations.tsx` و `apps/web/playwright/workers/worker-settings.spec.ts` تغییر کردند.
 - ۸ آزمون شِما، ۱۳ نتیجهٔ موفق تبدیل و بازیابی با دادهٔ Yjs، آزمون PostgreSQL ۱۷ مستقل و آزمون Chromium تبدیل عدد به انتخاب با API آزمایشی موفق بودند. بررسی نوع استودیو موفق شد.
 - پذیرش با Cloud واقعی و runner، وابستگی‌های بیرونی و قفل بومی ستون همچنان باقی است. تبدیل داده میان تاریخ و انتخاب به قواعد جداگانه نیاز دارد.
+
+### اصلاح نوع داده و دکمه‌های پیش‌نمایش
+
+در `RowPageSections.tsx` نوع دادهٔ تغییر ردیف مشخص شد. در `CustomPageBuilder.tsx` و `WorkerPicker.tsx` دکمهٔ پیش‌نمایش انتخاب‌شده از حالت پشتیبانی‌شدهٔ طراحی استفاده می‌کند. آزمون‌های چهار مجموعهٔ وب با ۳۵ نتیجهٔ موفق پایان یافتند. اقدام بعد انتشار اصلاح وب همراه با تصویر سازگار Agent است.

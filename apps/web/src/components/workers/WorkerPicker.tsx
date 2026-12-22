@@ -865,11 +865,11 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
         {currentPreview && previewItem && <div className='flex flex-col gap-2'>
           <div className='flex items-center gap-2'>
             <span className='text-xs text-text-secondary'>{t('workerPlatform.previewSize')}</span>
-            <Button type='button' size='sm' variant={previewSize === 'desktop' ? 'secondary' : 'ghost'}
+            <Button type='button' size='sm' variant={previewSize === 'desktop' ? 'outline' : 'ghost'}
               aria-pressed={previewSize === 'desktop'} onClick={() => setPreviewSize('desktop')}>
               {t('workerPlatform.desktop')}
             </Button>
-            <Button type='button' size='sm' variant={previewSize === 'mobile' ? 'secondary' : 'ghost'}
+            <Button type='button' size='sm' variant={previewSize === 'mobile' ? 'outline' : 'ghost'}
               aria-pressed={previewSize === 'mobile'} onClick={() => setPreviewSize('mobile')}>
               {t('workerPlatform.mobile')}
             </Button>

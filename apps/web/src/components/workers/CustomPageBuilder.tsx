@@ -464,7 +464,7 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
           </Button>
           {activePreview && <div className='flex flex-wrap gap-2'>
             {(['desktop','mobile'] as const).map(size => <Button key={size} size='sm'
-              variant={preview?.size === size ? 'secondary' : 'ghost'} aria-pressed={preview?.size === size} onClick={() => {
+              variant={preview?.size === size ? 'outline' : 'ghost'} aria-pressed={preview?.size === size} onClick={() => {
                 if (!preview) return;
                 setPreview({...preview,size}); builder?.setPreview({workspaceId,pageId,id:preview.id,size});
               }}>{t('workerPlatform.' + size)}</Button>)}
