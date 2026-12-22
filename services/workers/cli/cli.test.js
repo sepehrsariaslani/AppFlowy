@@ -150,7 +150,7 @@ test('scaffolds a custom page without overwriting an existing project',async()=>
 test('scaffolds and retries a multi-capability project with the same publication key',async()=>{
   const tmp=await mkdtemp(path.join(tmpdir(),'hambaft-project-test-')), dir=path.join(tmp,'crm');
   const id='12345678-1234-4234-8234-123456789abc', child='12345678-1234-4234-8234-123456789abd';
-  const keys=[], requests=[];
+  const keys=[], renameKeys=[], requests=[];
   const server=createServer(async(req,res)=>{
     let raw=''; for await (const chunk of req) raw+=chunk;
     const body=raw ? JSON.parse(raw) : undefined;
@@ -163,6 +163,13 @@ test('scaffolds and retries a multi-capability project with the same publication
     }
     if (req.url.endsWith('/projects/'+id+'/summary'))
       return res.end(JSON.stringify({id,version:1,capabilities:{tool:{id:child,version:1,kind:'tool'}}}));
+    if (req.url.endsWith('/projects/'+id) && req.method==='PUT') {
+      if (body.retireCapabilities) return res.end(JSON.stringify({id,version:3,capabilities:{search:{id:child,version:3,kind:'tool'}}}));
+      if (body.reactivateCapabilities) return res.end(JSON.stringify({id,version:4,capabilities:{}}));
+      renameKeys.push(body.idempotencyKey);
+      if (renameKeys.length===1) { res.statusCode=502; return res.end(JSON.stringify({error:'unavailable'})); }
+      return res.end(JSON.stringify({id,version:2,capabilities:{search:{id:child,version:2,kind:'tool'}}}));
+    }
     res.end(JSON.stringify({ok:true}));
   });
   try {
@@ -181,6 +188,32 @@ test('scaffolds and retries a multi-capability project with the same publication
     assert.deepEqual(requests.at(-1),{url:'/agent-api/w/'+id+'/workers/run/'+child,
       body:{version:1,bindings:{},input:{query:'a'}}});
     await assert.rejects(run('run',dir));
+    manifest.capabilities.search=manifest.capabilities.tool;
+    delete manifest.capabilities.tool;
+    await writeFile(path.join(dir,'manifest.json'),JSON.stringify(manifest));
+    await assert.rejects(run('deploy',dir,'--capability-renames','{"tool":"tool"}'));
+    const rename='{"tool":"search"}';
+    await assert.rejects(run('deploy',dir,'--capability-renames',rename));
+    await run('deploy',dir,'--capability-renames',rename);
+    assert.equal(renameKeys.length,2);
+    assert.equal(renameKeys[0],renameKeys[1]);
+    assert.deepEqual(requests.at(-1).body.capabilityRenames,{tool:'search'});
+    assert.equal(requests.at(-1).body.expectedVersion,1);
+    const webhook=manifest.capabilities.webhook;
+    delete manifest.capabilities.webhook;
+    await writeFile(path.join(dir,'manifest.json'),JSON.stringify(manifest));
+    await assert.rejects(run('deploy',dir,'--retire-capabilities','["webhook"]'));
+    await run('deploy',dir,'--retire-capabilities','["webhook"]','--confirm');
+    assert.deepEqual(requests.at(-1).body.retireCapabilities,['webhook']);
+    assert.equal(requests.at(-1).body.confirmRetirement,true);
+    assert.equal(requests.at(-1).body.expectedVersion,2);
+    manifest.capabilities.webhook=webhook;
+    await writeFile(path.join(dir,'manifest.json'),JSON.stringify(manifest));
+    await assert.rejects(run('deploy',dir,'--reactivate-capabilities','["webhook"]'));
+    await run('deploy',dir,'--reactivate-capabilities','["webhook"]','--confirm');
+    assert.deepEqual(requests.at(-1).body.reactivateCapabilities,['webhook']);
+    assert.equal(requests.at(-1).body.confirmReactivation,true);
+    assert.equal(requests.at(-1).body.expectedVersion,3);
   } finally { server.close(); await rm(tmp,{recursive:true,force:true}); }
 });
 

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { capabilityPackage, validateProject } from '../workers/sdk/contract.js';
+import { capabilityPackage, isName, validateProject } from '../workers/sdk/contract.js';
 import { Problem, hash, requireId } from './security.js';
 
 const invalid = () => { throw new Problem(400,'invalid_worker'); };
@@ -16,6 +16,20 @@ const version = value => {
 function projectValue(input) {
   try { return validateProject(input); } catch { return invalid(); }
 }
+function capabilityRenames(value) {
+  if (value===undefined) return {};
+  if (!value || typeof value!=='object' || Array.isArray(value) || Object.keys(value).length>8) invalid();
+  const entries=Object.entries(value).sort(([a],[b])=>a.localeCompare(b));
+  if (entries.some(([from,to])=>!isName(from) || !isName(to) || from===to) ||
+      new Set(entries.map(([,to])=>to)).size!==entries.length) invalid();
+  return Object.fromEntries(entries);
+}
+function retiredCapabilities(value,confirmed) {
+  if (value===undefined) return [];
+  if (!Array.isArray(value) || value.length>8 || value.some(key=>!isName(key)) ||
+      new Set(value).size!==value.length || value.length && confirmed!==true) invalid();
+  return [...value].sort();
+}
 
 // Each capability remains a normal worker for execution, permissions and placements.
 // The project owns their source and publishes their versions together.
@@ -28,8 +42,14 @@ export function makeWorkerProjects({ pool, policy, sharing, runner, build:buildW
     const snapshot = (await pool.query(`SELECT manifest,files,capabilities FROM hambaft_workers.project_versions
       WHERE project_id=$1 AND version=$2`,[id,number])).rows[0];
     if (!snapshot) missing();
+    const retired=requested===undefined && sourceRequired ? (await pool.query(`
+      SELECT c.key,d.id,d.current_version,d.kind FROM hambaft_workers.project_capabilities c
+      JOIN hambaft_workers.definitions d ON d.id=c.worker_id
+      WHERE c.project_id=$1 AND d.workspace_id=$2 AND NOT c.active ORDER BY c.key`,[id,p.workspace])).rows : [];
     return { id:project.id, version:number, currentVersion:project.current_version,
-      canManage:project.can_manage, isOwner:project.owner_id===p.user, ...snapshot };
+      canManage:project.can_manage, isOwner:project.owner_id===p.user, ...snapshot,
+      ...(requested===undefined && sourceRequired ? {retiredCapabilities:Object.fromEntries(retired.map(row=>
+        [row.key,{id:row.id,version:row.current_version,kind:row.kind}]))} : {}) };
   }
   async function get(p,id,requested) { return snapshot(p,id,requested); }
   async function list(p) {
@@ -44,7 +64,7 @@ export function makeWorkerProjects({ pool, policy, sharing, runner, build:buildW
   async function summary(p,id) {
     const project=await sharing.projectAccess(p,id);
     const rows=(await pool.query(`SELECT c.key,d.id,d.current_version,d.kind FROM hambaft_workers.project_capabilities c
-      JOIN hambaft_workers.definitions d ON d.id=c.worker_id WHERE c.project_id=$1 AND d.workspace_id=$2 ORDER BY c.key`,
+      JOIN hambaft_workers.definitions d ON d.id=c.worker_id WHERE c.project_id=$1 AND d.workspace_id=$2 AND c.active ORDER BY c.key`,
     [id,p.workspace])).rows;
     return {id:project.id,name:project.name,version:project.current_version,canManage:project.can_manage,
       canReadSource:project.can_read_source,capabilities:Object.fromEntries(rows.map(row=>
@@ -66,14 +86,23 @@ export function makeWorkerProjects({ pool, policy, sharing, runner, build:buildW
     const { pkg } = await compile(p,input);
     return { digest:hash(JSON.stringify(pkg)), capabilities:Object.keys(pkg.manifest.capabilities) };
   }
-  async function publish(p,input,id,hooks,restoredFrom) {
+  async function publish(p,input,id,hooks,restoredFrom,restoredCapabilities) {
     const pkg = projectValue(input);
+    const renames=capabilityRenames(input.capabilityRenames);
+    const retired=retiredCapabilities(input.retireCapabilities,input.confirmRetirement);
+    const reactivated=retiredCapabilities(input.reactivateCapabilities,input.confirmReactivation);
+    if (!id && (Object.keys(renames).length || retired.length || reactivated.length)) invalid();
+    if (retired.some(key=>Object.hasOwn(renames,key) || reactivated.includes(key)) ||
+        reactivated.some(key=>Object.hasOwn(renames,key) || Object.values(renames).includes(key))) invalid();
     if (id) {
       const project=await sharing.projectAccess(p,id);
       if (!project.can_manage) throw new Problem(403,'worker_denied');
       version(input.expectedVersion);
     } else await policy.requireCreate(p);
     const operation = { id:id ?? null, expectedVersion:input.expectedVersion ?? null, package:pkg,
+      ...(restoredFrom===undefined && Object.keys(renames).length ? {capabilityRenames:renames} : {}),
+      ...(restoredFrom===undefined && retired.length ? {retireCapabilities:retired} : {}),
+      ...(restoredFrom===undefined && reactivated.length ? {reactivateCapabilities:reactivated} : {}),
       ...(restoredFrom===undefined ? {} : {restoredFrom}) };
     // A completed retry can return before compiling every capability again.
     if (input.idempotencyKey !== undefined) {
@@ -106,17 +135,68 @@ export function makeWorkerProjects({ pool, policy, sharing, runner, build:buildW
         const current=(await client.query('SELECT manifest FROM hambaft_workers.project_versions WHERE project_id=$1 AND version=$2',
           [id,row.current_version])).rows[0];
         if (!current) conflict();
-        const oauthChanged=!isDeepStrictEqual(oauthSettings(current.manifest),oauthSettings(pkg.manifest));
-        if (oauthChanged && row.owner_id!==p.user) throw new Problem(403,'worker_denied');
-        if (oauthChanged) await oauth.invalidate(client,p.workspace,id);
         number = row.current_version + 1;
-        const rows = (await client.query(`SELECT c.key,c.worker_id,d.kind,d.current_version
+        const rows = (await client.query(`SELECT c.key,c.worker_id,c.active,d.kind,d.current_version
           FROM hambaft_workers.project_capabilities c JOIN hambaft_workers.definitions d ON d.id=c.worker_id
           WHERE c.project_id=$1`,[id])).rows;
-        existing = new Map(rows.map(row => [row.key,row]));
-        // Removing a capability could break installed components or scheduled jobs.
-        for (const [key,row] of existing) {
-          if (!Object.hasOwn(pkg.manifest.capabilities,key) || pkg.manifest.capabilities[key].kind !== row.kind) conflict();
+        const all=new Map(rows.map(child=>[child.key,child]));
+        const changes=[], oauthRenames=Object.create(null);
+        if (restoredCapabilities) {
+          const byId=new Map(rows.map(child=>[child.worker_id,child]));
+          const desired=new Set();
+          for (const [key,child] of Object.entries(restoredCapabilities)) {
+            const prior=byId.get(child.id), occupant=all.get(key);
+            if (!prior || prior.kind!==pkg.manifest.capabilities[key]?.kind ||
+                occupant && occupant.worker_id!==child.id || desired.has(child.id)) conflict();
+            desired.add(child.id);existing.set(key,prior);
+            if (prior.key!==key && prior.active) oauthRenames[prior.key]=key;
+            if (prior.key!==key || !prior.active) changes.push({child:prior,key,active:true});
+          }
+          for (const child of rows) if (child.active && !desired.has(child.worker_id))
+            changes.push({child,key:child.key,active:false});
+        } else {
+          for (const [from,to] of Object.entries(renames)) {
+            if (!all.get(from)?.active || all.has(to) || Object.hasOwn(pkg.manifest.capabilities,from) ||
+                !Object.hasOwn(pkg.manifest.capabilities,to)) conflict();
+            oauthRenames[from]=to;
+          }
+          for (const key of retired) if (!all.get(key)?.active || Object.hasOwn(pkg.manifest.capabilities,key)) conflict();
+          for (const key of reactivated) if (!all.has(key) || all.get(key).active ||
+              !Object.hasOwn(pkg.manifest.capabilities,key) || pkg.manifest.capabilities[key].kind!==all.get(key).kind) conflict();
+          for (const [key,child] of all) {
+            if (!child.active) {
+              if (reactivated.includes(key)) {
+                existing.set(key,child);changes.push({child,key,active:true});continue;
+              }
+              if (Object.hasOwn(pkg.manifest.capabilities,key)) conflict();
+              continue;
+            }
+            if (retired.includes(key)) {changes.push({child,key,active:false});continue;}
+            const next=Object.hasOwn(renames,key) ? renames[key] : key;
+            if (!Object.hasOwn(pkg.manifest.capabilities,next) || pkg.manifest.capabilities[next].kind!==child.kind) conflict();
+            existing.set(next,child);
+            if (next!==key) changes.push({child,key:next,active:true});
+          }
+        }
+        const newKeys=Object.keys(pkg.manifest.capabilities).filter(key=>
+          !all.has(key) || all.get(key).worker_id!==existing.get(key)?.worker_id);
+        if (newKeys.length) {
+          const used=(await client.query(`SELECT DISTINCT entry.key,entry.value->>'id' AS worker_id
+            FROM hambaft_workers.project_versions v CROSS JOIN LATERAL jsonb_each(v.capabilities) AS entry
+            WHERE v.project_id=$1 AND entry.key=ANY($2::text[])`,[id,newKeys])).rows;
+          if (used.some(child=>existing.get(child.key)?.worker_id!==child.worker_id)) conflict();
+        }
+        const oldOAuth=Object.fromEntries(Object.entries(oauthSettings(current.manifest))
+          .map(([key,value])=>[Object.hasOwn(oauthRenames,key) ? oauthRenames[key] : key,value]));
+        const oauthChanged=!isDeepStrictEqual(oldOAuth,oauthSettings(pkg.manifest));
+        if (oauthChanged && row.owner_id!==p.user) throw new Problem(403,'worker_denied');
+        if (oauthChanged) await oauth.invalidate(client,p.workspace,id);
+        if (changes.some(change=>change.active && !change.child.active)) await policy.requireCreate(p,client);
+        // Keep the worker identity used by placements, jobs and grants.
+        for (const {child,key,active} of changes) {
+          const updated=await client.query(`UPDATE hambaft_workers.project_capabilities SET key=$3,active=$5
+            WHERE project_id=$1 AND key=$2 AND worker_id=$4`,[id,child.key,key,child.worker_id,active]);
+          if (updated.rowCount!==1) conflict();
         }
       }
       if (!id || Object.keys(pkg.manifest.capabilities).some(key => !existing.has(key))) await policy.requireCreate(p,client);
@@ -173,7 +253,7 @@ export function makeWorkerProjects({ pool, policy, sharing, runner, build:buildW
     const sourceVersion=version(input.version);
     const saved = await snapshot(p,id,sourceVersion,false);
     return publish(p,{ manifest:saved.manifest, files:saved.files, expectedVersion:input.expectedVersion,
-      idempotencyKey:input.idempotencyKey },id,undefined,sourceVersion);
+      idempotencyKey:input.idempotencyKey },id,undefined,sourceVersion,saved.capabilities);
   }
   return { get, list, summary, build, publish, restore };
 }

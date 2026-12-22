@@ -33,6 +33,7 @@ export type PublishedCapability = { id:string; version:number; kind:string };
 export type ProjectResult = {
   id:string; version:number; manifest:ProjectManifest; files:Record<string,string>;
   capabilities:Record<string,PublishedCapability>;
+  retiredCapabilities?:Record<string,PublishedCapability>;
 };
 export type ProjectPublication = Pick<ProjectResult,'id'|'version'|'capabilities'>;
 

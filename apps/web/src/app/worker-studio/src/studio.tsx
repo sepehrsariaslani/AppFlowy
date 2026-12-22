@@ -15,6 +15,7 @@ import { browserKind, capabilitySource, editProject, projectCapabilityPackage, p
 import { ProjectCapabilitySettings } from './project-capability-settings';
 import { ManagedOperations } from './managed-operations';
 import { MemberAccess } from './member-access';
+import { SecretAccess } from './secret-access';
 import { PublishCredentials } from './publish-credentials';
 import { WorkerPublicationHistory } from './publication-history';
 import { SyncProgressList, type SyncProgress } from './sync-settings';
@@ -140,6 +141,7 @@ export function Studio({ init }: { init: StudioInit }) {
   const sectionNav = useRef<HTMLElement>(null);
   const [connectionOnly,setConnectionOnly]=useState(false);
   const [shareDirty,setShareDirty]=useState(false);
+  const [secretAccessDirty,setSecretAccessDirty]=useState(false);
   const showEditor = !connectionOnly;
 
   function goToSection(next:StudioSection) {
@@ -163,8 +165,15 @@ export function Studio({ init }: { init: StudioInit }) {
   const [projectId,setProjectId] = useState('');
   const [projectVersion,setProjectVersion] = useState(0);
   const [projectCaps,setProjectCaps] = useState<Record<string,PublishedCapability>>({});
+  const [retiredPublished,setRetiredPublished] = useState<Record<string,PublishedCapability>>({});
+  const [capabilityRenames,setCapabilityRenames] = useState<Record<string,string>>({});
+  const [retireCapabilities,setRetireCapabilities] = useState<string[]>([]);
+  const [reactivateCapabilities,setReactivateCapabilities] = useState<string[]>([]);
+  const retiredDrafts=useRef<Record<string,{key:string;capability:ProjectCapability}>>({});
   const [capability,setCapability] = useState('');
   const [newCapability,setNewCapability] = useState('');
+  const [renamingCapability,setRenamingCapability] = useState(false);
+  const [renameKey,setRenameKey] = useState('');
   const [newKind,setNewKind] = useState('tool');
   const [file,setFile] = useState('');
   const [newFile,setNewFile] = useState('');
@@ -260,7 +269,7 @@ export function Studio({ init }: { init: StudioInit }) {
   const [prompt,setPrompt] = useState('');
   const [baseline,setBaseline] = useState(() => ({ source:pretty(starter()), prompt:'' }));
   const sourceDirty = source !== baseline.source;
-  const dirty = sourceDirty || shareDirty || prompt !== baseline.prompt;
+  const dirty = sourceDirty || shareDirty || secretAccessDirty || prompt !== baseline.prompt;
   const editorSnapshot=useRef({projectId,selected,source,prompt});
   editorSnapshot.current={projectId,selected,source,prompt};
   useEffect(() => {
@@ -275,6 +284,8 @@ export function Studio({ init }: { init: StudioInit }) {
   const project = useMemo(() => projectMode ? projectManifest(source) : undefined,[source,projectMode]);
   const activeKey = project && Object.hasOwn(project.capabilities,capability) ? capability
     : Object.keys(project?.capabilities ?? {})[0] ?? '';
+  const publishedKey=Object.entries(capabilityRenames).find(([,key])=>key===activeKey)?.[0] ??
+    (Object.hasOwn(projectCaps,activeKey) ? activeKey : undefined);
   const files = useMemo(() => projectMode ? projectFiles(source) : {},[source,projectMode]);
   const activeFile = Object.hasOwn(files,file) ? file
     : project?.capabilities[activeKey]?.entry ?? Object.keys(files)[0] ?? '';
@@ -340,11 +351,11 @@ export function Studio({ init }: { init: StudioInit }) {
   },[bindings]);
   useEffect(() => {
     if (!projectMode) return;
-    const published = projectCaps[activeKey];
+    const published = publishedKey ? projectCaps[publishedKey] : undefined;
     setSelected(published?.id ?? '');
     setVersion(published?.version ?? 0);
     setKind(published?.kind ?? project?.capabilities[activeKey]?.kind ?? 'tool');
-  }, [projectMode,projectCaps,activeKey,project]);
+  }, [projectMode,projectCaps,publishedKey,activeKey,project]);
   const changeName = (name: string) => {
     if (!manifest) return;
     try {
@@ -372,8 +383,10 @@ export function Studio({ init }: { init: StudioInit }) {
     });
   };
   const addCapability = () => {
+    if (secretAccessDirty && !window.confirm(pl('memberDiscard'))) return;
     const key = newCapability.trim(), entry = key + '.ts';
-    if (!validCapabilityKey(key) || !project || Object.hasOwn(project.capabilities,key) || Object.hasOwn(files,entry)) {
+    if (!validCapabilityKey(key) || !project || Object.hasOwn(project.capabilities,key) ||
+        Object.hasOwn(projectCaps,key) || Object.hasOwn(retiredPublished,key) || Object.hasOwn(files,entry)) {
       setInvalidProjectEdit(true); return;
     }
     if (changeProject(p => {
@@ -383,6 +396,57 @@ export function Studio({ init }: { init: StudioInit }) {
       p.files[entry] = capabilitySource(newKind);
     })) { setCapability(key); setFile(''); setNewCapability(''); setAddingCapability(false); }
   };
+  const renameCapability = () => {
+    const key=renameKey.trim();
+    if (!publishedKey || !project || !validCapabilityKey(key) || Object.hasOwn(project.capabilities,key) ||
+        Object.hasOwn(projectCaps,key) && key!==publishedKey) {
+      setInvalidProjectEdit(true); return;
+    }
+    if (!changeProject(p=>{
+      p.manifest.capabilities[key]=p.manifest.capabilities[activeKey];
+      delete p.manifest.capabilities[activeKey];
+    })) return;
+    setCapabilityRenames(previous=>{
+      const next={...previous};
+      if (key===publishedKey) delete next[publishedKey]; else next[publishedKey]=key;
+      return next;
+    });
+    setCapability(key);setFile('');setRenameKey('');setRenamingCapability(false);
+  };
+  const retireCapability=()=>{
+    if (!publishedKey || !project || secretAccessDirty && !window.confirm(pl('memberDiscard')) ||
+        !window.confirm(pl('retireCapabilityNotice'))) return;
+    if (!changeProject(p=>{delete p.manifest.capabilities[activeKey];})) return;
+    retiredDrafts.current[publishedKey]={key:activeKey,capability:project.capabilities[activeKey]};
+    setRetireCapabilities(previous=>[...previous,publishedKey]);
+    setCapabilityRenames(previous=>{const next={...previous};delete next[publishedKey];return next;});
+    setCapability('');setFile('');setRenamingCapability(false);setRenameKey('');
+  };
+  const undoRetirement=(key:string)=>{
+    const draft=retiredDrafts.current[key] ?? {key,capability:projectManifest(baseline.source)?.capabilities[key]};
+    if (!draft.capability || !project || Object.hasOwn(project.capabilities,draft.key)) {
+      setInvalidProjectEdit(true);return;
+    }
+    const capability=draft.capability;
+    if (!changeProject(p=>{p.manifest.capabilities[draft.key]=capability;})) return;
+    if (draft.key!==key) setCapabilityRenames(previous=>({...previous,[key]:draft.key}));
+    delete retiredDrafts.current[key];
+    setRetireCapabilities(previous=>previous.filter(value=>value!==key));setCapability(draft.key);
+  };
+  const reactivateCapability=(key:string)=>run(async()=>{
+    if (secretAccessDirty && !window.confirm(pl('memberDiscard'))) return;
+    const retired=retiredPublished[key];
+    if (!retired || !project || Object.hasOwn(project.capabilities,key)) throw new Error();
+    const saved=await rpc('get',{id:retired.id}) as {manifest:ProjectCapability & {name:string};files:Record<string,string>};
+    if (editorSnapshot.current.projectId!==projectId || editorSnapshot.current.source!==source ||
+        saved.manifest.kind!==retired.kind || !Object.hasOwn(saved.files,saved.manifest.entry)) throw new Error();
+    const {name:_name,...capability}=saved.manifest;
+    if (!changeProject(p=>{
+      p.manifest.capabilities[key]=capability;
+      for (const [file,content] of Object.entries(saved.files)) if (!Object.hasOwn(p.files,file)) p.files[file]=content;
+    })) return;
+    setReactivateCapabilities(previous=>[...previous,key]);setCapability(key);setFile('');
+  });
   const addFile = () => {
     const name = newFile.trim();
     if (!validProjectFile(name) || Object.hasOwn(files,name)) { setInvalidProjectEdit(true); return; }
@@ -466,6 +530,8 @@ export function Studio({ init }: { init: StudioInit }) {
       ?? Object.keys(result.manifest.capabilities)[0] ?? '';
     const next = pretty({ manifest:result.manifest,files:result.files });
     setProjectMode(true); setProjectId(id); setProjectVersion(result.version); setProjectCaps(result.capabilities);
+    setRetiredPublished(result.retiredCapabilities ?? {});
+    setCapabilityRenames({});setRetireCapabilities([]);setReactivateCapabilities([]);retiredDrafts.current={};setRenamingCapability(false);setRenameKey('');
     setCapability(key); setSource(next); setBaseline({ source:next,prompt });
     setFile(''); setInvalidProjectEdit(false);
     setOutput(''); setAuthUrl(''); projectOperation.current = undefined;
@@ -478,6 +544,7 @@ export function Studio({ init }: { init: StudioInit }) {
   const newProject = () => {
     const next = pretty(projectStarter());
     setProjectMode(true); setProjectId(''); setProjectVersion(0); setProjectCaps({}); setCapability('tool');
+    setRetiredPublished({});setCapabilityRenames({});setRetireCapabilities([]);setReactivateCapabilities([]);retiredDrafts.current={};setRenamingCapability(false);setRenameKey('');
     setSelected(''); setVersion(0); setSource(next); setBaseline({ source:next,prompt });
     setFile(''); setInvalidProjectEdit(false); setAdvanced(false);
     setOutput(''); projectOperation.current = undefined;
@@ -502,7 +569,7 @@ export function Studio({ init }: { init: StudioInit }) {
     setSource(next); setBaseline({ source:next, prompt });
   };
   const load = (id: string) => {
-    if ((sourceDirty || shareDirty) && !window.confirm(l('discardDraftNotice'))) return;
+    if ((sourceDirty || shareDirty || secretAccessDirty) && !window.confirm(l('discardDraftNotice'))) return;
     void run(() => loadDefinition(id));
   };
   const initialActions=useRef({run,refresh,loadDefinition,invalidate:()=>{owner.current++;}});
@@ -526,14 +593,25 @@ export function Studio({ init }: { init: StudioInit }) {
     return () => { active = false; actions.invalidate(); };
   }, [init.workerId, initialRevision]);
   const publish = () => run(async () => {
+    if (secretAccessDirty && !window.confirm(pl('memberDiscard'))) return;
     const pkg: unknown = JSON.parse(source);
     if (projectMode) {
-      const signature = JSON.stringify({ source,projectId,projectVersion });
+      const signature = JSON.stringify({ source,projectId,projectVersion,capabilityRenames,retireCapabilities,reactivateCapabilities });
       if (projectOperation.current?.signature !== signature)
         projectOperation.current = { signature,key:crypto.randomUUID() };
       const result = await rpc('projectDeploy',{ package:pkg,...(projectId ? { id:projectId,expectedVersion:projectVersion } : {}),
+        ...(Object.keys(capabilityRenames).length ? {capabilityRenames} : {}),
+        ...(retireCapabilities.length ? {retireCapabilities,confirmRetirement:true} : {}),
+        ...(reactivateCapabilities.length ? {reactivateCapabilities,confirmReactivation:true} : {}),
         idempotencyKey:projectOperation.current.key }) as ProjectPublication;
       setProjectId(result.id); setProjectVersion(result.version); setProjectCaps(result.capabilities);
+      setRetiredPublished(previous=>{
+        const next={...previous};
+        for (const key of retireCapabilities) if (projectCaps[key]) next[key]=projectCaps[key];
+        for (const key of reactivateCapabilities) delete next[key];
+        return next;
+      });
+      setCapabilityRenames({});setRetireCapabilities([]);setReactivateCapabilities([]);retiredDrafts.current={};setRenamingCapability(false);setRenameKey('');
       setBaseline({ source,prompt }); setOutput(pretty(result)); projectOperation.current = undefined;
       await refresh(); return;
     }
@@ -542,6 +620,7 @@ export function Studio({ init }: { init: StudioInit }) {
     setOutput(pretty(result)); await refresh();
   });
   const restoreProjectVersion=async(target:number)=>{
+    if (secretAccessDirty && !window.confirm(pl('memberDiscard'))) return false;
     let restored=false;
     const preserveDraft=sourceDirty || prompt!==baseline.prompt;
 
@@ -558,9 +637,25 @@ export function Studio({ init }: { init: StudioInit }) {
       if (projectOperation.current?.signature===signature) projectOperation.current=undefined;
       if (editorSnapshot.current.projectId===projectId) {
         setProjectVersion(result.version);setProjectCaps(result.capabilities);
+        setCapabilityRenames(previous=>Object.fromEntries(Object.entries(result.capabilities).flatMap(([key,child])=>{
+          const old=Object.entries(projectCaps).find(([,value])=>value.id===child.id)?.[0];
+          const draft=old && Object.hasOwn(previous,old) ? previous[old] : old;
+          return draft && draft!==key ? [[key,draft]] : [];
+        })));
+        setRetireCapabilities(previous=>Object.entries(result.capabilities).flatMap(([key,child])=>{
+          const old=Object.entries(projectCaps).find(([,value])=>value.id===child.id)?.[0];
+          return old && previous.includes(old) ? [key] : [];
+        }));
+        retiredDrafts.current=Object.fromEntries(Object.entries(result.capabilities).flatMap(([key,child])=>{
+          const old=Object.entries(projectCaps).find(([,value])=>value.id===child.id)?.[0];
+          return old && retiredDrafts.current[old] ? [[key,retiredDrafts.current[old]]] : [];
+        }));
         const saved=await rpc('projectGet',{id:projectId}) as ProjectResult;
 
         if (editorSnapshot.current.projectId===projectId) {
+          setRetiredPublished(saved.retiredCapabilities ?? {});
+          setReactivateCapabilities(previous=>previous.filter(key=>
+            !Object.values(result.capabilities).some(child=>child.id===retiredPublished[key]?.id)));
           if (!preserveDraft && editorSnapshot.current.source===source && editorSnapshot.current.prompt===prompt)
             applyProject(projectId,saved,selected);
           else setBaseline({source:pretty({manifest:saved.manifest,files:saved.files}),prompt:baseline.prompt});
@@ -610,7 +705,7 @@ export function Studio({ init }: { init: StudioInit }) {
   const preferredSecretScope=projectMode && projectId ? 'project:'+projectId
     : selected ? 'worker:'+selected : '';
   const selectedProjectId=projectMode ? projectId : definitions.find(item=>item.id===selected)?.project_id;
-  const connectionWorker=projectMode ? projectCaps[activeKey]?.id : selected || undefined;
+  const connectionWorker=projectMode ? publishedKey ? projectCaps[publishedKey]?.id : undefined : selected || undefined;
   const connectionCapability=connectionOnly ? definitions.find(item=>item.id===selected)?.manifest as ProjectCapability | undefined
     : projectMode ? project?.capabilities[activeKey] : standalone?.manifest;
   useEffect(()=>{
@@ -694,13 +789,16 @@ export function Studio({ init }: { init: StudioInit }) {
           <Text>{pl('projectNotice')}</Text>
           {projectId && <Text>{l('version')} · {new Intl.NumberFormat(init.language).format(projectVersion)}</Text>}
           <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')}
-            label={pl('capability')} value={activeKey} onChange={v => { setCapability(v ?? ''); setFile(''); setCapabilitySettings(true); }}
+            label={pl('capability')} value={activeKey} onChange={v => {
+              if (secretAccessDirty && !window.confirm(pl('memberDiscard'))) return;
+              setCapability(v ?? ''); setFile(''); setCapabilitySettings(true);setRenamingCapability(false);setRenameKey('');
+            }}
             options={Object.keys(project?.capabilities ?? {}).map(key => ({ value:key,label:key }))} />
           {project?.capabilities[activeKey] && <>
             <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')}
-              label={l('kind')} value={project.capabilities[activeKey].kind} isDisabled={Boolean(projectCaps[activeKey])}
+              label={l('kind')} value={project.capabilities[activeKey].kind} isDisabled={Boolean(publishedKey) || reactivateCapabilities.includes(activeKey)}
               options={kinds.map(k => ({value:k,label:l(k)}))} onChange={v => {
-                if (v && !projectCaps[activeKey] && v !== project.capabilities[activeKey].kind) {
+                if (v && !publishedKey && !reactivateCapabilities.includes(activeKey) && v !== project.capabilities[activeKey].kind) {
                   const cap = project.capabilities[activeKey];
                   if (!window.confirm(pl('kindNotice'))) return;
                   changeProject(p => {
@@ -723,13 +821,36 @@ export function Studio({ init }: { init: StudioInit }) {
               onClick={() => setCapabilitySettings(value => !value)} />
             {capabilitySettings && <ProjectCapabilitySettings key={activeKey} value={project.capabilities[activeKey]}
               l={pl} platform={l} onChange={changeCapability} />}
-            {!projectCaps[activeKey] && Object.keys(project.capabilities).length > 1 &&
+            {publishedKey && (renamingCapability ? <VStack gap={2}>
+              <Text>{pl('renameCapabilityNotice')}</Text>
+              <TextInput label={pl('capabilityKey')} value={renameKey} onChange={setRenameKey} />
+              <HStack gap={2}><Button label={pl('renameCapability')} isDisabled={!renameKey.trim() || renameKey.trim()===activeKey} onClick={renameCapability} />
+                <Button label={l('cancel')} variant='secondary' onClick={()=>{
+                  setRenamingCapability(false);setRenameKey('');setInvalidProjectEdit(false);
+                }} /></HStack>
+            </VStack> : <Button variant='secondary' label={pl('renameCapability')} onClick={()=>{
+              setRenameKey(activeKey);setRenamingCapability(true);
+            }} />)}
+            {publishedKey && Object.keys(project.capabilities).length>1 &&
+              <Button variant='secondary' label={pl('retireCapability')} onClick={retireCapability} />}
+            {!publishedKey && Object.keys(project.capabilities).length > 1 &&
               <Button variant='secondary' label={pl('removeCapability')} onClick={() => {
                 if (window.confirm(pl('removeNotice')) && changeProject(p => { delete p.manifest.capabilities[activeKey]; })) {
+                  setReactivateCapabilities(previous=>previous.filter(key=>key!==activeKey));
                   setCapability(''); setFile('');
                 }
               }} />}
           </>}
+          {retireCapabilities.map(key=><HStack key={key} gap={2}>
+            <Text><bdi dir='auto'>{key}</bdi></Text>
+            <Button variant='secondary' label={pl('undoRetirement')} onClick={()=>undoRetirement(key)} />
+          </HStack>)}
+          {Object.keys(retiredPublished).filter(key=>!reactivateCapabilities.includes(key)).map(key=><HStack key={key} gap={2}>
+            <Text><bdi dir='auto'>{key}</bdi></Text>
+            <Button variant='secondary' label={pl('reactivateCapability')} isDisabled={busy || Boolean(project && Object.hasOwn(project.capabilities,key))}
+              onClick={()=>void reactivateCapability(key)} />
+          </HStack>)}
+          {!!Object.keys(retiredPublished).length && <Text>{pl('reactivateCapabilityNotice')}</Text>}
           {addingCapability ? <VStack gap={2}>
             <TextInput label={pl('capabilityKey')} value={newCapability} onChange={setNewCapability} />
             <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')}
@@ -1031,6 +1152,11 @@ export function Studio({ init }: { init: StudioInit }) {
       </VStack>}
       <ScopedSecrets key={preferredSecretScope} scopes={secretScopes} preferred={preferredSecretScope} request={rpc}
         l={key=>init.projectLabels?.[key] || init.labels[key] || key} />
+      {connectionWorker && (projectMode ? projects.find(p=>p.id===projectId)?.is_owner
+        : definitions.find(d=>d.id===selected)?.is_owner) &&
+        <SecretAccess key={connectionWorker+':'+(projectMode && publishedKey ? projectCaps[publishedKey].version : version)}
+          id={connectionWorker} version={projectMode && publishedKey ? projectCaps[publishedKey].version : version}
+          l={pl} onDirty={setSecretAccessDirty} />}
       {projectMode && projectId && projects.find(item=>item.id===projectId)?.can_manage &&
         <PublishCredentials key={projectId} id={projectId} version={projectVersion} language={init.language} request={rpc}
           onRestore={restoreProjectVersion}

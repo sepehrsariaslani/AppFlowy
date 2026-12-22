@@ -79,7 +79,10 @@ const projectLabels = [
   'publishAuditRestore','publishAuditRestoreNotice','publishAuditRestoreError','publishAuditRestored',
   'publishAuditActionPublish','publishAuditActionRestore','publishAuditActionUnknown',
   'newProject','project','capability','projectNotice','projectListError','projectConflict','entryFile',
-  'removeCapability','removeNotice','capabilityKey','newCapabilityKind','addCapability','invalidEdit',
+  'removeCapability','removeNotice','capabilityKey','renameCapability','renameCapabilityNotice',
+  'retireCapability','retireCapabilityNotice','undoRetirement','newCapabilityKind','addCapability','invalidEdit',
+  'reactivateCapability','reactivateCapabilityNotice',
+  'secretAccessTitle','secretAccessNotice','secretAccessNoMembers','secretAccessError',
   'sourceFile','sourceCode','newFile','addFile','visualEditor','advancedEditor',
   'showSettings','hideSettings','kindNotice','accessLevel','read','write','removeSetting','bindingName','addSetting',
   'settingName','origin','rateLimits','selectSetting','intervalMs','properties','propertyKey','propertyName','propertyType',
@@ -173,7 +176,10 @@ async function studioRequest(workspace: string, operation: string, value: unknow
       'DELETE',{confirm:v.confirm===true});
     case 'projectDeploy': return v.id
       ? call('projects/' + id(v.id),'PUT',{ ...(record(v.package) ? v.package : {}),
-        expectedVersion:v.expectedVersion,idempotencyKey:id(v.idempotencyKey) })
+        expectedVersion:v.expectedVersion,idempotencyKey:id(v.idempotencyKey),
+        ...(record(v.capabilityRenames) ? {capabilityRenames:v.capabilityRenames} : {}),
+        ...(Array.isArray(v.retireCapabilities) ? {retireCapabilities:v.retireCapabilities,confirmRetirement:v.confirmRetirement===true} : {}),
+        ...(Array.isArray(v.reactivateCapabilities) ? {reactivateCapabilities:v.reactivateCapabilities,confirmReactivation:v.confirmReactivation===true} : {}) })
       : call('projects','POST',{ ...(record(v.package) ? v.package : {}),idempotencyKey:id(v.idempotencyKey) });
     case 'projectRestore': return call('projects/' + id(v.id) + '/restore','POST',{
       version:v.version,expectedVersion:v.expectedVersion,idempotencyKey:id(v.idempotencyKey),
@@ -199,6 +205,14 @@ async function studioRequest(workspace: string, operation: string, value: unknow
     case 'fields': return call('catalog/database/' + id(v.id));
     case 'preview': return call('previews','POST',v);
     case 'get': return call('definitions/' + id(v.id));
+    case 'secretAccessGet':
+    case 'secretAccessSet': {
+      if (!Number.isSafeInteger(v.version) || Number(v.version)<1 || Number(v.version)>2147483647) throw new Error();
+      const path='definitions/' + id(v.id) + '/secret-access/' + String(v.version);
+      return operation==='secretAccessGet' ? call(path) : call(path,'POST',{
+        revision:v.revision,users:v.users,confirm:v.confirm===true,
+      });
+    }
     case 'deploy': return v.id ? call('definitions/' + id(v.id),'PUT',{ ...(record(v.package) ? v.package : {}), expectedVersion:v.expectedVersion })
       : call('definitions','POST',v.package);
     case 'share': return call('definitions/' + id(v.id) + '/share','POST',{ shared:v.shared });

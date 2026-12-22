@@ -15,7 +15,8 @@ const { values, positionals } = parseArgs({ allowPositionals:true, options:{
   members:{type:'boolean'}, project:{type:'boolean'}, grants:{type:'string'},
   shared:{type:'boolean'}, private:{type:'boolean'}, bundle:{type:'boolean'}, json:{type:'boolean'}, from:{type:'string'}, to:{type:'string'},
   input:{type:'string'}, body:{type:'string'}, 'body-file':{type:'string'}, workspace:{type:'string'}, url:{type:'string'},
-  capability:{type:'string'},
+  capability:{type:'string'}, 'capability-renames':{type:'string'}, 'retire-capabilities':{type:'string'},
+  'reactivate-capabilities':{type:'string'},
   bindings:{type:'string'}, binding:{type:'string'}, database:{type:'string'}, job:{type:'string'}, delivery:{type:'string'},
   parent:{type:'string'}, view:{type:'string'}, renames:{type:'string'}, adopt:{type:'string'}, 'type-changes':{type:'string'},
   'remove-fields':{type:'string'}, 'backup-field-data':{type:'boolean'}, 'backup-type-data':{type:'boolean'}, backup:{type:'string'}, 'plan-file':{type:'string'},
@@ -392,8 +393,33 @@ async function main() {
         !/^hbf_ci_[A-Za-z0-9_-]{43}$/.test(process.env.HAMBAFT_PUBLISH_TOKEN ?? ''))) throw cliError('publishCredential');
     if (pkg.manifest.schemaVersion===2) {
       if (meta.id && meta.type!=='project') throw cliError('projectType');
+      let capabilityRenames;
+      if (values['capability-renames']!==undefined) {
+        try { capabilityRenames=JSON.parse(values['capability-renames']); } catch { throw cliError('projectRenames'); }
+        if (!id || !Number.isSafeInteger(version) || version<1 || !capabilityRenames ||
+            typeof capabilityRenames!=='object' || Array.isArray(capabilityRenames) ||
+            !Object.keys(capabilityRenames).length || Object.keys(capabilityRenames).length>8 ||
+            Object.entries(capabilityRenames).some(([from,to])=>!isName(from) || !isName(to) || from===to) ||
+            new Set(Object.values(capabilityRenames)).size!==Object.keys(capabilityRenames).length) throw cliError('projectRenames');
+      }
+      const capabilityList=(option,error)=>{
+        if (values[option]===undefined) return undefined;
+        let list;
+        try { list=JSON.parse(values[option]); } catch { throw cliError(error); }
+        if (!id || !Number.isSafeInteger(version) || version<1 || !values.confirm ||
+            !Array.isArray(list) || !list.length || list.length>8 ||
+            list.some(key=>!isName(key) || capabilityRenames && Object.hasOwn(capabilityRenames,key)) ||
+            new Set(list).size!==list.length) throw cliError(error);
+        return list.sort();
+      };
+      const retireCapabilities=capabilityList('retire-capabilities','projectRetirement');
+      const reactivateCapabilities=capabilityList('reactivate-capabilities','projectReactivation');
+      if (retireCapabilities?.some(key=>reactivateCapabilities?.includes(key)) ||
+          reactivateCapabilities?.some(key=>Object.values(capabilityRenames ?? {}).includes(key))) throw cliError('projectReactivation');
       const pendingPath=path.join(dir,'.hambaft-pending.json');
-      const signature=createHash('sha256').update(JSON.stringify({id:id ?? null,version:version || null,pkg})).digest('hex');
+      const signature=createHash('sha256').update(JSON.stringify({id:id ?? null,version:version || null,pkg,
+        ...(capabilityRenames ? {capabilityRenames} : {}),...(retireCapabilities ? {retireCapabilities} : {}),
+        ...(reactivateCapabilities ? {reactivateCapabilities} : {})})).digest('hex');
       let pending;
       try { pending=JSON.parse(await readFile(pendingPath,'utf8')); }
       catch (error) { if (error.code!=='ENOENT') throw error; }
@@ -402,13 +428,19 @@ async function main() {
         pending={signature,key:randomUUID()};
         await writeFile(pendingPath,pretty(pending) + '\n',{flag:'wx',mode:0o600});
       }
-      const body={...pkg,...(id ? {expectedVersion:version} : {}),idempotencyKey:pending.key};
+      const body={...pkg,...(id ? {expectedVersion:version} : {}),
+        ...(capabilityRenames ? {capabilityRenames} : {}),
+        ...(retireCapabilities ? {retireCapabilities,confirmRetirement:true} : {}),
+        ...(reactivateCapabilities ? {reactivateCapabilities,confirmReactivation:true} : {}),idempotencyKey:pending.key};
       const result=publishOnly ? await api.publish(id,body) :
         await api('projects' + (id ? '/' + id : ''),id ? 'PUT' : 'POST',body);
       await writeFile(path.join(dir,'.hambaft.json'),pretty({...result,type:'project'}) + '\n');
       await rm(pendingPath);
       return print(result);
     }
+    if (values['capability-renames']!==undefined) throw cliError('projectRenames');
+    if (values['retire-capabilities']!==undefined) throw cliError('projectRetirement');
+    if (values['reactivate-capabilities']!==undefined) throw cliError('projectReactivation');
     if (meta.type==='project') throw cliError('projectType');
     const result=await api('definitions' + (id ? '/' + id : ''),id ? 'PUT' : 'POST',
       {...pkg,...(id ? {expectedVersion:version} : {})});

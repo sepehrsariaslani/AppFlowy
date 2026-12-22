@@ -209,6 +209,8 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
         files:{ 'index.ts':'export default async function run() { return 1; }' },
       };
     }
+    if (/^workers\/definitions\/[^/]+\/secret-access\/[0-9]+$/.test(path))
+      body={revision:'test-revision',names:[],members:[],grants:[]};
     if (managedFixture && path==='workers/definitions/'+syncId)
       body={id:syncId,version:1,canManage:true,projectId,manifest:managedCapability,files:{'sync.ts':'export default () => null;'}};
     if (path==='workers/oauth/connections') body=connected ? ['example'] : [];
@@ -482,6 +484,77 @@ test('publishes a project and runs the selected named capability', async ({ page
   await frame.getByRole('button', {name:'Run',exact:true}).click();
   await expect.poll(() => projectRequests.length).toBe(2);
   expect(projectRequests[1]).toMatchObject({path:'workers/run/' + webhookId,body:{version:1}});
+});
+
+test('renames, retires and reactivates a published project capability',async({page})=>{
+  test.setTimeout(300000);
+  const updates:Record<string,unknown>[]=[];
+  await openSettings(page,'en','light');
+  await page.route('**/agent-api/**/workers/projects/'+projectId,async route=>{
+    if (route.request().method()!=='PUT') return route.fallback();
+    const body=route.request().postDataJSON() as Record<string,unknown>;
+    updates.push(body);
+    const version=updates.length+1;
+    const capabilities=version===2
+      ? {search:{id:toolId,version:2,kind:'tool'},webhook:{id:webhookId,version:2,kind:'webhook'}}
+      : version===3 ? {search:{id:toolId,version:3,kind:'tool'}}
+      : {search:{id:toolId,version:4,kind:'tool'},webhook:{id:webhookId,version:3,kind:'webhook'}};
+    await route.fulfill({json:{id:projectId,version,capabilities}});
+  });
+  await page.route('**/agent-api/**/workers/definitions/'+webhookId,route=>route.fulfill({json:{
+    id:webhookId,version:2,manifest:{name:'CRM · webhook',kind:'webhook',entry:'webhook.ts',
+      webhook:{ratePerMinute:60,retrySafe:false},secrets:[]},files:{'webhook.ts':'export default () => null;'},
+  }}));
+  page.on('dialog',dialog=>void dialog.accept());
+  await page.getByRole('button',{name:'Create worker'}).click({timeout:240000});
+  const frame=page.frameLocator('iframe[title="Worker Studio"]:visible');
+  await frame.getByRole('combobox',{name:'Component'}).click();
+  await frame.getByRole('option',{name:'New worker project'}).click();
+  await frame.getByRole('textbox',{name:'Worker name'}).fill('CRM');
+  await frame.getByRole('button',{name:'Publish version'}).click();
+  await frame.getByRole('button',{name:'Rename published capability'}).click();
+  await frame.getByRole('textbox',{name:'Capability name'}).fill('search');
+  await frame.getByRole('button',{name:'Rename published capability'}).click();
+  await frame.getByRole('button',{name:'Publish version'}).click();
+  await expect.poll(()=>updates.length).toBe(1);
+  expect(updates[0]).toMatchObject({expectedVersion:1,capabilityRenames:{tool:'search'}});
+  await frame.getByRole('combobox',{name:'Capability'}).click();
+  await frame.getByRole('option',{name:'webhook'}).click();
+  await frame.getByRole('button',{name:'Retire published capability'}).click();
+  await frame.getByRole('button',{name:'Publish version'}).click();
+  await expect.poll(()=>updates.length).toBe(2);
+  expect(updates[1]).toMatchObject({expectedVersion:2,retireCapabilities:['webhook'],confirmRetirement:true});
+  await frame.getByRole('button',{name:'Reactivate capability'}).click();
+  await frame.getByRole('button',{name:'Publish version'}).click();
+  await expect.poll(()=>updates.length).toBe(3);
+  expect(updates[2]).toMatchObject({expectedVersion:3,reactivateCapabilities:['webhook'],confirmReactivation:true});
+});
+
+for (const locale of ['en','fa'] as const) test('grants versioned secret access in '+locale,async({page})=>{
+  test.setTimeout(300000);
+  const fa=locale==='fa', member='77777777-7777-4777-8777-777777777777';
+  const writes:unknown[]=[];
+  await openSettings(page,locale,fa ? 'dark' : 'light');
+  await page.route('**/agent-api/**/workers/definitions/'+workerId+'/secret-access/2',async route=>{
+    if (route.request().method()==='POST') {
+      writes.push(route.request().postDataJSON());
+      return route.fulfill({json:{revision:'updated'}});
+    }
+    return route.fulfill({json:{revision:'initial',names:['apiKey'],members:[{id:member,name:'Ada'}],grants:[]}});
+  });
+  await page.getByRole('button',{name:fa ? 'تنظیمات Alpha' : 'Settings for Alpha'}).click({timeout:240000});
+  const frame=page.frameLocator(fa ? 'iframe[title="استودیوی ورکر"]:visible' : 'iframe[title="Worker Studio"]:visible');
+  await frame.getByRole('link',{name:fa ? 'اتصالات' : 'Connections'}).click();
+  const selector=frame.getByRole('button',{name:fa ? 'دسترسی به رازهای این نسخه' : 'Secret access for this version'});
+  await selector.click();
+  await frame.getByRole('option',{name:'Ada'}).click();
+  await frame.getByRole('button',{name:fa ? 'ذخیرهٔ دسترسی' : 'Save access'}).last().click();
+  await frame.getByRole('button',{name:fa ? 'انصراف' : 'Cancel',exact:true}).click();
+  expect(writes).toHaveLength(0);
+  await frame.getByRole('button',{name:fa ? 'ذخیرهٔ دسترسی' : 'Save access'}).last().click();
+  await frame.getByRole('button',{name:fa ? 'ذخیرهٔ دسترسی' : 'Save access'}).last().click();
+  await expect.poll(()=>writes.length).toBe(1);
+  expect(writes[0]).toEqual({revision:'initial',users:[member],confirm:true});
 });
 
 for (const locale of ['en','fa'] as const) test('explains unavailable worker builds and preserves the draft in '+locale,async({page})=>{

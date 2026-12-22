@@ -47,14 +47,26 @@ function fixture() {
     }
     if (sql.startsWith('SELECT c.key,c.worker_id')) return result([...state.children.values()]
       .filter(row=>row.project_id===a));
+    if (sql.startsWith("SELECT DISTINCT entry.key,entry.value->>'id'")) return result([...state.snapshots]
+      .filter(([key])=>key.startsWith(a+':'))
+      .flatMap(([,snapshot])=>Object.entries(snapshot.capabilities)
+        .filter(([key])=>b.includes(key)).map(([key,value])=>({key,worker_id:value.id}))));
+    if (sql.startsWith('SELECT c.key,d.id,d.current_version,d.kind')) return result([...state.children.values()]
+      .filter(row=>row.project_id===a && (sql.includes('NOT c.active') ? !row.active : row.active))
+      .map(row=>({...row,id:row.worker_id})));
     if (sql.startsWith('INSERT INTO hambaft_workers.projects(')) {
       state.projects.set(a,{id:a,workspace_id:b,owner_id:c,name:d,current_version:e}); return result([]);
     }
     if (sql.startsWith('INSERT INTO hambaft_workers.definitions(')) {
-      state.children.set(a,{worker_id:a,kind:e,current_version:1,versions:new Map()}); return result([]);
+      state.children.set(a,{worker_id:a,kind:e,current_version:1,active:true,versions:new Map()}); return result([]);
     }
     if (sql.startsWith('INSERT INTO hambaft_workers.project_capabilities')) {
       Object.assign(state.children.get(c),{project_id:a,key:b}); return result([]);
+    }
+    if (sql.startsWith('UPDATE hambaft_workers.project_capabilities')) {
+      const child=state.children.get(d);
+      if (!child || child.project_id!==a || child.key!==b) return result([]);
+      child.key=c;child.active=e;return {rows:[],rowCount:1};
     }
     if (sql.startsWith('SELECT MAX(version)')) {
       return result([{version:Math.max(...state.children.get(a).versions.keys())}]);
@@ -111,13 +123,17 @@ test('publishes capabilities together, preserves IDs and restores compatible ver
   assert.equal(second.capabilities.lookup.version,2);
   assert.equal(f.state.events.length,2);
   await assert.rejects(f.service.publish(owner,{...next,expectedVersion:1},first.id),{code:'worker_conflict'});
-  await assert.rejects(f.service.restore(owner,first.id,{version:1,expectedVersion:2}),{code:'worker_conflict'});
-  const restore={version:2,expectedVersion:2,idempotencyKey:'restore'};
+  const older=await f.service.restore(owner,first.id,{version:1,expectedVersion:2});
+  assert.equal(older.version,3);
+  assert.equal(f.state.children.get(second.capabilities.page.id).active,false);
+  const restore={version:2,expectedVersion:3,idempotencyKey:'restore'};
   const restored=await f.service.restore(owner,first.id,restore);
-  assert.equal(restored.version,3);
-  assert.deepEqual(f.state.events[2].slice(7),['restore',2]);
+  assert.equal(restored.version,4);
+  assert.equal(restored.capabilities.page.id,second.capabilities.page.id);
+  assert.equal(f.state.children.get(second.capabilities.page.id).active,true);
+  assert.deepEqual(f.state.events[3].slice(7),['restore',2]);
   assert.deepEqual(await f.service.restore(owner,first.id,restore),restored);
-  assert.equal(f.state.events.length,3);
+  assert.equal(f.state.events.length,4);
   await assert.rejects(f.service.restore(owner,first.id,{...restore,version:3}),/key conflict/);
   assert.equal((await f.service.get(owner,first.id,1)).manifest.name,'CRM');
 });
@@ -137,4 +153,68 @@ test('rejects permission changes, type changes and partial writes',async()=>{
   f.allow(false);
   await assert.rejects(f.service.publish(owner,{...added,expectedVersion:1},first.id),/denied/);
   assert.equal((await f.service.get(owner,first.id)).version,1);
+});
+
+test('renames published capabilities without changing worker identities and restores the old names',async()=>{
+  const f=fixture(), first=await f.service.publish(owner,pkg());
+  const next=pkg();
+  next.manifest.capabilities.search=next.manifest.capabilities.lookup;
+  delete next.manifest.capabilities.lookup;
+  const input={...next,expectedVersion:1,capabilityRenames:{lookup:'search'},idempotencyKey:'rename'};
+  f.allow(false);
+  const renamed=await f.service.publish(owner,input,first.id);
+  assert.equal(renamed.capabilities.search.id,first.capabilities.lookup.id);
+  assert.equal(renamed.capabilities.search.version,2);
+  assert.deepEqual(await f.service.publish(owner,input,first.id),renamed);
+  await assert.rejects(f.service.publish(owner,{...input,capabilityRenames:{lookup:'other'}},first.id),/key conflict/);
+  const reused=structuredClone(next);
+  reused.manifest.capabilities.lookup={kind:'tool',entry:'lookup.ts'};
+  await assert.rejects(f.service.publish(owner,{...reused,expectedVersion:2},first.id),{code:'worker_conflict'});
+  const restore={version:1,expectedVersion:2,idempotencyKey:'restore-rename'};
+  const restored=await f.service.restore(owner,first.id,restore);
+  assert.equal(restored.capabilities.lookup.id,first.capabilities.lookup.id);
+  assert.deepEqual(await f.service.restore(owner,first.id,restore),restored);
+  assert.equal(f.state.events.length,3);
+});
+
+test('rejects ambiguous, missing and incompatible capability renames without partial writes',async()=>{
+  const f=fixture(), first=await f.service.publish(owner,pkg());
+  const next=pkg();
+  next.manifest.capabilities.search={kind:'sync',entry:'lookup.ts'};
+  delete next.manifest.capabilities.lookup;
+  for (const capabilityRenames of [{lookup:'search'},{missing:'search'},{lookup:'events'},
+    {lookup:'search',events:'search'},null,[],{lookup:'lookup'}]) {
+    await assert.rejects(f.service.publish(owner,{...next,expectedVersion:1,capabilityRenames},first.id));
+    assert.equal(f.state.children.get(first.capabilities.lookup.id).key,'lookup');
+    assert.equal((await f.service.get(owner,first.id)).version,1);
+  }
+});
+
+test('retires only confirmed capabilities and restores their original identities',async()=>{
+  const f=fixture(), first=await f.service.publish(owner,pkg()), next=pkg();
+  delete next.manifest.capabilities.events;
+  await assert.rejects(f.service.publish(owner,{...next,expectedVersion:1},first.id),{code:'worker_conflict'});
+  await assert.rejects(f.service.publish(owner,{...next,expectedVersion:1,retireCapabilities:['events']},first.id),
+    {code:'invalid_worker'});
+  const input={...next,expectedVersion:1,retireCapabilities:['events'],confirmRetirement:true,idempotencyKey:'retire'};
+  f.allow(false);
+  const retired=await f.service.publish(owner,input,first.id);
+  assert.equal(f.state.children.get(first.capabilities.events.id).active,false);
+  assert.equal(retired.capabilities.events,undefined);
+  assert.deepEqual(await f.service.publish(owner,input,first.id),retired);
+  await assert.rejects(f.service.restore(owner,first.id,{version:1,expectedVersion:2}),/denied/);
+  assert.equal(f.state.children.get(first.capabilities.events.id).active,false);
+  f.allow(true);
+  assert.equal((await f.service.get(owner,first.id)).retiredCapabilities.events.id,first.capabilities.events.id);
+  await assert.rejects(f.service.publish(owner,{...pkg(),expectedVersion:2},first.id),{code:'worker_conflict'});
+  await assert.rejects(f.service.publish(owner,{...pkg(),expectedVersion:2,reactivateCapabilities:['events']},first.id),
+    {code:'invalid_worker'});
+  const reactivated=await f.service.publish(owner,{...pkg(),expectedVersion:2,
+    reactivateCapabilities:['events'],confirmReactivation:true},first.id);
+  assert.equal(reactivated.capabilities.events.id,first.capabilities.events.id);
+  assert.equal(f.state.children.get(first.capabilities.events.id).active,true);
+  await f.service.publish(owner,{...input,expectedVersion:3,idempotencyKey:'retire-again'},first.id);
+  const restored=await f.service.restore(owner,first.id,{version:1,expectedVersion:4});
+  assert.equal(restored.capabilities.events.id,first.capabilities.events.id);
+  assert.equal(f.state.children.get(first.capabilities.events.id).active,true);
 });

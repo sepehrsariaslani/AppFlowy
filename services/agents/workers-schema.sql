@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS hambaft_workers.project_capabilities (
   key text NOT NULL, worker_id uuid NOT NULL UNIQUE REFERENCES hambaft_workers.definitions(id),
   PRIMARY KEY(project_id,key)
 );
+ALTER TABLE hambaft_workers.project_capabilities ADD COLUMN IF NOT EXISTS active boolean NOT NULL DEFAULT true;
 CREATE TABLE IF NOT EXISTS hambaft_workers.project_versions (
   project_id uuid NOT NULL REFERENCES hambaft_workers.projects(id) ON DELETE CASCADE,
   version integer NOT NULL, manifest jsonb NOT NULL, files jsonb NOT NULL,
@@ -191,6 +192,12 @@ BEGIN
 END $$;
 ALTER TABLE hambaft_workers.definitions ADD COLUMN IF NOT EXISTS share_revision bigint NOT NULL DEFAULT 0;
 ALTER TABLE hambaft_workers.projects ADD COLUMN IF NOT EXISTS share_revision bigint NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS hambaft_workers.worker_secret_access (
+  worker_id uuid NOT NULL, version integer NOT NULL, user_id uuid NOT NULL,
+  share_revision bigint NOT NULL, granted_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(worker_id,version,user_id),
+  FOREIGN KEY(worker_id,version) REFERENCES hambaft_workers.versions(worker_id,version) ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS hambaft_workers.worker_member_grants (
   worker_id uuid NOT NULL REFERENCES hambaft_workers.definitions(id) ON DELETE CASCADE,
   user_id uuid NOT NULL, level text NOT NULL CHECK (level IN ('connect','manage')),

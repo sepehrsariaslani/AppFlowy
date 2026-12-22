@@ -7997,3 +7997,33 @@ flutter build macos --debug
 - وب و Agent نسخهٔ `bbe3f26dcafc` روی https://app.hambaft.ir فعال شدند. نسخهٔ قبلی برای بازگشت حفظ شد. پشتیبان تنظیمات و داده در `/root/.local/state/hambaft/release-bbe3f26dcafc/backup` است. مهاجرت لازم نبود.
 - ساخت وب و تصویر، تطبیق ۱۱ فایل استودیو، ۸ فایل مرورگر فایل و ۲۴ فایل ویرایشگر چاپ موفق بود. ورودی‌ها، جاوااسکریپت، CSS و فونت عمومی با خروجی انتشار در حالت فشرده و معمولی تطبیق داشتند. سه نشست Chromium ورود را بدون خطای صفحه نمایش دادند. Agent در داخل پاسخ ۲۰۰ داد و درخواست عمومی بدون نشست با ۴۰۱ رد شد.
 - آزمون ساخت مؤلفه با حساب واقعی و پذیرش Cloud و runner باقی است. گام بعد توسعهٔ چرخهٔ قابلیت‌های پروژه با حفظ شناسه و بررسی وابستگی‌های نصب و زمان‌بندی است.
+
+## چرخهٔ قابلیت پروژه و دسترسی محدود به راز — ۲۰۲۶-۱۲-۲۲
+
+- تغییر نام، بازنشستگی و فعال‌سازی دوبارهٔ قابلیت منتشرشده با تأیید صریح و حفظ شناسه پیاده شد. نصب و زمان‌بندی موجود نسخهٔ قبلی را نگه می‌دارند. اجرای دستی و نصب یا زمان‌بندی جدید برای قابلیت بازنشسته بسته است. نام تاریخی با شناسهٔ دیگری دوباره استفاده نمی‌شود. بازگردانی پروژه شناسه‌ها را حفظ می‌کند.
+- مالک می‌تواند برای نسخهٔ مشخص، اجرای رازهای اعلام‌شده را به اعضای مشخصِ دارای دسترسی به ورکر یا پروژه بدهد. مقدار راز در رابط اعضا نمایش داده نمی‌شود. تغییر اشتراک، حذف راز و از دست رفتن عضویت دسترسی را باطل می‌کند. چرخش راز بلافاصله اعمال می‌شود. کد و خروجی باید پیش از اعطای دسترسی بررسی شوند.
+- فایل‌های تغییرکرده
+```text
+apps/web/playwright/workers/worker-settings.spec.ts
+apps/web/src/@types/translations/en.json
+apps/web/src/@types/translations/fa.json
+apps/web/src/app/worker-studio/src/project-editor.ts
+apps/web/src/app/worker-studio/src/secret-access.tsx
+apps/web/src/app/worker-studio/src/studio.tsx
+apps/web/src/components/workers/WorkerStudioDialog.tsx
+services/agents/worker-agent-tools.js
+services/agents/worker-projects.js
+services/agents/worker-projects.test.js
+services/agents/worker-publication-history.pg.test.js
+services/agents/worker-secret-access.js
+services/agents/worker-secret-access.pg.test.js
+services/agents/worker-secrets.js
+services/agents/worker-sync-jobs.js
+services/agents/workers-schema.sql
+services/agents/workers.js
+services/workers/cli/cli.test.js
+services/workers/cli/index.js
+services/workers/cli/messages.js
+```
+- آزمون واحد پروژه و CLI، بررسی نوع استودیو و آزمون‌های PostgreSQL ۱۷ مستقل برای تاریخچه، راز، همگام‌سازی و ابزار موفق شدند. آزمون Chromium چرخهٔ قابلیت و آزمون دسترسی به راز در فارسی و انگلیسی با API آزمایشی موفق شدند. بیلد و انتشار برای پایان مجموعه نگه داشته شد.
+- مهاجرت افزایشی برای ستون وضعیت قابلیت و جدول مجوز راز پیش از اجرای Agent جدید لازم است. پذیرش با Cloud، runner و حساب واقعی باقی است. گام بعد بررسی فرادادهٔ صفحه در همگام‌سازی و امکان اشتراک نگاشت میان همگام‌سازی‌هاست. محدودیت‌های قفل بومی و وابستگی بیرونی همچنان برقرارند.

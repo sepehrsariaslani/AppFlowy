@@ -144,6 +144,74 @@ test('standalone publications and restores record authorized, idempotent history
     {code:'23503'});
     await assert.rejects(call(owner,projectPath,'GET',{before:'2147483648'}),{code:'invalid_worker'});
     await assert.rejects(call(viewer,projectPath,'GET',{before:projectPage.nextCursor}));
+    const renamedProject=await call(owner,['projects'],'POST',{
+      manifest:{schemaVersion:2,name:'Rename',capabilities:{lookup:{kind:'tool',entry:'index.ts'}}},files,
+    });
+    const renamedPath=['projects',renamedProject.id];
+    const renameInput={
+      manifest:{schemaVersion:2,name:'Rename',capabilities:{search:{kind:'tool',entry:'index.ts'}}},files,
+      expectedVersion:1,capabilityRenames:{lookup:'search'},idempotencyKey:randomUUID(),
+    };
+    await assert.rejects(call(viewer,renamedPath,'PUT',renameInput));
+    const renamed=await call(owner,renamedPath,'PUT',renameInput);
+    assert.equal(renamed.capabilities.search.id,renamedProject.capabilities.lookup.id);
+    assert.deepEqual(await call(owner,renamedPath,'PUT',renameInput),renamed);
+    assert.equal((await pool.query('SELECT key FROM hambaft_workers.project_capabilities WHERE project_id=$1',
+      [renamedProject.id])).rows[0].key,'search');
+    await assert.rejects(call(owner,renamedPath,'PUT',{...renameInput,expectedVersion:2,idempotencyKey:randomUUID(),
+      capabilityRenames:{},manifest:{...renameInput.manifest,capabilities:{
+        ...renameInput.manifest.capabilities,lookup:{kind:'tool',entry:'index.ts'},
+      }}}),{code:'worker_conflict'});
+    const undoRename={version:1,expectedVersion:2,idempotencyKey:randomUUID()};
+    const restoredName=await call(owner,[...renamedPath,'restore'],'POST',undoRename);
+    assert.equal(restoredName.capabilities.lookup.id,renamedProject.capabilities.lookup.id);
+    assert.deepEqual(await call(owner,[...renamedPath,'restore'],'POST',undoRename),restoredName);
+    const lifecycleManifest={schemaVersion:2,name:'Lifecycle',capabilities:{
+      lookup:{kind:'tool',entry:'index.ts'},events:{kind:'webhook',entry:'index.ts'},
+      block:{kind:'customBlock',entry:'index.ts'},
+    }};
+    const lifecycle=await call(owner,['projects'],'POST',{manifest:lifecycleManifest,files});
+    const jobId=randomUUID(),instanceId=randomUUID(),targetId=randomUUID();
+    await pool.query(`INSERT INTO hambaft_workers.jobs
+      (id,workspace_id,user_id,principal,worker_id,version,bindings,input,interval_seconds,next_at,enabled,kind)
+      VALUES($1,$2,$3,$4,$5,1,'{}','{}',60,now(),true,'webhook')`,
+    [jobId,owner.workspace,owner.user,owner,lifecycle.capabilities.events.id]);
+    await pool.query(`INSERT INTO hambaft_workers.instances
+      (id,workspace_id,owner_id,worker_id,version,target_type,target_id,bindings)
+      VALUES($1,$2,$3,$4,1,'page',$5,'{}')`,
+    [instanceId,owner.workspace,owner.user,lifecycle.capabilities.block.id,targetId]);
+    const lifecyclePath=['projects',lifecycle.id];
+    const retire={manifest:{...lifecycleManifest,capabilities:{lookup:lifecycleManifest.capabilities.lookup}},files,
+      expectedVersion:1,retireCapabilities:['events','block'],confirmRetirement:true,idempotencyKey:randomUUID()};
+    await assert.rejects(call(owner,lifecyclePath,'PUT',{...retire,confirmRetirement:false}),{code:'invalid_worker'});
+    const retired=await call(owner,lifecyclePath,'PUT',retire);
+    assert.deepEqual(Object.keys(retired.capabilities),['lookup']);
+    assert.deepEqual(await call(owner,lifecyclePath,'PUT',retire),retired);
+    const listed=await call(owner,['definitions'],'GET');
+    assert.ok(!listed.some(item=>[lifecycle.capabilities.events.id,lifecycle.capabilities.block.id].includes(item.id)));
+    await assert.rejects(call(owner,['run',lifecycle.capabilities.events.id],'POST',{}),{code:'worker_denied'});
+    await assert.rejects(call(owner,['jobs'],'POST',{
+      workerId:lifecycle.capabilities.events.id,kind:'webhook',consent:true,
+    }),{code:'worker_denied'});
+    await assert.rejects(call(owner,['instances'],'POST',{workerId:lifecycle.capabilities.block.id}),
+      {code:'worker_denied'});
+    assert.deepEqual((await pool.query('SELECT worker_id,version,enabled FROM hambaft_workers.jobs WHERE id=$1',[jobId])).rows[0],
+      {worker_id:lifecycle.capabilities.events.id,version:1,enabled:true});
+    assert.deepEqual((await pool.query('SELECT worker_id,version FROM hambaft_workers.instances WHERE id=$1',[instanceId])).rows[0],
+      {worker_id:lifecycle.capabilities.block.id,version:1});
+    const retiredMetadata=await call(owner,lifecyclePath,'GET');
+    assert.equal(retiredMetadata.retiredCapabilities.events.id,lifecycle.capabilities.events.id);
+    await assert.rejects(call(owner,lifecyclePath,'PUT',{manifest:lifecycleManifest,files,expectedVersion:2}),
+      {code:'worker_conflict'});
+    const reactivation={manifest:lifecycleManifest,files,expectedVersion:2,
+      reactivateCapabilities:['events','block'],confirmReactivation:true,idempotencyKey:randomUUID()};
+    const reactivated=await call(owner,lifecyclePath,'PUT',reactivation);
+    assert.equal(reactivated.capabilities.events.id,lifecycle.capabilities.events.id);
+    assert.deepEqual(await call(owner,lifecyclePath,'PUT',reactivation),reactivated);
+    await call(owner,lifecyclePath,'PUT',{...retire,expectedVersion:3,idempotencyKey:randomUUID()});
+    const revived=await call(owner,[...lifecyclePath,'restore'],'POST',{version:1,expectedVersion:4,idempotencyKey:randomUUID()});
+    assert.equal(revived.capabilities.events.id,lifecycle.capabilities.events.id);
+    assert.equal(revived.capabilities.block.id,lifecycle.capabilities.block.id);
     await pool.query(`INSERT INTO hambaft_workers.workspace_policy(workspace_id,enabled,updated_by)
       VALUES($1,false,$2)`,[owner.workspace,owner.user]);
     assert.equal((await call(owner,[...path,'publications'],'GET',{page:'1'})).events.length,50);

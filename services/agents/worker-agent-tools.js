@@ -7,7 +7,7 @@ export const isWorkerToolName=name=>typeof name==='string' && /^worker_[0-9a-f]{
 
 export function workerToolDefinition(row,user) {
   if (!uuid(row.id) || row.kind!=='tool' || !row.manifest?.tool ||
-      row.owner_id!==user && (!row.member_level || row.manifest.secrets?.length)) return null;
+      row.owner_id!==user && (!row.member_level || row.manifest.secrets?.length && !row.secret_access)) return null;
   try { validateToolDescriptor(row.manifest.tool); } catch { return null; }
   const tool=row.manifest.tool;
   return {name:workerToolName(row.id),title:tool.title,description:tool.description,

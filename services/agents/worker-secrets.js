@@ -11,7 +11,7 @@ const scopeContext=(workspace,owner,id,name)=>['worker-secret',workspace,owner,i
 
 // Existing workers keep their personal secrets until their owner explicitly migrates them.
 // New workers and projects receive an isolated scope when they are created.
-export function makeWorkerSecrets({pool,vault}) {
+export function makeWorkerSecrets({pool,vault,access}) {
   async function create(client,workspace,owner,id) {
     const result=await client.query(`INSERT INTO hambaft_workers.secret_scopes(workspace_id,owner_id,scope_id)
       VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING scope_id`,[workspace,owner,id]);
@@ -68,10 +68,27 @@ export function makeWorkerSecrets({pool,vault}) {
   }
   async function remove(p,scope,name) {
     check(p,scope); nameValue(name);
-    if (!await scoped(pool,p,scope)) migrationRequired();
-    await pool.query(`DELETE FROM hambaft_workers.scoped_secrets
-      WHERE workspace_id=$1 AND owner_id=$2 AND scope_id=$3 AND name=$4`,[p.workspace,p.user,scope.id,name]);
-    return {ok:true};
+    const client=await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const table=scope.kind==='project' ? 'projects' : 'definitions';
+      const locked=await client.query(`SELECT id FROM hambaft_workers.${table}
+        WHERE workspace_id=$1 AND owner_id=$2 AND id=$3 FOR UPDATE`,[p.workspace,p.user,scope.id]);
+      if (!locked.rowCount) missing();
+      if (!await scoped(client,p,scope)) migrationRequired();
+      await client.query(`DELETE FROM hambaft_workers.scoped_secrets
+        WHERE workspace_id=$1 AND owner_id=$2 AND scope_id=$3 AND name=$4`,[p.workspace,p.user,scope.id,name]);
+      // Recreating a removed secret must not revive an earlier delegation.
+      const workers=scope.kind==='project'
+        ? 'IN (SELECT worker_id FROM hambaft_workers.project_capabilities WHERE project_id=$3)' : '= $3';
+      await client.query(`DELETE FROM hambaft_workers.worker_secret_access g USING hambaft_workers.versions v,hambaft_workers.definitions d
+        WHERE g.worker_id=v.worker_id AND g.version=v.version AND d.id=g.worker_id
+        AND d.workspace_id=$1 AND d.owner_id=$2 AND g.worker_id ${workers}
+        AND (v.manifest->'secrets') ? $4`,[p.workspace,p.user,scope.id,name]);
+      await client.query('COMMIT');
+      return {ok:true};
+    } catch (error) {await client.query('ROLLBACK');throw error;}
+    finally {client.release();}
   }
   async function migrate(p,scope,confirm) {
     check(p,scope);
@@ -101,7 +118,11 @@ export function makeWorkerSecrets({pool,vault}) {
     finally { client.release(); }
   }
   async function read(p,def,names=def.manifest.secrets) {
-    if (def.owner_id!==p.user) denied();
+    const delegated=def.owner_id!==p.user;
+    if (delegated) {
+      if (!access || !await access.canExecute(p,def)) denied();
+      p={...p,user:def.owner_id};
+    }
     if (!Array.isArray(names) || names.some(name=>!isName(name) || !def.manifest.secrets.includes(name))) denied();
     if (!names.length) return {};
     const id=def.project_id ?? def.id;
@@ -113,8 +134,8 @@ export function makeWorkerSecrets({pool,vault}) {
       WHERE workspace_id=$1 AND owner_id=$2 AND scope_id=$3 AND name=ANY($4::text[]) AND EXISTS(SELECT 1 FROM scope)
     UNION ALL
       SELECT name,sealed,false AS scoped FROM hambaft_workers.secrets
-      WHERE workspace_id=$1 AND user_id=$2 AND name=ANY($4::text[]) AND NOT EXISTS(SELECT 1 FROM scope)`,
-    [p.workspace,p.user,id,names])).rows;
+      WHERE workspace_id=$1 AND user_id=$2 AND name=ANY($4::text[]) AND NOT $5 AND NOT EXISTS(SELECT 1 FROM scope)`,
+    [p.workspace,p.user,id,names,delegated])).rows;
     return Object.fromEntries(rows.map(row=>[row.name,vault.open(row.sealed,row.scoped
       ? scopeContext(p.workspace,p.user,id,row.name) : legacyContext(p.workspace,p.user,row.name))]));
   }
