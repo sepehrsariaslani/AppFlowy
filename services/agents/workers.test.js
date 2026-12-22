@@ -15,6 +15,7 @@ function fixture() {
   const calls=[];
   const pool={async query(sql,params) {
     calls.push([sql,params]);
+    if (sql.includes('FROM hambaft_workers.workspace_policy')) return { rows: [] };
     if (sql.includes('UPDATE hambaft_workers.runs SET call_count'))
       return {rows:params[0]===hash(token) ? [{id:'run',principal:p,worker_id:worker,version:1,bindings:{source:db}}] : []};
     if (sql.includes('FROM hambaft_workers.definitions d JOIN'))
@@ -93,6 +94,7 @@ test('each viewer must approve an instance before its bundle or calls are availa
   const instance='66666666-6666-4666-8666-666666666666';
   let approved=false;
   const pool={async query(sql) {
+    if (sql.includes('FROM hambaft_workers.workspace_policy')) return { rows: [] };
     if (sql.includes('FROM hambaft_workers.instances')) return {rows:[{id:instance,worker_id:worker,version:1,
       target_type:'database',target_id:db,bindings:{source:db}}]};
     if (sql.includes('FROM hambaft_workers.definitions d JOIN')) return {rows:[{id:worker,owner_id:p.user,
@@ -125,6 +127,7 @@ test('draft previews accept read-only access and deny database, page, and row mu
     configuration:{pages:{brief:page},properties:{}},expires_at:new Date(Date.now()+60000)};
   let savedPreview;
   const pool={async query(sql,params) {
+    if (sql.includes('FROM hambaft_workers.workspace_policy')) return { rows: [] };
     if (sql.includes('DELETE FROM hambaft_workers.previews')) return {rowCount:0,rows:[]};
     if (sql.includes('INSERT INTO hambaft_workers.previews')) {
       savedPreview={...previewRow,id:params[0]};

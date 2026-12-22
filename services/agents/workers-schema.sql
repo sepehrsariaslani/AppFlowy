@@ -89,6 +89,10 @@ CREATE TABLE IF NOT EXISTS hambaft_workers.previews (
 );
 CREATE INDEX IF NOT EXISTS worker_preview_expiry ON hambaft_workers.previews(expires_at);
 ALTER TABLE hambaft_workers.runs ADD COLUMN IF NOT EXISTS call_count integer NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS hambaft_workers.workspace_policy (
+  workspace_id uuid PRIMARY KEY, enabled boolean NOT NULL, updated_by uuid NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
 CREATE TABLE IF NOT EXISTS hambaft_workers.sync_state (
   workspace_id uuid NOT NULL, user_id uuid NOT NULL, worker_id uuid NOT NULL,
   binding text NOT NULL, database_id uuid NOT NULL, value jsonb NOT NULL,

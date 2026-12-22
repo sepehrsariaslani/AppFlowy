@@ -24,6 +24,7 @@ const adminLabels = [
   'title','description','definitions','runs','calls','byType','byStatus','shared','jobs','privateWorker','webhook','schedule',
   'nextRun','blocked','release','noJobs','previous','next','pauseTitle','pauseNotice','releaseTitle','releaseNotice',
   'confirm','actionError','loadError','accessDenied',
+  'policyTitle','policyEnabled','policyDisabled','enableWorkers','disableWorkers','enableTitle','disableTitle','enableNotice','disableNotice',
 ] as const;
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const id = (value: unknown) => {
@@ -105,6 +106,10 @@ async function studioRequest(workspace: string, operation: string, value: unknow
     case 'jobToggle': return call('jobs/' + id(v.id),'POST',{ enabled:v.enabled,consent:v.consent });
     case 'adminSummary': return call('workspace-admin');
     case 'adminJobs': return call('workspace-admin/jobs' + (v.before === undefined ? '' : '?before=' + id(v.before)));
+    case 'adminPolicy': {
+      if (typeof v.enabled !== 'boolean') throw new Error();
+      return call('workspace-admin/policy','POST',{ enabled:v.enabled,confirm:true });
+    }
     case 'adminChange': {
       if (v.action !== 'pause' && v.action !== 'release') throw new Error();
       return call('workspace-admin/jobs/' + id(v.id) + '/' + v.action,'POST',{ confirm:true });

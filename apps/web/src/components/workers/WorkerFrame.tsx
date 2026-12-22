@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { agentApi } from '@/components/app/agents/api';
+import { AgentError, agentApi } from '@/components/app/agents/api';
 import { AppOperationsContext } from '@/components/app/contexts/AppOperationsContext';
 import { Button } from '@/components/ui/button';
 
@@ -40,7 +40,10 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
   const [asset, setAsset] = useState<{ id: string; bundle: string; name: string; context: WorkerContext }>();
   const [grant, setGrant] = useState<Grant>();
   const [reload,setReload] = useState(0);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<'disabled' | 'unavailable'>();
+  const reportError = useCallback((cause?: unknown) => {
+    setError(cause instanceof AgentError && cause.code === 'worker_workspace_disabled' ? 'disabled' : 'unavailable');
+  }, []);
   const [height, setHeight] = useState(200);
   const source = useMemo(() => asset?.id === instanceId ? workerFrameDocument(asset.bundle) : '', [asset, instanceId]);
 
@@ -67,14 +70,14 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
     const current = ++generation.current;
     let active = true;
 
-    setAsset(undefined); setGrant(undefined); setError(false); setHeight(200);
+    setAsset(undefined); setGrant(undefined); setError(undefined); setHeight(200);
     if (preview) {
       void agentApi<{ bundle: string; name: string; kind: WorkerKind; context: WorkerContext }>(workspaceId, 'workers/previews/' + instanceId).then(item => {
         if (!active || current !== generation.current) return;
         if (item.kind !== kind || item.context.target.id !== targetId || item.context.placement !== placement)
           throw new Error('placement_changed');
         setAsset({ id:instanceId,...item });
-      }).catch(() => { if (active && current === generation.current) setError(true); });
+      }).catch(cause => { if (active && current === generation.current) reportError(cause); });
       return () => { active = false; channel.current?.close(); channel.current = undefined; };
     }
 
@@ -87,9 +90,9 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
 
       if (item.context.target.id !== targetId || item.context.placement !== placement) throw new Error('placement_changed');
       if (active && current === generation.current) setAsset({ id:instanceId,...item });
-    }).catch(() => { if (active && current === generation.current) setError(true); });
+    }).catch(cause => { if (active && current === generation.current) reportError(cause); });
     return () => { active = false; channel.current?.close(); channel.current = undefined; };
-  }, [workspaceId, instanceId,reload,targetId,placement,preview,kind]);
+  }, [workspaceId, instanceId,reload,targetId,placement,preview,kind,reportError]);
 
   useEffect(() => {
     if (preview || !grant?.approved) return;
@@ -98,11 +101,11 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
       void agentApi<Grant>(workspaceId,'workers/instances/' + instanceId + '/grants').then(next => {
         if (active && (next.version !== grant.version || !next.approved || next.followLatest !== grant.followLatest))
           setReload(n => n + 1);
-      },() => { if (active) setError(true); });
+      },cause => { if (active) reportError(cause); });
     },60000);
 
     return () => { active = false; clearInterval(timer); };
-  }, [workspaceId,instanceId,preview,grant]);
+  }, [workspaceId,instanceId,preview,grant,reportError]);
 
   const approve = async () => {
     const current = generation.current;
@@ -110,7 +113,7 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
     try {
       await agentApi(workspaceId,'workers/instances/' + instanceId + '/grants','POST',{confirm:true});
       if (current === generation.current) setReload(n => n + 1);
-    } catch { if (current === generation.current) setError(true); }
+    } catch (cause) { if (current === generation.current) reportError(cause); }
   };
 
   const revoke = async () => {
@@ -119,7 +122,7 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
     try {
       await agentApi(workspaceId,'workers/instances/' + instanceId + '/grants','DELETE',{});
       if (current === generation.current) setReload(n => n + 1);
-    } catch { if (current === generation.current) setError(true); }
+    } catch (cause) { if (current === generation.current) reportError(cause); }
   };
 
   const changeVersionPolicy = async () => {
@@ -128,7 +131,7 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
       await agentApi(workspaceId,'workers/instances/' + instanceId + '/version-policy','POST',
         { followLatest:!grant.followLatest,confirm:true });
       setReload(n => n + 1);
-    } catch { setError(true); }
+    } catch (cause) { reportError(cause); }
   };
 
   const connect = () => {
@@ -149,7 +152,7 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
         setHeight(Math.max(120, Math.min(1600, Math.ceil(message.height)))); return;
       }
 
-      if (message.type === 'error') { setError(true); return; }
+      if (message.type === 'error') { reportError(); return; }
 
       if (!validWorkerCall(message)) return;
       const now = Date.now();
@@ -178,7 +181,11 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
 
           if (channel.current === port) port.postMessage({ id: message.id, result:response });
         },
-        () => { if (channel.current === port) port.postMessage({ id: message.id, error: true }); }
+        cause => {
+          if (channel.current !== port) return;
+          port.postMessage({ id: message.id, error: true });
+          if (cause instanceof AgentError && cause.code === 'worker_workspace_disabled') reportError(cause);
+        }
       ).catch(() => { if (channel.current === port) port.postMessage({ id: message.id, error:true }); })
         .finally(() => { inFlight--; });
     };
@@ -191,7 +198,9 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
     sendTheme(port);
   };
 
-  if (error) return <p role='alert' className='text-sm text-text-secondary'>{t('workerPlatform.unavailable')}</p>;
+  if (error) return <p role='alert' className='text-sm text-text-secondary'>
+    {t(error === 'disabled' ? 'workerAdmin.policyDisabled' : 'workerPlatform.unavailable')}
+  </p>;
   if (grant && !grant.approved) return <div className='space-y-2 text-sm text-text-primary'>
     <p>{t('workerPlatform.grantNotice',{name:grant.name})}</p>
     {Object.entries(grant.databases).map(([name,access]) => <p key={name}>{name} · {t('workerPlatform.' + access)} · <bdi>{grant.bindings[name]}</bdi></p>)}

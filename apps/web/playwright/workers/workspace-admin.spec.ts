@@ -31,7 +31,7 @@ async function openAdmin(page: Page, language: Language, mode: 'light' | 'dark',
     const frame = document.createElement('iframe');
     frame.title = 'Worker administration test';
     frame.style.cssText = 'width:100%;height:95vh;border:0';
-    let blocked = false, released = false;
+    let blocked = false, released = false, enabled = true;
     window.addEventListener('message', event => {
       if (event.origin !== location.origin || event.source !== frame.contentWindow) return;
       const data = event.data;
@@ -45,6 +45,7 @@ async function openAdmin(page: Page, language: Language, mode: 'light' | 'dark',
         return;
       }
       if (data.operation === 'adminSummary') result = {
+        enabled,
         definitions:[{ kind:'sync', count:2, shared:1 }], runs:[{ status:'completed', count:4, calls:8 }],
         jobs:{ enabled:blocked ? 0 : 1, paused:blocked ? 2 : 1 },
       };
@@ -59,6 +60,11 @@ async function openAdmin(page: Page, language: Language, mode: 'light' | 'dark',
         if (data.value.id === first) blocked = data.value.action === 'pause';
         if (data.value.id === second && data.value.action === 'release') released = true;
         result = { ok:true };
+      }
+      if (data.operation === 'adminPolicy') {
+        enabled = data.value.enabled;
+        document.body.dataset.policy = String(enabled);
+        result = { enabled };
       }
       frame.contentWindow?.postMessage({ type:'worker-studio-response', id:data.id, result }, location.origin);
     });
@@ -83,6 +89,20 @@ test('owner pages through jobs and confirms pause and release', async ({ page })
   await frame.getByRole('button', { name:labels.confirm }).click();
   await expect(page.locator('body')).toHaveAttribute('data-last-action', 'pause');
   await expect(frame.getByText(labels.blocked).filter({ visible:true })).toBeVisible();
+});
+
+test('owner confirms disabling and re-enabling workspace workers', async ({ page }) => {
+  const { frame, labels } = await openAdmin(page, 'en', 'light');
+  await frame.getByRole('button', { name:labels.disableWorkers }).click();
+  await expect(frame.getByText(labels.disableNotice)).toBeVisible();
+  await frame.getByRole('button', { name:labels.confirm }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-policy', 'false');
+  await expect(frame.getByText(labels.policyDisabled)).toBeVisible();
+  await frame.getByRole('button', { name:labels.enableWorkers }).click();
+  await expect(frame.getByText(labels.enableNotice)).toBeVisible();
+  await frame.getByRole('button', { name:labels.confirm }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-policy', 'true');
+  await expect(frame.getByText(labels.policyEnabled)).toBeVisible();
 });
 
 test('Persian dark mode uses RTL and denied users see no controls', async ({ page }) => {

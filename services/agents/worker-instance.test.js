@@ -15,6 +15,7 @@ function fixture(canRead = true, placement = 'view', canWrite = false) {
     placement,configuration:{pages:{},properties:{}},follow_latest:true};
   let grant = placementScope(first,placement,row.bindings,row.configuration);
   const pool = {async query(sql,params) {
+    if (sql.includes('FROM hambaft_workers.workspace_policy')) return { rows: [] };
     if (sql.includes('SELECT * FROM hambaft_workers.instances')) return {rows:[{...row}]};
     if (sql.includes('SELECT d.*,v.version')) {
       const version = params[2] ?? versions.at(-1).version;
@@ -112,6 +113,7 @@ test('incompatible releases leave the last compatible version in place',async()=
 test('using a shared component does not grant access to its source or management',async()=>{
   let sourceShared = false;
   const pool = {async query(sql,params) {
+    if (sql.includes('FROM hambaft_workers.workspace_policy')) return { rows: [] };
     if (sql.includes('SELECT d.*,v.version')) {
       const owner = 'another-author';
       if (params[4]) return {rows:[]};

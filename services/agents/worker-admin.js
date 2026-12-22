@@ -1,6 +1,6 @@
 import { Problem, requireId } from './security.js';
 
-export function makeWorkerAdmin({ pool, auth }) {
+export function makeWorkerAdmin({ pool, auth, policy }) {
   async function requireOwner(p) {
     const token = await auth.token(p);
     const workspaces = await auth.cloud('/api/workspace?include_role=true', token);
@@ -15,13 +15,18 @@ export function makeWorkerAdmin({ pool, auth }) {
     const summary = route.length === 0 && method === 'GET';
     const access = route.length === 1 && resource === 'access' && method === 'GET';
     const jobs = route.length === 1 && resource === 'jobs' && method === 'GET';
+    const policyChange = route.length === 1 && resource === 'policy' && method === 'POST';
     const change = route.length === 3 && resource === 'jobs' && ['pause','release'].includes(action) && method === 'POST';
-    if (!summary && !access && !jobs && !change) throw new Problem(404, 'not_found');
+    if (!summary && !access && !jobs && !change && !policyChange) throw new Problem(404, 'not_found');
     await requireOwner(p);
     if (access) return { allowed: true };
+    if (policyChange) {
+      if (input.confirm !== true || typeof input.enabled !== 'boolean') throw new Problem(400, 'invalid_worker');
+      return policy.set(p,input.enabled);
+    }
 
     if (summary) {
-      const [definitions, runs, schedules] = await Promise.all([
+      const [definitions, runs, schedules, enabled] = await Promise.all([
         pool.query(`SELECT kind,count(*) AS count,count(*) FILTER (WHERE shared) AS shared
           FROM hambaft_workers.definitions WHERE workspace_id=$1 GROUP BY kind ORDER BY kind`, [p.workspace]),
         pool.query(`SELECT status,count(*) AS count,coalesce(sum(call_count),0) AS calls
@@ -29,8 +34,10 @@ export function makeWorkerAdmin({ pool, auth }) {
           GROUP BY status ORDER BY status`, [p.workspace]),
         pool.query(`SELECT count(*) FILTER (WHERE enabled) AS enabled,count(*) FILTER (WHERE NOT enabled) AS paused
           FROM hambaft_workers.jobs WHERE workspace_id=$1`, [p.workspace]),
+        policy.status(p.workspace),
       ]);
       return {
+        enabled,
         definitions: definitions.rows.map(row => ({ kind: row.kind, count: Number(row.count), shared: Number(row.shared) })),
         runs: runs.rows.map(row => ({ status: row.status, count: Number(row.count), calls: Number(row.calls) })),
         jobs: { enabled: Number(schedules.rows[0].enabled), paused: Number(schedules.rows[0].paused) },

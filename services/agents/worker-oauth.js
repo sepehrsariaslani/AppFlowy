@@ -4,7 +4,7 @@ import { publicWorkerUrl, workerFetch } from './worker-http.js';
 import { isName } from '../workers/sdk/contract.js';
 
 const fail = () => { throw new Problem(403,'worker_oauth_denied'); };
-export function makeWorkerOAuth({ pool, auth, vault, env }) {
+export function makeWorkerOAuth({ pool, auth, vault, env, requireEnabled }) {
   function config(name) {
     if (!isName(name)) fail();
     let value, callback;
@@ -27,6 +27,7 @@ export function makeWorkerOAuth({ pool, auth, vault, env }) {
   }
   const context = (p,name) => [p.workspace,p.user,'oauth',name].join(':');
   async function connect(p,name,browser) {
+    await requireEnabled?.(p);
     const c = config(name), state = random(), verifier = random();
     await auth.workspace(p);
     const challenge = createHash('sha256').update(verifier).digest('base64url');
@@ -59,6 +60,7 @@ export function makeWorkerOAuth({ pool, auth, vault, env }) {
       WHERE state_hash=$1 AND browser_hash=$2 AND expires_at>now() RETURNING *`,[hash(state),hash(browser)])).rows[0];
     if (!row) fail();
     const p = row.principal, name = row.provider, c = config(name);
+    await requireEnabled?.(p);
     await auth.workspace(p);
     const verifier = vault.open(row.verifier,context(p,name));
     const token = await exchange(c,{ grant_type:'authorization_code',code,redirect_uri:c.callback,code_verifier:verifier });

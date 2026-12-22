@@ -29,6 +29,7 @@ const defaultPlacement = { customBlock:'block',customView:'view',customPage:'pag
 function pickerErrorKey(error: unknown) {
   const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
 
+  if (code === 'worker_workspace_disabled') return 'workerAdmin.policyDisabled';
   if (['worker_denied','access_denied','PERMISSION_DENIED'].includes(code)) return 'workerPlatform.permissionUnavailable';
   if (['worker_missing','RESOURCE_NOT_FOUND'].includes(code)) return 'workerPlatform.componentUnavailable';
   if (['invalid_id'].includes(code)) return 'workerPlatform.resourceUnavailable';
@@ -65,6 +66,7 @@ function generatedPackage(value: unknown, kind: WorkerKind, placement: WorkerPla
 function aiErrorKey(error: unknown) {
   const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
 
+  if (code === 'worker_workspace_disabled') return 'workerAdmin.policyDisabled';
   if (code === 'chatgpt_disconnected') return 'workerPlatform.aiConnectionRequired';
   if (code === 'provider_reconnect' || code === 'codex_unavailable') return 'workerPlatform.aiReconnectRequired';
   if (code === 'budget_exhausted') return 'workerPlatform.aiBudgetExhausted';

@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 import { request, type StudioInit } from './studio';
 
 type Summary = {
+  enabled: boolean;
   definitions: { kind: string; count: number; shared: number }[];
   runs: { status: string; count: number; calls: number }[];
   jobs: { enabled: number; paused: number };
@@ -30,6 +31,7 @@ export function WorkspaceAdmin({ init }: { init: StudioInit }) {
   const [cursors, setCursors] = useState<string[]>([]);
   const [revision, setRevision] = useState(0);
   const [selected, setSelected] = useState<Job>();
+  const [policyChange, setPolicyChange] = useState<boolean>();
   const [pending, setPending] = useState(false);
   const [actionError, setActionError] = useState(false);
   const cursor = cursors.at(-1);
@@ -57,6 +59,14 @@ export function WorkspaceAdmin({ init }: { init: StudioInit }) {
       setSelected(undefined); setRevision(n => n + 1);
     } catch { setActionError(true); } finally { setPending(false); }
   };
+  const changePolicy = async () => {
+    if (policyChange === undefined || pending) return;
+    setPending(true); setActionError(false);
+    try {
+      await request('adminPolicy', { enabled:policyChange });
+      setPolicyChange(undefined); setRevision(n => n + 1);
+    } catch { setActionError(true); } finally { setPending(false); }
+  };
   const knownKinds = ['database','sync','tool','webhook','oauth','pacer','customBlock','customView','customPage'];
   const knownStatuses = ['running','completed','uncertain'];
   const jobStatus = (job: Job) => l(job.admin_paused ? 'blocked' : job.has_error ? 'jobError' : job.enabled ? 'active' : 'paused');
@@ -78,6 +88,12 @@ export function WorkspaceAdmin({ init }: { init: StudioInit }) {
         {state === 'error' && <><Banner title={l('loadError')} status='error' />
           <Button label={p('retry')} onClick={() => setRevision(n => n + 1)} /></>}
         {state === 'ready' && summary && page && <>
+          <Card><VStack gap={2}>
+            <Heading level={2}>{l('policyTitle')}</Heading>
+            <Text>{l(summary.enabled ? 'policyEnabled' : 'policyDisabled')}</Text>
+            <Button label={l(summary.enabled ? 'disableWorkers' : 'enableWorkers')}
+              onClick={() => { setActionError(false); setPolicyChange(!summary.enabled); }} />
+          </VStack></Card>
           <Card><VStack gap={2}>
             <Text>{l('definitions')}: {number.format(summary.definitions.reduce((n, item) => n + item.count, 0))}</Text>
             <Text>{l('runs')}: {number.format(summary.runs.reduce((n, item) => n + item.count, 0))}</Text>
@@ -120,6 +136,10 @@ export function WorkspaceAdmin({ init }: { init: StudioInit }) {
           title={l(selected?.admin_paused ? 'releaseTitle' : 'pauseTitle')}
           description={l(selected?.admin_paused ? 'releaseNotice' : 'pauseNotice') + (actionError ? ' ' + l('actionError') : '')}
           cancelLabel={p('cancel')} actionLabel={l('confirm')} isActionLoading={pending} onAction={() => void change()} />
+        <AlertDialog isOpen={policyChange !== undefined} onOpenChange={open => { if (!open && !pending) setPolicyChange(undefined); }}
+          title={l(policyChange ? 'enableTitle' : 'disableTitle')}
+          description={l(policyChange ? 'enableNotice' : 'disableNotice') + (actionError ? ' ' + l('actionError') : '')}
+          cancelLabel={p('cancel')} actionLabel={l('confirm')} isActionLoading={pending} onAction={() => void changePolicy()} />
       </VStack>
     </LayoutContent>} />
   </main>;

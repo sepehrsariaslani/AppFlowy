@@ -18,7 +18,7 @@ test('publishing reuses the committed result and rejects reuse with another pack
     if (sql.includes('INSERT INTO hambaft_workers.definitions')) inserts++;
     return {rows:[]};
   },release(){}};
-  const service=makeWorkers({pool:{connect:async()=>client},auth:{},vault:{},
+  const service=makeWorkers({pool:{connect:async()=>client,query:async()=>({rows:[]})},auth:{},vault:{},
     env:{WORKER_RUNNER_URL:'https://runner.example',WORKER_RUNNER_SECRET:'s'.repeat(40)},
     fetchImpl:async()=>{builds++;return new Response(JSON.stringify({bundle:'bundle'}),{status:200});}});
   const first=await service.handle(principal,['definitions'],'POST',{...pkg,idempotencyKey:key});
@@ -44,6 +44,7 @@ test('install retry rechecks page access and reuses the committed instance',asyn
     return {rows:[]};
   },release(){}};
   const pool={connect:async()=>client,async query(sql) {
+    if (sql.includes('FROM hambaft_workers.workspace_policy')) return { rows: [] };
     if (sql.includes('FROM hambaft_workers.definitions d JOIN')) return {rows:[{
       id:worker,owner_id:principal.user,kind:'customPage',version:1,manifest:{...pkg.manifest,
         placements:['page'],pages:{},properties:{},secrets:[],origins:[],oauth:[],pacers:{}},

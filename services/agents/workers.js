@@ -11,6 +11,7 @@ import { makeWorkerSync } from './worker-sync.js';
 import { makeWorkerManaged } from './worker-managed.js';
 import { makeWorkerPacer } from './worker-pacer.js';
 import { makeWorkerAdmin } from './worker-admin.js';
+import { makeWorkerPolicy } from './worker-policy.js';
 import { redactWorkerValue, workerRowCells } from './worker-values.js';
 
 const jsonSize = value => Buffer.byteLength(JSON.stringify(value ?? null));
@@ -45,11 +46,12 @@ function runnerUrl(value) {
   } catch { throw new Problem(503,'worker_runner_unavailable'); }
 }
 export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
-  const oauth = makeWorkerOAuth({ pool, auth, vault, env });
+  const policy = makeWorkerPolicy({ pool });
+  const oauth = makeWorkerOAuth({ pool, auth, vault, env, requireEnabled:policy.requireEnabled });
   const sync = makeWorkerSync({ pool, auth });
   const managed = makeWorkerManaged({ pool, auth });
   const pacer = makeWorkerPacer({ pool });
-  const admin = makeWorkerAdmin({ pool, auth });
+  const admin = makeWorkerAdmin({ pool, auth, policy });
   // Placement routes verify the host and each bound resource through Cloud permissions.
   const access = p => p.placementOnly ? auth.token(p) : auth.workspace(p);
   async function secretValues(p,def) {
@@ -187,6 +189,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     finally { client.release(); }
   }
   async function rpc(p,def,bindings,method,args={},runId,placementContext) {
+    await policy.requireEnabled(p);
     if (!args || typeof args !== 'object' || Array.isArray(args)) invalid();
     if (placementContext?.readOnly && !previewMethods.has(method)) denied();
     const manifest = def.manifest;
@@ -328,6 +331,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     denied();
   }
   async function execute(p,id,input={},bindingInput={},version) {
+    await policy.requireEnabled(p);
     const def = await definition(p,id,false,version);
     if (['customBlock','customView','customPage'].includes(def.kind)) denied();
     if (def.owner_id !== p.user && def.manifest.secrets.length) denied();
@@ -490,14 +494,19 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     // Claim and advance the schedule before execution. A crashed run is never replayed automatically.
     const job = (await pool.query(`UPDATE hambaft_workers.jobs SET
       next_at=now()+(interval_seconds * interval '1 second'),lease_until=now()+interval '2 minutes'
-      WHERE id=(SELECT id FROM hambaft_workers.jobs WHERE enabled AND kind='schedule' AND next_at<=now()
-        AND (lease_until IS NULL OR lease_until<now()) ORDER BY next_at FOR UPDATE SKIP LOCKED LIMIT 1)
+      WHERE id=(SELECT j.id FROM hambaft_workers.jobs j WHERE j.enabled AND j.kind='schedule' AND j.next_at<=now()
+        AND NOT EXISTS (SELECT 1 FROM hambaft_workers.workspace_policy p WHERE p.workspace_id=j.workspace_id AND NOT p.enabled)
+        AND (j.lease_until IS NULL OR j.lease_until<now()) ORDER BY j.next_at FOR UPDATE SKIP LOCKED LIMIT 1)
       RETURNING *`)).rows[0];
     if (!job) return;
     try {
       await execute(job.principal,job.worker_id,job.input,job.bindings,job.version);
       await pool.query('UPDATE hambaft_workers.jobs SET lease_until=NULL,last_error=NULL WHERE id=$1',[job.id]);
     } catch (e) {
+      if (e.code === 'worker_workspace_disabled') {
+        await pool.query('UPDATE hambaft_workers.jobs SET lease_until=NULL WHERE id=$1',[job.id]);
+        return;
+      }
       // Revoked sessions and access require renewed consent. Uncertain actions must be reviewed.
       await pool.query('UPDATE hambaft_workers.jobs SET lease_until=NULL,enabled=false,last_error=$2 WHERE id=$1',
         [job.id,e.code ?? 'worker_failed']);
@@ -506,10 +515,11 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
   async function webhook(id,token,input) {
     requireId(id);
     if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) denied();
-    const job = (await pool.query(`UPDATE hambaft_workers.jobs SET
+    const job = (await pool.query(`UPDATE hambaft_workers.jobs j SET
       next_at=now()+(interval_seconds * interval '1 second'),lease_until=now()+interval '2 minutes'
-      WHERE id=$1 AND hook_hash=$2 AND kind='webhook' AND enabled AND next_at<=now()
-        AND (lease_until IS NULL OR lease_until<now()) RETURNING *`,[id,hash(token)])).rows[0];
+      WHERE j.id=$1 AND j.hook_hash=$2 AND j.kind='webhook' AND j.enabled AND j.next_at<=now()
+        AND NOT EXISTS (SELECT 1 FROM hambaft_workers.workspace_policy p WHERE p.workspace_id=j.workspace_id AND NOT p.enabled)
+        AND (j.lease_until IS NULL OR j.lease_until<now()) RETURNING j.*`,[id,hash(token)])).rows[0];
     if (!job) denied();
     try {
       const result = await execute(job.principal,job.worker_id,safeJson(input),job.bindings,job.version);
@@ -517,6 +527,10 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
       // Do not return privileged worker results to the public caller.
       return { accepted:true, runId:result.runId };
     } catch (e) {
+      if (e.code === 'worker_workspace_disabled') {
+        await pool.query('UPDATE hambaft_workers.jobs SET lease_until=NULL WHERE id=$1',[id]);
+        throw e;
+      }
       await pool.query('UPDATE hambaft_workers.jobs SET lease_until=NULL,enabled=false,last_error=$2 WHERE id=$1',
         [id,e.code ?? 'worker_failed']);
       throw new Problem(502,'worker_failed');
@@ -525,6 +539,14 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
   async function handle(p,route,method,input={}) {
     const [resource,id,action] = route;
     if (resource === 'workspace-admin') return admin.handle(p,route.slice(1),method,input);
+    // Keep history, credentials revocation and pausing available while workers are disabled.
+    const readOnly = method === 'GET' && ['definitions','jobs','runs','secrets'].includes(resource) ||
+      method === 'GET' && resource === 'oauth' && id === 'connections';
+    const revoke = resource === 'secrets' && method === 'DELETE' ||
+      resource === 'oauth' && id === 'disconnect' && method === 'POST' ||
+      resource === 'instances' && action === 'grants' && method === 'DELETE' ||
+      resource === 'jobs' && id && !action && method === 'POST' && input.enabled === false;
+    if (!readOnly && !revoke) await policy.requireEnabled(p);
     if (resource === 'page-drafts' && id && action === 'versions' && method === 'GET') {
       await target(p,'page',id,true);
       if (route.length === 3) return (await pool.query(`SELECT revision,created_at FROM hambaft_workers.page_draft_versions
@@ -794,5 +816,5 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch }) {
     }
     missing();
   }
-  return { handle, broker, execute, tick, webhook, oauth };
+  return { handle, broker, execute, tick, webhook, oauth, requireEnabled:policy.requireEnabled };
 }

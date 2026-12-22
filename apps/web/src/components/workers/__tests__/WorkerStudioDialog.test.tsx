@@ -85,6 +85,25 @@ it('opens workspace administration and forwards only validated job actions', asy
   expect(mockedAgentApi).not.toHaveBeenCalled();
 });
 
+it('forwards only boolean workspace policy changes with confirmation', async () => {
+  mockedAgentApi.mockResolvedValue({ enabled:false } as never);
+  render(<MemoryRouter initialEntries={['/app/workspace?workerStudio=1&workerAdmin=1']}>
+    <WorkerStudioDialog workspaceId='workspace' onManageAI={jest.fn()} />
+  </MemoryRouter>);
+  const frame = await screen.findByTitle('workerPlatform.studio');
+  const send = (enabled: unknown) => window.dispatchEvent(new MessageEvent('message', {
+    source:frame.contentWindow,origin:window.location.origin,
+    data:{ type:'worker-studio-request',id:'policy-request',operation:'adminPolicy',value:{ enabled } },
+  }));
+  mockedAgentApi.mockClear();
+  act(() => { send(false); });
+  await waitFor(() => expect(mockedAgentApi).toHaveBeenCalledWith('workspace',
+    'workers/workspace-admin/policy','POST',{ enabled:false,confirm:true }));
+  mockedAgentApi.mockClear();
+  act(() => { send('false'); });
+  expect(mockedAgentApi).not.toHaveBeenCalled();
+});
+
 it('returns models after the parent rerenders while the account request is in flight', async () => {
   let resolveModels!: (models: { id: string; name: string }[]) => void;
 

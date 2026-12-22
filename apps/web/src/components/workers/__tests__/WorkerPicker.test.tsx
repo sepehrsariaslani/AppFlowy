@@ -336,9 +336,12 @@ it('keeps the AI creation path available when a published component already exis
   expect(screen.getByRole('combobox', { name:'workerPlatform.component' }).disabled).toBe(false);
 });
 
-it('shows the permission reason returned by the placement service', async () => {
-  api.mockResolvedValueOnce([definition]).mockRejectedValueOnce(Object.assign(new Error('worker_denied'), {
-    code: 'worker_denied',
+it.each([
+  ['worker_denied','workerPlatform.permissionUnavailable'],
+  ['worker_workspace_disabled','workerAdmin.policyDisabled'],
+])('shows the placement failure %s', async (code, message) => {
+  api.mockResolvedValueOnce([definition]).mockRejectedValueOnce(Object.assign(new Error(code), {
+    code,
   }));
 
   render(<WorkerPicker open onClose={jest.fn()} workspaceId='workspace' kind='customBlock'
@@ -349,7 +352,7 @@ it('shows the permission reason returned by the placement service', async () => 
   });
   fireEvent.click(screen.getByRole('button', { name: 'workerPlatform.add' }));
 
-  expect((await screen.findByRole('alert')).textContent).toContain('workerPlatform.permissionUnavailable');
+  expect((await screen.findByRole('alert')).textContent).toContain(message);
 });
 
 it('clears a revoked component selection and its stale error after refreshing the list', async () => {

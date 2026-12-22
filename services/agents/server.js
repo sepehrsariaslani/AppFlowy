@@ -282,6 +282,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
         return json(res,200,await codex.status(p,requireId(action)));
       if (resource==='models' && req.method==='GET') return json(res,200,await runtime.models(p));
       if (resource==='worker-generation' && !id && req.method==='POST') {
+        await workers.requireEnabled(p);
         const input=await body(req);
         const prompt=textValue(input.prompt,4000), model=textValue(input.model,100);
         if (!prompt || !model) throw new Problem(400,'invalid_text');

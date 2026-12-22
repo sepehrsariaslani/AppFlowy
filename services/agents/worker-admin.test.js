@@ -27,6 +27,7 @@ test('reports scoped usage and pages job metadata without exposing inputs or cre
   const pool = { query: async (sql, params) => {
     queries.push({ sql, params });
     assert.equal(params[0], workspace);
+    if (sql.includes('FROM hambaft_workers.workspace_policy')) return { rows: [] };
     if (sql.includes('GROUP BY kind')) return { rows: [{ kind: 'sync', count: '3', shared: '1' }] };
     if (sql.includes('GROUP BY status')) return { rows: [{ status: 'completed', count: '4', calls: '7' }] };
     if (sql.includes('FILTER (WHERE enabled)')) return { rows: [{ enabled: '2', paused: '1' }] };
@@ -40,6 +41,7 @@ test('reports scoped usage and pages job metadata without exposing inputs or cre
   const service = makeWorkers({ pool, auth, vault: {}, env: {} });
   assert.deepEqual(await service.handle(principal, ['workspace-admin', 'access'], 'GET'), { allowed: true });
   assert.deepEqual(await service.handle(principal, ['workspace-admin'], 'GET'), {
+    enabled: true,
     definitions: [{ kind: 'sync', count: 3, shared: 1 }], runs: [{ status: 'completed', count: 4, calls: 7 }],
     jobs: { enabled: 2, paused: 1 },
   });
@@ -54,6 +56,7 @@ test('reports scoped usage and pages job metadata without exposing inputs or cre
 test('owner pauses persist and release leaves jobs stopped until their owner consents again', async () => {
   let enabled = true, blocked = false;
   const pool = { query: async (sql, params) => {
+    if (sql.includes('FROM hambaft_workers.workspace_policy')) return { rows: [] };
     if (sql.includes('SET enabled=false,admin_paused=')) {
       assert.deepEqual(params.slice(0, 2), [workspace, job]);
       if (!params[2] && !blocked) return { rowCount: 0 };

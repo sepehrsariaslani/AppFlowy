@@ -9,6 +9,7 @@ test('page draft uses revisions, stays owner scoped, and requires current page w
   let row,allowed=true;
   const versions=new Map();
   const pool={async query(sql,params) {
+    if (sql.includes('FROM hambaft_workers.workspace_policy')) return { rows: [] };
     assert.deepEqual(params.slice(0,3),[principal.workspace,principal.user,page]);
     if (sql.includes('FROM hambaft_workers.page_draft_versions')) {
       if (params.length===4) return {rows:versions.has(params[3]) ? [versions.get(params[3])] : []};

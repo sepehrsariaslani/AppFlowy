@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import { agentApi } from '@/components/app/agents/api';
 
@@ -9,7 +9,12 @@ jest.mock('@/components/app/agents/api', () => ({ agentApi: jest.fn() }));
 
 const api = jest.mocked(agentApi);
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => { jest.clearAllMocks(); jest.useFakeTimers(); });
+afterEach(() => jest.useRealTimers());
+
+async function runSearch() {
+  await act(async () => { jest.advanceTimersByTime(250); });
+}
 
 it.each([
   ['database', 'workerPlatform.database', 'Film database'],
@@ -24,7 +29,8 @@ it.each([
 
   fireEvent.change(search, { target: { value: type === 'database' ? 'Film' : 'Movie' } });
 
-  const option = await screen.findByRole('option', { name });
+  await runSearch();
+  const option = screen.getByRole('option', { name });
   const select = screen.getByRole('combobox', { name: label });
 
   expect(api).toHaveBeenLastCalledWith('workspace', 'workers/catalog', 'POST', {
@@ -49,14 +55,16 @@ it('ignores a slower result after the search query changes', async () => {
   const search = screen.getByRole('textbox', { name: 'workerPlatform.searchResource' });
 
   fireEvent.change(search, { target: { value: 'Old' } });
-  await waitFor(() => expect(api).toHaveBeenCalledWith('workspace', 'workers/catalog', 'POST', {
+  await runSearch();
+  expect(api).toHaveBeenCalledWith('workspace', 'workers/catalog', 'POST', {
     type: 'page', query: 'Old',
-  }, expect.any(AbortSignal)));
+  }, expect.any(AbortSignal));
 
   fireEvent.change(search, { target: { value: 'New' } });
-  expect(await screen.findByRole('option', { name: 'New page' })).toBeTruthy();
-  resolveOld([{ id: 'old-page', name: 'Old page' }]);
+  await runSearch();
+  expect(screen.getByRole('option', { name: 'New page' })).toBeTruthy();
+  await act(async () => { resolveOld([{ id: 'old-page', name: 'Old page' }]); });
 
-  await waitFor(() => expect(screen.queryByRole('option', { name: 'Old page' })).toBeNull());
+  expect(screen.queryByRole('option', { name: 'Old page' })).toBeNull();
   expect(screen.getByRole('option', { name: 'New page' })).toBeTruthy();
 });
