@@ -127,13 +127,12 @@ export function renameNativeField(state, fieldId, name) {
   }, 'hambaft-mcp');
 }
 
-// The web editor keeps type options for previously used types. Only switch
-// empty fields here, after the caller has checked every row for existing cells.
+// The caller checks rows before switching, or supplies a separate conversion journal.
 export function switchNativeEmptyField(state, fieldId, type) {
   const fields = state.database.get('fields'), views = state.database.get('views');
   const field = fields instanceof Y.Map && fields.get(fieldId);
   if (!(field instanceof Y.Map) || !(views instanceof Y.Map)) throw new ToolError('RESOURCE_NOT_FOUND', 'فیلد پیدا نشد.');
-  if (field.get('is_primary') === true || ![0, 1, 2, 3, 4, 5, 6].includes(Number(field.get('ty'))) || ![0, 5, 6].includes(type)) {
+  if (field.get('is_primary') === true || ![0, 1, 2, 3, 4, 5, 6].includes(Number(field.get('ty'))) || ![0, 1, 5, 6].includes(type)) {
     throw new ToolError('UNSUPPORTED_CAPABILITY', 'تغییر این نوع فیلد پشتیبانی نمی‌شود.');
   }
   const types = field.get('type_option');
@@ -158,6 +157,7 @@ export function switchNativeEmptyField(state, fieldId, type) {
   state.doc.transact(() => {
     if (!types.has(String(type))) {
       const option = new Y.Map();
+      if (type === 1) option.set('format', 0);
       if (type === 6) { option.set('url', ''); option.set('content', ''); }
       types.set(String(type), option);
     }

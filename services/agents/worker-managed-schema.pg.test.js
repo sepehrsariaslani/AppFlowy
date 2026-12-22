@@ -17,7 +17,7 @@ test('managed schemas provision, migrate, relate and detach without deleting Clo
   const worker=randomUUID(), parent=randomUUID(), databases=new Map();
   let writes=[], failAfter, blockedType=false, blockedRemove=false, dedicated=false, writable=true;
   let rowDataVersion=1, restoredData=true;
-  let convertedType='text';
+  let convertedType='text', conversionReason;
   const directKeys=new Map();
   const auth={workspace:async()=>p.user,cloud:async path=>{
     const match=path.match(/\/collab\/([0-9a-f-]+)\/permission/);
@@ -129,6 +129,7 @@ test('managed schemas provision, migrate, relate and detach without deleting Clo
     async inspectRestoredData() {return restoredData;},
     async prepareConversion({databaseId},id,from,to,expected) {
       assert.equal(revision(databases.get(databaseId)),expected);
+      if (conversionReason) throw Object.assign(Error('invalid value'),{code:'VALIDATION_ERROR',details:{reason:conversionReason}});
       return {snapshot:JSON.stringify({version:2,kind:'type_change',from,to,id}),dataRevision:String(rowDataVersion),dataRows:1};
     },
     async applyConversion({databaseId},backup,expected,dataRevision) {
@@ -300,6 +301,23 @@ test('managed schemas provision, migrate, relate and detach without deleting Clo
     assert.equal(completedConversion.status,'converted');assert.equal(convertedType,'url');
     const completedRollback=await call('restore-plan','contacts',{backupId:completedConversion.id});
     await call('restore','contacts',{backupId:completedConversion.id,planHash:completedRollback.planHash,revision:completedRollback.revision});
+    schema.schema.properties.Website={type:'text'};
+    assert.deepEqual(await service.backups(p,worker),[]);
+
+    for (const [type,reason] of [['number','field_conversion_number'],['checkbox','field_conversion_checkbox']]) {
+      schema.schema.properties.Website={type};
+      conversionReason=reason;
+      const invalidPlan=await call('plan','contacts',conversionOptions);
+      assert.ok(invalidPlan.conflicts.some(item=>item.reason===reason));
+      conversionReason=null;
+      const scalarPlan=await call('plan','contacts',conversionOptions);
+      await call('migrate','contacts',{...conversionOptions,planHash:scalarPlan.planHash,revision:scalarPlan.revision});
+      const [scalarBackup]=await service.backups(p,worker);
+      assert.equal(convertedType,type);assert.equal(scalarBackup.status,'converted');
+      const scalarRestore=await call('restore-plan','contacts',{backupId:scalarBackup.id});
+      await call('restore','contacts',{backupId:scalarBackup.id,planHash:scalarRestore.planHash,revision:scalarRestore.revision});
+      assert.equal(convertedType,'text');
+    }
     schema.schema.properties.Website={type:'text'};
     assert.deepEqual(await service.backups(p,worker),[]);
 

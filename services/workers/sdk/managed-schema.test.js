@@ -1,10 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateManagedDatabases, planManagedSchema, projectManagedRemovals, projectManagedRenames, projectManagedTypeChanges } from './managed-schema.js';
+import { validateManagedDatabases, planManagedSchema, projectManagedRemovals, projectManagedRenames, projectManagedTypeChanges,
+  supportsManagedDataConversion } from './managed-schema.js';
 
 const declaration = () => ({type:'managed',initialTitle:'مشتریان',primaryKeyProperty:'شناسه',
   schema:{properties:{نام:{type:'title'},شناسه:{type:'text'},وضعیت:{type:'select',options:[{name:'باز',color:'Blue'}]}}}});
 const validate = value => validateManagedDatabases({contacts:value},{contacts:'write'},'sync');
+
+test('allows populated conversions only between text and supported scalar types',()=>{
+  for (const type of ['url','number','checkbox']) {
+    assert.equal(supportsManagedDataConversion('text',type),true);
+    assert.equal(supportsManagedDataConversion(type,'text'),true);
+  }
+  for (const [from,to] of [['text','text'],['number','checkbox'],['select','text'],['text','date']])
+    assert.equal(supportsManagedDataConversion(from,to),false);
+});
 
 test('validates scoped declarations and primary keys',()=>{
   assert.deepEqual(validate(declaration()).contacts,declaration());

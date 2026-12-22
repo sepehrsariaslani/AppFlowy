@@ -1279,6 +1279,11 @@ test('switches only empty fields and rejects existing cells and view dependencie
   assert.equal(result.type, 'url');
   assert.equal(empty.get('ty'), 6);
   assert.equal(empty.get('type_option').get('6').get('url'), '');
+  const number=await executeExtended('change_database_field_type', {...args,new_type:'number',
+    expected_revision:await revision(),idempotency_key:'switch-field-002'},f.context);
+  assert.equal(number.type,'number');
+  assert.equal(empty.get('ty'),1);
+  assert.equal(empty.get('type_option').get('1').get('format'),0);
   assert.equal(f.rowDocs.get(rowId).getMap('data').get('data').get('cells').get('price').get('data'), 12);
 });
 
@@ -1431,7 +1436,7 @@ test('converts text and URL cells with a reversible journal and protects subsequ
   const revision=async()=>{const state=await readNativeDatabase(native);try{return state.revision;}finally{state.doc.destroy();}};
   const cell=id=>f.rowDocs.get(id).getMap('data').get('data').get('cells').get('price');
   const initial=await revision();
-  await assert.rejects(prepareManagedFieldConversion(native,'price','text','checkbox',initial),{code:'UNSUPPORTED_CAPABILITY'});
+  await assert.rejects(prepareManagedFieldConversion(native,'price','url','checkbox',initial),{code:'UNSUPPORTED_CAPABILITY'});
   cell(ids[0]).set('data','not a URL');
   await assert.rejects(prepareManagedFieldConversion(native,'price','text','url',initial),
     error=>error.details?.reason==='field_conversion_value');
@@ -1466,6 +1471,52 @@ test('converts text and URL cells with a reversible journal and protects subsequ
   const sorts=f.docs.get(db).data.get('views').get(view).get('sorts');
   sorts.push([{field_id:'price'}]);
   await assert.rejects(prepareManagedFieldConversion(native,'price','text','url',await revision()),{code:'VALIDATION_ERROR'});
+});
+
+test('converts decimal and checkbox values with explicit validation and reversible backups',async t=>{
+  const cases=[
+    {from:'text',to:'number',sourceType:0,targetType:1,values:['-۱۲٫۵۰','٠٫٢٥'],expected:['-12.50','0.25'],
+      invalid:['1,200','01','1e3','NaN','79228162514264337593543950336','0.'+'1'.repeat(29)],reason:'field_conversion_number'},
+    {from:'number',to:'text',sourceType:1,targetType:0,values:['-12.50','0'],expected:['-12.50','0'],
+      invalid:['invalid'],reason:'field_conversion_number'},
+    {from:'text',to:'checkbox',sourceType:0,targetType:5,values:['Yes','No'],expected:['Yes','No'],
+      invalid:['yes','true','بله'],reason:'field_conversion_checkbox'},
+    {from:'checkbox',to:'text',sourceType:5,targetType:0,values:[true,'No'],expected:['Yes','No'],
+      invalid:['unknown',2],reason:'field_conversion_checkbox'},
+  ];
+  for (const example of cases) await t.test(example.from+' to '+example.to,async t=>{
+    const f=fixture();t.after(f.close);
+    const ids=['12345678-1234-4234-8234-123456789111','12345678-1234-4234-8234-123456789112'];
+    const field=f.docs.get(db).data.get('fields').get('price');field.set('ty',example.sourceType);
+    for (const [index,id] of ids.entries()) {
+      f.addRow(id,'نام',example.values[index]);
+      f.rowDocs.get(id).getMap('data').get('data').get('cells').get('price').set('field_type',example.sourceType);
+    }
+    const cell=id=>f.rowDocs.get(id).getMap('data').get('data').get('cells').get('price');
+    const native={cloud:f.cloud,token:'test',userId:'test',workspaceId:ws,databaseId:db};
+    const revision=async()=>{const state=await readNativeDatabase(native);try{return state.revision;}finally{state.doc.destroy();}};
+    const initial=await revision();
+    for (const invalid of example.invalid) {
+      cell(ids[0]).set('data',invalid);
+      await assert.rejects(prepareManagedFieldConversion(native,'price',example.from,example.to,initial),
+        error=>error.details?.reason===example.reason);
+    }
+    cell(ids[0]).set('data',example.values[0]);
+    const prepared=await prepareManagedFieldConversion(native,'price',example.from,example.to,initial);
+    const backup={field_id:'price',property:'قیمت',field_type:example.from,snapshot:prepared.snapshot};
+    await applyManagedFieldConversion(native,backup,initial,prepared.dataRevision);
+    const currentField=()=>f.docs.get(db).data.get('fields').get('price');
+    assert.equal(currentField().get('ty'),example.targetType);
+    if (example.targetType===1) assert.equal(currentField().get('type_option').get('1').get('format'),0);
+    for (const [index,id] of ids.entries()) {
+      assert.equal(cell(id).get('field_type'),example.targetType);
+      assert.equal(cell(id).get('data'),example.expected[index]);
+    }
+    const rollback=await prepareManagedFieldConversionRestore(native,backup,await revision());
+    await restoreManagedFieldConversion(native,backup,rollback.revision,rollback.dataRevision);
+    assert.equal(currentField().get('ty'),example.sourceType);
+    for (const [index,id] of ids.entries()) assert.equal(cell(id).get('data'),example.values[index]);
+  });
 });
 
 test('previews, deletes and restores a simple field without deleting row cells', async (t) => {

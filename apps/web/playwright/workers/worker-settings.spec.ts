@@ -9,7 +9,7 @@ const databaseId = '66666666-6666-4666-8666-666666666666';
 const deliveryId = '88888888-8888-4888-8888-888888888888';
 const jobId = '99999999-9999-4999-8999-999999999999';
 
-async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark', sharing?:'owner'|'connect',legacySecrets=false,customOAuth=false,definitionFailure=false,rateLimited=false,managedFixture=false,typeChangeFixture=false,removalFixture=false,shell=false,typeDataFixture=false) {
+async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark', sharing?:'owner'|'connect',legacySecrets=false,customOAuth=false,definitionFailure=false,rateLimited=false,managedFixture=false,typeChangeFixture=false,removalFixture=false,shell=false,typeDataFixture:false|'url'|'number'|'checkbox'=false) {
   const projectRequests:Array<{path:string;body:unknown}> = [];
   const syncRequests:Array<{path:string;body:unknown}> = [];
   const sharingRequests:Array<{path:string;body:unknown}> = [];
@@ -18,7 +18,7 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
   const managedRequests:Array<{path:string;body:unknown}> = [];
   const managedCapability={kind:'sync',entry:'sync.ts',databases:{source:'write'},
     sync:{binding:'source',mode:'incremental'},managedDatabases:{source:{type:'managed',initialTitle:'Contacts',
-      primaryKeyProperty:'ID',schema:{properties:{Name:{type:'title'},ID:{type:'text'},Status:{type:typeDataFixture ? 'url' : 'checkbox'}}}}}};
+      primaryKeyProperty:'ID',schema:{properties:{Name:{type:'title'},ID:{type:'text'},Status:{type:typeDataFixture || 'checkbox'}}}}}};
   let managedRows:Array<Record<string,unknown>>=typeChangeFixture || removalFixture || typeDataFixture ? [{binding:'source',database_id:databaseId,
     view_id:workerId,status:'ready',controlled:true,properties:{Name:'title',ID:'key',Status:'status',...(removalFixture ? {Note:'note'} : {})},
     declaration:{...managedCapability.managedDatabases.source,schema:{properties:{Name:{type:'title'},ID:{type:'text'},Status:{type:typeChangeFixture || typeDataFixture ? 'text' : 'checkbox'},
@@ -91,7 +91,7 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
         } else if (action==='plan') body={revision:'a'.repeat(64),planHash:'b'.repeat(64),
           additions:typeChangeFixture || removalFixture || typeDataFixture ? [] : [{property:'Name'}],renames:[],
           typeChanges:input.typeChanges && Object.keys(input.typeChanges).length ?
-            [{property:'Status',from:'text',to:typeDataFixture ? 'url' : 'checkbox',alreadyApplied:false,
+            [{property:'Status',from:'text',to:typeDataFixture || 'checkbox',alreadyApplied:false,
               ...(input.backupTypeData ? {dataRows:2} : {})}] : [],
           removals:input.removeFields && Object.keys(input.removeFields).length ?
             [{property:'Note',...(input.backupFieldData ? {dataRows:2,dataRevision:'c'.repeat(64)} : {})}] : [],
@@ -669,15 +669,15 @@ test('backs up row values before removing and restoring a property',async ({page
   expect(managedRequests[3].body).toMatchObject({backupId:jobId,confirm:true});
 });
 
-test('reviews a backed-up type conversion and restores its previous type',async ({page})=>{
+for (const type of ['url','number','checkbox'] as const) test('reviews a backed-up '+type+' conversion and restores its previous type',async ({page})=>{
   test.setTimeout(180_000);
-  const {managedRequests}=await openSettings(page,'en','light',undefined,false,false,false,false,true,false,false,false,true);
+  const {managedRequests}=await openSettings(page,'en','light',undefined,false,false,false,false,true,false,false,false,type);
 
   await page.getByRole('button',{name:'Settings for CRM'}).click({timeout:120000});
   const frame=page.frameLocator('iframe[title="Worker Studio"]:visible');
 
   await frame.getByRole('button',{name:'source',exact:true}).last().click();
-  await frame.getByRole('checkbox',{name:'Convert text and URL values with a backup'}).check();
+  await frame.getByRole('checkbox',{name:'Convert supported values with a backup'}).check();
   await frame.getByRole('checkbox',{name:/Convert property.*Status/}).check();
   await frame.getByRole('button',{name:'Review changes'}).click();
   await expect(frame.getByText(/Rows with saved values.*2/)).toBeVisible();
@@ -690,4 +690,18 @@ test('reviews a backed-up type conversion and restores its previous type',async 
   await frame.getByRole('button',{name:'Confirm',exact:true}).click();
   await expect.poll(()=>managedRequests.length).toBe(4);
   expect(managedRequests[3].body).toMatchObject({backupId:jobId,confirm:true});
+});
+
+test('shows the scalar conversion guidance in Persian and dark mode',async ({page})=>{
+  test.setTimeout(180_000);
+  await openSettings(page,'fa','dark',undefined,false,false,false,false,true,false,false,false,'number');
+  await page.getByRole('button',{name:'تنظیمات CRM'}).click({timeout:120000});
+  const frame=page.frameLocator('iframe[title="استودیوی ورکر"]:visible');
+  await frame.getByRole('button',{name:'پایگاه‌های مدیریت‌شده',exact:true}).first().click();
+  await frame.getByRole('button',{name:'source',exact:true}).last().click();
+  await frame.getByRole('checkbox',{name:'تبدیل مقدارهای پشتیبانی‌شده با پشتیبان'}).check();
+  await expect(frame.getByText(/عدد اعشاری بدون جداکنندهٔ هزارگان/)).toBeVisible();
+  await frame.getByRole('checkbox',{name:/تغییر نوع ویژگی.*Status/}).check();
+  await frame.getByRole('button',{name:'پیش‌نمایش تغییرات'}).click();
+  await expect(frame.getByText(/ردیف.*۲/)).toBeVisible();
 });

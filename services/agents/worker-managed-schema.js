@@ -284,7 +284,7 @@ export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExt
           } else await checkType(native,change.fieldId,change.to,schema.revision);
         }
         catch (error) {
-          const reason=error.details?.reason==='field_conversion_value' ? 'field_conversion_value' :
+          const reason=['field_conversion_value','field_conversion_number','field_conversion_checkbox'].includes(error.details?.reason) ? error.details.reason :
             error.details?.reason==='field_not_empty' ? 'field_not_empty' :
             error.code==='LIMIT_EXCEEDED' ? input.backupTypeData===true ? 'field_data_limit' : 'field_type_limit' :
             input.backupTypeData===true && error.code==='UNSUPPORTED_CAPABILITY' ? 'field_conversion_unsupported' :

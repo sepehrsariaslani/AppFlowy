@@ -785,8 +785,8 @@ define('duplicate_database_field', 'فیلد ساده را با تنظیمات �
   database_id: uuid, field_id: fieldId, name: string(200), copy_values: { type: 'boolean' },
   expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
 }, ['database_id', 'field_id', 'copy_values', 'expected_revision']), 'write');
-define('change_database_field_type', 'نوع فیلد خالی را به متن، تیک یا نشانی تغییر می‌دهد. حداکثر ۵۰ ردیف بررسی می‌شود.', write({
-  database_id: uuid, field_id: fieldId, new_type: { type: 'string', enum: ['text', 'checkbox', 'url'] },
+define('change_database_field_type', 'نوع فیلد خالی را به متن، عدد، تیک یا نشانی تغییر می‌دهد. حداکثر ۵۰ ردیف بررسی می‌شود.', write({
+  database_id: uuid, field_id: fieldId, new_type: { type: 'string', enum: ['text', 'number', 'checkbox', 'url'] },
   expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
 }, ['database_id', 'field_id', 'new_type', 'expected_revision']), 'write');
 define('set_database_select_options', 'گزینه‌های انتخاب را اضافه، ویرایش یا مرتب می‌کند. همه شناسه‌های موجود باید حفظ شوند.', write({
@@ -2809,7 +2809,7 @@ async function inspectEmptyDatabaseField(native, fieldId, expectedRevision, insp
 }
 
 export async function checkEmptyDatabaseFieldType(native, fieldId, newType, expectedRevision) {
-  if (!['text','checkbox','url'].includes(newType)) throw new ToolError('UNSUPPORTED_CAPABILITY','نوع مقصد پشتیبانی نمی‌شود.');
+  if (!['text','number','checkbox','url'].includes(newType)) throw new ToolError('UNSUPPORTED_CAPABILITY','نوع مقصد پشتیبانی نمی‌شود.');
   return inspectEmptyDatabaseField(native,fieldId,expectedRevision,state=>{
     if (describeNativeFields(state).find(field=>field.id===fieldId)?.type===fieldTypes[newType])
       throw new ToolError('VALIDATION_ERROR','نوع فیلد از قبل همین است.');

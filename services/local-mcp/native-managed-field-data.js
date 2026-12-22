@@ -9,6 +9,7 @@ import { readNativeRow, restoreNativeCells, snapshotNativeCells } from './native
 import { nativeRevision, requireRevision } from './native-revision.js';
 import { ToolError } from './tool-query.js';
 import { databaseAccess } from './workspace-tools.js';
+import { supportsManagedDataConversion } from '../workers/sdk/managed-schema.js';
 
 const maxSnapshot = 1024 * 1024;
 const fieldTypes = {text:0, number:1, date:2, select:3, multi_select:4, checkbox:5, url:6};
@@ -213,8 +214,8 @@ export async function restoreManagedFieldData(native, backup, revision, dataRevi
   } finally { state.doc.destroy(); }
 }
 
-// Conversion is deliberately limited to string-preserving text/URL changes.
-// Other types need their own explicit conversion rules.
+// These conversions use explicit scalar formats and retain the original cells
+// in the journal. Other types need their own conversion rules.
 function fieldSnapshot(field) {
   if (!(field instanceof Y.Map)) conflict();
   const doc = new Y.Doc();
@@ -224,24 +225,60 @@ function fieldSnapshot(field) {
   } finally { doc.destroy(); }
 }
 
+function conversionValueError(reason) {
+  throw new ToolError('VALIDATION_ERROR', 'مقدار سلول با قواعد تبدیل سازگار نیست.', false, {reason});
+}
+
+function decimalValue(value) {
+  if (typeof value!=='string') return null;
+  const normalized=value.replace(/[۰-۹]/g,digit=>String(digit.charCodeAt(0)-0x6f0))
+    .replace(/[٠-٩]/g,digit=>String(digit.charCodeAt(0)-0x660)).replace(/٫/g,'.');
+  if (!/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(normalized)) return null;
+  const [integer,fraction='']=normalized.replace(/^-/, '').split('.');
+  // The editor uses a 96-bit decimal with at most 28 fractional digits.
+  return fraction.length<=28 && integer.length+fraction.length<=29 &&
+    BigInt(integer+fraction)<=79228162514264337593543950335n ? normalized : null;
+}
+
+function convertValue(value, from, to) {
+  if (value == null || value==='') return value;
+  if (from===5) {
+    const normalized=typeof value==='string' ? value.toLowerCase() : value;
+    if ([true,1,'yes','true','1'].includes(normalized)) return 'Yes';
+    if ([false,0,'no','false','0'].includes(normalized)) return 'No';
+    conversionValueError('field_conversion_checkbox');
+  }
+  if (typeof value!=='string') conflict();
+  if (to===5) {
+    if (!['Yes','No'].includes(value)) conversionValueError('field_conversion_checkbox');
+    return value;
+  }
+  if (from===1 || to===1) {
+    const number=decimalValue(value);
+    if (number===null) conversionValueError('field_conversion_number');
+    return number;
+  }
+  if (to===6) {
+    let url;
+    try { url = new URL(value); } catch { conversionValueError('field_conversion_value'); }
+    if (!/^https?:\/\//i.test(value) || /[\u0000-\u0020\u007f]/.test(value) ||
+        !['http:', 'https:'].includes(url.protocol) || !url.hostname || url.username || url.password) {
+      conversionValueError('field_conversion_value');
+    }
+  }
+  return value;
+}
+
 function convertedCell(row, fieldId, from, to) {
   const source = row.row.get('cells').get(fieldId);
   cellRevision(source, from);
   if (source.has('rich_text')) conflict();
-  const value = source.get('data');
-  if (value != null && typeof value !== 'string') conflict();
-  if (to === 6 && value) {
-    const invalid = () => { throw new ToolError('VALIDATION_ERROR', 'مقدار متن باید نشانی کامل HTTP یا HTTPS باشد.', false,
-      {reason:'field_conversion_value'}); };
-    let url;
-    try { url = new URL(value); } catch { invalid(); }
-    if (!/^https?:\/\//i.test(value) || /[\u0000-\u0020\u007f]/.test(value) ||
-        !['http:', 'https:'].includes(url.protocol) || !url.hostname || url.username || url.password) invalid();
-  }
+  const value = convertValue(source.get('data'),from,to);
   const doc = new Y.Doc();
   try {
     const copy = source.clone();
     doc.getMap('cells').set(fieldId, copy);
+    if (value!==undefined) copy.set('data',value);
     copy.set('field_type', to);
     copy.delete('source_field_type');
     return Buffer.from(Y.encodeStateAsUpdate(doc)).toString('base64');
@@ -250,8 +287,8 @@ function convertedCell(row, fieldId, from, to) {
 
 export async function prepareManagedFieldConversion(native, fieldId, from, to, revision) {
   const sourceType = fieldTypes[from], targetType = fieldTypes[to];
-  if (![0, 6].includes(sourceType) || ![0, 6].includes(targetType) || sourceType === targetType) {
-    throw new ToolError('UNSUPPORTED_CAPABILITY', 'تبدیل داده فقط میان متن و نشانی پشتیبانی می‌شود.');
+  if (!supportsManagedDataConversion(from,to)) {
+    throw new ToolError('UNSUPPORTED_CAPABILITY', 'این تبدیل داده پشتیبانی نمی‌شود.');
   }
   const ids = await rowIds(native, revision), state = await readNativeDatabase(native);
   let sourceSchema, targetSchema;
@@ -285,7 +322,7 @@ function decodeConversion(backup) {
   let data;
   try { data = JSON.parse(backup.snapshot); } catch { conflict(); }
   if (data?.version !== 2 || data.kind !== 'type_change' || data.from !== backup.field_type ||
-      !['text', 'url'].includes(data.from) || !['text', 'url'].includes(data.to) || data.from === data.to ||
+      !supportsManagedDataConversion(data.from,data.to) ||
       ![data.sourceSchema, data.targetSchema].every(value=>typeof value === 'string' && value.length <= 65536 && /^[A-Za-z0-9+/]+={0,2}$/.test(value)) ||
       !Array.isArray(data.rows) || data.rows.length > 50 || data.rows.some(row=>!row || !uuid.test(row.id)) ||
       new Set(data.rows.map(row=>row.id)).size !== data.rows.length) conflict();

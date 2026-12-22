@@ -4,6 +4,10 @@ export const managedFieldTypes = Object.freeze({
   title:'text', text:'text', number:'number', date:'date', checkbox:'checkbox', url:'url',
   select:'SingleSelect', multi_select:'MultiSelect', person:'person', relation:'Relation',
 });
+// Populated conversions require explicit, reversible rules in the native writer.
+export const supportsManagedDataConversion = (from,to) => from!==to &&
+  (from==='text' && ['url','number','checkbox'].includes(to) ||
+   to==='text' && ['url','number','checkbox'].includes(from));
 export const managedOptionColors = Object.freeze([
   'Purple','Pink','LightPink','Orange','Yellow','Lime','Green','Aqua','Blue','Cream',
   'Mint','Sky','Lilac','Pearl','Sunset','Coral','Sapphire','Moss','Sand','Charcoal',
@@ -99,7 +103,7 @@ export function projectManagedTypeChanges(declaration, fields, previous, changes
     const supported=['text','number','date','select','multi_select','checkbox','url'];
     if (requested!==true || !name(property) || !old || !next || !id || !field || field.name!==property ||
         field.is_primary || property===declaration.primaryKeyProperty || property===previous.primaryKeyProperty ||
-        !supported.includes(old.type) || !['text','checkbox','url'].includes(next.type) || old.type===next.type) fail();
+        !supported.includes(old.type) || !['text','checkbox','url','number'].includes(next.type) || old.type===next.type) fail();
     const actual=String(field.field_type).toLowerCase();
     if (![managedFieldTypes[old.type].toLowerCase(),managedFieldTypes[next.type].toLowerCase()].includes(actual)) fail();
     operations.push({property,fieldId:id,from:old.type,to:next.type,

@@ -43,10 +43,12 @@ function BindingOperations({binding,decl,row,request,workerId,l,onRefresh,onBoun
   const call=(action:string,data:unknown)=>request(
     ['provision','attach'].includes(action) ? action : 'managedAction',
     {id:workerId,action,data});
+
   async function act(action:string,data:Record<string,unknown>={}) {
     setBusy(true); setFailed(false);
     try {
       const result=await call(action,{binding,...data}) as {database_id?:string};
+
       if (['provision','attach'].includes(action) && result.database_id) onBound(binding,result.database_id);
       if (action==='detach') onBound(binding,null);
       if (action==='plan') setPlan(result as Plan);
@@ -55,14 +57,21 @@ function BindingOperations({binding,decl,row,request,workerId,l,onRefresh,onBoun
     } catch {setFailed(true);setConfirm(null);setPlan(null);setRestorePlan(null);if (!['plan','restore-plan'].includes(action)) await onRefresh();}
     finally {setBusy(false);}
   }
+
   const old=row?.declaration?.schema.properties ?? {};
   const current=decl?.schema.properties ?? {};
   const removed=Object.keys(old).filter(name=>!Object.hasOwn(current,name) && old[name].type!=='relation');
   const convertible=Object.keys(old).filter(name=>Object.hasOwn(current,name) && name!==decl?.primaryKeyProperty &&
     name!==row?.declaration?.primaryKeyProperty && old[name].type!==current[name].type &&
     ['text','number','date','select','multi_select','checkbox','url'].includes(old[name].type) &&
-    ['text','checkbox','url'].includes(current[name].type));
-  const supportsData=(name:string)=>['text','url'].includes(old[name].type) && ['text','url'].includes(current[name].type);
+    ['text','number','checkbox','url'].includes(current[name].type));
+  const supportsData=(name:string)=> {
+    const from=old[name].type, to=current[name].type;
+
+    return from==='text' && ['url','number','checkbox'].includes(to) ||
+      to==='text' && ['url','number','checkbox'].includes(from);
+  };
+
   const ready=!!row?.database_id && ['ready','unconfigured'].includes(row.status);
   const status=['pending','uncertain','migrating','ready','unconfigured','detached'].includes(row?.status ?? '') ? row!.status : 'none';
   const usablePlan=!!plan && !plan.conflicts.length;
@@ -71,6 +80,7 @@ function BindingOperations({binding,decl,row,request,workerId,l,onRefresh,onBoun
     else if (confirm==='restore' && restorePlan) void act('restore',{confirm:true,...restorePlan});
     else if (confirm) void act(confirm,{confirm:true});
   };
+
   return <VStack gap={3}>
     <Text>{l('managedStatus_' + status)}</Text>
     {row?.database_id && <Text><bdi dir='ltr'>{row.database_id}</bdi></Text>}
@@ -92,7 +102,12 @@ function BindingOperations({binding,decl,row,request,workerId,l,onRefresh,onBoun
         label={l(backupTypeData && supportsData(property) ? 'managedConvertField' : 'managedConvertEmpty')+' · '+property+' · '+l('managedType_'+current[property].type)}
         isDisabled={backupTypeData && !supportsData(property) && !typeChanges[property]}
         value={typeChanges[property]===true} onChange={checked=>{
-          setTypeChanges(previous=>{const next={...previous};if (checked) next[property]=true;else delete next[property];return next;});
+          setTypeChanges(previous=>{
+            const next={...previous};
+
+            if (checked) next[property]=true;else delete next[property];
+            return next;
+          });
           setPlan(null);
         }} />)}
       {convertible.some(supportsData) && <CheckboxInput label={l('managedBackupTypeData')} value={backupTypeData}
@@ -104,21 +119,42 @@ function BindingOperations({binding,decl,row,request,workerId,l,onRefresh,onBoun
           options={[{value:'',label:l('managedNoRename')},...Object.keys(current).filter(to=>
             !Object.hasOwn(old,to) && current[to].type===old[from].type &&
             !Object.entries(renames).some(([key,val])=>key!==from && val===to)).map(value=>({value,label:value}))]}
-          onChange={to=>{setRenames(previous=>{const next={...previous}; if (to) next[from]=to; else delete next[from]; return next;});
-            if (to) setRemoveFields(previous=>{const next={...previous};delete next[from];return next;});setPlan(null);}} />
+          onChange={to=>{setRenames(previous=>{
+            const next={...previous};
+
+            if (to) next[from]=to; else delete next[from];
+            return next;
+          });
+            if (to) setRemoveFields(previous=>{
+              const next={...previous};
+
+              delete next[from];
+              return next;
+            });
+            setPlan(null);
+          }} />
         {from!==row?.declaration?.primaryKeyProperty && !renames[from] &&
           ['text','number','date','select','multi_select','checkbox','url'].includes(old[from].type) &&
           <CheckboxInput label={l(backupFieldData ? 'managedRemoveField' : 'managedRemoveEmpty')+' · '+from} value={removeFields[from]===true}
-            onChange={checked=>{setRemoveFields(previous=>{const next={...previous};if (checked) next[from]=true;
-              else delete next[from];return next;});setPlan(null);}} />}
+            onChange={checked=>{setRemoveFields(previous=>{
+              const next={...previous};
+
+              if (checked) next[from]=true; else delete next[from];
+              return next;
+            });setPlan(null);}} />}
       </VStack>)}
       {!!removed.length && <CheckboxInput label={l('managedBackupFieldData')} value={backupFieldData}
         onChange={checked=>{setBackupFieldData(checked);setPlan(null);}} />}
       {!!removed.length && backupFieldData && <Text type='supporting' color='secondary'>{l('managedBackupFieldDataNotice')}</Text>}
-      {Object.entries(adopt).map(([name,id])=><HStack key={name} gap={2}>
+      {Object.entries(adopt).map(([name])=><HStack key={name} gap={2}>
         <Text><bdi dir='auto'>{name}</bdi></Text>
         <Button variant='secondary' label={l('removeSetting')} onClick={()=>{
-          setAdopt(previous=>{const next={...previous};delete next[name];return next;});setPlan(null);
+          setAdopt(previous=>{
+            const next={...previous};
+
+            delete next[name];
+            return next;
+          });setPlan(null);
         }} />
       </HStack>)}
       <Button variant='secondary' label={l('managedReview')} isLoading={busy}
@@ -139,6 +175,7 @@ function BindingOperations({binding,decl,row,request,workerId,l,onRefresh,onBoun
           {item.reason==='unmanaged_field' && plan.fields.some(field=>field.name===item.property) &&
             <Button variant='secondary' label={l('managedAdopt')} onClick={()=>{
               const field=plan.fields.find(field=>field.name===item.property);
+
               if (field) setAdopt(old=>({...old,[field.name]:field.id}));
               setPlan(null);
             }} />}
@@ -184,13 +221,16 @@ export function ManagedOperations({workerId,declarations,request,l,onBound}:{
     try {setRows(await request('managedStatus',{id:workerId}) as Row[]);setFailed(false);}
     catch {setFailed(true);}
   };
+
   useEffect(()=>{
     let active=true;
+
     void request('managedStatus',{id:workerId}).then(result=>{if (active) {setRows(result as Row[]);setFailed(false);}})
       .catch(()=>{if (active) setFailed(true);});
     return ()=>{active=false;};
   },[workerId,request]);
   const bindings=[...new Set([...Object.keys(declarations ?? {}),...(rows ?? []).filter(row=>row.controlled).map(row=>row.binding)])];
+
   if (!bindings.length && !failed) return null;
   return <Card><VStack gap={3}>
     <Heading level={2}>{l('managedSettings')}</Heading>
