@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 
 import { agentApi } from '@/components/app/agents/api';
 
-import { WorkerStudioDialog } from '../WorkerStudioDialog';
+import { WorkerStudioDialog, WorkerStudioSurface } from '../WorkerStudioDialog';
 
 jest.mock('@/components/app/agents/api', () => ({
   AgentError: class AgentError extends Error {
@@ -46,11 +46,13 @@ it('keeps the studio closed when the launch query is absent', () => {
 
 it('passes a requested worker to the studio after the frame is ready', async () => {
   const workerId = '12345678-1234-4234-8234-123456789abc';
+
   render(<MemoryRouter initialEntries={[`/app/workspace?workerStudio=1&workerId=${workerId}`]}>
     <WorkerStudioDialog workspaceId='workspace' onManageAI={jest.fn()} />
   </MemoryRouter>);
   const frame = await screen.findByTitle('workerPlatform.studio') as HTMLIFrameElement;
   const postMessage = jest.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => undefined);
+
   act(() => window.dispatchEvent(new MessageEvent('message', {
     source: frame.contentWindow, origin: window.location.origin, data: { type:'worker-studio-ready' },
   })));
@@ -60,6 +62,7 @@ it('passes a requested worker to the studio after the frame is ready', async () 
 
 it('opens workspace administration and forwards only validated job actions', async () => {
   const jobId = '12345678-1234-4234-8234-123456789abc';
+
   mockedAgentApi.mockResolvedValue({ ok:true } as never);
   render(<MemoryRouter initialEntries={['/app/workspace?workerStudio=1&workerAdmin=1']}>
     <WorkerStudioDialog workspaceId='workspace' onManageAI={jest.fn()} />
@@ -70,6 +73,7 @@ it('opens workspace administration and forwards only validated job actions', asy
     source: frame.contentWindow, origin: window.location.origin,
     data: { type:'worker-studio-request', id:'admin-request', operation:'adminChange', value:{ id:jobId, action } },
   }));
+
   act(() => window.dispatchEvent(new MessageEvent('message', {
     source: frame.contentWindow, origin: window.location.origin, data: { type:'worker-studio-ready' },
   })));
@@ -95,6 +99,7 @@ it('forwards only boolean workspace policy changes with confirmation', async () 
     source:frame.contentWindow,origin:window.location.origin,
     data:{ type:'worker-studio-request',id:'policy-request',operation:'adminPolicy',value:{ enabled } },
   }));
+
   mockedAgentApi.mockClear();
   act(() => { send(false); });
   await waitFor(() => expect(mockedAgentApi).toHaveBeenCalledWith('workspace',
@@ -164,4 +169,35 @@ it('returns models when the optional account status request does not finish', as
     type:'worker-studio-response',id:'models-request',
     result:{models:[{id:'model-1',name:'Model 1'}],accountName:undefined},
   },window.location.origin);
+});
+
+it('embeds the studio in settings and accepts draft state only from its own frame', () => {
+  const changed = jest.fn();
+
+  render(<WorkerStudioSurface workspaceId='workspace' workerId='12345678-1234-4234-8234-123456789abc'
+    onManageAI={jest.fn()} onDirtyChange={changed} embedded />);
+  const frame = screen.getByTitle('workerPlatform.studio') as HTMLIFrameElement;
+  const postMessage = jest.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => undefined);
+
+  act(() => window.dispatchEvent(new MessageEvent('message', {
+    source: frame.contentWindow, origin:window.location.origin, data:{ type:'worker-studio-ready' },
+  })));
+  expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({
+    type:'worker-studio-init', workspaceSettings:true, workspaceAdmin:false,
+    workerId:'12345678-1234-4234-8234-123456789abc',
+  }), window.location.origin);
+  act(() => {
+    window.dispatchEvent(new MessageEvent('message', {
+      source:frame.contentWindow, origin:'https://other.example', data:{ type:'worker-studio-dirty', dirty:true },
+    }));
+    window.dispatchEvent(new MessageEvent('message', {
+      source:window, origin:window.location.origin, data:{ type:'worker-studio-dirty', dirty:true },
+    }));
+  });
+  expect(changed).not.toHaveBeenCalled();
+  act(() => window.dispatchEvent(new MessageEvent('message', {
+    source:frame.contentWindow, origin:window.location.origin, data:{ type:'worker-studio-dirty', dirty:true },
+  })));
+  expect(changed).toHaveBeenCalledWith(true);
+  postMessage.mockRestore();
 });

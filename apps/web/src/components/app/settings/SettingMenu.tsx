@@ -94,15 +94,16 @@ function SettingMenu({
   return (
     <div
       className={
-        'flex h-full w-[228px] flex-col gap-1 overflow-y-auto overflow-x-hidden bg-surface-container-layer-01 px-2 py-4'
+        'flex h-full w-[228px] max-md:w-full flex-col gap-1 overflow-y-auto overflow-x-hidden bg-surface-container-layer-01 px-2 py-4'
       }
     >
       {options.map((option) => (
-        <div
+        <button
+          type='button'
           key={option.value}
           data-testid={`settings-menu-${option.value.toLowerCase()}`}
           onClick={() => onSelectItem(option.value)}
-          className={`flex cursor-pointer items-center gap-3 rounded-[8px] px-3 py-2 hover:bg-fill-content-hover ${
+          className={`flex cursor-pointer items-center text-start gap-3 rounded-[8px] px-3 py-2 hover:bg-fill-content-hover ${
             option.value === selectedItem ? 'bg-fill-content-hover' : ''
           }`}
         >
@@ -120,7 +121,7 @@ function SettingMenu({
               {aiAppsBadge > 99 ? '99+' : aiAppsBadge}
             </span>
           )}
-        </div>
+        </button>
       ))}
     </div>
   );

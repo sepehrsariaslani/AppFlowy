@@ -6,7 +6,22 @@ import { WorkerSettingsPanel } from '../WorkerSettingsPanel';
 
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 jest.mock('@/components/app/agents/api', () => ({ agentApi: jest.fn() }));
+jest.mock('@/components/workers/WorkerStudioDialog', () => ({
+  WorkerStudioSurface: ({ workerId, workspaceAdmin, embedded, onDirtyChange, onManageAI }: {
+    workerId?: string; workspaceAdmin?: boolean; embedded?: boolean;
+    onDirtyChange?: (dirty: boolean) => void; onManageAI: () => void;
+  }) => <div data-testid='studio-surface' data-worker={workerId ?? 'new'} data-admin={String(!!workspaceAdmin)}
+    data-embedded={String(!!embedded)}>
+    <button onClick={() => onDirtyChange?.(true)}>dirty</button>
+    <button onClick={onManageAI}>manage AI</button>
+    <input aria-label='draft' />
+  </div>,
+}));
 const api = agentApi as jest.Mock;
+
+function selectTab(name: string) {
+  fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0, ctrlKey: false });
+}
 
 beforeEach(() => {
   api.mockReset();
@@ -22,11 +37,13 @@ beforeEach(() => {
   });
 });
 
+afterEach(() => jest.restoreAllMocks());
+
 test('shows accessible workers, filters them, and pauses a real job', async () => {
   render(<WorkerSettingsPanel workspaceId='ws' onManageAIAccount={jest.fn()} />);
   expect(await screen.findByRole('cell', { name: 'Alpha' })).toBeTruthy();
-  expect(screen.getByRole('link', { name: 'workerSettings.manageWorker' }).getAttribute('href'))
-    .toContain('workerId=w1');
+  expect(screen.getByRole('button', { name: 'workerSettings.manageWorker' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'workerSettings.manageWorker' })).toBeNull();
   fireEvent.change(screen.getByLabelText('workerSettings.search'), { target: { value: 'beta' } });
   expect(screen.queryByRole('cell', { name: 'Alpha' })).toBeNull();
   expect(screen.getByRole('cell', { name: 'Beta' })).toBeTruthy();
@@ -37,11 +54,13 @@ test('shows accessible workers, filters them, and pauses a real job', async () =
 test('shows a retry when the service is unavailable', async () => {
   const implementation = api.getMockImplementation()!;
   let failed = false;
+
   api.mockImplementation((workspace, path, ...args) => {
     if (path === 'workers/definitions' && !failed) {
       failed = true;
       return Promise.reject(new Error('unavailable'));
     }
+
     return implementation(workspace, path, ...args);
   });
   render(<WorkerSettingsPanel workspaceId='ws' onManageAIAccount={jest.fn()} />);
@@ -50,11 +69,41 @@ test('shows a retry when the service is unavailable', async () => {
   expect(await screen.findByRole('cell', { name: 'Alpha' })).toBeTruthy();
 });
 
-test('links owners to workspace administration and hides the link from members', async () => {
+test('opens worker management in place and retains drafts while switching tabs', async () => {
+  const manageAI = jest.fn();
+
+  render(<WorkerSettingsPanel workspaceId='ws' onManageAIAccount={manageAI} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'workerSettings.manageWorker' }));
+  const surface = screen.getByTestId('studio-surface');
+
+  expect(surface.getAttribute('data-worker')).toBe('w1');
+  expect(surface.getAttribute('data-embedded')).toBe('true');
+  fireEvent.change(screen.getByLabelText('draft'), { target: { value: 'unfinished' } });
+  selectTab('workerSettings.overviewTab');
+  selectTab('workerSettings.editorTab');
+  expect((screen.getByLabelText('draft') as HTMLInputElement).value).toBe('unfinished');
+  fireEvent.click(screen.getByRole('button', { name: 'manage AI' }));
+  expect(manageAI).toHaveBeenCalled();
+  expect(screen.queryByRole('tab', { name: 'workerSettings.adminTab' })).toBeNull();
+});
+
+test('only owners get workspace controls and replacing a dirty editor requires consent', async () => {
   const implementation = api.getMockImplementation()!;
+
   api.mockImplementation((workspace, path, ...args) => path === 'workers/workspace-admin/access'
     ? Promise.resolve({ allowed: true }) : implementation(workspace, path, ...args));
+  const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false);
+
   render(<WorkerSettingsPanel workspaceId='ws' onManageAIAccount={jest.fn()} />);
-  const link = await screen.findByRole('link', { name: 'workerAdmin.title' });
-  expect(link.getAttribute('href')).toContain('workerAdmin=1');
+  expect(await screen.findByRole('tab', { name: 'workerSettings.adminTab' })).toBeTruthy();
+  fireEvent.click(await screen.findByRole('button', { name: 'workerSettings.manageWorker' }));
+  fireEvent.click(screen.getByRole('button', { name: 'dirty' }));
+  fireEvent.click(screen.getByRole('button', { name: 'workerSettings.createWorker' }));
+  expect(confirm).toHaveBeenCalledWith('workerSettings.replaceEditorNotice');
+  expect(screen.getByTestId('studio-surface').getAttribute('data-worker')).toBe('w1');
+  confirm.mockReturnValue(true);
+  fireEvent.click(screen.getByRole('button', { name: 'workerSettings.createWorker' }));
+  expect(screen.getByTestId('studio-surface').getAttribute('data-worker')).toBe('new');
+  selectTab('workerSettings.adminTab');
+  expect(screen.getAllByTestId('studio-surface').some(surface => surface.getAttribute('data-admin') === 'true')).toBe(true);
 });

@@ -36,3 +36,11 @@ body { font-family: Peyda, var(--font-family-body, sans-serif); color: var(--col
   --surface-primary: var(--color-background-popover);
   --border-primary: var(--color-border);
 }
+
+.worker-studio-settings { max-width: 90rem; }
+.worker-studio-editor-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
+.worker-studio-source-card { min-width: 0; }
+.worker-studio-settings .worker-source textarea { min-height: 24rem; }
+@media (min-width: 1000px) {
+  .worker-studio-editor-grid { grid-template-columns: minmax(0, 2fr) minmax(18rem, 1fr); }
+}

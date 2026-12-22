@@ -17,7 +17,7 @@ const labels = [
   'placement','block','view','page','row','database','searchResource','configuration','select','noResources',
   'examples','loadExample','movieCarousel','diaryBook','imageMap','replaceDraftNotice',
   'shareSource','shareSourceNotice','shareComponentNotice','aiConnectionRequired','aiReconnectRequired','aiModelsEmpty',
-  'aiModelsUnavailable','aiModelsLoading','manageAIAccount','aiBudgetExhausted','usingAIAccount','retry',
+  'aiModelsUnavailable','aiModelsLoading','manageAIAccount','aiBudgetExhausted','usingAIAccount','retry','editorTab','executionTab','discardDraftNotice','workerName',
 ] as const;
 const studioErrorCodes = ['chatgpt_disconnected','provider_reconnect','model_unavailable','budget_exhausted','access_denied'] as const;
 const adminLabels = [
@@ -110,10 +110,12 @@ async function studioRequest(workspace: string, operation: string, value: unknow
       if (typeof v.enabled !== 'boolean') throw new Error();
       return call('workspace-admin/policy','POST',{ enabled:v.enabled,confirm:true });
     }
+
     case 'adminChange': {
       if (v.action !== 'pause' && v.action !== 'release') throw new Error();
       return call('workspace-admin/jobs/' + id(v.id) + '/' + v.action,'POST',{ confirm:true });
     }
+
     case 'secretSet': return call('secrets/' + name(v.name),'PUT',{ value:v.value });
     case 'managedStatus': return call('managed/' + id(v.id) + '/status');
     case 'provision': return call('managed/' + id(v.id) + '/provision','POST',v.data);
@@ -129,31 +131,24 @@ async function studioRequest(workspace: string, operation: string, value: unknow
   }
 }
 
-export function WorkerStudioDialog({ workspaceId, onManageAI }: { workspaceId: string; onManageAI: () => void }) {
+export function WorkerStudioSurface({ workspaceId, onManageAI, workerId, workspaceAdmin = false, embedded = false, visible = true, onDirtyChange }: {
+  workspaceId: string; onManageAI: () => void; workerId?: string; workspaceAdmin?: boolean; embedded?: boolean; visible?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
+}) {
   const { t, i18n } = useTranslation();
-  const latest = useRef({ t, language:i18n.language, onManageAI });
+  const latest = useRef({ t, language:i18n.language, onManageAI, onDirtyChange, visible });
 
-  latest.current = { t, language:i18n.language, onManageAI };
-  const [searchParams] = useSearchParams();
-  const requestedWorker = searchParams.get('workerId');
-  const workerId = requestedWorker && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedWorker)
-    ? requestedWorker : undefined;
-  const workspaceAdmin = searchParams.get('workerAdmin') === '1';
-  const [open,setOpen] = useState(false);
+  latest.current = { t, language:i18n.language, onManageAI, onDirtyChange, visible };
   const [preview,setPreview] = useState<{ id: string; targetId: string; placement: WorkerPlacement; kind: WorkerKind; rowId?: string }>();
   const [mobile,setMobile] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
+  const sendInit = useRef<() => void>(() => undefined);
 
   useEffect(() => {
-    if (searchParams.get('workerStudio') === '1') setOpen(true);
-  }, [searchParams]);
-
-  useEffect(() => {
-    if (!open) return;
     let active = true;
     const init = () => frame.current?.contentWindow?.postMessage({
       type:'worker-studio-init', language:latest.current.language.startsWith('fa') ? 'fa' : 'en',
-      workerId, workspaceAdmin,
+      workerId, workspaceAdmin, workspaceSettings:embedded, workspaceVisible:latest.current.visible,
       mode:document.documentElement.getAttribute('data-dark-mode') === 'true' ? 'dark' : 'light',
       labels:Object.fromEntries(labels.map(key => [key,latest.current.t('workerPlatform.' + key)])),
       adminLabels:{
@@ -167,6 +162,11 @@ export function WorkerStudioDialog({ workspaceId, onManageAI }: { workspaceId: s
       const data = event.data;
 
       if (data.type === 'worker-studio-ready') { init(); return; }
+
+      if (data.type === 'worker-studio-dirty' && typeof data.dirty === 'boolean') {
+        latest.current.onDirtyChange?.(data.dirty);
+        return;
+      }
 
       if (data.type !== 'worker-studio-request' || typeof data.id !== 'string' || typeof data.operation !== 'string') return;
       const target = frame.current?.contentWindow;
@@ -204,31 +204,65 @@ export function WorkerStudioDialog({ workspaceId, onManageAI }: { workspaceId: s
       );
     };
 
+    sendInit.current = init;
+    const observer = new MutationObserver(init);
+
+    observer.observe(document.documentElement, { attributes:true, attributeFilter:['data-dark-mode','class','style'] });
+    const currentFrame = frame.current;
+
+    currentFrame?.addEventListener('load', init);
     addEventListener('message',receive);
     init();
-    return () => { active = false; removeEventListener('message',receive); };
-  }, [open,workspaceId,workerId,workspaceAdmin]);
+    return () => {
+      active = false;
+      observer.disconnect();
+      currentFrame?.removeEventListener('load', init);
+      removeEventListener('message',receive);
+    };
+  }, [workspaceId,workerId,workspaceAdmin,embedded]);
+
+  useEffect(() => { sendInit.current(); }, [i18n.language, visible]);
+
+  return <div className='flex h-full min-h-0 flex-1 flex-col overflow-hidden'>
+    <iframe ref={frame} title={t('workerPlatform.studio')} src='/worker-studio/index.html'
+      className={preview ? 'min-h-[35%] w-full flex-1 border-0' : 'min-h-0 w-full flex-1 border-0'} />
+    {preview && <section className='flex max-h-[55%] flex-col gap-2 overflow-y-auto rounded-md border border-border-primary p-2'>
+      <div className='flex flex-wrap items-center gap-2'>
+        <h3 className='text-sm font-medium text-text-primary'>{t('workerPlatform.preview')}</h3>
+        <Button type='button' size='sm' variant={mobile ? 'ghost' : 'outline'} onClick={() => setMobile(false)}>{t('workerPlatform.desktop')}</Button>
+        <Button type='button' size='sm' variant={mobile ? 'outline' : 'ghost'} onClick={() => setMobile(true)}>{t('workerPlatform.mobile')}</Button>
+        <Button type='button' size='sm' variant='ghost' onClick={() => setPreview(undefined)}>{t('workerPlatform.cancel')}</Button>
+      </div>
+      <div className={mobile ? 'mx-auto w-full max-w-[390px]' : 'w-full'}>
+        <WorkerFrame workspaceId={workspaceId} instanceId={preview.id} kind={preview.kind} targetId={preview.targetId}
+          placement={preview.placement} rowId={preview.rowId} preview readOnly />
+      </div>
+    </section>}
+  </div>;
+}
+
+export function WorkerStudioDialog({ workspaceId, onManageAI }: { workspaceId: string; onManageAI: () => void }) {
+  const { t } = useTranslation();
+  const [searchParams] = useSearchParams();
+  const requestedWorker = searchParams.get('workerId');
+  const workerId = requestedWorker && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedWorker)
+    ? requestedWorker : undefined;
+  const workspaceAdmin = searchParams.get('workerAdmin') === '1';
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (searchParams.get('workerStudio') === '1') setOpen(true);
+  }, [searchParams]);
 
   return <>
     <Button type='button' variant='outline' size='sm' onClick={() => setOpen(true)}>{t('workerPlatform.studio')}</Button>
-    <Dialog open={open} onOpenChange={value => { setOpen(value); if (!value) setPreview(undefined); }}>
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className='max-h-[94dvh] max-w-[min(96vw,72rem)] overflow-y-auto p-3'>
         <DialogTitle>{t('workerPlatform.studio')}</DialogTitle>
         <DialogDescription className='sr-only'>{t('workerPlatform.studioNotice')}</DialogDescription>
-        {open && <iframe ref={frame} title={t('workerPlatform.studio')} src='/worker-studio/index.html'
-          className={preview ? 'h-[38dvh] w-full border-0' : 'h-[75dvh] w-full border-0'} />}
-        {open && preview && <section className='flex flex-col gap-2 rounded-md border border-border-primary p-2'>
-          <div className='flex flex-wrap items-center gap-2'>
-            <h3 className='text-sm font-medium text-text-primary'>{t('workerPlatform.preview')}</h3>
-            <Button type='button' size='sm' variant={mobile ? 'ghost' : 'outline'} onClick={() => setMobile(false)}>{t('workerPlatform.desktop')}</Button>
-            <Button type='button' size='sm' variant={mobile ? 'outline' : 'ghost'} onClick={() => setMobile(true)}>{t('workerPlatform.mobile')}</Button>
-            <Button type='button' size='sm' variant='ghost' onClick={() => setPreview(undefined)}>{t('workerPlatform.cancel')}</Button>
-          </div>
-          <div className={mobile ? 'mx-auto w-full max-w-[390px]' : 'w-full'}>
-            <WorkerFrame workspaceId={workspaceId} instanceId={preview.id} kind={preview.kind} targetId={preview.targetId}
-              placement={preview.placement} rowId={preview.rowId} preview readOnly />
-          </div>
-        </section>}
+        {open && <div className='flex h-[75dvh] min-h-0'>
+          <WorkerStudioSurface workspaceId={workspaceId} onManageAI={onManageAI} workerId={workerId} workspaceAdmin={workspaceAdmin} />
+        </div>}
       </DialogContent>
     </Dialog>
   </>;

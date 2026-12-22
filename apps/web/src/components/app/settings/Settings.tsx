@@ -1,5 +1,6 @@
 import Dialog from '@mui/material/Dialog';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, X } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 
@@ -16,6 +17,7 @@ import SettingMenu from '@/components/app/settings/SettingMenu';
 import { WorkerSettingsPanel } from '@/components/app/settings/WorkerSettingsPanel';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
 import { useMcpConfiguration } from '@/components/mcp/useMcpConfiguration';
+import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { canManageWorkspaceBilling } from '@/utils/subscription';
 
@@ -48,6 +50,20 @@ export function SettingsDialog({ open, onClose, onRequestOpen }: SettingsDialogP
   const mcpConfiguration = useMcpConfiguration();
   const mcpStatus = getMcpServerStatus(serverInfo);
   const [selectedItem, setSelectedItem] = useState<SettingMenuItem>(SettingMenuItem.ACCOUNT);
+  const [mobileMenu, setMobileMenu] = useState(true);
+  const [workersVisited, setWorkersVisited] = useState(false);
+  const workerDraftDirty = useRef(false);
+  const requestClose = useCallback(() => {
+    if (workerDraftDirty.current && !window.confirm(t('workerSettings.closeDraftNotice'))) return false;
+    workerDraftDirty.current = false;
+    onClose();
+    return true;
+  }, [onClose, t]);
+
+  useEffect(() => {
+    if (!open) { setMobileMenu(true); setWorkersVisited(false); workerDraftDirty.current = false; }
+    else if (selectedItem === SettingMenuItem.WORKERS) setWorkersVisited(true);
+  }, [open, selectedItem]);
 
   const currentWorkspace = useMemo(
     () => userWorkspaceInfo?.workspaces.find((workspace) => workspace.id === workspaceId),
@@ -85,6 +101,7 @@ export function SettingsDialog({ open, onClose, onRequestOpen }: SettingsDialogP
     if (item) {
       const requested = Object.values(SettingMenuItem).find((value) => value === item) ?? SettingMenuItem.ACCOUNT;
 
+      setMobileMenu(false);
       setSelectedItem(requested === SettingMenuItem.AI_APPS && aiAppsMissing ? SettingMenuItem.ACCOUNT : requested);
       onRequestOpen?.();
       setSearch((prev) => {
@@ -96,7 +113,7 @@ export function SettingsDialog({ open, onClose, onRequestOpen }: SettingsDialogP
 
   const handleImport = useCallback(() => {
     // Reuse the workspace importer after closing Settings so only one dialog owns focus.
-    onClose();
+    if (!requestClose()) return;
     setSearch((prev) => {
       const next = new URLSearchParams(prev);
 
@@ -104,34 +121,55 @@ export function SettingsDialog({ open, onClose, onRequestOpen }: SettingsDialogP
       next.set('source', 'appflowy');
       return next;
     });
-  }, [onClose, setSearch]);
+  }, [requestClose, setSearch]);
 
   return (
     <Dialog
+      maxWidth={false}
       classes={{
-        paper: 'w-[1120px] h-[760px] max-w-[96vw] max-h-[92vh] flex flex-row overflow-hidden bg-surface-primary',
+        paper: selectedItem === SettingMenuItem.WORKERS
+          ? '!m-0 !h-[94dvh] !max-h-[94dvh] !w-[min(96vw,1600px)] !max-w-[min(96vw,1600px)] max-md:!h-[100dvh] max-md:!max-h-[100dvh] max-md:!w-screen max-md:!max-w-full max-md:!rounded-none flex flex-row overflow-hidden bg-surface-primary'
+          : '!m-0 !h-[min(760px,92vh)] !max-h-[92vh] !w-[min(1120px,96vw)] !max-w-[96vw] max-md:!h-[100dvh] max-md:!max-h-[100dvh] max-md:!w-screen max-md:!max-w-full max-md:!rounded-none flex flex-row overflow-hidden bg-surface-primary',
       }}
       open={open}
-      onClose={onClose}
+      onClose={requestClose}
       PaperProps={{ 'data-testid': 'settings-dialog' }}
     >
-      <SettingMenu
-        onSelectItem={setSelectedItem}
-        selectedItem={selectedItem}
-        showBilling={showBilling}
-        showAiApps={showAiApps}
-        aiAppsPendingRequests={aiAppsPendingRequests}
-      />
-      <div className='flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden'>
+      <div className={mobileMenu ? 'flex min-h-0 shrink-0 flex-col max-md:flex-1 md:flex' : 'hidden min-h-0 shrink-0 flex-col md:flex'}>
+        <div className='flex items-center justify-between border-b border-border-primary px-4 py-3 md:hidden'>
+          <h2 className='font-semibold text-text-primary'>{t('workerSettings.settingsMenu')}</h2>
+          <Button variant='ghost' size='icon' aria-label={t('workerSettings.closeSettings')} onClick={requestClose}><X className='h-5 w-5' /></Button>
+        </div>
+        <SettingMenu
+          onSelectItem={item => { setSelectedItem(item); setMobileMenu(false); }}
+          selectedItem={selectedItem}
+          showBilling={showBilling}
+          showAiApps={showAiApps}
+          aiAppsPendingRequests={aiAppsPendingRequests}
+        />
+      </div>
+      <div className={mobileMenu ? 'hidden min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:flex' : 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden'}>
+        <div className='flex items-center justify-between border-b border-border-primary px-3 py-2 md:hidden'>
+          <Button variant='ghost' size='sm' onClick={() => setMobileMenu(true)}>
+            <ArrowLeft aria-hidden='true' className='h-4 w-4 rtl:rotate-180' /> {t('workerSettings.settingsMenu')}
+          </Button>
+          <Button variant='ghost' size='icon' aria-label={t('workerSettings.closeSettings')} onClick={requestClose}><X className='h-5 w-5' /></Button>
+        </div>
         {selectedItem === SettingMenuItem.ACCOUNT && <AccountAppPanel />}
         {selectedItem === SettingMenuItem.PROFILE && <ProfilePanel />}
         {selectedItem === SettingMenuItem.MEMBERS && <MembersPanel />}
         {selectedItem === SettingMenuItem.MANAGE_DATA && <ManageDataPanel onImport={handleImport} />}
-        {open && selectedItem === SettingMenuItem.WORKERS && workspaceId && (
-          <WorkerSettingsPanel
-            workspaceId={workspaceId}
-            onManageAIAccount={() => setSelectedItem(SettingMenuItem.CONNECTIONS)}
-          />
+        {open && workspaceId && (selectedItem === SettingMenuItem.WORKERS || workersVisited) && (
+          <div className={selectedItem === SettingMenuItem.WORKERS ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
+            <WorkerSettingsPanel
+              key={workspaceId}
+              workspaceId={workspaceId}
+              visible={selectedItem === SettingMenuItem.WORKERS}
+              onClose={requestClose}
+              onDirtyChange={dirty => { workerDraftDirty.current = dirty; }}
+              onManageAIAccount={() => { setSelectedItem(SettingMenuItem.CONNECTIONS); setMobileMenu(false); }}
+            />
+          </div>
         )}
         {open && selectedItem === SettingMenuItem.CONNECTIONS && workspaceId && (
           <Suspense

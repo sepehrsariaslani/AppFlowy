@@ -78,8 +78,8 @@ export function WorkspaceAdmin({ init }: { init: StudioInit }) {
   </VStack>;
   const jobAction = (job: Job) => (job.enabled || job.admin_paused) &&
     <Button label={job.admin_paused ? l('release') : p('pause')} onClick={() => select(job)} />;
-  return <main className='worker-studio'>
-    <Layout height='auto' contentWidth={960} header={<LayoutHeader hasDivider>
+  return <main className={init.workspaceSettings ? 'worker-studio worker-studio-settings' : 'worker-studio'}>
+    <Layout height='auto' contentWidth={init.workspaceSettings ? 1440 : 960} header={<LayoutHeader hasDivider>
       <VStack gap={1}><Heading level={1}>{l('title')}</Heading><Text>{l('description')}</Text></VStack>
     </LayoutHeader>} content={<LayoutContent isScrollable={false} padding={2}>
       <VStack gap={4}>
