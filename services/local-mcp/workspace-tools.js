@@ -1727,8 +1727,19 @@ export async function configureCreatedDatabase(native, viewId, args) {
     revision = state.revision;
     defaults = describeNativeFields(state);
     const views = state.database.get('views');
-    const view = views.get(viewId), orders = view instanceof Y.Map && view.get('row_orders');
-    if (views.size !== 1 || !(orders instanceof Y.Array) || defaults.length !== 3 ||
+    const view = views instanceof Y.Map && views.get(viewId), orders = view instanceof Y.Map && view.get('row_orders');
+    const inlineId = state.database.get('metas')?.get?.('iid');
+    const inline = views instanceof Y.Map && views.get(inlineId);
+    // Cloud may keep an internal inline view alongside the visible grid tab.
+    // Only accept it when both views describe the same database and rows.
+    const matchingInline = views instanceof Y.Map && views.size === 2 && inlineId !== viewId &&
+      inline instanceof Y.Map && inline.get('id') === inlineId && inline.get('database_id') === native.databaseId &&
+      Number(inline.get('layout')) === 0 && inline.get('row_orders') instanceof Y.Array &&
+      orders instanceof Y.Array && JSON.stringify(inline.get('row_orders').toArray().map(r => [r?.id, !!r?.is_deleted])) ===
+        JSON.stringify(orders.toArray().map(r => [r?.id, !!r?.is_deleted]));
+    if (!(views instanceof Y.Map) || views.size !== 1 && !matchingInline ||
+        !(view instanceof Y.Map) || view.get('id') !== viewId || view.get('database_id') !== native.databaseId ||
+        Number(view.get('layout')) !== 0 || !(orders instanceof Y.Array) || defaults.length !== 3 ||
         !defaults.some((f) => f.is_primary && f.name === 'Name' && f.type === 0) ||
         !defaults.some((f) => !f.is_primary && f.name === 'Type' && f.type === 3) ||
         !defaults.some((f) => !f.is_primary && f.name === 'Done' && f.type === 5)) {
@@ -1753,7 +1764,11 @@ export async function configureCreatedDatabase(native, viewId, args) {
             value instanceof Y.Array && value.length === 0 || value instanceof Y.Text && value.length === 0;
           if (!field || !(cell instanceof Y.Map) || !empty) throw new ToolError('VERSION_CONFLICT', 'ردیف اولیه دارای داده است.');
         }
-        if (row.doc.getMap('data').get('comment')) throw new ToolError('VERSION_CONFLICT', 'ردیف اولیه دارای نظر است.');
+        const comment=row.doc.getMap('data').get('comment');
+        if (comment!=null && comment!=='' && !(comment instanceof Y.Map && comment.size===0) &&
+            !(comment instanceof Y.Array && comment.length===0)) {
+          throw new ToolError('VERSION_CONFLICT', 'ردیف اولیه دارای نظر است.');
+        }
       } finally { row.doc.destroy(); }
     }
   }
@@ -5031,14 +5046,26 @@ export async function executeExtended(name, args, context) {
       ...(args.page_data ? { page_data: args.page_data } : {}),
     });
     if (name === 'create_page') return result;
-    const viewId = result?.view_id;
-    if (!isUuid(viewId)) throw new ToolError('UPSTREAM_ERROR', 'شناسه صفحه ساخته‌شده دریافت نشد؛ وضعیت صفحه را بررسی کنید.');
+    const pageId = result?.view_id;
+    if (!isUuid(pageId)) throw new ToolError('UPSTREAM_ERROR', 'شناسه صفحه ساخته‌شده دریافت نشد؛ وضعیت صفحه را بررسی کنید.');
+    let viewId=pageId;
     let db;
     for (let attempt = 0; attempt < 8 && !db; attempt++) {
       if (attempt) await new Promise((resolve) => setTimeout(resolve, 300));
-      db = (await listDatabases(cloud, token, base)).find((d) => d.views?.some((v) => v.view_id === viewId));
+      const databases=await listDatabases(cloud,token,base);
+      db=databases.find(d=>d.views?.some(v=>v.view_id===pageId));
+      if (!db) {
+        const page=await cloud(base+'/folder?'+new URLSearchParams({root_view_id:pageId,depth:'1'}),token);
+        const extra=viewExtra(page);
+        const candidate=extra.is_database_container===true && databases.find(d=>d.id===extra.database_id);
+        const tabs=candidate && (candidate.views ?? []).filter(v=>
+          (page.children ?? []).some(child=>child.view_id===v.view_id && child.parent_view_id===pageId));
+        if (page?.view_id===pageId && tabs?.length===1 && isUuid(tabs[0].view_id)) {
+          db=candidate; viewId=tabs[0].view_id;
+        }
+      }
     }
-    if (!db) throw new ToolError('PARTIAL_FAILURE', 'صفحه ساخته شد اما شناسه پایگاه داده هنوز در دسترس نیست.', false, { view_id: viewId });
+    if (!db) throw new ToolError('PARTIAL_FAILURE', 'صفحه ساخته شد اما شناسه پایگاه داده هنوز در دسترس نیست.', false, { view_id: pageId });
     const created = [];
     try {
       await databaseAccess(cloud, token, base, db.id, true);
@@ -5051,7 +5078,7 @@ export async function executeExtended(name, args, context) {
     } catch {
       throw new ToolError('PARTIAL_FAILURE', 'پایگاه داده ساخته شد اما افزودن همه فیلدها موفق نبود.', false, { database_id: db.id, view_id: viewId, created_fields: created });
     }
-    return { database_id: db.id, view_id: viewId, created_fields: created };
+    return { database_id: db.id, view_id: viewId, page_id:pageId, created_fields: created };
   }
   if (name === 'create_folder') {
     await assertPageWritable(cloud, token, base, args.parent_id);

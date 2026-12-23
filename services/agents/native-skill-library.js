@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { databaseAccess, executeExtended, listDatabases } from '../local-mcp/workspace-tools.js';
+import { configureCreatedDatabase, databaseAccess, executeExtended, listDatabases } from '../local-mcp/workspace-tools.js';
 import { cellKeys, queryRows } from '../local-mcp/tool-query.js';
 import { updateNativeRow } from '../local-mcp/native-row.js';
 import { Problem, requireId, uuid, validateObject } from './security.js';
@@ -231,6 +231,26 @@ export function makeNativeSkillLibrary({pool,auth,dependencies={}}) {
     if (marker) cells[b.fields.marker]=marker;
     return cells;
   }
+  async function findCreatedDatabase(p,b,token,name) {
+    // Cloud represents a database page as a container with separate tab IDs.
+    const tree=await auth.cloud(base(p)+'/folder?'+new URLSearchParams({root_view_id:b.space_id,depth:'2'}),token);
+    if (tree?.view_id!==b.space_id || !Array.isArray(tree.children)) fail('skill_library_pending');
+    const pages=tree.children.filter(v=>v.parent_view_id===b.space_id && v.name===name);
+    if (pages.length>1) fail('skill_library_pending');
+    if (!pages.length) return null;
+    const page=pages[0];
+    let extra=page.extra;
+    if (typeof extra==='string') { try { extra=JSON.parse(extra); } catch { fail('skill_library_pending'); } }
+    const databases=await (dependencies.listDatabases ?? listDatabases)(auth.cloud,token,base(p));
+    const matches=databases.filter(db=>extra?.is_database_container===true
+      ? db.id===extra.database_id : db.views?.some(v=>v.view_id===page.view_id));
+    if (matches.length!==1 || !uuid(matches[0].id)) fail('skill_library_pending');
+    const db=matches[0];
+    const tabs=(db.views ?? []).filter(v=>v.view_id===page.view_id ||
+      (page.children ?? []).some(child=>child.view_id===v.view_id && child.parent_view_id===page.view_id));
+    if (tabs.length!==1 || !uuid(tabs[0].view_id)) fail('skill_library_pending');
+    return {database_id:db.id,view_id:tabs[0].view_id};
+  }
   async function provision(client,p,b,token,locale) {
     const l=labels[b.state.locale] ?? labels[locale] ?? labels.fa, ctx=context(p,auth,token);
     const persist=()=>updateBinding(client,p,b);
@@ -250,32 +270,51 @@ export function makeNativeSkillLibrary({pool,auth,dependencies={}}) {
     await privateSpace(p,b.space_id,token);
     if (b.state.stage==='database') {
       if (!b.database_id) {
-        const databases=await (dependencies.listDatabases ?? listDatabases)(auth.cloud,token,base(p));
-        const candidates=[];
-        for (const db of databases) {
-          for (const view of db.views ?? []) {
-            if (view.name!==l.database) continue;
-            const meta=await auth.cloud(base(p)+'/folder?'+new URLSearchParams({root_view_id:view.view_id,depth:'1'}),token);
-            if (meta?.parent_view_id===b.space_id) candidates.push({database_id:db.id,view_id:view.view_id});
-          }
-        }
-        if (candidates.length>1) fail('skill_library_pending');
-        if (candidates.length===1) Object.assign(b,candidates[0]);
-        else {
+        let found=await findCreatedDatabase(p,b,token,l.database);
+        if (found && !b.state.requested) fail('skill_library_pending');
+        if (!found) {
           if (b.state.requested) fail('skill_library_pending');
           b.state={...b.state,requested:true}; await persist();
-          const created=await execute('create_database',{parent_id:b.space_id,name:l.database,
-            primary_field:{name:l.name,type:'text'},fields:[{name:l.description,type:'text'},
-              {name:l.instructions,type:'text'},{name:l.category,type:'select'},{name:l.marker,type:'text'},
-              {name:l.updated,type:'last_edited_time'}],
-            create_default_fields:false,create_sample_rows:false,default_view:{name:l.table,layout:'grid'},
-            idempotency_key:randomUUID()},ctx);
-          b.database_id=created.database_id; b.view_id=created.view_id;
+          try {
+            const created=await execute('create_database',{parent_id:b.space_id,name:l.database,
+              primary_field:{name:l.name,type:'text'},fields:[{name:l.description,type:'text'},
+                {name:l.instructions,type:'text'},{name:l.category,type:'select'},{name:l.marker,type:'text'},
+                {name:l.updated,type:'last_edited_time'}],
+              create_default_fields:false,create_sample_rows:false,default_view:{name:l.table,layout:'grid'},
+              idempotency_key:randomUUID()},ctx);
+            found={database_id:created.database_id,view_id:created.view_id};
+          } catch (error) {
+            if (error?.code!=='PARTIAL_FAILURE') {
+              // These errors occur before the create request is sent.
+              if (['VALIDATION_ERROR','PERMISSION_DENIED'].includes(error?.code)) {
+                b.state={...b.state,requested:false}; await persist();
+              }
+              throw error;
+            }
+            // Older Cloud versions can create the container and then report
+            // failure because the returned page ID is not a database tab ID.
+            found=await findCreatedDatabase(p,b,token,l.database);
+            if (!found) throw error;
+          }
         }
+        if (!uuid(found.database_id) || !uuid(found.view_id)) fail('skill_library_pending');
+        Object.assign(b,found);
         await persist();
       }
+      await privateDatabase(p,b,token);
       let fields=await auth.cloud(base(p)+'/database/'+b.database_id+'/fields',token);
       if (!Array.isArray(fields)) fail('skill_library_schema');
+      // Resume a page created before its default fields were initialized.
+      if (fields.length===3 && fields.some(f=>f.is_primary && f.name==='Name') &&
+          fields.some(f=>!f.is_primary && f.name==='Type') && fields.some(f=>!f.is_primary && f.name==='Done')) {
+        await (dependencies.configure ?? configureCreatedDatabase)(
+          {cloud:auth.cloud,token,workspaceId:p.workspace,databaseId:b.database_id},b.view_id,
+          {create_default_fields:false,create_sample_rows:false,primary_field:{name:l.name},
+            default_view:{name:l.table,layout:'grid'}});
+        fields=await auth.cloud(base(p)+'/database/'+b.database_id+'/fields',token);
+        if (!Array.isArray(fields)) fail('skill_library_schema');
+      }
+      if (!fields.some(f=>f.is_primary && f.name===l.name)) fail('skill_library_schema');
       const types={description:'text',instructions:'text',category:'select',marker:'text',updated:'last_edited_time'};
       // Cloud may have created the page before a later field creation failed.
       for (const [key,type] of Object.entries(types)) {

@@ -10,7 +10,7 @@ import { executeExtended } from '../local-mcp/workspace-tools.js';
 
 const url=process.env.AGENTS_TEST_DATABASE_URL;
 function fixture(p) {
-  let space,db,view,fields=[],views=[],privateSpace=true,shared=false,memberCount=0,published=false,failCreate=false,grouped;
+  let space,container,containerName,db,view,fields=[],views=[],privateSpace=true,shared=false,memberCount=0,published=false,failCreate=false,grouped,partialDatabase;
   const rows=new Map(), calls=[];
   const auth={
     workspace:async()=> 'token', session:async()=> 'owner@example.test',
@@ -22,8 +22,14 @@ function fixture(p) {
       if (u.pathname.endsWith('/folder')) {
         const id=u.searchParams.get('root_view_id');
         if (!id) return {children:space ? [{view_id:space,is_space:true}] : []};
+        const page=container && {view_id:container,parent_view_id:space,name:containerName,
+          extra:{is_database_container:true,database_id:db},is_published:published,
+          children:views.map(v=>({...v,parent_view_id:container}))};
+        if (id===space && u.searchParams.get('depth')==='2')
+          return {view_id:space,children:page ? [page] : []};
         if (id===space) return {view_id:id,is_space:true,is_private:privateSpace,is_published:published,parent_view_id:p.workspace};
-        if (views.some(v=>v.view_id===id)) return {view_id:id,is_published:published,parent_view_id:space};
+        if (id===container) return page;
+        if (views.some(v=>v.view_id===id)) return {view_id:id,is_published:published,parent_view_id:container};
         throw new Error('unknown view');
       }
       if (u.pathname.endsWith('/permission') && u.pathname.includes('/spaces/'))
@@ -41,13 +47,25 @@ function fixture(p) {
       cloud:async()=>{throw validated;}}),error=>error===validated);
     calls.push(name);
     if (name==='create_database') {
-      db=randomUUID(); view=randomUUID();
+      db=randomUUID(); container=randomUUID(); containerName=args.name; view=randomUUID();
+      if (partialDatabase) {
+        fields=[{id:'name',name:'Name',field_type:'RichText',is_primary:true},
+          {id:'type',name:'Type',field_type:'SingleSelect'}, {id:'done',name:'Done',field_type:'Checkbox'}];
+        views=[{view_id:view,name:'Grid'}];
+        throw Object.assign(new Error('interrupted database creation'),{code:partialDatabase});
+      }
       fields=[{id:'name',name:args.primary_field.name,field_type:'RichText',is_primary:true},
         ...args.fields.map((f,i)=>({id:'f'+i,name:f.name,field_type:f.type==='select' ? 'SingleSelect' : 'RichText',
           ...(f.type==='select' ? {type_option:{content:{options:[]}}} : {}),
           ...(f.type==='last_edited_time' ? {field_type:'LastEditedTime'} : {})}))];
       views=[{view_id:view,name:args.default_view.name}];
       return {database_id:db,view_id:view};
+    }
+    if (name==='create_database_field') {
+      const field={id:'f'+fields.filter(f=>f.id.startsWith('f')).length,name:args.name,
+        field_type:args.type==='select' ? 'SingleSelect' : args.type==='last_edited_time' ? 'LastEditedTime' : 'RichText',
+        ...(args.type==='select' ? {type_option:{content:{options:[]}}} : {})};
+      fields.push(field); return {field_id:field.id};
     }
     if (name==='list_database_views') return views;
     if (name==='create_database_view') {
@@ -72,10 +90,16 @@ function fixture(p) {
   const query=async()=>({total:rows.size,has_more:false,next_cursor:null,rows:[...rows].map(([id,cells])=>({
     id,cells:Object.fromEntries(Object.entries(cells).map(([field,value])=>[fields.find(f=>f.id===field).name,value])),
   }))});
-  return {auth,dependencies:{execute,query,access:async()=>{},listDatabases:async()=>db ? [{id:db,views}] : []},
+  const configure=async(_native,id,args)=>{
+    assert.equal(id,view);
+    assert.equal(args.create_default_fields,false);
+    fields=[{id:'name',name:args.primary_field.name,field_type:'RichText',is_primary:true}];
+    views[0].name=args.default_view.name;
+  };
+  return {auth,dependencies:{execute,query,configure,access:async()=>{},listDatabases:async()=>db ? [{id:db,views}] : []},
     rows,fields:()=>fields,calls,grouped:()=>grouped,setPrivate:v=>{privateSpace=v;},setShared:v=>{shared=v;},
     setMembers:v=>{memberCount=v;},setPublished:v=>{published=v;},
-    interruptCreate:()=>{failCreate=true;}};
+    interruptCreate:()=>{failCreate=true;},interruptDatabase:code=>{partialDatabase=code;}};
 }
 test('native skill database keeps IDs, synchronizes edits and protects linked rows', {skip:!url,timeout:60000},async()=>{
   const pool=new pg.Pool({connectionString:url,max:5}), p={workspace:randomUUID(),user:randomUUID()};
@@ -137,6 +161,17 @@ test('native skill database keeps IDs, synchronizes edits and protects linked ro
     await assert.rejects(recovery.open(other,'fa'),/interrupted/);
     await recovery.open(other,'fa');
     assert.equal(interrupted.rows.size,1);
+    for (const code of ['cloud_unavailable','PARTIAL_FAILURE']) {
+      const owner={workspace:randomUUID(),user:randomUUID()}, partial=fixture(owner);
+      partial.interruptDatabase(code);
+      const library=makeNativeSkillLibrary({pool,...partial});
+      if (code==='cloud_unavailable') await assert.rejects(library.open(owner,'fa'),/interrupted/);
+      const result=await library.open(owner,'fa');
+      assert.ok(result.viewId);
+      assert.equal(partial.calls.filter(name=>name==='create_database').length,1);
+      assert.equal(partial.fields().length,6);
+      assert.equal((await library.open(owner,'fa')).viewId,result.viewId);
+    }
   } finally { await pool.end(); }
 });
 
