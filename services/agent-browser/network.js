@@ -15,12 +15,16 @@ export function publicAddress(address) {
     return parsed.range()==='unicast';
   } catch { return false; }
 }
-export async function resolvePublic(host,resolve=lookup) {
+async function publicAddresses(host,resolve) {
   const addresses=await resolve(host,{all:true,verbatim:true});
   if (!addresses.length || addresses.some(a=>!publicAddress(a.address))) throw new Error('site_denied');
-  // Prefer IPv4 where IPv6 egress is unavailable on the host. Every answer
-  // has already been checked and the selected address is pinned below.
-  return addresses.find(address=>address.family===4) ?? addresses[0];
+  const valid=[...new Map([...addresses.filter(a=>a.family===4),...addresses.filter(a=>a.family===6)]
+    .map(a=>[a.address,a])).values()];
+  if (!valid.length) throw new Error('site_denied');
+  return valid;
+}
+export async function resolvePublic(host,resolve=lookup) {
+  return (await publicAddresses(host,resolve))[0];
 }
 export async function requestPublic(input,origins,{resolve=lookup,request=https.request}={}) {
   const url=new URL(input.url);
@@ -28,7 +32,7 @@ export async function requestPublic(input,origins,{resolve=lookup,request=https.
     throw new Error('site_denied');
   const body=input.body ? Buffer.from(input.body,'base64') : undefined;
   if (body && body.length>2*1024*1024) throw new Error('body_too_large');
-  const address=await resolvePublic(url.hostname,resolve);
+  const addresses=await publicAddresses(url.hostname,resolve);
   const headers={};
   for (const [key,value] of Object.entries(input.headers ?? {})) {
     const name=key.toLowerCase();
@@ -37,16 +41,19 @@ export async function requestPublic(input,origins,{resolve=lookup,request=https.
   }
   headers['accept-encoding']='identity';
   if (body) headers['content-length']=String(body.length);
-  return await new Promise((resolveResponse,reject)=>{
+  const attempt=address=>new Promise((resolveResponse,reject)=>{
+    let secure=false, timer;
+    const fail=error=>{ clearTimeout(timer); reject({error,secure}); };
     const req=request(url,{method:input.method,headers,servername:url.hostname,agent:false,
       lookup:(_host,options,callback)=>options?.all ? callback(null,[address]) : callback(null,address.address,address.family),
       timeout:20000},res=>{
+      secure=true; clearTimeout(timer);
       const chunks=[]; let size=0;
       res.on('data',chunk=>{
         if ((size+=chunk.length)>8*1024*1024) { res.destroy(); reject(new Error('body_too_large')); }
         else chunks.push(chunk);
       });
-      res.on('error',reject);
+      res.on('error',fail);
       res.on('end',()=>{
         const safe={};
         for (const [key,value] of Object.entries(res.headers)) {
@@ -56,8 +63,21 @@ export async function requestPublic(input,origins,{resolve=lookup,request=https.
         resolveResponse({status:res.statusCode,headers:safe,body:Buffer.concat(chunks).toString('base64')});
       });
     });
-    req.on('timeout',()=>req.destroy(new Error('timeout')));
-    req.on('error',reject);
+    const timeout=()=>req.destroy(Object.assign(new Error('timeout'),{code:'ETIMEDOUT'}));
+    timer=setTimeout(timeout,4000); timer.unref?.();
+    req.on('socket',socket=>socket.once('secureConnect',()=>{secure=true;clearTimeout(timer);}));
+    req.on('timeout',timeout);
+    req.on('error',fail);
     req.end(body);
   });
+  // Retry only before TLS completes: a request sent to a server may have side effects.
+  const retryable=new Set(['ETIMEDOUT','ECONNREFUSED','ECONNRESET','ENETUNREACH','EHOSTUNREACH','EADDRNOTAVAIL']);
+  for (const address of addresses.slice(0,3)) {
+    try { return await attempt(address); }
+    catch (failure) {
+      const error=failure.error ?? failure;
+      if (failure.secure || !retryable.has(error.code)) throw error;
+    }
+  }
+  throw Object.assign(new Error('connection_failed'),{code:'ETIMEDOUT'});
 }

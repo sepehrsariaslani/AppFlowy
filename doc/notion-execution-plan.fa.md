@@ -8183,3 +8183,8 @@ services/workers/cli/messages.js
 - مخزن‌های Nod، OpenMausBot، OpenBot و n8n برای بررسی محلی دریافت شدند. مجوز و منشأ اجزای اقتباسی در `apps/web/src/app/agent-studio/licenses/` ثبت است. مجوز n8n استفادهٔ تجاری و بخش‌های سازمانی را محدود می‌کند؛ موتور جریان مستقل پیاده شده است. همهٔ اتصال‌ها و گره‌های اختصاصی n8n هنوز پوشش ندارند.
 - فایل‌ها: `apps/web/src/app/agent-studio/src/{workflow.tsx,studio.tsx,labels.ts,styles.css}`، `apps/web/src/components/app/agents/AgentStudioSurface.tsx`، `apps/web/src/@types/translations/{en,fa}.json`، `apps/web/playwright/e2e/agents/studio.spec.ts` و `services/agents/{agent-workflow-policy.js,agent-workflow-policy.test.js,agent-workflows.js,agent-workflows.pg.test.js,agent-studio.js,agent-studio-schema.sql,store.js,runtime.js,server.js,Dockerfile}`.
 - گام بعد: انتشار نسخهٔ ثبت‌شده پس از پشتیبان و مهاجرت افزایشی، سپس بررسی عمومی و پذیرش اجرای واقعی. قابلیت‌های نیازمند سرویس مستقل، گره‌های اتصال بیشتر و سازگاری کامل با قالب n8n همچنان بازند.
+
+### اتصال مرورگر خصوصی — ۲۰۲۶-۱۲-۲۳
+
+- `services/agent-browser/network.js` اکنون پس از خطای اتصال پیش از پایان TLS، نشانی عمومی بررسی‌شدهٔ بعدی را امتحان می‌کند. پس از برقراری TLS درخواست تکرار نمی‌شود. آزمون رگرسیون در `services/agent-browser/network.test.js` موفق بود.
+- نشست و تصویر صفحهٔ `example.com` در gVisor با کارگزار آزمایشی موفق شدند؛ درخواست سلامت بدون مجوز رد شد. فعال‌سازی تولید به بررسی مسیر امن Agent و نگهداری راز نیاز دارد.
