@@ -1,0 +1,89 @@
+import { Problem, hash, requireId, uuid } from './security.js';
+
+const denied = () => { throw new Problem(403,'worker_denied'); };
+const invalid = () => { throw new Problem(400,'invalid_worker'); };
+const uncertain = () => { throw new Problem(409,'worker_operation_uncertain'); };
+const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const revision = view => hash(JSON.stringify([view.view_id,view.parent_view_id,view.name,view.icon,
+  view.is_locked,view.extra,view.version,view.last_edited_time]));
+const writableView = (view,id) => view?.view_id===id && view.is_locked!==true &&
+  (view.access_level===undefined || [30,50].includes(view.access_level));
+
+// Actions are scoped to a declared page binding. Cloud remains the authority for access and locks.
+export function makeWorkerPageActions({pool,access,cloud,target,budgets}) {
+  return async function run(p,manifest,configuration,method,args,confirmed=false) {
+    const action = method === 'page.create' ? 'insert' :
+      ['page.archivePreview','page.archive','page.restorePreview','page.restore'].includes(method) ? 'archive' : null;
+    if (!action || !record(args) || typeof args.binding !== 'string') denied();
+    const binding=args.binding, id=configuration.pages?.[binding];
+    if (!uuid(id) || !Object.hasOwn(manifest.pages ?? {},binding) || manifest.pages[binding] !== 'write' ||
+        !Array.isArray(manifest.pageActions?.[binding]) || !manifest.pageActions[binding].includes(action)) denied();
+    const allowed = method === 'page.create' ? ['binding','title','requestId'] :
+      method.endsWith('Preview') ? ['binding'] : ['binding','revision'];
+    if (Object.keys(args).some(key=>!allowed.includes(key))) invalid();
+    const token=await access(p), base='/api/workspace/'+p.workspace;
+    const writable = async () => {
+      await target(p,'page',id,true);
+      const view=await cloud(base+'/folder?'+new URLSearchParams({root_view_id:id,depth:'1'}),token);
+      if (!writableView(view,id)) denied();
+      return view;
+    };
+    if (method === 'page.create') {
+      if (typeof args.title !== 'string' || !args.title.trim() || args.title.length>200) invalid();
+      const key=requireId(args.requestId), title=args.title.trim();
+      await writable();
+      const digest=hash(JSON.stringify([id,title]));
+      // Persist the intent before contacting Cloud. An interrupted write is never repeated automatically.
+      const claim=await pool.query(`INSERT INTO hambaft_workers.idempotency
+        (workspace_id,owner_id,operation,operation_key,request_hash,result)
+        VALUES($1,$2,'page.create',$3,$4,'{"state":"pending"}'::jsonb)
+        ON CONFLICT DO NOTHING RETURNING operation_key`,[p.workspace,p.user,key,digest]);
+      if (!claim.rowCount) {
+        const row=(await pool.query(`SELECT request_hash,result FROM hambaft_workers.idempotency
+          WHERE workspace_id=$1 AND owner_id=$2 AND operation='page.create' AND operation_key=$3`,
+        [p.workspace,p.user,key])).rows[0];
+        if (!row || row.request_hash!==digest) throw new Problem(409,'worker_conflict');
+        if (row.result?.state!=='complete') uncertain();
+        return row.result.page;
+      }
+      try {
+        await budgets.reserve(p.workspace,[{kind:'pageMutation'}]);
+      } catch (error) {
+        // No Cloud request has been sent yet, so this intent can safely be retried.
+        await pool.query(`DELETE FROM hambaft_workers.idempotency
+          WHERE workspace_id=$1 AND owner_id=$2 AND operation='page.create' AND operation_key=$3
+            AND request_hash=$4 AND result->>'state'='pending'`,[p.workspace,p.user,key,digest]);
+        throw error;
+      }
+      try {
+        const created=await cloud(base+'/page-view',token,{method:'POST',body:{parent_view_id:id,name:title,layout:0}});
+        if (!uuid(created?.view_id)) uncertain();
+        const page={id:created.view_id,name:title,icon:created.icon ?? null};
+        const saved=await pool.query(`UPDATE hambaft_workers.idempotency SET result=$5::jsonb
+          WHERE workspace_id=$1 AND owner_id=$2 AND operation='page.create' AND operation_key=$3 AND request_hash=$4`,
+        [p.workspace,p.user,key,digest,JSON.stringify({state:'complete',page})]);
+        if (saved.rowCount!==1) uncertain();
+        return page;
+      } catch { uncertain(); }
+    }
+    const restoring=method.startsWith('page.restore');
+    let view;
+    if (restoring) {
+      // Trashed pages are absent from the folder tree. Require a current trash listing and write permission.
+      const trash=await cloud(base+'/trash',token);
+      const matches=Array.isArray(trash?.views) ? trash.views.filter(item=>item?.view_id===id) : [];
+      if (matches.length!==1 || !writableView(matches[0],id)) denied();
+      const permission=await cloud(base+'/collab/'+id+'/permission?collab_type=0',token);
+      if (permission?.object_id!==id || permission.collab_type!==0 || permission.can_read!==true || permission.can_write!==true) denied();
+      view=matches[0];
+    } else {
+      view=await writable();
+    }
+    const current=revision(view);
+    if (method.endsWith('Preview')) return {id,name:typeof view.name==='string' ? view.name.slice(0,200) : '',revision:current};
+    if (!confirmed || typeof args.revision!=='string' || args.revision!==current) throw new Problem(409,'worker_conflict');
+    await budgets.reserve(p.workspace,[{kind:'pageMutation'}]);
+    await cloud(base+'/page-view/'+id+(restoring ? '/restore-from-trash' : '/move-to-trash'),token,{method:'POST'});
+    return {id,archived:!restoring};
+  };
+}

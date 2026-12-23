@@ -54,7 +54,9 @@ addEventListener('message',function init(event){
   port.onmessage=({data})=>{
     if(data.type==='theme') {applyTheme(data);return;}
     const item=pending.get(data.id);if(!item)return;
-    pending.delete(data.id);data.error?item.reject(new Error('worker_operation_denied')):item.resolve(data.result);
+    pending.delete(data.id);
+    const code=['worker_operation_uncertain','worker_conflict','worker_denied'].includes(data.code) ? data.code : 'worker_operation_denied';
+    data.error?item.reject(new Error(code)):item.resolve(data.result);
   };
   port.start();
   try {
@@ -74,7 +76,8 @@ export function validWorkerCall(value: unknown): value is WorkerFrameCall & { id
 
   if (call.type !== 'call' || !Number.isSafeInteger(call.id) || typeof call.method !== 'string' ||
       !['database.schema', 'database.query', 'database.get', 'database.create', 'database.update',
-        'page.get', 'page.content', 'page.rename', 'page.updateBlock', 'row.get', 'row.update', 'navigation.open',
+        'page.get', 'page.content', 'page.rename', 'page.updateBlock', 'page.create', 'page.archive', 'page.restore',
+        'row.get', 'row.update', 'navigation.open',
         'user.get', 'user.list', 'user.avatar'].includes(call.method) ||
       !call.args || typeof call.args !== 'object' || Array.isArray(call.args)) return false;
   try { return JSON.stringify(call.args).length <= 65536; } catch { return false; }

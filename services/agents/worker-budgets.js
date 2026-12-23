@@ -9,6 +9,7 @@ const limits = Object.freeze({
   webhookWorkspace: [[60,1200]],
   webhookWorker: [[60,600]],
   syncOperations: [[60,25000],[3600,1000000]],
+  pageMutation: [[60,60],[3600,600]],
 });
 
 export function budgetCharges(requests) {

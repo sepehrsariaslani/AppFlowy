@@ -152,7 +152,26 @@ export function ProjectCapabilitySettings({ value, onChange, l, platform, projec
       <ManagedSettings value={value} onChange={onChange} l={l} />
     </Collapsible>}
     {browser ? <>
-      <Bindings title={l('pageBindings')} value={value.pages} l={l} onChange={pages => onChange({...value,pages})} />
+      <Bindings title={l('pageBindings')} value={value.pages} l={l} onChange={pages => {
+        const pageActions=Object.fromEntries(Object.entries(value.pageActions ?? {}).filter(([key])=>pages[key]==='write'));
+        onChange({...value,pages,pageActions});
+      }} />
+      <Collapsible value='pageActions' trigger={l('pageActionTitle')}>
+        <VStack gap={2}>
+          {Object.entries(value.pages ?? {}).filter(([,access])=>access==='write').map(([binding])=><VStack key={binding} gap={1}>
+            <Text><bdi dir='auto'>{binding}</bdi></Text>
+            {(['insert','archive'] as const).map(action=><CheckboxInput key={action}
+              label={l(action==='insert' ? 'pageActionInsert' : 'pageActionArchive')}
+              value={value.pageActions?.[binding]?.includes(action) ?? false} onChange={enabled=>{
+                if (enabled && !window.confirm(l(action==='insert' ? 'pageActionInsertNotice' : 'pageActionArchiveNotice'))) return;
+                const pageActions={...value.pageActions};
+                const actions=(['insert','archive'] as const).filter(a=>a===action ? enabled : pageActions[binding]?.includes(a));
+                if (actions.length) pageActions[binding]=actions; else delete pageActions[binding];
+                onChange({...value,pageActions});
+              }} />)}
+          </VStack>)}
+        </VStack>
+      </Collapsible>
       <Properties value={value.properties} databases={value.databases} l={l} onChange={properties => onChange({...value,properties})} />
       <Collapsible value='users' trigger={l('workerUsers')}>
         <VStack gap={2}>

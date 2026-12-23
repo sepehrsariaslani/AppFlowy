@@ -8273,3 +8273,25 @@ services/workers/cli/messages.js
 - ۱۷ آزمون Node و دو آزمون PostgreSQL مستقل برای جریان و همگام‌سازی موفق بودند. ساخت وب و تصویرها، ورود ماژول‌های Agent، سلامت Agent و MCP، رد درخواست بدون امضا و نشست معتبر، تطبیق ۲۱ فایل عمومی استودیو و پاسخ سایت موفق بودند. آزمون Chromium فارسی و انگلیسی با دادهٔ آزمایشی پیش‌تر موفق شد.
 - مرورگر خصوصی با محدودیت gVisor و شبکهٔ داخلی فعال شد. نشست واقعی `example.com` و دریافت تصویر از مسیر TLS موفق بود؛ سلامت دارای مجوز از Agent و رد درخواست بدون مجوز بررسی شدند. پشتیبان تنظیمات و دیوارهٔ آتش در `/root/.local/state/hambaft/browser-activation-41c4f711b-avak9had` است.
 - گام بعد: پذیرش با حساب واقعی و مدل متصل، از جمله اجرای تأییدشدهٔ ابزارها و جریان زمان‌بندی‌شده. پوشش همهٔ گره‌های اختصاصی و قالب n8n، و کنترل کامل دسکتاپ هنوز فراهم نیست.
+
+
+## عملیات و اشتراک صفحه در ورکر — ۲۰۲۶-۱۲-۲۳
+
+- SDK برای نمایه و محتوای صفحه اشتراک با فاصلهٔ ۱۵ ثانیه دارد. هر خواندن مجوز را دوباره بررسی می‌کند؛ اشتراک پس از خطا یا لغو متوقف می‌شود. تغییرها فقط هنگام تفاوت داده گزارش می‌شوند.
+- ساخت صفحهٔ فرزند به مجوز نوشتن پیوند و مجوز جداگانهٔ ساخت نیاز دارد. شناسهٔ درخواست در پایگاه ثبت می‌شود؛ تکرار همان درخواست صفحهٔ دیگری نمی‌سازد. اگر نتیجهٔ Cloud نامشخص باشد، تکرار خودکار متوقف می‌شود.
+- بایگانی و بازیابی به مجوز جداگانه، پیش‌نمایش، بررسی نسخه و تأیید کاربر نیاز دارند. بازیابی از یک محل قابل دسترس انجام می‌شود و به حضور صفحه در سطل زباله و مجوز نوشتن وابسته است. بررسی نسخه پیش از درخواست انجام می‌شود و با Cloud اتمی نیست.
+- آزمون‌های قرارداد، مجوز، اشتراک و عملیات صفحه و بررسی نوع استودیوی وب اجرا شدند. پذیرش با حساب واقعی Cloud و بررسی بازیابی در فضای کاری واقعی باقی است. اشتراک فعلی بر پایهٔ خواندن دوره‌ای است؛ رویداد زندهٔ Cloud و قفل بومی ردیف و ستون در محدودهٔ وب فراهم نیستند.
+
+فایل‌های این تغییر:
+
+```text
+apps/web/src/@types/translations/{en.json,fa.json}
+apps/web/src/app/worker-studio/src/{project-capability-settings.tsx,project-editor.ts}
+apps/web/src/components/workers/{WorkerFrame.tsx,WorkerStudioDialog.tsx,worker-frame.ts,__tests__/WorkerFrame.navigation.test.tsx}
+services/agents/{Dockerfile,workers.js,worker-budgets.js,worker-placement.js,worker-page-actions.js,worker-page-actions.test.js,worker-page-actions.pg.test.js}
+services/workers/sdk/{contract.js,index.js,index.d.ts,react.js,react.d.ts,page-subscriptions.test.js}
+services/workers/README.fa.md
+doc/{notion-execution-plan.fa.md,notion-feature-parity-roadmap.fa.md}
+```
+
+گام بعد: بررسی نهایی مرورگر و انتشار نسخهٔ ثبت‌شده، سپس پذیرش با حساب واقعی. قابلیت‌های نیازمند تغییر Cloud یا قفل بومی را تا فراهم شدن API علامت کامل نزنید.

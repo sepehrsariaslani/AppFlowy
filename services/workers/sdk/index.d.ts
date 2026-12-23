@@ -51,10 +51,17 @@ export const databases: {
   create(binding: string, cells: Cells): Promise<{ row_id: string }>;
   update(binding: string, rowId: string, cells: Cells, revision: string): Promise<unknown>;
 };
+export type PageSnapshot = { id: string; name: string; icon: Json };
+export type PageContent = { blocks: { id: string; parent_id: string; type: string; text: string; data: Json }[];
+  revision: string; truncated: boolean };
 export const pages: {
-  get(binding: string): Promise<{ id: string; name: string; icon: Json }>;
-  content(binding: string): Promise<{ blocks: { id: string; parent_id: string; type: string; text: string; data: Json }[];
-    revision: string; truncated: boolean }>;
+  get(binding: string): Promise<PageSnapshot>;
+  content(binding: string): Promise<PageContent>;
+  subscribe(binding: string, listener: (page: PageSnapshot) => void, onError?: (error: Error) => void): () => void;
+  subscribeContent(binding: string, listener: (content: PageContent) => void, onError?: (error: Error) => void): () => void;
+  createChild(binding: string, title: string, requestId: string): Promise<PageSnapshot>;
+  archive(binding: string): Promise<{ id: string; archived: true }>;
+  restore(binding: string): Promise<{ id: string; archived: false }>;
   rename(binding: string, title: string): Promise<unknown>;
   updateBlock(binding: string, blockId: string, text: string, revision: string): Promise<unknown>;
 };

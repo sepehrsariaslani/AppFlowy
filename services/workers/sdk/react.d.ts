@@ -1,4 +1,4 @@
-import type { DatabaseRow, Query } from './index';
+import type { DatabaseRow, Query, PageSnapshot, PageContent } from './index';
 
 export function useWorkerContext(): import('./index').WorkerContext | null;
 export function useWorkerTheme(): import('./index').WorkerTheme | null;
@@ -10,6 +10,8 @@ type UserField<K extends string> = {status:'loading'} | {status:'error';error:Er
 export function useUserName(user:UserReference): UserField<'name'>;
 export function useUserAvatarUrl(user:UserReference): UserField<'avatarUrl'>;
 export function useUserEmail(user:UserReference): UserField<'email'>;
+export function usePage(binding: string): { loading: boolean; data?: PageSnapshot; error?: Error };
+export function usePageContent(binding: string): { loading: boolean; data?: PageContent; error?: Error };
 export function useDatabase(binding: string, options?: Query, keyed?: boolean): {
   loading: boolean;
   data?: { rows: DatabaseRow[]; has_more: boolean; total: number; next_cursor: string | null };

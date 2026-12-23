@@ -19,6 +19,7 @@ import { makeWorkerPacer } from './worker-pacer.js';
 import { makeWorkerAdmin } from './worker-admin.js';
 import { makeWorkerPolicy } from './worker-policy.js';
 import { makeWorkerProjects } from './worker-projects.js';
+import { makeWorkerPageActions } from './worker-page-actions.js';
 import { makeWorkerPublishCredentials } from './worker-publish-credentials.js';
 import { PUBLICATION_PAGE_SIZE, publicationCursor, publicationPage } from './worker-publication-page.js';
 import { makeWorkerSharing } from './worker-sharing.js';
@@ -79,6 +80,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
     verify:async(bundle,request,secrets)=>(await runner('/verify',{bundle,request,secrets})).result});
   // Placement routes verify the host and each bound resource through Cloud permissions.
   const access = p => p.placementOnly ? auth.token(p) : auth.workspace(p);
+  const pageActions=makeWorkerPageActions({pool,access,cloud:auth.cloud,target,budgets});
   async function secretValues(p,def) {
     if (!def.manifest.secrets.length) return [];
     return Object.values(await secretStore.read(p,def));
@@ -423,6 +425,8 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       return safeJson(result,1024*1024);
     }
     if (placementContext && method.startsWith('page.')) {
+      if (['page.create','page.archivePreview','page.archive','page.restorePreview','page.restore'].includes(method))
+        return pageActions(p,manifest,placementContext.configuration,method,args,placementContext.confirmed===true);
       const name = keyValue(args.binding), id = placementContext.configuration.pages[name];
       if (!id || !manifest.pages?.[name] || !['page.get','page.content','page.rename','page.updateBlock'].includes(method)) denied();
       const write = ['page.rename','page.updateBlock'].includes(method);
@@ -1166,7 +1170,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       for (const db of Object.values(row.bindings)) await databaseAccess(auth.cloud,token,'/api/workspace/' + p.workspace,db);
       await authorizeConfiguration(p,def.manifest,row.bindings,configuration,false);
       return { approved:await granted(p,id,scope), name:def.manifest.name, databases:def.manifest.databases, bindings:row.bindings,
-        pages:def.manifest.pages ?? {}, configuration, placement, rowAccess:def.manifest.rowAccess ?? 'read',
+        pages:def.manifest.pages ?? {}, pageActions:def.manifest.pageActions ?? {}, configuration, placement, rowAccess:def.manifest.rowAccess ?? 'read',
         users:def.manifest.users, navigationOrigins:def.manifest.navigationOrigins ?? [],
         targetId:row.target_id, followLatest:row.follow_latest === true, version:def.version, latestVersion, updateAvailable };
     }
@@ -1194,10 +1198,12 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       const { row,def,placement,configuration,scope } = await instance(p,id);
       await requireGrant(p,id,scope);
       if (!['database.schema','database.query','database.get','database.create','database.update','page.get','page.content','page.rename','page.updateBlock',
+        'page.create','page.archivePreview','page.archive','page.restorePreview','page.restore',
         'row.get','row.update','navigation.open','user.get','user.list','user.avatar'].includes(input.method)) denied();
-      if (['database.create','database.update','row.update','page.rename','page.updateBlock'].includes(input.method)) await target(p,row.target_type,row.target_id,true);
+      if (['database.create','database.update','row.update','page.rename','page.updateBlock','page.create','page.archivePreview',
+        'page.archive','page.restorePreview','page.restore'].includes(input.method)) await target(p,row.target_type,row.target_id,true);
       return rpc(p,def,row.bindings,input.method,input.args,undefined,{
-        configuration,placement,targetId:row.target_id,rowId:input.rowId,
+        configuration,placement,targetId:row.target_id,rowId:input.rowId,confirmed:input.confirmed===true,
       });
     }
     missing();

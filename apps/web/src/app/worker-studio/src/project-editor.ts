@@ -14,6 +14,7 @@ export type ProjectCapability = {
   databases?: Record<string,string>;
   managedDatabases?: Record<string,ManagedDatabase>;
   pages?: Record<string,string>;
+  pageActions?: Record<string,('insert'|'archive')[]>;
   properties?: Record<string,Record<string,{ name:string; type:string }>>;
   secrets?: string[];
   origins?: string[];
@@ -77,6 +78,10 @@ const managedStructure = (value:unknown) => record(value) && Object.values(value
     (field.relatedPropertyName===undefined || typeof field.relatedPropertyName==='string') &&
     (field.singlePerson===undefined || typeof field.singlePerson==='boolean')));
 
+const pageActionStructure = (value:unknown,pages:unknown) => record(value) && record(pages) &&
+  Object.entries(value).every(([key,actions])=>pages[key]==='write' && Array.isArray(actions) && actions.length>0 &&
+    actions.length<=2 && actions.every(action=>['insert','archive'].includes(action)) && new Set(actions).size===actions.length);
+
 export function projectManifest(source:string): ProjectManifest | undefined {
   try {
     const parsed = JSON.parse(source) as {manifest?:unknown;files?:unknown};
@@ -93,6 +98,7 @@ export function projectManifest(source:string): ProjectManifest | undefined {
         cap.users !== undefined && (!record(cap.users) || !['viewer','workspace'].includes(String(cap.users.scope)) ||
           cap.users.email!==undefined && typeof cap.users.email!=='boolean') ||
         ['databases','pages'].some(k => cap[k] !== undefined && !stringMap(cap[k])) ||
+        cap.pageActions !== undefined && !pageActionStructure(cap.pageActions,cap.pages) ||
         cap.rowAccess !== undefined && typeof cap.rowAccess !== 'string' ||
         cap.allowReplace !== undefined && typeof cap.allowReplace !== 'boolean' ||
         cap.tool !== undefined && (!record(cap.tool) || typeof cap.tool.title !== 'string' ||

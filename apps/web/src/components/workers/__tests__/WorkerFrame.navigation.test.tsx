@@ -26,8 +26,8 @@ beforeEach(()=>{
 });
 afterEach(()=>{global.MessageChannel=originalChannel;global.fetch=originalFetch;jest.restoreAllMocks();});
 
-async function mountFrame() {
-  render(<WorkerFrame workspaceId='workspace' instanceId='instance' kind='customPage' targetId='page' placement='page' />);
+async function mountFrame(readOnly=false) {
+  render(<WorkerFrame workspaceId='workspace' instanceId='instance' kind='customPage' targetId='page' placement='page' readOnly={readOnly} />);
   const frame=await screen.findByTitle('Page');
   jest.spyOn((frame as HTMLIFrameElement).contentWindow!,'postMessage').mockImplementation(()=>{});
   fireEvent.load(frame);
@@ -55,4 +55,29 @@ it('opens a confirmed HTTPS destination in a separate tab',async()=>{
   await mountFrame();await navigate(1);
   expect(click).toHaveBeenCalledTimes(1);
   expect(port.postMessage).toHaveBeenCalledWith({id:1,result:{status:'success'}});
+});
+
+it('previews page changes and sends confirmation only after the user accepts',async()=>{
+  const confirm=jest.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+  await mountFrame();
+  jest.mocked(agentApi).mockImplementation(async (_workspace,_path,_method,body)=>{
+    const request=body as {method:string};
+    return request.method==='page.archivePreview' ? {name:'Guide',revision:'rev'} : {id:'page',archived:true};
+  });
+  const archive=(id:number)=>act(()=>port.onmessage?.({data:{type:'call',id,method:'page.archive',args:{binding:'guide',confirmed:true}}}));
+  archive(1);
+  await waitFor(()=>expect(port.postMessage).toHaveBeenCalledWith({id:1,error:true}));
+  expect(jest.mocked(agentApi).mock.calls.filter(call=>(call[3] as {method?:string})?.method==='page.archive')).toHaveLength(0);
+  archive(2);
+  await waitFor(()=>expect(port.postMessage).toHaveBeenCalledWith({id:2,result:{id:'page',archived:true}}));
+  expect(confirm).toHaveBeenCalledTimes(2);
+  expect(jest.mocked(agentApi).mock.calls.at(-1)?.[3]).toMatchObject({method:'page.archive',args:{binding:'guide',revision:'rev'},confirmed:true});
+});
+
+it('rejects page actions in read-only placements before contacting the service',async()=>{
+  await mountFrame(true);
+  jest.mocked(agentApi).mockClear();
+  act(()=>port.onmessage?.({data:{type:'call',id:1,method:'page.restore',args:{binding:'guide'}}}));
+  expect(port.postMessage).toHaveBeenCalledWith({id:1,error:true});
+  expect(agentApi).not.toHaveBeenCalled();
 });

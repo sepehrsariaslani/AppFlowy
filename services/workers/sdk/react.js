@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { databases, getContext, getTheme, rows, users } from './index.js';
+import { databases, getContext, getTheme, pages, rows, users } from './index.js';
 import { getTheme as themeMode, getContrastMode } from './preferences.js';
 
 export const useWorkerContext = () => getContext();
@@ -31,6 +31,19 @@ function useUserField(user,field) {
 export const useUserName = user=>useUserField(user,'name');
 export const useUserAvatarUrl = user=>useUserField(user,'avatarUrl');
 export const useUserEmail = user=>useUserField(user,'email');
+
+function usePageSnapshot(binding, content) {
+  const [state,setState] = useState({ loading:true });
+  useEffect(() => {
+    setState({ loading:true });
+    const accept = data => setState({ loading:false,data });
+    const fail = error => setState({ loading:false,error });
+    return (content ? pages.subscribeContent : pages.subscribe)(binding,accept,fail);
+  },[binding,content]);
+  return state;
+}
+export const usePage = binding => usePageSnapshot(binding,false);
+export const usePageContent = binding => usePageSnapshot(binding,true);
 
 export function useDatabase(binding, options = {}, keyed = false) {
   const [state,setState] = useState({ loading:true });

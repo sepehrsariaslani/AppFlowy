@@ -15,6 +15,7 @@ let fontData: Promise<string | undefined> | undefined;
 
 type Grant = { approved: boolean; name: string; databases: Record<string,'read' | 'write'>; bindings: Record<string,string>;
   pages: Record<string,'read' | 'write'>; configuration: { pages: Record<string,string> };
+  pageActions?: Record<string,('insert'|'archive')[]>;
   users?:{scope:'viewer'|'workspace';email?:boolean}; navigationOrigins?:string[];
   rowAccess: 'read' | 'write'; followLatest: boolean; updateAvailable: boolean; version: number; targetId: string; placement: WorkerPlacement };
 function peydaFont() {
@@ -152,6 +153,7 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
     let windowStart = Date.now();
     let inFlight = 0;
     let externalPending=false, blockedUntil=0;
+    let pageActionPending=false;
     let declines:number[]=[];
 
     channel.current = port;
@@ -171,7 +173,7 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
       if (now - windowStart >= 60000) { windowStart = now; calls = 0; }
 
       if (++calls > 200 || inFlight >= 8 || (preview || readOnly) &&
-          ['database.create', 'database.update', 'page.rename', 'page.updateBlock', 'row.update'].includes(message.method)) {
+          ['database.create', 'database.update', 'page.rename', 'page.updateBlock', 'page.create', 'page.archive', 'page.restore', 'row.update'].includes(message.method)) {
         port.postMessage({ id: message.id, error: true }); return;
       }
 
@@ -182,8 +184,28 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
       }
       if (external) externalPending=true;
       inFlight++;
-      void agentApi(workspaceId, 'workers/' + (preview ? 'previews/' : 'instances/') + instanceId + '/call', 'POST',
-        { method: message.method, args: message.args, rowId }).then(
+      const path='workers/' + (preview ? 'previews/' : 'instances/') + instanceId + '/call';
+      const request=async () => {
+        if (message.method!=='page.archive' && message.method!=='page.restore')
+          return agentApi(workspaceId,path,'POST',{method:message.method,args:message.args,rowId});
+        if (pageActionPending || Date.now()<blockedUntil || typeof message.args.binding!=='string') throw new Error('cancelled');
+        pageActionPending=true;
+        try {
+          const binding=message.args.binding;
+          const preview=await agentApi<{name:string;revision:string}>(workspaceId,path,'POST',
+            {method:message.method+'Preview',args:{binding},rowId});
+          if (channel.current!==port) throw new Error('cancelled');
+          const notice=message.method==='page.archive' ? 'workerPageActions.confirmArchive' : 'workerPageActions.confirmRestore';
+          if (!window.confirm(t(notice,{name:preview.name}))) {
+            const time=Date.now();declines=[...declines.filter(t=>time-t<10000),time];
+            if (declines.length>=3) {blockedUntil=time+60000;declines=[];}
+            throw new Error('cancelled');
+          }
+          return await agentApi(workspaceId,path,'POST',
+            {method:message.method,args:{binding,revision:preview.revision},rowId,confirmed:true});
+        } finally { pageActionPending=false; }
+      };
+      void request().then(
         async result => {
           let response = result;
 
@@ -215,7 +237,9 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
         },
         cause => {
           if (channel.current !== port) return;
-          port.postMessage({ id: message.id, error: true });
+          const code=cause instanceof AgentError && ['worker_operation_uncertain','worker_conflict','worker_denied'].includes(cause.code)
+            ? cause.code : undefined;
+          port.postMessage({ id: message.id, error: true, code });
           if (cause instanceof AgentError && cause.code === 'worker_workspace_disabled') reportError(cause);
         }
       ).catch(() => { if (channel.current === port) port.postMessage({ id: message.id, error:true }); })
@@ -246,6 +270,8 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
     {grant.placement === 'row' && <p>{t('workerPlatform.currentRow')} · {workerLabel(t,'workerPlatform.' + grant.rowAccess)}</p>}
     <Button type='button' size='sm' onClick={() => void approve()}>{t('workerPlatform.grantAccess')}</Button>
   </div>;
+    {Object.entries(grant.pageActions ?? {}).map(([name,actions])=><p key={name}>{name} ·
+      {' '}{actions.map(action=>t(action==='insert' ? 'workerPageActions.insert' : 'workerPageActions.archive')).join(' · ')}</p>)}
   if (!source) return <p role='status' className='text-sm text-text-secondary'>{t('workerPlatform.loading')}</p>;
   return <><iframe ref={iframe} title={asset?.name || t('workerPlatform.customBlock')} sandbox='allow-scripts'
     referrerPolicy='no-referrer' allow="camera 'none'; microphone 'none'; geolocation 'none'"

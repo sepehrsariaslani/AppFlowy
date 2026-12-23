@@ -34,6 +34,10 @@ const creationLabels = [
   'title','description','restrict','allMembers','selectedMembers','search','noMembers','save','confirmTitle','confirmNotice',
   'conflict','loadError','denied','actionError','ownerAlways',
 ] as const;
+const pageActionLabels = {
+  pageActionTitle:'title',pageActionInsert:'insert',pageActionArchive:'archive',
+  pageActionInsertNotice:'insertNotice',pageActionArchiveNotice:'archiveNotice',
+} as const;
 const projectLabels = [
   "managedSettings","managedSettingsNotice","managedOperationNotice","managedMode","managedMode_managed",
   "managedMode_attached","managedTitle","managedPrimary","managedFields","managedFieldName",
@@ -189,7 +193,7 @@ async function studioRequest(workspace: string, operation: string, value: unknow
     });
     case 'models': {
       const [models,accountName] = await Promise.all([
-        boundedRequest(signal => agentApi<Model[]>(workspace,'models','GET',undefined,signal),30000),
+        boundedRequest(signal => agentApi<{id:string;name:string}[]>(workspace,'models','GET',undefined,signal),30000),
         optionalAccountName(workspace),
       ]);
 
@@ -320,7 +324,8 @@ export function WorkerStudioSurface({ workspaceId, onManageAI, workerId, workspa
         ...Object.fromEntries(['active','paused','jobError','manage'].map(key => [key, workerLabel(latest.current.t,'workerSettings.' + key)])),
       },
       creationLabels:Object.fromEntries(creationLabels.map(key => [key, workerLabel(latest.current.t,'workerCreation.' + key)])),
-      projectLabels:Object.fromEntries(projectLabels.map(key => [key, workerLabel(latest.current.t,'workerProjects.' + key)])),
+      projectLabels:{...Object.fromEntries(projectLabels.map(key => [key, workerLabel(latest.current.t,'workerProjects.' + key)])),
+        ...Object.fromEntries(Object.entries(pageActionLabels).map(([key,label])=>[key,workerLabel(latest.current.t,'workerPageActions.'+label)]))},
     },location.origin);
     const receive = (event: MessageEvent<unknown>) => {
       if (event.source !== frame.current?.contentWindow || event.origin !== location.origin || !record(event.data)) return;

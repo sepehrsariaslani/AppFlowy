@@ -4,6 +4,24 @@ const call = (method, args = {}) => {
   if (!bridge) return Promise.reject(new Error('worker_bridge_unavailable'));
   return bridge(method, args);
 };
+
+// Every refresh goes through the host bridge, which rechecks the current grant.
+function subscribeSnapshot(read, listener, onError = () => {}) {
+  let stopped = false, previous, timer;
+  const poll = async () => {
+    try {
+      const value = await read(), signature = JSON.stringify(value);
+      if (stopped) return;
+      if (signature !== previous) { previous = signature; listener(value); }
+    } catch (error) {
+      if (!stopped) onError(error);
+      return;
+    }
+    if (!stopped) timer = setTimeout(poll, 15000);
+  };
+  void poll();
+  return () => { stopped = true; clearTimeout(timer); };
+}
 export const databases = {
   schema: binding => call('database.schema', { binding }),
   query: (binding, options = {}) => call('database.query', { ...options, binding }),
@@ -49,6 +67,11 @@ databases.byKey = async binding => {
 export const pages = {
   get: binding => call('page.get',{ binding }),
   content: binding => call('page.content',{ binding }),
+  subscribe: (binding, listener, onError) => subscribeSnapshot(() => pages.get(binding), listener, onError),
+  subscribeContent: (binding, listener, onError) => subscribeSnapshot(() => pages.content(binding), listener, onError),
+  createChild: (binding,title,requestId) => call('page.create',{binding,title,requestId}),
+  archive: binding => call('page.archive',{binding}),
+  restore: binding => call('page.restore',{binding}),
   rename: (binding,title) => call('page.rename',{ binding,title }),
   updateBlock: (binding,blockId,text,revision) => call('page.updateBlock',{ binding,blockId,text,revision }),
 };
