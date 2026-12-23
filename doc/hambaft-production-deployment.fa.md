@@ -189,3 +189,9 @@ docker compose -p hambaftstage --env-file .env.stage -f docker-compose.yml -f ha
 تصویر `hambaft/local-mcp:main-e202f0b23` از نسخهٔ ثبت‌شده ساخته و فقط سرویس MCP بازسازی شد. سلامت داخلی MCP و سایت عمومی با پاسخ ۲۰۰ و رد درخواست بدون ورود بررسی شدند. آزمون واقعی Owner اجرا نشد و هیچ مهاجرتی انجام نشد.
 
 پشتیبان تنظیمات و دادهٔ MCP در `/root/.local/state/hambaft/mcp-release-e202f0b23-HpausO3A` نگهداری می‌شود. برای بازگشت زیر قفل انتشار، فقط تصویر MCP در `hambaft.stage.yml` را به `hambaft/local-mcp:main-47769d5f6` برگردانید و همان سرویس را بازسازی کنید. دادهٔ زنده را بدون بررسی بازگردانی نکنید.
+
+## انتشار پایداری پیش‌نمایش و همگام‌سازی — ۲۰۲۶-۱۲-۲۳
+
+نسخهٔ `8ee7bb6c10cefcaba16b8ff5cc337bd072284d1d` در وب و Agent منتشر شد. وب در `/srv/hambaft/web-main-8ee7bb6c1`، تصویر Agent با نام `hambaft/agents:realtime-fix-8ee7bb6c1` و runner در `/opt/hambaft-worker-runner/8ee7bb6c1` قرار دارند. MCP حفظ شد و مهاجرتی اجرا نشد. ساخت آزمایشی خصوصی، رد درخواست بدون مجوز، سلامت سرویس‌ها و تطبیق ۱۳ فایل عمومی در حالت معمولی و فشرده موفق بودند.
+
+پشتیبان تنظیمات، واحد و محیط runner و دو شِمای پایگاه در `/root/.local/state/hambaft/realtime-preview-release-8ee7bb6c1-lpb72cs3` است. برای بازگشت پس از بررسی نبود اجرای فعال، زیر قفل انتشار تنظیمات stage و فایل‌های runner را از پشتیبان بازگردانید، systemd را بازخوانی و runner و سرویس‌های وب و Agent را بازسازی کنید. وب قبلی `/srv/hambaft/web-main-47769d5f6` و تصویر قبلی `hambaft/agents:skill-fix-8ee7bb6c1` حفظ شده‌اند. دادهٔ زنده را بدون بررسی تغییرهای جدید بازیابی نکنید.
