@@ -14,6 +14,7 @@ import {
   useGridDragContext,
 } from '@/components/database/components/grid/drag-and-drop/GridDragContext';
 import { RenderColumn } from '@/components/database/components/grid/grid-column';
+import { DatabaseGridRowSurface } from '@/components/database/components/grid/grid-surface/DatabaseGridSurface';
 import GridVirtualColumn from '@/components/database/components/grid/grid-column/GridVirtualColumn';
 import { GridRowProvider } from '@/components/database/components/grid/grid-row/GridRowContext';
 import { useGridRowDraggable } from '@/components/database/components/grid/grid-row/useGridRowDraggable';
@@ -210,7 +211,7 @@ function GridVirtualRow({
             />
           )}
         </div>
-        <div
+        <DatabaseGridRowSurface
           data-testid={`grid-row-${rowId}`}
           data-row-key={rowKey}
           data-parity-id={
@@ -220,16 +221,13 @@ function GridVirtualRow({
               ? 'dash-widget-grid-row'
               : undefined
           }
-          className={cn(
-            'grid-table-row-content relative flex min-h-[36px]',
-            state.type === GridDragState.DRAGGING && 'opacity-40'
-          )}
+          className={cn(state.type === GridDragState.DRAGGING && 'opacity-40')}
         >
           {children}
           {state.type === GridDragState.IS_OVER && isRegularRow && state.closestEdge && (
             <DropRowIndicator edge={state.closestEdge} />
           )}
-        </div>
+        </DatabaseGridRowSurface>
 
         <div style={{ width: `${after}px` }} />
       </div>

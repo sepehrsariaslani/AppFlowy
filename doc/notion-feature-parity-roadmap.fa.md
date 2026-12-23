@@ -6177,3 +6177,31 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 ساخت کامل وب موفق بود. ورودی عمومی، پنج فایل جاوااسکریپت و CSS ورودی و قلم، و چهار ورودی استودیو و ویرایشگر با خروجی انتشار تطبیق داشتند. ورود عمومی در Chromium بدون خطای صفحه یا دریافت فایل نمایش داده شد. سلامت Cloud، MCP و Agent تأیید شد. آزمون نوار کناری با حساب واقعی هنوز انجام نشده است.
 
 اقدام بعدی بررسی زبانه‌ها و باز کردن صفحه در فضای کاری یک حساب واقعی است. بررسی نوع‌ها همچنان ۱۷ خطا در فایل‌های خارج از تغییر نوار کناری گزارش می‌کند.
+
+## بازطراحی کتابخانه با اجزای شبکه و فهرست — ۲۰۲۶-۱۲-۲۳
+
+کتابخانهٔ وب از سطح‌های مشترک شبکه و فهرست دیتابیس استفاده می‌کند. نمای شبکه ستون‌های نام، مالک، وضعیت، توضیحات و آخرین ویرایش را نشان می‌دهد. ستون‌ها مرتب می‌شوند و مقادیر خالی در پایان قرار می‌گیرند. نمای فهرست برای نمایش فشرده و صفحه‌های باریک در دسترس است. جست‌وجو عنوان و مشخصات را با یکسان‌سازی حروف فارسی و عربی بررسی می‌کند.
+
+زبانه‌های همه، اخیر و علاقه‌مندی‌ها از اطلاعات فضای کاری استفاده می‌کنند. نام هر مورد دیتابیس واقعی را باز می‌کند و مشخصات با همان پنجره و بررسی دسترسی موجود ویرایش می‌شوند. تغییر شِما یا سرویس ابری لازم نیست. برچسب‌های تازه به فارسی و انگلیسی اضافه شدند و چیدمان از جهت زبان و رنگ‌های تم پیروی می‌کند.
+
+فایل‌های تغییرکرده
+
+- `apps/web/src/components/app/library/LibraryPage.tsx`
+- `apps/web/src/components/app/library/LibraryCatalog.tsx`
+- `apps/web/src/components/app/library/__tests__/LibraryCatalog.test.tsx`
+- `apps/web/src/components/app/library/__tests__/LibraryPage.test.tsx`
+- `apps/web/src/components/database/components/grid/grid-surface/DatabaseGridSurface.tsx`
+- `apps/web/src/components/database/components/grid/grid-cell/GridRowCell.tsx`
+- `apps/web/src/components/database/components/grid/grid-column/GridHeaderColumn.tsx`
+- `apps/web/src/components/database/components/grid/grid-column/GridVirtualColumn.tsx`
+- `apps/web/src/components/database/components/grid/grid-row/GridVirtualRow.tsx`
+- `apps/web/src/components/database/list/DatabaseListSurface.tsx`
+- `apps/web/src/components/database/list/ListRow.tsx`
+- `apps/web/src/@types/translations/en.json`
+- `apps/web/src/@types/translations/fa.json`
+
+۷۰ آزمون مرتبط در ۷ مجموعه موفق شدند. آزمون شبکه در محیط شبیه‌سازی‌شده دربارهٔ پیمایش و خروج برخی پردازش‌ها هشدار داد. بررسی کامل نوع‌های وب پس از محدود کردن نوع ترجمه‌های کتابخانه موفق شد. بررسی محدود ESLint برای قواعد هوک‌ها، مقایسه و کد بدون استفاده موفق بود.
+
+پیش‌نمایش مرورگر با دادهٔ نمونه در فارسی راست‌به‌چپ روشن و انگلیسی تیره، تغییر نما و جست‌وجو را بررسی کرد. بررسی سراسری ترجمه‌ها در کلید موجود `workerProjects.publishChannelCi` شکست خورد. کلیدهای تازهٔ کتابخانه در هر دو زبان موجود و ترجمه شده‌اند. بررسی با حساب واقعی باقی است.
+
+گام بعد ساخت نسخهٔ ثبت‌شده، انتشار وب و بررسی سایت عمومی و سلامت سرویس‌ها است.

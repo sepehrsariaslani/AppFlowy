@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { FieldType, useDatabaseContext, useFieldSelector, useReadOnly } from '@/application/database-yjs';
 import { YjsDatabaseKey } from '@/application/types';
 import { ReactComponent as AIIndicatorSvg } from '@/assets/icons/database/ai.svg';
+import { DatabaseGridHeaderSurface } from '@/components/database/components/grid/grid-surface/DatabaseGridSurface';
 import GridFieldMenu from '@/components/database/components/grid/grid-column/GridFieldMenu';
 import GridNewProperty from '@/components/database/components/grid/grid-column/GridNewProperty';
 import { GridColumnType, RenderColumn } from '@/components/database/components/grid/grid-column/useRenderFields';
@@ -138,13 +139,8 @@ export function GridHeaderColumn({
     );
 
     return (
-      <div
-        style={{
-          cursor: readOnly ? 'default' : 'pointer',
-        }}
-        className={
-          'relative flex h-full w-full items-center justify-start gap-[10px] rounded-none px-2 text-sm text-text-secondary hover:bg-fill-content-hover'
-        }
+      <DatabaseGridHeaderSurface
+        style={{ cursor: readOnly ? 'default' : 'pointer' }}
       >
         <Tooltip disableHoverableContent delayDuration={500}>
           <TooltipTrigger {...triggerProps}>{triggerContent}</TooltipTrigger>
@@ -154,7 +150,7 @@ export function GridHeaderColumn({
         {onResizeColumnStart && !readOnly && fieldId && (
           <ResizeHandle fieldId={fieldId} onResizeStart={onResizeColumnStart} />
         )}
-      </div>
+      </DatabaseGridHeaderSurface>
     );
   }, [displayMenu, fieldId, iconClassName, isAIField, onResizeColumnStart, readOnly, tooltipContent]);
 

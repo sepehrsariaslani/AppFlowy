@@ -30,6 +30,7 @@ import { GalleryPreview } from '@/components/database/gallery/GalleryPreview';
 import { cn } from '@/lib/utils';
 import { isFlagEmoji } from '@/utils/emoji';
 
+import { DatabaseListContentSurface, DatabaseListRowSurface } from './DatabaseListSurface';
 import { LIST_ROW_ACTIONS_WIDTH, LIST_ROW_HEIGHT, LIST_ROW_NARROW_HEIGHT } from './list.constants';
 import {
   getListLeadingFieldMinWidth,
@@ -323,12 +324,9 @@ function ListRowContent({
 
   return (
     <>
-      <div
-        className={cn(
-          'group/list-row relative flex w-full min-w-0 items-center',
-          rowTint && 'rounded-300',
-          dnd.dragging && 'opacity-40'
-        )}
+      <DatabaseListRowSurface
+        tinted={Boolean(rowTint)}
+        dragging={dnd.dragging}
         data-layout={layout}
         data-row-id={rowId}
         data-testid={`list-row-${rowId}`}
@@ -371,13 +369,9 @@ function ListRowContent({
           title row (36px wide, 62px narrow with properties). The hover fill
           follows the whole row, gutter included, like desktop's MouseRegion.
         */}
-        <div
-          className={cn(
-            'flex min-w-0 flex-1 cursor-pointer overflow-hidden rounded-300 p-2',
-            'group-focus-within/list-row:bg-fill-content-hover group-hover/list-row:bg-fill-content-hover',
-            showPreview || narrow ? 'flex-col items-stretch' : 'items-center',
-            comfortable && 'py-3'
-          )}
+        <DatabaseListContentSurface
+          stacked={showPreview || narrow}
+          comfortable={comfortable}
           data-testid={`list-row-content-${rowId}`}
         >
           {/* Wide: intrinsic width (desktop's non-flex title row); narrow: a full line. */}
@@ -433,10 +427,10 @@ function ListRowContent({
             </div>
           ) : null}
           {showPreview ? <ListRowPreview mode={previewMode} rowId={rowId} /> : null}
-        </div>
+        </DatabaseListContentSurface>
 
         {dnd.closestEdge ? <DropRowIndicator edge={dnd.closestEdge} /> : null}
-      </div>
+      </DatabaseListRowSurface>
       {dnd.clearSortsDialog}
     </>
   );

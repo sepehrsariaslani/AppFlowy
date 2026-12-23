@@ -7347,6 +7347,11 @@
     "switchFailed": "Could not switch workspace. Please try again."
   },
   "databaseLibrary": {
+    "viewMode": "View layout",
+    "gridView": "Grid view",
+    "listView": "List view",
+    "noResults": "No databases match your search.",
+    "clearSearch": "Clear search",
     "title": "Library",
     "intro": "Explore databases in this workspace and manage their details.",
     "details": "Database details",

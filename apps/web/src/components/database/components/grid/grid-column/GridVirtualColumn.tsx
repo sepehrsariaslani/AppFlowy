@@ -4,6 +4,7 @@ import { memo, useMemo } from 'react';
 import { FieldType, useFieldSelector, useReadOnly } from '@/application/database-yjs';
 import { YjsDatabaseKey } from '@/application/types';
 import OpenAction from '@/components/database/components/database-row/OpenAction';
+import { DatabaseGridCellSurface } from '@/components/database/components/grid/grid-surface/DatabaseGridSurface';
 import GridCell from '@/components/database/components/grid/grid-cell/GridCell';
 import { GridColumnType, RenderColumn } from '@/components/database/components/grid/grid-column/useRenderFields';
 import { getRenderRowKey, RenderRow, RenderRowType } from '@/components/database/components/grid/grid-row';
@@ -62,7 +63,7 @@ function GridVirtualColumn({
   const isFrozenEdge = isFrozenColumn && column.index === frozenColumn.index;
 
   return (
-    <div
+    <DatabaseGridCellSurface
       data-column-id={columnData.fieldId}
       data-row-key={rowKey}
       data-parity-id={
@@ -90,7 +91,6 @@ function GridVirtualColumn({
         }
       }}
       className={cn(
-        'grid-row-cell relative min-h-fit',
         isFrozenColumn && 'bg-background-primary data-[hover-row=true]:bg-fill-content-hover',
         readOnly ||
           [FieldType.CreatedTime, FieldType.LastEditedTime].includes(fieldType as FieldType) ||
@@ -135,7 +135,7 @@ function GridVirtualColumn({
           }
         />
       )}
-    </div>
+    </DatabaseGridCellSurface>
   );
 }
 
