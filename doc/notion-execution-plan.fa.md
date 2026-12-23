@@ -8678,6 +8678,7 @@ doc/{notion-execution-plan.fa.md,notion-feature-parity-roadmap.fa.md}
 - `apps/web/src/components/database/components/grid/grid-surface/DatabaseGridSurface.tsx`
 - `apps/web/src/components/database/components/grid/grid-cell/GridRowCell.tsx`
 - `apps/web/src/components/database/components/grid/grid-column/GridHeaderColumn.tsx`
+- `apps/web/src/components/database/components/grid/grid-column/useRenderFields.tsx`
 - `apps/web/src/components/database/components/grid/grid-column/GridVirtualColumn.tsx`
 - `apps/web/src/components/database/components/grid/grid-row/GridVirtualRow.tsx`
 - `apps/web/src/components/database/list/DatabaseListSurface.tsx`
@@ -8685,7 +8686,7 @@ doc/{notion-execution-plan.fa.md,notion-feature-parity-roadmap.fa.md}
 - `apps/web/src/@types/translations/en.json`
 - `apps/web/src/@types/translations/fa.json`
 
-۷۰ آزمون مرتبط در ۷ مجموعه موفق شدند. آزمون شبکه در محیط شبیه‌سازی‌شده دربارهٔ پیمایش و خروج برخی پردازش‌ها هشدار داد. بررسی کامل نوع‌های وب پس از محدود کردن نوع ترجمه‌های کتابخانه موفق شد. بررسی محدود ESLint برای قواعد هوک‌ها، مقایسه و کد بدون استفاده موفق بود.
+۷۰ آزمون مرتبط در ۷ مجموعه موفق شدند. آزمون شبکه در محیط شبیه‌سازی‌شده دربارهٔ پیمایش و خروج برخی پردازش‌ها هشدار داد. بررسی نوع فایل‌های تغییرکرده پس از تکمیل تعریف نام ستون موفق شد. بررسی سراسری نسخهٔ مستقل در گسترش نوع ترجمهٔ فایل موجود `ButtonActionsEditor.tsx` با خطای `Map maximum size exceeded` متوقف شد. بررسی محدود ESLint برای قواعد هوک‌ها، مقایسه و کد بدون استفاده موفق بود.
 
 پیش‌نمایش مرورگر با دادهٔ نمونه در فارسی راست‌به‌چپ روشن و انگلیسی تیره، تغییر نما و جست‌وجو را بررسی کرد. بررسی سراسری ترجمه‌ها در کلید موجود `workerProjects.publishChannelCi` شکست خورد. کلیدهای تازهٔ کتابخانه در هر دو زبان موجود و ترجمه شده‌اند. بررسی با حساب واقعی باقی است.
 

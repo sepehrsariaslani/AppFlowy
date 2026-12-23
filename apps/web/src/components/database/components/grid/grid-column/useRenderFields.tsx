@@ -15,6 +15,7 @@ export type RenderColumn = {
   type: GridColumnType;
   visibility?: FieldVisibility;
   fieldId?: FieldId;
+  fieldName?: string;
   fieldType?: FieldType;
   width: number;
   wrap?: boolean;
