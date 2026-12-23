@@ -555,6 +555,25 @@ test('records a Cloud folder denial before row writes and permits the same reque
     () => executeExtended('bulk_create_database_rows', args, ctx)), (error) => error.code === 'PERMISSION_DENIED');
 });
 
+test('previews a board row using the visible workspace view after a subtree denial', async (t) => {
+  const f = fixture();
+  const ctx = await makeContext(t, f);
+  const denied = createCloudApi({ cloudBaseUrl: 'http://cloud' }, async () =>
+    Response.json({ code: 1012, message: 'Not enough permissions' }));
+  ctx.cloud = (path, token, options) => {
+    const url = new URL(path, 'http://cloud');
+    if (url.pathname.endsWith('/folder')) {
+      if (url.searchParams.has('root_view_id')) return denied(path, token, options);
+      return Promise.resolve({ view_id: ws, children: [{ view_id: page, is_locked: false }] });
+    }
+    return f.cloud(path, token, options);
+  };
+  const result = await executeExtended('preview_create_database_row', { database_id: db, cells: { name: 'مقاله' } }, ctx);
+  assert.equal(result.valid, true);
+  assert.equal(result.writes, false);
+  assert.equal(f.calls.filter((call) => call.method !== 'GET').length, 0);
+});
+
 test('keeps confirmed row IDs when a later create has an uncertain outcome', async (t) => {
   const f = fixture();
   const ctx = await makeContext(t, f);

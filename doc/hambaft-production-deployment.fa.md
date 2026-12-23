@@ -1,3 +1,21 @@
+## انتشار کم‌حجم و بایگانی نسخه‌ها — ۲۰۲۶-۱۲-۲۳
+
+وب `c885af2a3` از `/srv/hambaft/web-main-c885af2a3-compact` سرو می‌شود. فهرست آن `/root/.local/state/hambaft/web-inventories/c885-compact.json` است. در انتشار بعد همین مسیرها را به گزینهٔ `--previous` بدهید. از کپی کامل خروجی یا سورس نسل قبل خودداری کنید و پوشهٔ موقت ساخت را پس از بررسی انتشار پاک کنید.
+
+پشتیبان مرحله و دادهٔ MCP در `/root/.local/state/hambaft/web-compact-c885-bj_z40d9` است. برای بازگشت، زیر قفل انتشار تنظیمات مرحله را با این پشتیبان مقایسه کنید و مسیر وب و تصویر MCP پیشین را بازگردانید. سرویس‌های مربوط را بازسازی و سایت و سلامت MCP را بررسی کنید. داده را تنها پس از بررسی تغییرهای جدید بازگردانید.
+
+لاگ وب و MCP در `hambaft.stage.yml` با تنظیم زیر محدود شده است. این تنظیم برای سایر سرویس‌ها هنوز اعمال نشده است.
+
+```yaml
+logging:
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+```
+
+آرشیوهای سورس در `/root/.local/state/hambaft/maintenance/web-source-archive-Z0lVh0MT` و `/root/.local/state/hambaft/maintenance/web-source-archive-LreqnD7X` و خروجی‌های تاریخی در `/root/.local/state/hambaft/maintenance/web-runtime-archive-PTcuRbeq` هستند. آرشیوها را در پوشهٔ خالی با `tar --zstd -xpf` باز کنید. تصویرهای قدیمی در `/root/.local/state/hambaft/maintenance/docker-images-archive-lKNsK40L` هستند و با `zstd -dc images.tar.zst | docker image load` بازمی‌گردند. پیش از پاک‌سازی بعدی، شناسه‌ها، لایه‌ها، ارجاع کانتینرها و تنظیم فعال و نسخهٔ بازگشت را بررسی کنید. پاک‌سازی عمومی Docker و حذف داده‌های پایگاه انجام نشد.
+
 ## آماده‌سازی کم‌حجم انتشار وب — ۲۰۲۶-۱۲-۲۳
 
 در هر انتشار، خروجی تمیز `dist` را از commit ثبت‌شده بسازید. برای تولید مقصد تازه از ابزار زیر استفاده کنید. فهرست خارج از پوشهٔ سرو وب نگهداری می‌شود و فقط محتوای همان بیلد را ثبت می‌کند.
