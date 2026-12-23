@@ -36,6 +36,8 @@ AGENTS_DATABASE_URL="$MIGRATION_DATABASE_URL" npm run migrate --prefix services/
 
 ```sql
 GRANT SELECT, INSERT, UPDATE, DELETE ON
+  hambaft_agents.chat_folders,
+  hambaft_agents.chat_folder_members,
   hambaft_agents.message_conversations,
   hambaft_agents.message_participants,
   hambaft_agents.messages,

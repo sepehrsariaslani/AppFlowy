@@ -15,7 +15,7 @@ let mockArea: 'agents' | 'chats' | 'connections' = 'chats';
 jest.mock('@/components/app/app.hooks', () => ({ useAppOutline: () => [] }));
 jest.mock('@/components/main/app.hooks', () => ({ useCurrentUserOptional: () => ({ id:'user' }) }));
 jest.mock('@/components/workers/WorkerStudioDialog', () => ({ WorkerStudioDialog: () => null }));
-jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n:{ language:'fa', dir:()=>'rtl' } }) }));
+jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n:{ language:'fa', dir:()=>'rtl', getResource:()=>undefined } }) }));
 jest.mock('../navigation', () => ({
   useAgentNav: () => ({ workspace:'workspace', area:mockArea, item:mockItem, go:mockGo }),
 }));
@@ -729,7 +729,7 @@ it('opens recent chats from the side panel and can return to a new chat', async 
 
   expect(await screen.findByTestId('agent-chat-side-panel')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name:'agentStudio.chatHistory' }));
-  fireEvent.click(await screen.findByRole('menuitem', { name:'گفتگوی پروژه' }));
+  fireEvent.click(await screen.findByRole('button', { name:'گفتگوی پروژه' }));
   expect(onChatIdChange).toHaveBeenCalledWith('chat-1');
 
   fireEvent.click(screen.getByRole('button', { name:'agentStudio.newChat' }));

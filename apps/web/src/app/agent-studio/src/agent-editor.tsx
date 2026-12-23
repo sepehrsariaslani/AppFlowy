@@ -8,12 +8,13 @@ import { Selector } from '@astryxdesign/core/Selector';
 import { Tab, TabList } from '@astryxdesign/core/TabList';
 import { TextArea } from '@astryxdesign/core/TextArea';
 import { TextInput } from '@astryxdesign/core/TextInput';
-import { ArrowLeft, BookOpen, FlaskConical, MessageSquare, Settings, SlidersHorizontal, Wrench, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, Copy, Download, FlaskConical, MessageSquare, Settings, SlidersHorizontal, Wrench, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import type { Labels } from './labels';
 import { rpc } from './rpc';
 import type { Agent, AgentData, Named, Run, Status, Tool } from './types';
+import { downloadAgentTemplate } from './agent-template';
 
 type Source = { id: string; name: string };
 const blank: AgentData = {
@@ -103,12 +104,13 @@ function Sources({ l, values, onChange }: { l: Labels; values: string[]; onChang
   </div>;
 }
 
-export function AgentEditor({ agent, l, status, skills, models, onBack, onSaved, onDeleted, renderRun }: {
-  agent?: Agent; l: Labels; status?: Status; skills: Named[]; models: { id: string; name: string }[];
+export function AgentEditor({ agent, seed, l, status, skills, models, onBack, onSaved, onDeleted, onDuplicate, renderRun }: {
+  agent?: Agent; seed?: Partial<AgentData>; l: Labels; status?: Status; skills: Named[]; models: { id: string; name: string }[];
   onBack: () => void; onSaved: (agent: Agent) => void; onDeleted: () => void;
+  onDuplicate: (data: AgentData) => void;
   renderRun: (run: Run, onChange: () => void) => ReactNode;
 }) {
-  const [baseline,setBaseline] = useState(() => initialData(agent));
+  const [baseline,setBaseline] = useState(() => agent ? initialData(agent) : { ...blank, ...seed });
   const [draft, setDraft] = useState<AgentData>(baseline);
   const [tab, setTab] = useState('parameters');
   const [busy, setBusy] = useState(false);
@@ -197,6 +199,10 @@ export function AgentEditor({ agent, l, status, skills, models, onBack, onSaved,
           <span className="muted" role="status">{dirty ? l.unsaved : agent ? l.saved : l.draft}</span></div>
       </div>
       <div className="editor-actions">
+        {agent && <Button label={l.duplicateAgent} icon={<Copy size={16}/>} variant="ghost" isDisabled={busy}
+          onClick={() => leave(() => onDuplicate({ ...agent.data, name:(agent.data.name.slice(0, 150) + ' · ' + l.copySuffix).slice(0, 160) }))} />}
+        <Button label={l.exportAgent} icon={<Download size={16}/>} variant="ghost" isDisabled={!draft.name.trim() || !draft.instructions.trim()}
+          onClick={() => downloadAgentTemplate(draft)} />
         {agent && <Button label={l.chat} icon={<MessageSquare size={16}/>} variant="ghost" isDisabled={busy}
           onClick={() => leave(() => void act('openChat'))} />}
         <Button label={testing ? l.closeTest : l.testAgent} icon={testing ? <X size={16}/> : <FlaskConical size={16}/>}

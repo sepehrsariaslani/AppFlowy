@@ -211,6 +211,8 @@ export class Store {
       data->'workerDraft'->>'pageId' AS builder_page_id,data->'workerDraft'->>'targetKey' AS builder_target_key,
       data->'workerDraft'->>'kind' AS builder_kind,
       data->>'feedback' AS feedback,
+      (coalesce(data->>'pinned','false')='true') AS pinned,
+      coalesce(data->'reactions','{}'::jsonb) AS reactions,
       (status IN ('failed','cancelled') AND coalesce(data->>'sideEffects','false')<>'true'
        AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(data->'history','[]'::jsonb)) history_item(value)
          WHERE history_item.value->>'type'='function_call_output')) AS retryable,

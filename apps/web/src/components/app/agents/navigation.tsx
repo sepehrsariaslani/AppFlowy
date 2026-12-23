@@ -11,6 +11,9 @@ import { useCurrentWorkspaceId } from '@/components/app/app.hooks';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
 
 import { agentApi, type Agent, type Named } from './api';
+import { ChatHistorySearch } from './ChatLibrary';
+import { ChatFolderList } from './ChatFolders';
+import { ChatInbox } from './ChatInbox';
 import { useAgentTranslation as useTranslation } from './i18n';
 
 export type Area = 'chats' | 'agents' | 'skills' | 'connections' | 'triggers' | 'mail';
@@ -87,6 +90,7 @@ export function AgentSidebar({ onNavigate }: { onNavigate?: () => void }) {
     {area && <>
       {area === 'mail' ? <button onClick={() => open('connections')} className='mt-3 flex min-h-9 items-center gap-2 rounded-md px-2 text-start text-sm hover:bg-fill-content-hover'><Tune fontSize='small' />{t('agentStudio.settings')}</button> : <>
       {area === 'chats' && <button className='flex min-h-10 items-center gap-2 rounded-md px-2 text-start hover:bg-fill-content-hover' onClick={() => open('chats','new')}><Add fontSize='small' />{t('agentStudio.newChat')}</button>}
+      <ChatInbox workspace={workspace} onOpenChat={id => open('chats',id)} />
       {area === 'agents' && <button className='flex min-h-10 items-center gap-2 rounded-md px-2 text-start hover:bg-fill-content-hover' onClick={() => open('agents','new')}><Add fontSize='small' />{t('agentStudio.newAgent')}</button>}
       <input aria-label={t('agentStudio.search')} placeholder={t('agentStudio.search')} value={query} onChange={e => setQuery(e.target.value)}
         className='my-1 min-h-9 rounded-md border border-border-primary bg-background-primary px-2 text-sm text-text-primary' />
@@ -98,7 +102,11 @@ export function AgentSidebar({ onNavigate }: { onNavigate?: () => void }) {
               className='rounded-md p-1 text-text-secondary hover:bg-fill-content-hover'
               onClick={() => open(group,'new')}><Add fontSize='small' /></button>}
           </div>
-          {items.filter(x => x.data.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(x =>
+          {group === 'chats' && query.trim() && <ChatHistorySearch workspace={workspace} query={query}
+            onSelect={id => open('chats',id)}>{null}</ChatHistorySearch>}
+          {group === 'chats' && !query.trim() && <ChatFolderList workspace={workspace} chats={chats}
+            selected={area==='chats' ? item ?? undefined : undefined} onSelect={id => open('chats',id)} />}
+          {(group === 'chats' ? [] : items.filter(x => x.data.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()))).map(x =>
             <button key={x.id} aria-current={area === group && item === x.id ? 'page' : undefined} onClick={() => open(group, x.id)}
               className={`flex min-h-9 items-center gap-2 rounded-md px-2 text-start text-sm text-text-primary hover:bg-fill-content-hover ${area === group && item === x.id ? 'bg-fill-content-hover' : ''}`}>
               {group === 'agents' ? <SmartToyOutlined fontSize='small' /> : <ChatBubbleOutline fontSize='small' />}<span dir='auto' className='truncate'>{x.data.name}</span>

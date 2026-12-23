@@ -6,11 +6,13 @@ import { Selector } from '@astryxdesign/core/Selector';
 import { TextArea } from '@astryxdesign/core/TextArea';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Bot, Globe as BrowserIcon, GitBranch, List, LayoutGrid, Network, Plus, Activity as ActivityIcon } from 'lucide-react';
+import { Bot, BookOpen, Globe as BrowserIcon, GitBranch, List, LayoutGrid, Network, Plus, Upload, Activity as ActivityIcon } from 'lucide-react';
 import { AgentEditor } from './agent-editor';
 import { labels, type Labels } from './labels';
 import { rpc } from './rpc';
-import type { Agent, BrowserProfile, BrowserSession, Init, Named, Run, Status, Team, TeamRun } from './types';
+import type { Agent, AgentData, BrowserProfile, BrowserSession, Init, Named, Run, Status, Team, TeamRun } from './types';
+import { importAgentTemplate } from './agent-template';
+import { agentPresets } from './agent-presets';
 import { AgentCard } from './upstream/agent-card';
 import { BotPickerList } from './upstream/bot-picker';
 import { ActionCard, ApprovalFields } from './upstream/action-card';
@@ -31,6 +33,10 @@ export function Studio({ init }: { init: Init }) {
   const [skills, setSkills] = useState<Named[]>([]);
   const [models, setModels] = useState<{ id:string; name:string }[]>([]);
   const [selected, setSelected] = useState(init.item && init.item !== 'new' ? init.item : init.item === 'new' ? 'new' : '');
+  const [seed, setSeed] = useState<Partial<AgentData>>();
+  const [importError, setImportError] = useState(false);
+  const [showPresets,setShowPresets] = useState(false);
+  const importFile = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [view,setView] = useState<'grid'|'list'>('grid');
   const [metrics,setMetrics] = useState<{requests:number;tokens:number}>();
@@ -50,8 +56,21 @@ export function Studio({ init }: { init: Init }) {
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => setRevision(n => n + 1), []);
   const navigate = (id?: string) => {
-    setSelected(id ?? ''); setTab('agents');
+    setSeed(undefined); setShowPresets(false); setSelected(id ?? ''); setTab('agents');
     void rpc('navigate', { area:'agents', id }).catch(() => setError(true));
+  };
+  const openDraft = (data: Partial<AgentData>) => {
+    setSeed(data); setSelected('new'); setTab('agents'); setShowPresets(false);
+  };
+  const readTemplate = async (file?: File) => {
+    if (!file) return;
+    setImportError(false);
+    try {
+      if (file.size > 100000) throw new Error();
+      const data = importAgentTemplate(await file.text());
+      openDraft({ ...data, workspaceAccess:false, allTools:false, approvalMode:'ask' });
+    } catch { setImportError(true); }
+    finally { if (importFile.current) importFile.current.value = ''; }
   };
   useEffect(() => {
     let live = true;
@@ -75,7 +94,8 @@ export function Studio({ init }: { init: Init }) {
     {error && <Banner title={l.error} status="error" />}
     {!agents && !error && <p role="status">{l.loading}</p>}
     {tab === 'agents' && agents && (selected === 'new' || current
-      ? <AgentEditor key={selected} agent={current} l={l} status={status} skills={skills} models={models}
+      ? <AgentEditor key={selected} agent={current} seed={seed} l={l} status={status} skills={skills} models={models}
+          onDuplicate={openDraft}
           onBack={() => navigate()} onSaved={saved => {
             setAgents(old => [...(old ?? []).filter(a => a.id !== saved.id), saved]);
             refresh(); if (selected === 'new') navigate(saved.id);
@@ -85,8 +105,26 @@ export function Studio({ init }: { init: Init }) {
       : <>
           <header className="library-heading">
             <div><Heading level={2}>{l.agentLibrary}</Heading><p className="muted">{l.agentIntro}</p></div>
-            <Button label={l.newAgent} icon={<Plus size={16}/>} variant="primary" onClick={() => navigate('new')} />
+            <div className="library-views">
+              <input ref={importFile} type="file" accept=".json,application/json" hidden
+                onChange={e => void readTemplate(e.target.files?.[0])} />
+              <Button label={l.importAgent} icon={<Upload size={16}/>} variant="secondary" onClick={() => importFile.current?.click()} />
+              <Button label={l.agentPresets} icon={<BookOpen size={16}/>} variant="secondary"
+                onClick={() => setShowPresets(!showPresets)} />
+              <Button label={l.newAgent} icon={<Plus size={16}/>} variant="primary" onClick={() => navigate('new')} />
+            </div>
           </header>
+          {importError && <Banner title={l.agentImportError} status="error" />}
+          {showPresets && <section className="studio-stack" aria-label={l.agentPresets}>
+            <Heading level={3}>{l.agentPresets}</Heading>
+            <p className="muted">{l.presetHelp}</p>
+            <div className="agent-grid">
+              {agentPresets(l).map(preset => <Card key={preset.name}>
+                <strong>{preset.name}</strong><p className="muted">{preset.instructions}</p>
+                <Button label={l.usePreset} variant="secondary" onClick={() => openDraft(preset)} />
+              </Card>)}
+            </div>
+          </section>}
           {status && !status.activeChatgptId && models.length === 0 && <Banner title={l.connectAI} status="info">
             <Button label={l.connections} variant="secondary" onClick={() => void rpc('navigate',{area:'connections'})} />
           </Banner>}

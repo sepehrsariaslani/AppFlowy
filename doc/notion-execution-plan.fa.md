@@ -1,3 +1,22 @@
+## تکمیل کتابخانهٔ ایجنت و گفت‌وگو — ۲۰۲۶-۱۲-۲۳
+
+درون‌ریزی و برون‌ریزی امن الگوی ایجنت، تکثیر و چهار الگوی آماده به استودیو افزوده شدند. جست‌وجوی متن و عنوان، سنجاق پاسخ، واکنش، پوشه‌های شخصی و صندوق نتیجه و تأیید به گفت‌وگوی ایجنت وصل شدند. گفت‌وگوی عمومی تغییر نکرد.
+
+فایل‌های این مرحله
+
+~~~text
+apps/web/src/app/agent-studio/src/{agent-editor.tsx,agent-presets.ts,agent-template.ts,agent-template.test.ts,labels.ts,studio.tsx}
+apps/web/src/components/app/agents/{AgentStudio.tsx,ChatFolders.tsx,ChatInbox.tsx,ChatLibrary.tsx,ChatReactions.tsx,api.ts,navigation.tsx}
+apps/web/src/components/app/agents/__tests__/{ChatLibrary.test.tsx,ChatWorkspace.test.tsx,navigation.test.tsx}
+apps/web/src/@types/translations/{en,fa}.json
+services/agents/{Dockerfile,README.fa.md,schema.sql,server.js,store.js,chat-library.js,chat-folders.js,chat-library.pg.test.js}
+doc/agent-chat-parity.fa.md
+~~~
+
+بررسی نوع استودیوی ایجنت، آزمون‌های الگوی انتقالی، آزمون PostgreSQL جست‌وجو، پوشه، واکنش، صندوق و جداسازی مالک و ۸ آزمون رابط کتابخانه و مسیر‌یابی موفق شدند. مجموعهٔ قدیمی رابط ایجنت چند خطا دارد که یکی از آن‌ها با نسخهٔ پیش از تغییر نیز بازتولید شد. آزمون پوشش فارسی به مقدار قدیمی workerProjects.publishChannelCi گیر می‌کند. بررسی کامل نوع وب در حال اجراست. ساخت کامل و انتشار وب و Agent و پذیرش حساب واقعی باقی است. مهاجرت جدول‌های پوشه افزایشی است و پیش از اجرا به پشتیبان و مجوز نقش سرویس نیاز دارد.
+
+مقایسهٔ منابع و محدودیت‌های باقی‌مانده در [تطبیق ایجنت و گفت‌وگو](agent-chat-parity.fa.md) آمده است. گام بعد انتشار نسخهٔ ثبت‌شده و بررسی ورود و دسترسی در فضای کاری واقعی است.
+
 ## اصلاح نسخه و دادهٔ زندهٔ نمای سفارشی — ۲۰۲۶-۱۲-۲۳
 
 - ویرایش نمای موجود شناسهٔ تعریف و جایگاه را نگه می‌دارد و نسخهٔ همان تعریف را با بررسی نسخه و مجوز افزایش می‌دهد. تلاش مجدد جایگاه تازه نمی‌سازد. قاب پس از انتشار همان جایگاه را دوباره بارگیری می‌کند.

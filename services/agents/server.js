@@ -28,6 +28,8 @@ import { makeAgentStudio } from './agent-studio.js';
 import { browserTool, makeStudioBrowser } from './agent-studio-browser.js';
 import { makeWorkspaceMcp, workspaceMcpTools } from './workspace-capabilities.js';
 import { parsePageContext } from './page-context.js';
+import { chatInbox, chatPins, readInboxItem, searchChats, setChatPin, setChatReaction } from './chat-library.js';
+import { deleteChatFolder, listChatFolders, moveChatToFolder, saveChatFolder } from './chat-folders.js';
 
 const kinds=['agent','skill','chat','connection','trigger','settings'];
 const terminal=['completed','failed','cancelled','uncertain','approval'];
@@ -233,6 +235,28 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
       const p=placementRoute ? await auth.authenticatePlacement(req.headers.authorization,parts[2])
         : await auth.authenticate(req.headers.authorization,parts[2]);
       const [, , ,resource, id, action] = parts;
+      if (resource==='chat-library' && id==='search' && !action && req.method==='POST')
+        return json(res,200,await searchChats(store,p,await body(req,4096)));
+      if (resource==='chat-library' && id==='inbox') {
+        if (!action && req.method==='GET') return json(res,200,await chatInbox(store,p));
+        if (action && req.method==='POST') return json(res,200,await readInboxItem(store,p,action));
+      }
+      if (resource==='chat-folders' && !action) {
+        if (!id && req.method==='GET') return json(res,200,await listChatFolders(store,p));
+        if (!id && req.method==='POST') return json(res,201,await saveChatFolder(store,p,await body(req,4096)));
+        if (id && req.method==='PUT') return json(res,200,await saveChatFolder(store,p,await body(req,4096),id));
+        if (id && req.method==='DELETE') return json(res,200,await deleteChatFolder(store,p,id,await body(req,4096)));
+      }
+      if (resource==='chats' && id && action==='folder' && req.method==='POST') {
+        const input=await body(req,4096);
+        return json(res,200,await moveChatToFolder(store,p,id,input.folderId));
+      }
+      if (resource==='chats' && id && action==='pins') {
+        if (req.method==='GET') return json(res,200,await chatPins(store,p,id));
+        if (req.method==='POST') return json(res,200,await setChatPin(store,p,id,await body(req,4096)));
+      }
+      if (resource==='chats' && id && action==='reactions' && req.method==='POST')
+        return json(res,200,await setChatReaction(store,p,id,await body(req,4096)));
       if (resource==='studio' && ['GET','POST','PUT','DELETE'].includes(req.method)) {
         const input=req.method==='GET' ? Object.fromEntries(url.searchParams) : await body(req);
         return json(res,200,await studio.handle(p,req.method,parts.slice(4),input));

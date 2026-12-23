@@ -1,4 +1,13 @@
 const en = {
+  agentPresets:"Starter agents", presetHelp:"Choose a starting point, then edit its instructions and access.",
+  usePreset:"Use template", researchPreset:"Research assistant", writingPreset:"Writing assistant",
+  reviewPreset:"Review assistant", planningPreset:"Planning assistant",
+  researchInstructions:"Investigate the question, distinguish evidence from assumptions, and summarize findings with sources when available.",
+  writingInstructions:"Help draft clear, audience-appropriate text. Ask about missing context and preserve the author's intent.",
+  reviewInstructions:"Review the provided material for errors, omissions and unclear reasoning. Explain findings and suggest improvements.",
+  planningInstructions:"Break the requested work into achievable steps, identify dependencies and risks, and ask about missing constraints.",
+  importAgent: "Import agent", exportAgent: "Export agent", duplicateAgent: "Duplicate agent", copySuffix: "Copy",
+  agentImportError: "The agent template could not be read. Use a valid Hambaft agent JSON file.",
   agentLibrary: "Agent library",
   agentIntro: "Create and configure agents for your workspace.",
   parameters: "Parameters",
@@ -86,6 +95,15 @@ const en = {
 };
 export type Labels = typeof en;
 const fa: Labels = {
+  agentPresets:"ایجنت‌های آماده", presetHelp:"یک الگو انتخاب کنید و سپس دستورها و دسترسی آن را ویرایش کنید.",
+  usePreset:"استفاده از الگو", researchPreset:"دستیار پژوهش", writingPreset:"دستیار نگارش",
+  reviewPreset:"دستیار بازبینی", planningPreset:"دستیار برنامه‌ریزی",
+  researchInstructions:"پرسش را بررسی کن، شواهد را از فرض‌ها جدا کن و در صورت دسترسی یافته‌ها را همراه با منبع خلاصه کن.",
+  writingInstructions:"برای مخاطب متن روشن بنویس. درباره اطلاعات ناقص سؤال کن و منظور نویسنده را حفظ کن.",
+  reviewInstructions:"متن ارائه‌شده را از نظر خطا، کمبود و استدلال نامشخص بررسی کن. یافته‌ها و پیشنهادهای بهبود را توضیح بده.",
+  planningInstructions:"کار درخواستی را به گام‌های قابل انجام تقسیم کن، وابستگی‌ها و خطرها را مشخص کن و محدودیت‌های نامعلوم را بپرس.",
+  importAgent: "درون‌ریزی ایجنت", exportAgent: "برون‌ریزی ایجنت", duplicateAgent: "ساخت نسخه مشابه", copySuffix: "نسخه مشابه",
+  agentImportError: "الگوی ایجنت خوانده نشد. یک پرونده JSON معتبر هم‌بافت انتخاب کنید.",
   agentLibrary: "کتابخانه ایجنت‌ها",
   agentIntro: "ایجنت‌های فضای کاری را بسازید و تنظیم کنید.",
   parameters: "پارامترها",

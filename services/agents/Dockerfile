@@ -24,6 +24,7 @@ COPY services/agents/worker-policy.js services/agents/worker-agent-tools.js \
      services/agents/worker-sync-namespace.js \
      services/agents/worker-webhooks.js services/agents/worker-secrets.js services/agents/worker-secret-access.js services/agents/worker-budgets.js ./
 COPY services/workers/sdk/contract.js /app/services/workers/sdk/contract.js
+COPY services/agents/chat-library.js services/agents/chat-folders.js ./
 COPY services/agents/workspace-capabilities.js services/agents/page-context.js ./
 COPY services/agents/worker-component-drafts.js ./
 COPY services/agents/worker-view-data.js ./

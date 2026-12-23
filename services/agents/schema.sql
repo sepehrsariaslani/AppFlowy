@@ -226,3 +226,18 @@ CREATE TABLE IF NOT EXISTS hambaft_agents.search_console_rows (
   PRIMARY KEY(job_id,kind,source_key)
 );
 ALTER TABLE hambaft_agents.search_console_rows ADD COLUMN IF NOT EXISTS pending_fields text[];
+CREATE TABLE IF NOT EXISTS hambaft_agents.chat_folders (
+  id uuid PRIMARY KEY,
+  workspace_id uuid NOT NULL,
+  owner_id uuid NOT NULL,
+  name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 80),
+  version integer NOT NULL DEFAULT 1,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS chat_folder_name
+  ON hambaft_agents.chat_folders(workspace_id,owner_id,lower(name));
+CREATE TABLE IF NOT EXISTS hambaft_agents.chat_folder_members (
+  chat_id uuid PRIMARY KEY REFERENCES hambaft_agents.objects(id) ON DELETE CASCADE,
+  folder_id uuid NOT NULL REFERENCES hambaft_agents.chat_folders(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS chat_folder_members_folder ON hambaft_agents.chat_folder_members(folder_id);

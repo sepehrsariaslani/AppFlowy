@@ -15,7 +15,7 @@ jest.mock('react-router-dom', () => ({
 }));
 jest.mock('@/components/app/app.hooks', () => ({ useCurrentWorkspaceId: () => 'workspace' }));
 jest.mock('@/components/main/app.hooks', () => ({ useCurrentUserOptional: () => ({ id: 'user' }) }));
-jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n:{dir:()=>'ltr'} }) }));
 jest.mock('@mui/icons-material/HomeOutlined', () => () => <span />);
 jest.mock('@mui/icons-material/ChatBubbleOutline', () => () => <span />);
 jest.mock('@mui/icons-material/SmartToyOutlined', () => () => <span />);
@@ -23,6 +23,7 @@ jest.mock('@mui/icons-material/Add', () => () => <span />);
 jest.mock('@mui/icons-material/Tune', () => () => <span />);
 jest.mock('../api', () => ({
   agentApi: (...args: unknown[]) => mockApi(...args),
+  notifyAgentsChanged:jest.fn(),
   saveItem: (...args: unknown[]) => mockSave(...args),
 }));
 
@@ -63,7 +64,8 @@ it('removes the usage tab and maps old usage links to settings', () => {
 it('shows chats and agents in separate groups and opens the agent editor from chats', async () => {
   mockParams = new URLSearchParams('agents=chats');
   mockApi.mockImplementation((_workspace: string, path: string) => Promise.resolve(
-    path === 'objects/chat' ? [{ id:'chat-1',data:{name:'First chat'} }] : [{ id:'agent-1',data:{name:'Writer'} }]
+    path === 'objects/chat' ? [{ id:'chat-1',data:{name:'First chat'} }] :
+      path === 'objects/agent' ? [{ id:'agent-1',data:{name:'Writer'} }] : []
   ));
   render(<AgentSidebar />);
   await waitFor(() => expect(screen.getByText('Writer')).toBeTruthy());
