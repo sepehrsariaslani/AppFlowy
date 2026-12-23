@@ -56,7 +56,10 @@ export async function getWorkspaceDatabaseListPage(
  * Supplying pagination parameters opts into the metadata-rich database-list
  * response; an unparameterized request is the legacy compatibility endpoint.
  */
-export async function listWorkspaceDatabases(workspaceId: string): Promise<WorkspaceDatabaseWithViews[]> {
+export async function listWorkspaceDatabases(
+  workspaceId: string,
+  onPage?: (databases: WorkspaceDatabaseWithViews[]) => void
+): Promise<WorkspaceDatabaseWithViews[]> {
   const databases: WorkspaceDatabaseWithViews[] = [];
   let offset = 0;
   let hasMore = true;
@@ -65,6 +68,7 @@ export async function listWorkspaceDatabases(workspaceId: string): Promise<Works
     const page = await getWorkspaceDatabaseListPage(workspaceId, offset);
 
     databases.push(...page.databases);
+    if (page.databases.length) onPage?.(page.databases);
     // Advance by what the server actually returned — it may cap pages below the
     // requested limit. An empty page ends the loop even if has_more is set.
     if (page.databases.length === 0) break;

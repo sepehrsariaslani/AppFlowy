@@ -1,17 +1,26 @@
 import { Database, RefreshCw } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { ViewService } from '@/application/services/domains';
-import { getView } from '@/application/services/js-services/http/view-api';
+import {
+  databaseCatalogViewToView,
+  getCachedWorkspaceDatabaseCatalog,
+  getWorkspaceDatabaseCatalog,
+  getWorkspaceDatabaseCatalogPreview,
+  getWorkspaceDatabaseCatalogRevision,
+  refreshWorkspaceDatabaseCatalog,
+  subscribeWorkspaceDatabaseCatalog,
+} from '@/application/services/js-services/workspace-database-catalog';
+import { getCachedWorkspaceViewMetadata } from '@/application/services/js-services/workspace-view-metadata';
 import { getTokenParsed } from '@/application/session/token';
 import { useAppFavorites, useAppRecent, useCurrentWorkspaceId, useToView } from '@/components/app/app.hooks';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 import { DatabaseDetails } from './DatabaseDetails';
-import { LibraryCatalog, type LibraryItem } from './LibraryCatalog';
 import { libraryDatabaseEntries } from './databaseLibrary';
+import { isLibraryViewMetadata, loadLibraryViewMetadata } from './library-view-metadata';
+import { LibraryCatalog, type LibraryItem } from './LibraryCatalog';
 
 type Tab = 'all' | 'recent' | 'favorites';
 type PageLabel = Tab | 'title' | 'intro' | 'refresh' | 'partialError' | 'loadError';
@@ -23,54 +32,108 @@ export function LibraryPage() {
   const toView = useToView();
   const { favoriteViews, loadFavoriteViews } = useAppFavorites();
   const { recentViews, loadRecentViews } = useAppRecent();
-  const [items, setItems] = useState<LibraryItem[]>([]);
+  const userId = getTokenParsed()?.user.id;
+  const scope = JSON.stringify([userId, workspaceId]);
+  const scopeRef = useRef(scope);
+
+  scopeRef.current = scope;
+  const getRevision = useCallback(() => workspaceId ? getWorkspaceDatabaseCatalogRevision(workspaceId) : '', [workspaceId]);
+  const catalogRevision = useSyncExternalStore(subscribeWorkspaceDatabaseCatalog, getRevision, () => '');
+  const catalog = workspaceId && userId ? getWorkspaceDatabaseCatalogPreview(workspaceId) : undefined;
   const [tab, setTab] = useState<Tab>('all');
   const [query, setQuery] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [revision, setRevision] = useState(0);
-  const generation = useRef(0);
-  const refresh = useCallback(() => setRevision((n) => n + 1), []);
+  const [loadState, setLoadState] = useState<{ scope: string; loading: boolean; failed: boolean }>();
+  const [metadataError, setMetadataError] = useState('');
+  const [refreshError, setRefreshError] = useState('');
+  const [refreshingScope, setRefreshingScope] = useState('');
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [metadataRevision, setMetadataRevision] = useState(0);
+  const appliedRefresh = useRef(0);
+
+  const refresh = useCallback(() => {
+    if (!workspaceId || !userId) return;
+    setRefreshingScope(scope);
+    setRefreshError('');
+    void refreshWorkspaceDatabaseCatalog(workspaceId).then(() => {
+      if (scopeRef.current === scope && getTokenParsed()?.user.id === userId) setRefreshVersion((n) => n + 1);
+    }).catch(() => {
+      if (scopeRef.current === scope) setRefreshError(scope);
+    }).finally(() => {
+      if (scopeRef.current === scope) setRefreshingScope('');
+    });
+  }, [scope, userId, workspaceId]);
 
   useEffect(() => {
-    const request = ++generation.current;
-    const userId = getTokenParsed()?.user.id;
-    setItems([]);
-    setError('');
-    setLoading(Boolean(workspaceId && userId));
-    if (!workspaceId || !userId) return;
+    if (!workspaceId || !userId || getCachedWorkspaceDatabaseCatalog(workspaceId)) return;
+    let active = true;
 
+    setLoadState({ scope, loading: true, failed: false });
+    void getWorkspaceDatabaseCatalog(workspaceId).then(() => {
+      if (active) setLoadState({ scope, loading: false, failed: false });
+    }).catch(() => {
+      if (active) setLoadState({ scope, loading: false, failed: true });
+    });
+    return () => { active = false; };
+  }, [workspaceId, userId, scope, catalogRevision]);
+
+  useEffect(() => {
+    if (!workspaceId || !userId) return;
     void Promise.allSettled([loadFavoriteViews?.(), loadRecentViews?.()]);
-    void (async () => {
-      try {
-        const databases = await ViewService.refreshWorkspaceDatabaseCatalog(workspaceId);
-        const entries = libraryDatabaseEntries(databases);
-        const results = await Promise.allSettled(entries.map(async (entry) => {
-          const view = await getView(workspaceId, entry.viewId, 0);
-          if (view.view_id !== entry.viewId || view.deleted_at) throw new Error('View unavailable');
-          return { ...entry, view };
-        }));
-        if (request !== generation.current || getTokenParsed()?.user.id !== userId) return;
-        setItems(results.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []));
-        if (results.some((result) => result.status === 'rejected')) setError(t('databaseLibrary.partialError'));
-      } catch {
-        if (request === generation.current) setError(t('databaseLibrary.loadError'));
-      } finally {
-        if (request === generation.current) setLoading(false);
-      }
-    })();
-    return () => { generation.current += 1; };
-  }, [workspaceId, revision, loadFavoriteViews, loadRecentViews, t]);
+  }, [workspaceId, userId, loadFavoriteViews, loadRecentViews]);
+
+  useEffect(() => {
+    if (!workspaceId || !userId || !catalog || !getCachedWorkspaceDatabaseCatalog(workspaceId) || refreshingScope === scope) return;
+    let active = true;
+    const force = appliedRefresh.current !== refreshVersion;
+
+    appliedRefresh.current = refreshVersion;
+    setMetadataError('');
+    void loadLibraryViewMetadata(workspaceId, libraryDatabaseEntries(catalog), force,
+      () => active && scopeRef.current === scope && getTokenParsed()?.user.id === userId,
+      () => { if (active) setMetadataRevision((n) => n + 1); }
+    ).then((failed) => {
+      if (active && failed) setMetadataError(scope);
+    });
+    return () => { active = false; };
+  }, [workspaceId, userId, scope, catalog, refreshingScope, refreshVersion]);
+
+  const items = useMemo<LibraryItem[]>(() => {
+    if (!catalog || !workspaceId) return [];
+    const views = new Map(catalog.flatMap((database) => database.views.map((view) =>
+      [view.view_id, { databaseId: database.database_id, view }] as const
+    )));
+
+    return libraryDatabaseEntries(catalog).flatMap((entry) => {
+      const summary = views.get(entry.viewId);
+
+      if (!summary) return [];
+      const cached = getCachedWorkspaceViewMetadata(workspaceId, entry.viewId);
+      const view = isLibraryViewMetadata(cached, entry, workspaceId)
+        ? { ...cached, name: summary.view.name, icon: summary.view.icon }
+        : databaseCatalogViewToView(summary.databaseId, summary.view);
+
+      return [{ ...entry, view }];
+    });
+  // The shared metadata cache is updated in batches outside React.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalog, workspaceId, metadataRevision]);
+  const loading = Boolean(workspaceId && userId && !catalog && (loadState?.scope !== scope || loadState.loading));
+  const error = refreshError === scope || (workspaceId && !getCachedWorkspaceDatabaseCatalog(workspaceId) &&
+    loadState?.scope === scope && loadState.failed)
+    ? t('databaseLibrary.loadError') : metadataError === scope ? t('databaseLibrary.partialError') : '';
 
   const selected = useMemo(() => {
     if (tab === 'all') return items;
     const views = tab === 'favorites' ? favoriteViews : recentViews;
     const order = new Map((views ?? []).map((view, index) => [view.view_id, index]));
     const matching = items.filter((item) => item.viewIds.some((id) => order.has(id)));
+
     if (tab === 'recent') {
       const rank = (item: LibraryItem) => Math.min(...item.viewIds.map((id) => order.get(id) ?? Infinity));
+
       matching.sort((a, b) => rank(a) - rank(b));
     }
+
     return matching;
   }, [items, tab, favoriteViews, recentViews]);
 
@@ -85,7 +148,7 @@ export function LibraryPage() {
           <p className='mt-1 text-sm text-text-secondary'>{t('databaseLibrary.intro')}</p>
         </div>
       </div>
-      <Button type='button' variant='outline' onClick={refresh} disabled={loading}>
+      <Button type='button' variant='outline' onClick={refresh} disabled={loading || refreshingScope === scope}>
         <RefreshCw aria-hidden className='size-4' />{t('databaseLibrary.refresh')}
       </Button>
     </div>

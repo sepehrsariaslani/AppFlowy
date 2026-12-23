@@ -12,6 +12,7 @@ import {
   DuplicatePageOperationOptions,
   CreateDatabaseViewPayload,
   CreatePagePayload,
+  CreatePageResponse,
   CreateSpacePayload,
   CreateSpaceWithInitialPagePayload,
   PublishViewPayload,
@@ -21,6 +22,7 @@ import {
   UpdateSpacePayload,
   View,
   ViewIconType,
+  ViewLayout,
 } from '@/application/types';
 import { isDatabaseLayout } from '@/application/view-utils';
 import { findParentView, findView, findViewInShareWithMe } from '@/components/_shared/outline/utils';
@@ -52,6 +54,17 @@ function refreshDatabaseCatalogAfterMutation(workspaceId: string): void {
   void ViewService.refreshWorkspaceDatabaseCatalog?.(workspaceId).catch((error) => {
     Log.warn('[WorkspaceDatabaseCatalog] failed to refresh after a database mutation', error);
   });
+}
+
+function indexCreatedDatabase(workspaceId: string, layout: ViewLayout, response: CreatePageResponse): void {
+  if (!isDatabaseLayout(layout)) return;
+  if (response.database_id && ViewService.indexCreatedWorkspaceDatabase) {
+    void ViewService.indexCreatedWorkspaceDatabase(workspaceId, response.database_id, response.view_id).catch((error) => {
+      Log.warn('[WorkspaceDatabaseCatalog] failed to index after creation', error);
+    });
+  } else {
+    refreshDatabaseCatalogAfterMutation(workspaceId);
+  }
 }
 
 function isDatabaseCatalogView(view: View | null | undefined): boolean {
@@ -171,9 +184,7 @@ export function usePageOperations({
           databaseId: response.database_id,
         });
         ViewService.invalidateCache(currentWorkspaceId, parentViewId);
-        if (isDatabaseLayout(payload.layout)) {
-          refreshDatabaseCatalogAfterMutation(currentWorkspaceId);
-        }
+        indexCreatedDatabase(currentWorkspaceId, payload.layout, response);
 
         // Keep a resilient fallback when realtime delivery is unavailable.
         // This guarantees sidebar eventual consistency after creation.
@@ -484,6 +495,7 @@ export function usePageOperations({
       const res = await PageService.createSpaceWithInitialPage(currentWorkspaceId, payload, activation);
 
       activation?.assertCurrent?.();
+      indexCreatedDatabase(currentWorkspaceId, payload.initial_page.layout, res.page);
       if (!activation) void loadOutline?.(currentWorkspaceId, false);
       return res;
     },

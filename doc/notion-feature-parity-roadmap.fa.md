@@ -6255,3 +6255,12 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 بررسی ESLint چهار فایل ارائهٔ کتابخانه و شبکه موفق بود. اجرای اولیه روی همهٔ فایل‌های تغییرکرده خطاهای قالب‌بندی داشت. خطاهای تازهٔ ارائه اصلاح شدند و مقایسهٔ قواعد قالب‌بندی تنظیمات فهرست و `List.tsx` با نسخهٔ پیشین، افزایش خطا نشان نداد. خطاهای پیشین در فایل تنظیمات فهرست باقی‌اند. بررسی کتابخانه با دادهٔ آزمایشی در مرورگر انجام شد. گام بعد پذیرش نهایی با فضای کاری و نشست واقعی کاربر است.
 
 برای بازگشت، زیر قفل انتشار مسیر وب را از پشتیبان تنظیمات مرحله بازگردانید و فقط سرویس وب را بازسازی کنید. پیش از بازگشت، تغییر هم‌زمان تنظیمات را بررسی کنید.
+
+## نمایه‌سازی سریع دیتابیس‌های وب — ۲۰۲۶-۱۲-۲۳
+
+- کتابخانه نام و نماد دیتابیس‌های مجاز را با رسیدن هر صفحه از فهرست فضای کاری نمایش می‌دهد. جزئیات نماها در دسته‌های ۵۰تایی با حداکثر سه درخواست هم‌زمان تکمیل می‌شوند. جست‌وجو و نمای شبکه و فهرست فعلی حفظ شده‌اند.
+- پس از ساخت دیتابیس در صفحه یا فضای تازه، پاسخ مجاز پوشه برای نمایهٔ شناسهٔ دیتابیس و نماهای آن خوانده می‌شود. نگاشت در حافظه و IndexedDB ثبت و فهرست کامل در پس‌زمینه هماهنگ می‌شود. پاسخ قدیمی پس از تغییر مجوز، نشست یا فهرست منتشر نمی‌شود.
+- فایل‌های کد `apps/web/src/application/services/domains/view.ts`، `apps/web/src/application/services/js-services/http/view-api.ts`، `apps/web/src/application/services/js-services/workspace-database-catalog.ts`، `apps/web/src/components/app/hooks/usePageOperations.ts`، `apps/web/src/components/app/library/LibraryPage.tsx` و `apps/web/src/components/app/library/library-view-metadata.ts` تغییر کردند.
+- آزمون‌ها در `apps/web/src/application/services/js-services/http/__tests__/view-api.test.ts`، `apps/web/src/application/services/js-services/__tests__/workspace-database-catalog.test.ts`، `apps/web/src/components/app/hooks/__tests__/usePageOperations.mentionIndex.test.tsx` و پوشهٔ `apps/web/src/components/app/library/__tests__` در فایل‌های `LibraryPage.test.tsx` و `library-view-metadata.test.ts` به‌روز شدند.
+- ۸ مجموعه و ۸۲ آزمون متمرکز موفق شدند. بررسی نوع ۶ فایل کد و ESLint فایل‌های تغییرکردهٔ مشمول بررسی موفق شدند. آزمون‌های کتابخانه، مالکیت، فهرست HTTP، ساخت، پاسخ قدیمی و محدودیت درخواست هم‌زمان را پوشش می‌دهند.
+- نمایه شامل فرادادهٔ دیتابیس و نماست. دادهٔ ردیف‌ها و طرح پایگاه Cloud تغییر نکرده‌اند. پذیرش با حساب واقعی و اندازه‌گیری زمان در فضای کاری بزرگ پس از انتشار باقی است.

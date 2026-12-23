@@ -5,13 +5,21 @@ import { WorkspaceDatabaseViewItem, WorkspaceDatabaseWithViews } from '@/applica
 import { EventType, on } from '@/application/session/event';
 import { getTokenParsed } from '@/application/session/token';
 import { View, ViewLayout } from '@/application/types';
+import { isDatabaseLayout } from '@/application/view-utils';
 import { Log } from '@/utils/log';
 
-import { listWorkspaceDatabases } from './http/view-api';
+import { getView, listWorkspaceDatabases } from './http/view-api';
+import { captureWorkspaceViewMetadataAccessToken, primeWorkspaceViewMetadataFromServer } from './workspace-view-metadata';
 
 const ANONYMOUS_CATALOG_SCOPE = 'anonymous';
 const refreshRequests = new Map<string, Promise<WorkspaceDatabaseWithViews[]>>();
 const successfulRefreshes = new Map<string, WorkspaceDatabaseWithViews[]>();
+const createdCatalogs = new Map<string, WorkspaceDatabaseWithViews[]>();
+const loadingCatalogs = new Map<string, WorkspaceDatabaseWithViews[]>();
+const catalogIndexes = new WeakMap<WorkspaceDatabaseWithViews[], {
+  byDatabaseId: Map<string, WorkspaceDatabaseWithViews>;
+  byViewId: Map<string, WorkspaceDatabaseWithViews>;
+}>();
 const catalogGenerations = new Map<string, number>();
 const catalogSnapshotRevisions = new Map<string, number>();
 const invalidatedCatalogs = new Set<string>();
@@ -22,6 +30,8 @@ on(EventType.SESSION_INVALID, () => {
   sessionGeneration += 1;
   refreshRequests.clear();
   successfulRefreshes.clear();
+  createdCatalogs.clear();
+  loadingCatalogs.clear();
   catalogGenerations.clear();
   catalogSnapshotRevisions.clear();
   invalidatedCatalogs.clear();
@@ -40,9 +50,37 @@ function getSuccessfulRefresh(userId: string | undefined, workspaceId: string) {
   return successfulRefreshes.get(requestKey(userId, workspaceId));
 }
 
+function getCatalogIndex(databases: WorkspaceDatabaseWithViews[]) {
+  let index = catalogIndexes.get(databases);
+
+  if (!index) {
+    const byDatabaseId = new Map<string, WorkspaceDatabaseWithViews>();
+    const byViewId = new Map<string, WorkspaceDatabaseWithViews>();
+
+    for (const database of databases) {
+      if (!byDatabaseId.has(database.database_id)) byDatabaseId.set(database.database_id, database);
+      for (const view of database.views) {
+        if (!byViewId.has(view.view_id)) byViewId.set(view.view_id, database);
+      }
+    }
+
+    index = { byDatabaseId, byViewId };
+    catalogIndexes.set(databases, index);
+  }
+
+  return index;
+}
+
 /** Return the current in-memory catalog object without reading disk or network. */
 export function getCachedWorkspaceDatabaseCatalog(workspaceId: string): WorkspaceDatabaseWithViews[] | undefined {
   return getSuccessfulRefresh(currentUserId(), workspaceId);
+}
+
+/** Preview authorized pages and newly verified databases before the first full refresh. */
+export function getWorkspaceDatabaseCatalogPreview(workspaceId: string): WorkspaceDatabaseWithViews[] | undefined {
+  const key = requestKey(currentUserId(), workspaceId);
+
+  return successfulRefreshes.get(key) ?? loadingCatalogs.get(key) ?? createdCatalogs.get(key);
 }
 
 /** Stable primitive used by external-store consumers, including empty snapshots. */
@@ -74,12 +112,150 @@ export function invalidateWorkspaceDatabaseCatalog(workspaceId: string): void {
   catalogGenerations.set(key, (catalogGenerations.get(key) ?? 0) + 1);
   invalidatedCatalogs.add(key);
   successfulRefreshes.delete(key);
+  createdCatalogs.delete(key);
+  loadingCatalogs.delete(key);
   // A response started before the invalidation must not be shared by the next
   // reader. Its captured generation also prevents it from repopulating the
   // memory or IndexedDB snapshots when it eventually settles.
   refreshRequests.delete(key);
   catalogSnapshotRevisions.set(key, (catalogSnapshotRevisions.get(key) ?? 0) + 1);
   catalogListeners.forEach((listener) => listener());
+}
+
+function notifyCatalogChanged(key: string): void {
+  catalogSnapshotRevisions.set(key, (catalogSnapshotRevisions.get(key) ?? 0) + 1);
+  catalogListeners.forEach((listener) => listener());
+}
+
+/**
+ * Index a newly created database from its authorized folder response. A full
+ * server catalog refresh still reconciles the index in the background.
+ */
+export function indexCreatedWorkspaceDatabase(
+  workspaceId: string,
+  databaseId: string,
+  selectedViewId: string
+): Promise<void> {
+  return indexCreatedWorkspaceDatabaseAttempt(workspaceId, databaseId, selectedViewId, true);
+}
+
+async function indexCreatedWorkspaceDatabaseAttempt(
+  workspaceId: string,
+  databaseId: string,
+  selectedViewId: string,
+  retrySuperseded: boolean
+): Promise<void> {
+  const userId = currentUserId();
+
+  if (!userId) return;
+
+  const key = requestKey(userId, workspaceId);
+  const session = sessionGeneration;
+  const generation = catalogGenerations.get(key) ?? 0;
+  const token = captureWorkspaceViewMetadataAccessToken(workspaceId);
+  const isCurrent = () => isSameSession(session, userId) && (catalogGenerations.get(key) ?? 0) === generation;
+  let indexed = false;
+  let superseded = false;
+
+  try {
+    const selected = await getView(workspaceId, selectedViewId, 1);
+
+    if (!isCurrent()) {
+      superseded = true;
+      return;
+    }
+
+    if (selected.view_id !== selectedViewId || selected.deleted_at || selected.extra?.database_id !== databaseId ||
+      (selected.workspace_id && selected.workspace_id !== workspaceId)) throw new Error('Invalid created database view');
+
+    const container = selected.extra.is_database_container
+      ? selected
+      : selected.parent_view_id ? await getView(workspaceId, selected.parent_view_id, 1) : undefined;
+
+    if (!container || (selected.view_id !== container.view_id && selected.parent_view_id !== container.view_id) ||
+      container.deleted_at || container.extra?.database_id !== databaseId ||
+      !container.extra.is_database_container || (container.workspace_id && container.workspace_id !== workspaceId)) {
+      throw new Error('Invalid created database container');
+    }
+
+    const children = (container.children ?? []).filter((view) =>
+      !view.deleted_at && view.extra?.database_id === databaseId && isDatabaseLayout(view.layout) &&
+      (!view.workspace_id || view.workspace_id === workspaceId)
+    );
+
+    if (!children.length || (selectedViewId !== container.view_id && !children.some((view) => view.view_id === selectedViewId))) {
+      throw new Error('Created database views are unavailable');
+    }
+
+    if (!isCurrent() || !primeWorkspaceViewMetadataFromServer(workspaceId, [container, ...children].map((view) => ({
+      ...view, children: [],
+    })), token)) {
+      superseded = true;
+      return;
+    }
+
+    const toItem = (view: View, isContainer: boolean): WorkspaceDatabaseViewItem => parseWorkspaceDatabaseViewItem({
+      view_id: view.view_id,
+      layout: view.layout,
+      name: view.name,
+      icon: view.icon,
+      is_container: isContainer,
+      embedded: Boolean(view.extra?.embedded),
+      parent_view_id: view.parent_view_id ?? null,
+      dashboard_owner: view.extra?.dashboard_owner,
+    });
+    const entry: WorkspaceDatabaseWithViews = {
+      database_id: databaseId,
+      views: [toItem(container, true), ...children.map((view) => toItem(view, false))],
+    };
+
+    // A catalog request started before creation cannot replace this entry.
+    const nextGeneration = generation + 1;
+
+    catalogGenerations.set(key, nextGeneration);
+    refreshRequests.delete(key);
+    const previous = getWorkspaceDatabaseCatalogPreview(workspaceId) ?? [];
+    const existingIndex = previous.findIndex((database) => database.database_id === databaseId);
+    const updated = [...previous];
+
+    if (existingIndex < 0) updated.push(entry);
+    else updated[existingIndex] = entry;
+    if (successfulRefreshes.has(key)) successfulRefreshes.set(key, updated);
+    else createdCatalogs.set(key, updated);
+    loadingCatalogs.delete(key);
+    indexed = true;
+    notifyCatalogChanged(key);
+
+    const records = catalogRecords(userId, workspaceId, [entry]).map((record) => ({
+      ...record, database_order: existingIndex < 0 ? previous.length : existingIndex,
+    }));
+
+    try {
+      await db.transaction('rw', db.workspace_database_catalog, async () => {
+        if (isSameSession(session, userId) && (catalogGenerations.get(key) ?? 0) === nextGeneration) {
+          await db.workspace_database_catalog.bulkPut(records);
+        }
+      });
+    } catch (error) {
+      Log.warn('[WorkspaceDatabaseCatalog] failed to persist the created database', { workspaceId, databaseId, error });
+    }
+  } catch (error) {
+    Log.warn('[WorkspaceDatabaseCatalog] failed to index the created database', { workspaceId, databaseId, error });
+  } finally {
+    if (isSameSession(session, userId)) {
+      // Folder notifications can arrive during creation. Re-read under the
+      // current access epoch before falling back to a workspace-wide refresh.
+      if (superseded && retrySuperseded) {
+        await indexCreatedWorkspaceDatabaseAttempt(workspaceId, databaseId, selectedViewId, false);
+      } else {
+        // Reconcile even if the targeted read failed or was superseded.
+        if (!indexed) invalidateWorkspaceDatabaseCatalog(workspaceId);
+        void refreshWorkspaceDatabaseCatalog(workspaceId).catch((error) => {
+          Log.warn('[WorkspaceDatabaseCatalog] failed to reconcile after creation', { workspaceId, error });
+        });
+      }
+    }
+  }
 }
 
 function catalogRecords(
@@ -292,9 +468,15 @@ export async function refreshWorkspaceDatabaseCatalog(workspaceId: string): Prom
     };
 
     let databases: WorkspaceDatabaseWithViews[];
+    const preview = new Map((createdCatalogs.get(key) ?? []).map((entry) => [entry.database_id, entry]));
 
     try {
-      databases = parseWorkspaceDatabases(await listWorkspaceDatabases(workspaceId));
+      databases = parseWorkspaceDatabases(await listWorkspaceDatabases(workspaceId, (page) => {
+        if (!isCurrent() || successfulRefreshes.has(key)) return;
+        for (const entry of parseWorkspaceDatabases(page)) preview.set(entry.database_id, entry);
+        loadingCatalogs.set(key, [...preview.values()]);
+        notifyCatalogChanged(key);
+      }));
     } catch (error) {
       if (!isCurrent()) return useReplacementCatalog();
       throw error;
@@ -326,9 +508,10 @@ export async function refreshWorkspaceDatabaseCatalog(workspaceId: string): Prom
     // mappings, but cannot represent that a database or view was absent from a
     // catalog snapshot. Explicit refreshes replace this object atomically.
     successfulRefreshes.set(key, databases);
+    createdCatalogs.delete(key);
+    loadingCatalogs.delete(key);
     invalidatedCatalogs.delete(key);
-    catalogSnapshotRevisions.set(key, (catalogSnapshotRevisions.get(key) ?? 0) + 1);
-    catalogListeners.forEach((listener) => listener());
+    notifyCatalogChanged(key);
 
     return databases;
   })();
@@ -364,10 +547,13 @@ export async function getDatabaseIdFromWorkspaceCatalog(workspaceId: string, vie
   const catalogSnapshot = getSuccessfulRefresh(userId, workspaceId);
 
   if (catalogSnapshot) {
-    return (
-      catalogSnapshot.find((database) => database.views.some((view) => view.view_id === viewId))?.database_id ?? null
-    );
+    return getCatalogIndex(catalogSnapshot).byViewId.get(viewId)?.database_id ?? null;
   }
+
+  const preview = getWorkspaceDatabaseCatalogPreview(workspaceId);
+  const previewMatch = preview && getCatalogIndex(preview).byViewId.get(viewId);
+
+  if (previewMatch) return previewMatch.database_id;
 
   const cached = invalidatedCatalogs.has(key) ? undefined : await cachedViewRecord(userId, workspaceId, viewId);
 
@@ -382,7 +568,7 @@ export async function getDatabaseIdFromWorkspaceCatalog(workspaceId: string, vie
 
   if (!isSameSession(requestSessionGeneration, userId)) throw sessionChangedError();
 
-  return databases.find((database) => database.views.some((view) => view.view_id === viewId))?.database_id ?? null;
+  return getCatalogIndex(databases).byViewId.get(viewId)?.database_id ?? null;
 }
 
 /** Resolve the primary, non-container view used to open a database. */
@@ -394,10 +580,16 @@ export async function getViewIdFromWorkspaceCatalog(workspaceId: string, databas
   const catalogSnapshot = getSuccessfulRefresh(userId, workspaceId);
 
   if (catalogSnapshot) {
-    const database = catalogSnapshot.find((entry) => entry.database_id === databaseId);
+    const database = getCatalogIndex(catalogSnapshot).byDatabaseId.get(databaseId);
 
     return database ? getDatabaseDefaultView(database)?.view_id ?? null : null;
   }
+
+  const preview = getWorkspaceDatabaseCatalogPreview(workspaceId);
+  const previewMatch = preview && getCatalogIndex(preview).byDatabaseId.get(databaseId);
+  const previewView = previewMatch && getDatabaseDefaultView(previewMatch);
+
+  if (previewView) return previewView.view_id;
 
   const cached = invalidatedCatalogs.has(key) ? [] : await cachedDatabaseRecords(userId, workspaceId, databaseId);
 
@@ -419,7 +611,7 @@ export async function getViewIdFromWorkspaceCatalog(workspaceId: string, databas
   const databases = await getWorkspaceDatabaseCatalog(workspaceId);
 
   if (!isSameSession(requestSessionGeneration, userId)) throw sessionChangedError();
-  const database = databases.find((entry) => entry.database_id === databaseId);
+  const database = getCatalogIndex(databases).byDatabaseId.get(databaseId);
 
   return database ? getDatabaseDefaultView(database)?.view_id ?? null : null;
 }

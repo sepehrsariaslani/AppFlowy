@@ -28,11 +28,13 @@ export {
   getDatabasePrimaryView,
   getCachedWorkspaceDatabaseCatalog,
   getWorkspaceDatabaseCatalogRevision,
+  getWorkspaceDatabaseCatalogPreview,
   getWorkspaceDatabaseCatalog as getDatabaseCatalog,
   getWorkspaceDatabaseCatalog,
   getViewIdFromWorkspaceCatalog,
   invalidateWorkspaceDatabaseCatalog as invalidateDatabaseCatalog,
   invalidateWorkspaceDatabaseCatalog,
+  indexCreatedWorkspaceDatabase,
   refreshWorkspaceDatabaseCatalog,
   subscribeWorkspaceDatabaseCatalog,
 } from '../js-services/workspace-database-catalog';

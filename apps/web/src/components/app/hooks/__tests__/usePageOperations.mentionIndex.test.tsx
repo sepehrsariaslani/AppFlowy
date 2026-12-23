@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { type MutableRefObject, type ReactNode } from 'react';
 
-import { PageService } from '@/application/services/domains';
+import { PageService, ViewService } from '@/application/services/domains';
 import { CreatePageResponse, Role, View, ViewIconType, ViewLayout } from '@/application/types';
 import { AuthInternalContext, AuthInternalContextType } from '@/components/app/contexts/AuthInternalContext';
 import {
@@ -17,9 +17,10 @@ jest.mock('sonner', () => ({ toast: { error: jest.fn(), warning: jest.fn() } }))
 jest.mock('@/application/services/domains', () => ({
   BillingService: {},
   FileService: {},
-  PageService: { add: jest.fn(), updateName: jest.fn(), update: jest.fn(), moveToTrash: jest.fn(), restore: jest.fn() },
+  PageService: { add: jest.fn(), createSpaceWithInitialPage: jest.fn(), updateName: jest.fn(), update: jest.fn(), moveToTrash: jest.fn(), restore: jest.fn() },
   PublishService: {},
-  ViewService: { invalidateCache: jest.fn() },
+  ViewService: { invalidateCache: jest.fn(), indexCreatedWorkspaceDatabase: jest.fn(async () => undefined), invalidateDatabaseCatalog: jest.fn(),
+    refreshWorkspaceDatabaseCatalog: jest.fn(async () => []) },
 }));
 
 jest.mock('@/application/services/js-services/cache', () => ({ deleteView: jest.fn() }));
@@ -122,6 +123,22 @@ describe('usePageOperations and the mention picker’s local candidates', () => 
     expect(snapshot().viewsById.get('bugs')).toEqual(
       expect.objectContaining({ name: 'Bugs', isDatabase: true, databaseId: 'db-bugs' })
     );
+    expect(ViewService.indexCreatedWorkspaceDatabase).toHaveBeenCalledWith(WORKSPACE_ID, 'db-bugs', 'bugs');
+    expect(ViewService.refreshWorkspaceDatabaseCatalog).not.toHaveBeenCalled();
+  });
+
+  it('indexes a database created as the initial page of a new space', async () => {
+    jest.mocked(PageService.createSpaceWithInitialPage).mockResolvedValue({
+      space: { view_id: 'space-new' }, page: { view_id: 'grid-new', database_id: 'db-new' },
+    });
+    const { result } = renderOperations();
+
+    await act(async () => {
+      await result.current.createSpaceWithInitialPage({
+        name: 'New space', initial_page: { layout: ViewLayout.Grid, name: 'New database' },
+      });
+    });
+    expect(ViewService.indexCreatedWorkspaceDatabase).toHaveBeenCalledWith(WORKSPACE_ID, 'db-new', 'grid-new');
   });
 
   it('records nothing for a creation that failed, or that resolved after a workspace switch', async () => {

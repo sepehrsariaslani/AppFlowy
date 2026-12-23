@@ -35,9 +35,14 @@ describe('workspace database list HTTP API', () => {
         },
       });
 
-    await expect(listWorkspaceDatabases('workspace-1')).resolves.toEqual([
+    const onPage = jest.fn();
+    await expect(listWorkspaceDatabases('workspace-1', onPage)).resolves.toEqual([
       { database_id: 'database-1', views: [] },
       { database_id: 'database-2', views: [] },
+    ]);
+    expect(onPage.mock.calls).toEqual([
+      [[{ database_id: 'database-1', views: [] }]],
+      [[{ database_id: 'database-2', views: [] }]],
     ]);
     expect(mockGet).toHaveBeenNthCalledWith(1, '/api/workspace/workspace-1/database', {
       params: { offset: 0, limit: 200 },

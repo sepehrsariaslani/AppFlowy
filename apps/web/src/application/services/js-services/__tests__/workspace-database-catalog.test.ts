@@ -1,20 +1,23 @@
 import { db } from '@/application/db';
 import { emit, EventType } from '@/application/session/event';
 import { getTokenParsed } from '@/application/session/token';
-import { ViewLayout } from '@/application/types';
+import { ViewLayout, type View } from '@/application/types';
 
 import {
   getDatabaseContainerEntries,
   getDatabaseIdFromWorkspaceCatalog,
   getDatabasePrimaryView,
   getCachedWorkspaceDatabaseCatalog,
+  getWorkspaceDatabaseCatalogPreview,
+  indexCreatedWorkspaceDatabase,
   getWorkspaceDatabaseCatalog,
   getViewIdFromWorkspaceCatalog,
   invalidateWorkspaceDatabaseCatalog,
   refreshWorkspaceDatabaseCatalog,
   subscribeWorkspaceDatabaseCatalog,
 } from '../workspace-database-catalog';
-import { listWorkspaceDatabases } from '../http/view-api';
+import { getView, listWorkspaceDatabases } from '../http/view-api';
+import { getCachedWorkspaceViewMetadata, invalidateWorkspaceViewMetadata } from '../workspace-view-metadata';
 
 jest.mock('@/application/db', () => ({
   db: {
@@ -32,6 +35,7 @@ jest.mock('@/application/session/token', () => ({
 }));
 
 jest.mock('../http/view-api', () => ({
+  getView: jest.fn(),
   listWorkspaceDatabases: jest.fn(),
 }));
 
@@ -93,6 +97,20 @@ function databaseWithId(databaseId: string) {
   };
 }
 
+function createdFolder(databaseId: string): View {
+  const entry = databaseWithId(databaseId);
+  const children: View[] = entry.views.slice(1).map((view) => ({
+    view_id: view.view_id, name: view.name, layout: view.layout, icon: view.icon,
+    extra: { database_id: databaseId }, children: [], parent_view_id: view.parent_view_id,
+    is_published: false, is_private: false,
+  }));
+  return {
+    view_id: entry.views[0].view_id, name: entry.views[0].name, layout: entry.views[0].layout, icon: null,
+    extra: { database_id: databaseId, is_database_container: true }, children,
+    parent_view_id: 'space-1', is_published: false, is_private: false,
+  };
+}
+
 function setCurrentUser(userId = 'user-1') {
   jest.mocked(getTokenParsed).mockReturnValue({
     access_token: 'access-token',
@@ -122,6 +140,125 @@ describe('workspace database catalog', () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
+  });
+
+  it('previews authorized pages before completion and ignores pages from an invalidated request', async () => {
+    const response = createDeferred<(typeof database)[]>();
+    let publish!: (page: (typeof database)[]) => void;
+    jest.mocked(listWorkspaceDatabases).mockImplementationOnce((_workspace, onPage) => {
+      publish = onPage!;
+      return response.promise;
+    }).mockResolvedValueOnce([]);
+    const loading = refreshWorkspaceDatabaseCatalog('workspace-1');
+    publish([database]);
+    expect(getWorkspaceDatabaseCatalogPreview('workspace-1')).toEqual([database]);
+    expect(getCachedWorkspaceDatabaseCatalog('workspace-1')).toBeUndefined();
+    await expect(getDatabaseIdFromWorkspaceCatalog('workspace-1', 'grid-1')).resolves.toBe('database-1');
+    await expect(getViewIdFromWorkspaceCatalog('workspace-1', 'database-1')).resolves.toBe('grid-1');
+    invalidateWorkspaceDatabaseCatalog('workspace-1');
+    publish([databaseWithId('restricted')]);
+    expect(getWorkspaceDatabaseCatalogPreview('workspace-1')).toBeUndefined();
+    response.resolve([database]);
+    await expect(loading).resolves.toEqual([]);
+    expect(getWorkspaceDatabaseCatalogPreview('workspace-1')).toEqual([]);
+  });
+
+  it('indexes a created database before a full refresh and fences an older response', async () => {
+    await refreshWorkspaceDatabaseCatalog('workspace-1');
+    const old = createDeferred<(typeof database)[]>();
+    const fresh = createDeferred<(typeof database)[]>();
+    jest.mocked(listWorkspaceDatabases).mockReturnValueOnce(old.promise).mockReturnValueOnce(fresh.promise);
+    const pending = refreshWorkspaceDatabaseCatalog('workspace-1');
+    const folder = createdFolder('database-2');
+    jest.mocked(getView).mockImplementation(async (_workspace, id) =>
+      id === folder.view_id ? folder : folder.children[0]
+    );
+
+    await indexCreatedWorkspaceDatabase('workspace-1', 'database-2', folder.children[0].view_id);
+    expect(getView).toHaveBeenCalledWith('workspace-1', folder.view_id, 1);
+    expect(getWorkspaceDatabaseCatalogPreview('workspace-1')?.map((entry) => entry.database_id))
+      .toEqual(['database-1', 'database-2']);
+    await expect(getDatabaseIdFromWorkspaceCatalog('workspace-1', folder.children[0].view_id)).resolves.toBe('database-2');
+    await expect(getViewIdFromWorkspaceCatalog('workspace-1', 'database-2')).resolves.toBe(folder.children[0].view_id);
+    expect(getCachedWorkspaceViewMetadata('workspace-1', folder.view_id)?.extra?.database_id).toBe('database-2');
+    expect(catalogTable.bulkPut).toHaveBeenCalledWith(expect.arrayContaining([
+      expect.objectContaining({ database_id: 'database-2', view_id: folder.view_id, user_id: currentTestUserId }),
+    ]));
+
+    old.resolve([database]);
+    fresh.resolve([database, databaseWithId('database-2')]);
+    await expect(pending).resolves.toHaveLength(2);
+    expect(getCachedWorkspaceDatabaseCatalog('workspace-1')).toHaveLength(2);
+  });
+
+  it('exposes a verified creation while the first workspace catalog is still loading', async () => {
+    const fresh = createDeferred<(typeof database)[]>();
+    jest.mocked(listWorkspaceDatabases).mockReturnValueOnce(fresh.promise);
+    const folder = createdFolder('new-database');
+    jest.mocked(getView).mockResolvedValue(folder);
+    await indexCreatedWorkspaceDatabase('workspace-1', 'new-database', folder.view_id);
+    expect(getCachedWorkspaceDatabaseCatalog('workspace-1')).toBeUndefined();
+    expect(getWorkspaceDatabaseCatalogPreview('workspace-1')?.[0].database_id).toBe('new-database');
+    fresh.resolve([databaseWithId('new-database')]);
+    await refreshWorkspaceDatabaseCatalog('workspace-1');
+    expect(getCachedWorkspaceDatabaseCatalog('workspace-1')).toHaveLength(1);
+  });
+
+  it('does not publish a creation after access changes during the folder read', async () => {
+    const response = createDeferred<View>();
+    const fresh = createDeferred<(typeof database)[]>();
+    jest.mocked(getView).mockReturnValueOnce(response.promise).mockRejectedValueOnce(new Error('access denied'));
+    jest.mocked(listWorkspaceDatabases).mockReturnValueOnce(fresh.promise);
+    const folder = createdFolder('restricted');
+    const indexing = indexCreatedWorkspaceDatabase('workspace-1', 'restricted', folder.view_id);
+    invalidateWorkspaceViewMetadata('workspace-1');
+    response.resolve(folder);
+    await indexing;
+    expect(getWorkspaceDatabaseCatalogPreview('workspace-1')).toBeUndefined();
+    expect(getCachedWorkspaceViewMetadata('workspace-1', folder.view_id)).toBeUndefined();
+    expect(catalogTable.bulkPut).not.toHaveBeenCalled();
+    fresh.resolve([]);
+    await refreshWorkspaceDatabaseCatalog('workspace-1');
+    expect(getCachedWorkspaceDatabaseCatalog('workspace-1')).toEqual([]);
+  });
+
+  it('re-reads a creation after a concurrent folder notification invalidates the first response', async () => {
+    const response = createDeferred<View>();
+    const fresh = createDeferred<(typeof database)[]>();
+    const folder = createdFolder('new-database');
+    jest.mocked(getView).mockReturnValueOnce(response.promise).mockResolvedValueOnce(folder);
+    jest.mocked(listWorkspaceDatabases).mockReturnValueOnce(fresh.promise);
+    const indexing = indexCreatedWorkspaceDatabase('workspace-1', 'new-database', folder.view_id);
+    invalidateWorkspaceDatabaseCatalog('workspace-1');
+    invalidateWorkspaceViewMetadata('workspace-1');
+    response.resolve(folder);
+    await indexing;
+    expect(getView).toHaveBeenCalledTimes(2);
+    expect(getWorkspaceDatabaseCatalogPreview('workspace-1')?.[0].database_id).toBe('new-database');
+    fresh.resolve([databaseWithId('new-database')]);
+    await refreshWorkspaceDatabaseCatalog('workspace-1');
+  });
+
+  it('does not index or refresh under a different signed-in user', async () => {
+    const response = createDeferred<View>();
+    jest.mocked(getView).mockReturnValueOnce(response.promise);
+    const folder = createdFolder('private');
+    const indexing = indexCreatedWorkspaceDatabase('workspace-1', 'private', folder.view_id);
+    setCurrentUser('another-user');
+    response.resolve(folder);
+    await indexing;
+    expect(getWorkspaceDatabaseCatalogPreview('workspace-1')).toBeUndefined();
+    expect(listWorkspaceDatabases).not.toHaveBeenCalled();
+    expect(catalogTable.bulkPut).not.toHaveBeenCalled();
+  });
+
+  it('rejects mismatched created identities and reconciles from the server', async () => {
+    jest.mocked(getView).mockResolvedValue(createdFolder('another-database'));
+    jest.mocked(listWorkspaceDatabases).mockResolvedValueOnce([]);
+    await indexCreatedWorkspaceDatabase('workspace-1', 'expected', 'another-database-container');
+    await refreshWorkspaceDatabaseCatalog('workspace-1');
+    expect(getCachedWorkspaceDatabaseCatalog('workspace-1')).toEqual([]);
+    expect(getCachedWorkspaceViewMetadata('workspace-1', 'another-database-container')).toBeUndefined();
   });
 
   it('resolves a view mapping from IndexedDB without requesting the server', async () => {
@@ -214,7 +351,7 @@ describe('workspace database catalog', () => {
   it('refreshes and atomically replaces IndexedDB records after a cache miss', async () => {
     await expect(getDatabaseIdFromWorkspaceCatalog('workspace-1', 'grid-1')).resolves.toBe('database-1');
 
-    expect(listWorkspaceDatabases).toHaveBeenCalledWith('workspace-1');
+    expect(listWorkspaceDatabases).toHaveBeenCalledWith('workspace-1', expect.any(Function));
     expect(transaction).toHaveBeenCalledWith('rw', catalogTable, expect.any(Function));
     expect(deleteWorkspaceRecords).toHaveBeenCalledTimes(1);
     expect(catalogTable.bulkPut).toHaveBeenCalledWith([
