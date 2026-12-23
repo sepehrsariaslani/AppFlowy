@@ -8,7 +8,7 @@ import { CalendarNavButton } from '@/components/app/calendar/CalendarNavButton';
 import { FileExplorerNavButton } from '@/components/app/file-explorer/FileExplorerPage';
 import { LibraryNavButton } from '@/components/app/library/LibraryNavButton';
 import { MeetingsNavButton } from '@/components/app/meetings/MeetingsNavButton';
-import { SidebarRecents } from '@/components/app/SidebarRecents';
+import { SidebarPageTabs } from '@/components/app/SidebarPageTabs';
 import NewPage from '@/components/app/view-actions/NewPage';
 import { WorkspaceChatNavButton } from '@/components/app/workspace-chat/WorkspaceChatNavButton';
 import { Workspaces } from '@/components/app/workspaces';
@@ -29,12 +29,6 @@ interface SideBarProps {
 
 function SideBar({ drawerWidth, drawerOpened, toggleOpenDrawer, onResizeDrawerWidth }: SideBarProps) {
   const { area } = useAgentNav();
-  const [scrollTop, setScrollTop] = React.useState<number>(0);
-
-  const handleOnScroll = React.useCallback((scrollTop: number) => {
-    setScrollTop(scrollTop);
-  }, []);
-
   const userWorkspaceInfo = useUserWorkspaceInfo();
 
   const role = userWorkspaceInfo?.selectedWorkspace.role;
@@ -52,33 +46,29 @@ function SideBar({ drawerWidth, drawerOpened, toggleOpenDrawer, onResizeDrawerWi
         </div>
       }
       rightActions={<NotificationBell />}
-      onScroll={handleOnScroll}
     >
-      <div className={'flex w-full flex-1 flex-col gap-1'}>
-        <WorkspaceChatNavButton onNavigate={() => toggleOpenDrawer(false)} />
-        <AgentSidebar />
+      <div className='flex w-full flex-1 flex-col gap-1'>
+        {!area && <div className='px-2 pt-2'><Search /></div>}
+        <div className='flex flex-col gap-0.5 px-2'>
+          <AgentSidebar expandedNavigation />
+          <WorkspaceChatNavButton />
+        </div>
         {!area && <>
         <div
-          className={'sticky top-12 z-[1] mx-1 flex-col items-center justify-around gap-2 bg-surface-container-layer-00'}
+          className='flex flex-col gap-0.5 px-2'
         >
-          <Search />
           <MeetingsNavButton />
           <CalendarNavButton />
           <LibraryNavButton />
           <FileExplorerNavButton />
           {role === Role.Guest ? null : (
-            <div
-              style={{
-                borderColor: scrollTop > 10 ? 'var(--border-primary)' : undefined,
-              }}
-              className={'flex w-full border-b border-transparent pb-3'}
-            >
+            <div className='flex w-full pb-1'>
               <NewPage />
             </div>
           )}
         </div>
 
-        <SidebarRecents />
+        <SidebarPageTabs />
         <Outline width={drawerWidth} />
         </>}
 

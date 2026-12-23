@@ -1,4 +1,4 @@
-import FolderOutlined from '@mui/icons-material/FolderOutlined';
+import { Folder } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -8,6 +8,7 @@ import { getTokenParsed } from '@/application/session/token';
 import { Role } from '@/application/types';
 import { Button } from '@/components/ui/button';
 import { useCurrentWorkspaceId, useUserWorkspaceInfo } from '@/components/app/app.hooks';
+import { sidebarNavigationItem } from '@/components/app/sidebar-navigation';
 import { runExplorerOperation } from './fileExplorerApi';
 
 export function FileExplorerNavButton() {
@@ -15,10 +16,11 @@ export function FileExplorerNavButton() {
   const workspace = useCurrentWorkspaceId();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  return <button type='button' disabled={!workspace} aria-current={params.get('files') === '1' ? 'page' : undefined}
-    className='flex h-9 w-full items-center gap-2 rounded-md px-2 text-start text-sm text-text-secondary hover:bg-fill-content-hover disabled:opacity-50'
+  const active = params.get('files') === '1';
+  return <button type='button' disabled={!workspace} aria-current={active ? 'page' : undefined}
+    className={sidebarNavigationItem(active)}
     onClick={() => workspace && navigate(`/app/${workspace}?files=1`)}>
-    <FolderOutlined fontSize='small' /><span>{t('fileExplorer.title')}</span>
+    <Folder aria-hidden='true' className='h-5 w-5 shrink-0' /><span>{t('fileExplorer.title')}</span>
   </button>;
 }
 

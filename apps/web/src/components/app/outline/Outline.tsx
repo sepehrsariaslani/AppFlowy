@@ -23,7 +23,6 @@ import {
   useSidebarSelectedViewId,
   useUserWorkspaceInfo,
 } from '@/components/app/app.hooks';
-import { Favorite } from '@/components/app/favorite';
 import { useReorderableSidebarList } from '@/components/app/outline/reorder/useReorderableSidebarList';
 import { useSidebarTreeMonitor } from '@/components/app/outline/reorder/useSidebarTreeMonitor';
 import {
@@ -679,7 +678,7 @@ function ScopedOutline({ width, expansionKey }: { width: number; expansionKey: s
   return (
     <>
       <div ref={spaceListRef} className={'folder-views flex w-full flex-1 flex-col px-[8px] pb-[10px] pt-1'}>
-        <Favorite />
+        <h2 className='px-2 pb-1 pt-3 text-xs font-medium text-text-secondary'>{t('sideBar.workspace')}</h2>
         <ShareWithMe width={width - 20} onImportClick={handleImportClick} />
         {!outline || outline.length === 0 ? (
           <div

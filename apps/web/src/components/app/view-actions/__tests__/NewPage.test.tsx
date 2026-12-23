@@ -88,6 +88,7 @@ jest.mock('@/components/app/app.hooks', () => ({
     createSpaceWithInitialPage: mockCreateSpaceWithInitialPage,
   }),
   useAppOutline: () => mockOutline,
+  useCurrentWorkspaceId: () => 'workspace',
   useEnsureViewVisibleInOutline: () => mockEnsureViewVisibleInOutline,
   useOpenPageModal: () => mockOpenPageModal,
 }));

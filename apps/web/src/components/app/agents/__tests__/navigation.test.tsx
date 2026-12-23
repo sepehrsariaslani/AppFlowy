@@ -40,6 +40,25 @@ it('preserves the current page and database tab when opening agents', () => {
   fireEvent.click(screen.getByText('agentStudio.newAgent'));
   expect(mockNavigate).toHaveBeenCalledWith('/app/workspace/page?v=database-tab&agents=agents&item=new');
 });
+
+it('returns home from a workspace tool without retaining its route', () => {
+  mockParams = new URLSearchParams('meetings=1');
+  mockLocation = { pathname: '/app/workspace/page', search: '?meetings=1' };
+  render(<AgentSidebar expandedNavigation />);
+
+  const home = screen.getByRole('button', { name: 'agentStudio.home' });
+  expect(home.getAttribute('aria-current')).toBeNull();
+  fireEvent.click(home);
+  expect(mockNavigate).toHaveBeenCalledWith('/app/workspace');
+});
+
+it('clears workspace tool routes when opening the agent area', () => {
+  mockParams = new URLSearchParams('workspaceChat=1');
+  mockLocation = { pathname: '/app/workspace', search: '?workspaceChat=1' };
+  render(<AgentSidebar expandedNavigation />);
+  fireEvent.click(screen.getByRole('button', { name: 'agentStudio.agents' }));
+  expect(mockNavigate).toHaveBeenCalledWith('/app/workspace?agents=agents');
+});
 it('opens a new agent editor and preserves the workspace', async () => {
   render(<AgentSidebar />);
   fireEvent.click(screen.getByText('agentStudio.newAgent'));

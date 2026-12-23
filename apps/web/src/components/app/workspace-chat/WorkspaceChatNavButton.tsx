@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { Role } from '@/application/types';
 import { useCurrentWorkspaceId, useUserWorkspaceInfo } from '@/components/app/app.hooks';
+import { sidebarNavigationItem } from '@/components/app/sidebar-navigation';
 
 export function WorkspaceChatNavButton({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useTranslation();
@@ -21,7 +22,7 @@ export function WorkspaceChatNavButton({ onNavigate }: { onNavigate?: () => void
       aria-current={active ? 'page' : undefined}
       title={role === Role.Guest ? t('workspaceChat.guestUnavailable') : undefined}
       data-testid='open-workspace-chat'
-      className={`flex h-9 w-full items-center gap-2 rounded-md px-2 text-start text-sm hover:bg-fill-content-hover disabled:opacity-50 ${active ? 'bg-fill-content-visible text-text-primary' : 'text-text-secondary'}`}
+      className={sidebarNavigationItem(active)}
       onClick={() => {
         if (!canOpenChat || !workspaceId) return;
         navigate(`/app/${workspaceId}?workspaceChat=1`);

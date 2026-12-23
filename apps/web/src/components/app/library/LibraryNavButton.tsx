@@ -1,17 +1,19 @@
+import { Database } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
-import { ReactComponent as DatabaseIcon } from '@/assets/icons/database.svg';
 import { useCurrentWorkspaceId } from '@/components/app/app.hooks';
+import { sidebarNavigationItem } from '@/components/app/sidebar-navigation';
 
 export function LibraryNavButton({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useTranslation();
   const workspaceId = useCurrentWorkspaceId();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  return <button type='button' disabled={!workspaceId} aria-current={params.get('library') === '1' ? 'page' : undefined}
-    data-testid='open-database-library' className='flex h-9 w-full items-center gap-2 rounded-md px-2 text-start text-sm text-text-secondary hover:bg-fill-content-hover disabled:opacity-50'
+  const active = params.get('library') === '1';
+  return <button type='button' disabled={!workspaceId} aria-current={active ? 'page' : undefined}
+    data-testid='open-database-library' className={sidebarNavigationItem(active)}
     onClick={() => { if (!workspaceId) return; navigate(`/app/${workspaceId}?library=1`); onNavigate?.(); }}>
-    <DatabaseIcon className='h-5 w-5 shrink-0' /><span>{t('databaseLibrary.title')}</span>
+    <Database aria-hidden='true' className='h-5 w-5 shrink-0' /><span>{t('databaseLibrary.title')}</span>
   </button>;
 }

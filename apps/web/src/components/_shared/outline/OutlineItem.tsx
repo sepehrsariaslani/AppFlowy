@@ -29,7 +29,7 @@ function OutlineItem({
     selectedViewId === view.view_id ||
     (isDatabaseContainer(view) && Boolean(view.children?.some((child) => child.view_id === selectedViewId)));
   const aiEnabled = useAIEnabled();
-  const [isExpanded, setIsExpanded] = React.useState(() => {
+  const [isExpanded, setIsExpanded] = React.useState<boolean>(() => {
     return getOutlineExpands()[view.view_id] || false;
   });
 
@@ -58,7 +58,7 @@ function OutlineItem({
           <div
             style={{
               width,
-              backgroundColor: selected ? 'var(--fill-content-hover)' : undefined,
+              backgroundColor: selected ? 'var(--fill-content-visible)' : undefined,
             }}
             id={`${variant}-view-${item.view_id}`}
             className={
@@ -70,6 +70,7 @@ function OutlineItem({
             <OutlineItemContent
               variant={variant}
               item={item}
+              selected={selected}
               navigateToView={navigateToView}
               level={level}
               setIsExpanded={setIsExpanded}

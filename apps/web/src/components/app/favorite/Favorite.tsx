@@ -1,7 +1,9 @@
 import { Collapse } from '@mui/material';
 import { PopoverProps } from '@mui/material/Popover';
 import dayjs from 'dayjs';
-import { groupBy, orderBy, sortBy } from 'lodash-es';
+import groupBy from 'lodash-es/groupBy';
+import orderBy from 'lodash-es/orderBy';
+import sortBy from 'lodash-es/sortBy';
 import React, { useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -47,7 +49,7 @@ function isPinnedFavorite(view: View): boolean {
   return view.is_pinned ?? view.extra?.is_pinned ?? true;
 }
 
-export function Favorite() {
+export function Favorite({ embedded = false }: { embedded?: boolean }) {
   const { favoriteViews, loadFavoriteViews } = useAppFavorites();
   const navigateToView = useFavoriteNavigation(favoriteViews);
   const viewId = useSidebarSelectedViewId();
@@ -56,7 +58,7 @@ export function Favorite() {
   const [isExpanded, setIsExpanded] = React.useState(() => {
     return localStorage.getItem('favorite_expanded') !== 'false';
   });
-  const moreButtonRef = React.useRef<HTMLDivElement>(null);
+  const moreButtonRef = React.useRef<HTMLButtonElement>(null);
   const [moreOpened, setMoreOpened] = React.useState(false);
 
   useEffect(() => {
@@ -143,7 +145,10 @@ export function Favorite() {
           <div className={'px-1 py-1 text-xs text-text-secondary'}>{timeLabel[key]}</div>
           <div className={'px-1'}>
             {value.map((view) => (
-              <OutlineItem variant={UIVariant.Favorite} key={view.view_id} view={view} navigateToView={navigateToView} />
+              <OutlineItem variant={UIVariant.Favorite} key={view.view_id} view={view} navigateToView={async (id) => {
+                setMoreOpened(false);
+                await navigateToView(id);
+              }} />
             ))}
           </div>
         </div>
@@ -151,13 +156,18 @@ export function Favorite() {
     });
   }, [groupByViewsWithDay, navigateToView, t]);
 
-  if (!favoriteViews || visibleFavoriteViews.length === 0) {
+  if (!embedded && (!favoriteViews || visibleFavoriteViews.length === 0)) {
     return null;
+  }
+
+  if (embedded && !favoriteViews) return <RecentListSkeleton rows={3} />;
+  if (embedded && visibleFavoriteViews.length === 0) {
+    return <p className='px-2 py-3 text-xs text-text-secondary'>{t('sideBar.emptyFavorite')}</p>;
   }
 
   return (
     <div className={'mb-3 flex w-full flex-col'}>
-      <div onClick={handleToggleExpand} className={'my-0.5 flex h-fit w-full cursor-pointer flex-col gap-2'}>
+      {!embedded && <div onClick={handleToggleExpand} className={'my-0.5 flex h-fit w-full cursor-pointer flex-col gap-2'}>
         <div
           className={
             'flex w-full items-center gap-2 rounded-[8px] p-1 text-sm hover:bg-fill-content-hover focus:outline-none'
@@ -166,11 +176,11 @@ export function Favorite() {
           <FavoritedIcon className={'h-5 w-5'} />
           <div className={'flex-1 truncate'}>{t('sideBar.favorites')}</div>
         </div>
-      </div>
+      </div>}
       {!favoriteViews ? (
         <RecentListSkeleton rows={3} />
       ) : (
-        <Collapse in={isExpanded} className={'flex transform flex-col gap-2 px-1 transition-all'}>
+        <Collapse in={embedded || isExpanded} className={'flex transform flex-col gap-2 px-1 transition-all'}>
           {pinViews?.map((view) => (
             <OutlineItem
               variant={UIVariant.Favorite}
@@ -181,7 +191,10 @@ export function Favorite() {
             />
           ))}
           {unpinViews?.length > 0 && (
-            <div
+            <button
+              type='button'
+              aria-haspopup='dialog'
+              aria-expanded={moreOpened}
               onClick={() => {
                 setMoreOpened(true);
               }}
@@ -192,7 +205,7 @@ export function Favorite() {
             >
               <MoreIcon className={'h-5 w-5 text-text-secondary'} />
               <div>{t('button.more')}</div>
-            </div>
+            </button>
           )}
         </Collapse>
       )}

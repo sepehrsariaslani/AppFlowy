@@ -1,13 +1,11 @@
 import Add from '@mui/icons-material/Add';
-import ChatBubbleOutline from '@mui/icons-material/ChatBubbleOutline';
-import HomeOutlined from '@mui/icons-material/HomeOutlined';
-import MailOutline from '@mui/icons-material/MailOutline';
-import SmartToyOutlined from '@mui/icons-material/SmartToyOutlined';
 import Tune from '@mui/icons-material/Tune';
+import { Bot, House, Mail, MessageSquare } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { useCurrentWorkspaceId } from '@/components/app/app.hooks';
+import { sidebarNavigationItem } from '@/components/app/sidebar-navigation';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
 
 import { agentApi, type Agent, type Named } from './api';
@@ -27,13 +25,17 @@ export function useAgentNav() {
     : requested && ['chats','agents','skills','connections','triggers','mail'].includes(requested) ? requested as Area : null;
   const item = params.get('item');
   const go = useCallback((next?: Area, id?: string) => {
+    const root = '/app/' + workspace;
+    if (!next && !id) {
+      if (workspace) navigate(root);
+      return;
+    }
     const q = new URLSearchParams(location.search);
 
-    for (const key of ['agents','item','connectionError','library','calendar','files','file']) q.delete(key);
+    for (const key of ['agents','item','connectionError','library','calendar','files','file','workspaceChat','meetings','newMeeting','workerPreview']) q.delete(key);
     if (next) q.set('agents', next);
     if (id) q.set('item', id);
     const query = q.toString();
-    const root = '/app/' + workspace;
     const path = location.pathname.startsWith(root + '/') ? location.pathname : root;
 
     if (workspace) navigate(path + (query ? '?' + query : ''));
@@ -42,9 +44,13 @@ export function useAgentNav() {
   return { workspace, area, item, go };
 }
 
-export function AgentSidebar({ onNavigate }: { onNavigate?: () => void }) {
+export function AgentSidebar({ onNavigate, expandedNavigation = false }: { onNavigate?: () => void; expandedNavigation?: boolean }) {
   const { t } = useTranslation();
   const { workspace, area, item, go } = useAgentNav();
+  const location = useLocation();
+  const [params] = useSearchParams();
+  const homeActive = location.pathname === '/app/' + workspace &&
+    !['agents', 'workspaceChat', 'meetings', 'calendar', 'library', 'files', 'workerPreview'].some(key => params.has(key));
   const user = useCurrentUserOptional();
   const [chats, setChats] = useState<Named[]>([]);
   const [agents, setAgents] = useState<Agent[]>([]);
@@ -73,19 +79,20 @@ export function AgentSidebar({ onNavigate }: { onNavigate?: () => void }) {
   }, [workspace, area, user?.uuid, user?.uid]);
   const open = (next?: Area, id?: string) => { go(next, id); onNavigate?.(); };
 
-  return <section className='flex w-full flex-col gap-1 px-2 py-2'>
-    <div className='flex items-center gap-1' aria-label={t('agentStudio.navigation')}>
+  return <section className={expandedNavigation && !area ? 'flex w-full flex-col gap-0.5' : 'flex w-full flex-col gap-1 px-2 py-2'}>
+    <div className={expandedNavigation && !area ? 'flex flex-col gap-0.5' : 'flex items-center gap-1'} aria-label={t('agentStudio.navigation')}>
       {([
-        [undefined, HomeOutlined, 'home'], ['chats', ChatBubbleOutline, 'chats'], ['agents', SmartToyOutlined, 'agents'],
+        [undefined, House, 'home'], ['chats', MessageSquare, 'chats'], ['agents', Bot, 'agents'],
       ] as const).map(([target, Icon, key]) => <button key={key} type='button' aria-label={t('agentStudio.' + key)}
-        aria-current={(!area && !target) || area === target ? 'page' : undefined}
-        onClick={() => open(target)} className={`flex min-h-9 items-center gap-2 rounded-md px-2 text-sm text-text-primary hover:bg-fill-content-hover ${(!area && !target) || area === target ? 'bg-fill-content-hover' : ''}`}>
-        <Icon fontSize='small' />{target && area === target ? t('agentStudio.' + key) : null}
+        aria-current={(target ? area === target : homeActive) ? 'page' : undefined}
+        onClick={() => open(target)} className={expandedNavigation && !area ? sidebarNavigationItem(target ? area === target : homeActive) :
+          sidebarNavigationItem(target ? area === target : homeActive, 'w-auto')}>
+        <Icon aria-hidden='true' className='h-5 w-5 shrink-0' />{(expandedNavigation && !area) || (target && area === target) ? t('agentStudio.' + key) : null}
       </button>)}
     </div>
     <button type='button' onClick={() => open('mail')} aria-current={area === 'mail' ? 'page' : undefined}
-      className={`flex min-h-10 items-center gap-2 rounded-md px-2 text-start text-sm text-text-primary hover:bg-fill-content-hover ${area === 'mail' ? 'bg-fill-content-hover' : ''}`}>
-      <MailOutline fontSize='small' />{t('mail.title')}
+      className={sidebarNavigationItem(area === 'mail')}>
+      <Mail aria-hidden='true' className='h-5 w-5 shrink-0' />{t('mail.title')}
     </button>
     {area && <>
       {area === 'mail' ? <button onClick={() => open('connections')} className='mt-3 flex min-h-9 items-center gap-2 rounded-md px-2 text-start text-sm hover:bg-fill-content-hover'><Tune fontSize='small' />{t('agentStudio.settings')}</button> : <>
@@ -109,7 +116,7 @@ export function AgentSidebar({ onNavigate }: { onNavigate?: () => void }) {
           {(group === 'chats' ? [] : items.filter(x => x.data.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()))).map(x =>
             <button key={x.id} aria-current={area === group && item === x.id ? 'page' : undefined} onClick={() => open(group, x.id)}
               className={`flex min-h-9 items-center gap-2 rounded-md px-2 text-start text-sm text-text-primary hover:bg-fill-content-hover ${area === group && item === x.id ? 'bg-fill-content-hover' : ''}`}>
-              {group === 'agents' ? <SmartToyOutlined fontSize='small' /> : <ChatBubbleOutline fontSize='small' />}<span dir='auto' className='truncate'>{x.data.name}</span>
+              {group === 'agents' ? <Bot className='h-5 w-5' /> : <MessageSquare className='h-5 w-5' />}<span dir='auto' className='truncate'>{x.data.name}</span>
             </button>)}
         </div>)}
       {error && <p role='alert' className='px-2 text-xs text-text-error'>{t('agentStudio.unavailable')}</p>}

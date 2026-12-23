@@ -242,7 +242,7 @@ function ViewItem({
         data-selected={selected}
         data-drop-instruction={dropInstruction}
         style={{
-          backgroundColor: selected ? 'var(--fill-content-hover)' : undefined,
+          backgroundColor: selected ? 'var(--fill-content-visible)' : undefined,
           cursor: 'pointer',
           paddingInlineStart: leftPadding + 'px',
         }}

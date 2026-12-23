@@ -8617,3 +8617,38 @@ doc/{notion-execution-plan.fa.md,notion-feature-parity-roadmap.fa.md}
 - تطبیق ورودی، چهار فایل جاوااسکریپت، CSS و قلم با خروجی مستقر در دریافت معمولی و فشرده موفق بود. سلامت Agent و MCP و رد درخواست بدون مجوز با ۴۰۱ بررسی شدند.
 - تلاش نخست به‌دلیل تزریق تنظیمات زمان اجرا در ورودی، بررسی برابری ورودی را پشت سر نگذاشت و وب قبلی بازگردانده شد. بررسی ورودی پس از حذف تنظیمات تزریق‌شده اصلاح و انتشار دوباره موفق شد. پشتیبان تنظیمات در `/root/.local/state/hambaft/print-presets-release-c885af2a3-104xelea` است و وب قبلی `/srv/hambaft/web-main-8ee7bb6c1` برای بازگشت حفظ شد.
 - گام بعد آزمون دیداری زبانهٔ پیش‌فرض‌ها و چاپ یک ردیف واقعی با اتصال فیلدها و جدول مرتبط در حساب مجاز است.
+
+## بازطراحی نوار کناری و زبانه‌های صفحه — ۲۰۲۶-۱۲-۲۳
+
+پیوند «یادداشت جلسه جدید» از نوار کناری وب برداشته شد. ایجاد یادداشت از صفحهٔ جلسات در دسترس است. نوار کناری از ردیف‌های فشرده و نشانه‌های هماهنگ با تم استفاده می‌کند. علاقه‌مندی‌ها و صفحات اخیر در دو زبانهٔ قابل استفاده با صفحه‌کلید نمایش داده می‌شوند. درخت فضای کاری و مسیرهای واقعی باز کردن صفحه و سند ردیف حفظ شدند.
+
+فایل‌های تغییرکرده
+
+- `apps/web/src/components/_shared/outline/OutlineItem.tsx`
+- `apps/web/src/components/_shared/outline/OutlineItemContent.tsx`
+- `apps/web/src/components/app/SideBar.tsx`
+- `apps/web/src/components/app/SidebarRecents.tsx`
+- `apps/web/src/components/app/SidebarPageTabs.tsx`
+- `apps/web/src/components/app/sidebar-navigation.ts`
+- `apps/web/src/components/app/__tests__/SidebarRecents.test.tsx`
+- `apps/web/src/components/app/__tests__/SidebarPageTabs.test.tsx`
+- `apps/web/src/components/app/agents/navigation.tsx`
+- `apps/web/src/components/app/agents/__tests__/navigation.test.tsx`
+- `apps/web/src/components/app/calendar/CalendarNavButton.tsx`
+- `apps/web/src/components/app/favorite/Favorite.tsx`
+- `apps/web/src/components/app/favorite/__tests__/Favorite.sidebar.test.tsx`
+- `apps/web/src/components/app/file-explorer/FileExplorerPage.tsx`
+- `apps/web/src/components/app/library/LibraryNavButton.tsx`
+- `apps/web/src/components/app/meetings/MeetingsNavButton.tsx`
+- `apps/web/src/components/app/meetings/__tests__/MeetingsNavButton.test.tsx`
+- `apps/web/src/components/app/outline/Outline.tsx`
+- `apps/web/src/components/app/outline/ViewItem.tsx`
+- `apps/web/src/components/app/search/Search.tsx`
+- `apps/web/src/components/app/view-actions/NewPage.tsx`
+- `apps/web/src/components/app/view-actions/__tests__/NewPage.test.tsx`
+- `apps/web/src/components/app/workspace-chat/WorkspaceChatNavButton.tsx`
+- `apps/web/src/@types/translations/fa.json`
+
+بررسی‌ها شامل ۹ مجموعه آزمون Jest با ۲۹ آزمون موفق، بررسی محدود ESLint برای قواعد دسترسی و کد، و پیش‌نمایش مرورگر با دادهٔ آزمایشی در فارسی راست‌به‌چپ روشن و انگلیسی چپ‌به‌راست تیره بود. انتخاب زبانه و صفحه در مرورگر بررسی شد. بررسی نوع‌ها ۱۷ خطا در فایل‌های خارج از این تغییر، از جمله پایگاه داده و تنظیمات ورکر، گزارش کرد و در فایل‌های تغییرکرده خطایی گزارش نشد. بررسی کامل ESLint به دلیل زمان و مصرف حافظه متوقف شد. پذیرش با حساب واقعی هنوز انجام نشده است.
+
+اقدام بعدی ساخت و انتشار کامیت وب و بررسی سایت عمومی و سلامت سرویس‌ها است. تغییری در شِما یا سرویس ابری لازم نیست.

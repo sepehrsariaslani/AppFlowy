@@ -15,6 +15,7 @@ function OutlineItemContent({
   level,
   variant,
   parentView,
+  selected,
 }: {
   item: View;
   setIsExpanded: React.Dispatch<React.SetStateAction<boolean>>;
@@ -22,6 +23,7 @@ function OutlineItemContent({
   level: number;
   variant?: UIVariant;
   parentView?: View;
+  selected?: boolean;
 }) {
   const { name, view_id, extra } = item;
   const [hovered, setHovered] = React.useState(false);
@@ -30,9 +32,20 @@ function OutlineItemContent({
   const isDatabaseContainerView = isDatabaseContainer(item);
   const isPublishedDatabaseView = variant === UIVariant.Publish && isReferencedDatabaseView(item, parentView);
   const { t } = useTranslation();
+  const isPageShortcut = variant === UIVariant.Favorite || variant === UIVariant.Recent;
 
   return (
     <div
+      role={isPageShortcut ? 'button' : undefined}
+      tabIndex={isPageShortcut ? 0 : undefined}
+      aria-label={isPageShortcut ? name || t('menuAppHeader.defaultNewPageName') : undefined}
+      aria-current={isPageShortcut && selected ? 'page' : undefined}
+      onKeyDown={isPageShortcut ? (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          event.currentTarget.click();
+        }
+      } : undefined}
       onClick={async () => {
         if (
           isSpace ||
@@ -53,14 +66,14 @@ function OutlineItemContent({
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       style={{
-        paddingLeft:
+        paddingInlineStart:
           variant === 'favorite' || variant === 'recent'
             ? '8px'
             : item.children?.length
             ? 0
             : 1.125 * (level + 1) + 'em',
       }}
-      className={`pointer flex flex-1 select-none items-center gap-1.5 overflow-hidden`}
+      className='pointer flex flex-1 select-none items-center gap-1.5 overflow-hidden rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-theme-thick'
     >
       {isSpace && extra ? (
         <SpaceIcon
@@ -79,7 +92,7 @@ function OutlineItemContent({
       )}
 
       <Tooltip title={name} disableInteractive={true}>
-        <div data-testid={isSpace ? 'space-name' : 'page-name'} className={'flex-1 truncate'}>
+        <div data-testid={isSpace ? 'space-name' : 'page-name'} dir='auto' className={'flex-1 truncate'}>
           {name || t('menuAppHeader.defaultNewPageName')}
         </div>
       </Tooltip>

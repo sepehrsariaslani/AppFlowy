@@ -198,11 +198,11 @@ export function Search() {
           <button
             type='button'
             onClick={() => setOpen(true)}
-            className='my-1 flex h-9 w-full items-center gap-2 rounded-md border border-border-primary px-2 text-start text-sm text-text-secondary hover:bg-fill-content-hover'
+            className='mb-2 flex min-h-9 w-full items-center gap-2 rounded-lg border border-border-primary px-2.5 text-start text-sm text-text-secondary transition-colors hover:border-border-primary-hover hover:bg-fill-content-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-theme-thick [@media(pointer:coarse)]:min-h-[44px]'
           >
             <SearchIcon className='h-4 w-4 shrink-0' />
             <span className='min-w-0 flex-1 truncate'>{t('button.search')}</span>
-            <kbd className='shrink-0 rounded bg-fill-content-hover px-1 text-xs'>{createHotKeyLabel(HOT_KEY_NAME.SEARCH)}</kbd>
+            <kbd dir='ltr' className='shrink-0 rounded bg-fill-content-hover px-1.5 py-0.5 text-xs'>{createHotKeyLabel(HOT_KEY_NAME.SEARCH)}</kbd>
           </button>
         </TooltipTrigger>
         <TooltipContent side='right'>

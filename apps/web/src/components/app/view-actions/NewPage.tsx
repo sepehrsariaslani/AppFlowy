@@ -1,9 +1,9 @@
 import { Button } from '@mui/material';
+import { SquarePlus } from 'lucide-react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ViewLayout } from '@/application/types';
-import { ReactComponent as Add } from '@/assets/icons/add_new_page.svg';
 import LoadingDots from '@/components/_shared/LoadingDots';
 import { NormalModal } from '@/components/_shared/modal';
 import { notify } from '@/components/_shared/notify';
@@ -17,8 +17,7 @@ import {
 import { AppOperationsContext } from '@/components/app/contexts/AppOperationsContext';
 import { useCustomPageBuilder } from '@/components/workers/CustomPageBuilderContext';
 import SpaceList from '@/components/publish/header/duplicate/SpaceList';
-import { dropdownMenuItemVariants } from '@/components/ui/dropdown-menu';
-import { cn } from '@/lib/utils';
+import { sidebarNavigationItem } from '@/components/app/sidebar-navigation';
 import { Log } from '@/utils/log';
 
 const CREATE_SPACE_INITIAL_PAGE = { layout: ViewLayout.Document };
@@ -205,14 +204,15 @@ function NewPage() {
 
   return (
     <>
-      <div
+      <button
+        type='button'
         data-testid='new-page-button'
         onClick={openFlow}
-        className={cn(dropdownMenuItemVariants(), 'w-full')}
+        className={sidebarNavigationItem(false, 'text-text-primary')}
       >
-        <Add />
+        <SquarePlus aria-hidden='true' className='h-5 w-5 shrink-0' />
         {t('newPageText')}
-      </div>
+      </button>
       <NormalModal
         data-testid='new-page-modal'
         okText={t('button.add')}
