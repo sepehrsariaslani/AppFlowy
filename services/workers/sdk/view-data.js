@@ -53,17 +53,26 @@ async function readViewDatabase(binding,options,aliases) {
 }
 
 export function subscribeViewDatabase(binding,options,listener,onError=()=>{}) {
-  let stopped=false,previous,timer;
+  let stopped=false,previous,timer,running=false,requested=false;
   const poll=async()=>{
     if (stopped) return;
+    if (running) {requested=true;return;}
+    running=true;
+    clearTimeout(timer);
     try {
       const aliases=fieldAliases(await databases.schema(binding));
       const result=await readViewDatabase(binding,options,aliases);
       const signature=JSON.stringify(result);
       if (!stopped && signature!==previous) {previous=signature;listener(result);}
     } catch (error) {if (!stopped) onError(error);}
-    if (!stopped) timer=setTimeout(poll,15000);
+    finally {
+      running=false;
+      if (!stopped && requested) {requested=false;void poll();}
+      else if (!stopped) timer=setTimeout(poll,15000);
+    }
   };
+  const refresh=event=>{if (!event.detail || event.detail===binding) void poll();};
+  globalThis.addEventListener?.('hambaft:database-changed',refresh);
   void poll();
-  return ()=>{stopped=true;clearTimeout(timer);};
+  return ()=>{stopped=true;clearTimeout(timer);globalThis.removeEventListener?.('hambaft:database-changed',refresh);};
 }

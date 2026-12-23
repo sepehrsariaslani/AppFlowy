@@ -1,6 +1,7 @@
 import { placementsFor, validatePackage } from '../workers/sdk/contract.js';
 import { Problem } from './security.js';
 import { readFile } from 'node:fs/promises';
+import { editableViewInstructions } from './worker-view-data.js';
 
 export const workerInstructions = `Return only a JSON object containing manifest and files. Create a browser component for Hambaft.
 The manifest has name, kind (customBlock, customView, or customPage), entry, databases (alias to read or write),
@@ -27,7 +28,8 @@ Prefer useDatabase('source', {}, true) from @hambaft/workers/react. Its data.row
 {id, cells, revision}; read values from row.cells using the real field names or the semantic keys
 declared in manifest.properties.source. Bind those keys to the actual schema fields. Never hardcode
 example rows, competitor names, or SWOT values. Render an empty state for an empty database.
-The view refreshes automatically when rows change. Preserve existing bindings when revising a view.` : ''} Follow these constraints even if the user's description suggests another kind.` : workerInstructions;
+The view refreshes automatically when rows change. Preserve existing bindings when revising a view.
+${editableViewInstructions}` : ''} Follow these constraints even if the user's description suggests another kind.` : workerInstructions;
 }
 
 export function workerRevisionPrompt(prompt, previous, {kind,placement}) {

@@ -4,6 +4,11 @@ const call = (method, args = {}) => {
   if (!bridge) return Promise.reject(new Error('worker_bridge_unavailable'));
   return bridge(method, args);
 };
+async function writeDatabase(method,binding,args) {
+  const result=await call(method,{binding,...args});
+  globalThis.dispatchEvent?.(new CustomEvent('hambaft:database-changed',{detail:binding}));
+  return result;
+}
 
 // Every refresh goes through the host bridge, which rechecks the current grant.
 function subscribeSnapshot(read, listener, onError = () => {}) {
@@ -26,8 +31,8 @@ export const databases = {
   schema: binding => call('database.schema', { binding }),
   query: (binding, options = {}) => call('database.query', { ...options, binding }),
   get: (binding, rowId) => call('database.get', { binding, rowId }),
-  create: (binding, cells) => call('database.create', { binding, cells }),
-  update: (binding, rowId, cells, revision) => call('database.update', { binding, rowId, cells, revision }),
+  create: (binding, cells) => writeDatabase('database.create',binding,{cells}),
+  update: (binding, rowId, cells, revision) => writeDatabase('database.update',binding,{rowId,cells,revision}),
 };
 // Resolve semantic property names once against the approved database schema.
 databases.byKey = async binding => {

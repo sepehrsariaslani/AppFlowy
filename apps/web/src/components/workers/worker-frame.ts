@@ -66,6 +66,11 @@ addEventListener('message',function init(event){
   applyTheme(event.data.theme??{dark:event.data.dark,contrast:'standard'});
   port.onmessage=({data})=>{
     if(data.type==='theme') {applyTheme(data);return;}
+    if(data.type==='access') {
+      globalThis.__hambaftWorkerContext={...(globalThis.__hambaftWorkerContext||{}),readOnly:!!data.readOnly};
+      dispatchEvent(new Event('hambaft:access'));return;
+    }
+    if(data.type==='databaseChanged') {dispatchEvent(new CustomEvent('hambaft:database-changed'));return;}
     const item=pending.get(data.id);if(!item)return;
     pending.delete(data.id);
     const code=['worker_operation_uncertain','worker_conflict','worker_denied'].includes(data.code) ? data.code : 'worker_operation_denied';

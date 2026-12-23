@@ -9,7 +9,7 @@ import { validWorkerCall, workerFrameDocument, workerLabel } from './worker-fram
 
 export type WorkerKind = 'customBlock' | 'customView' | 'customPage';
 export type WorkerPlacement = 'block' | 'view' | 'page' | 'row';
-type WorkerContext = { placement: WorkerPlacement; target: { type: 'page' | 'database'; id: string }; viewer: { id: string } };
+type WorkerContext = { placement: WorkerPlacement; target: { type: 'page' | 'database'; id: string }; viewer: { id: string }; readOnly?: boolean };
 
 let fontData: Promise<string | undefined> | undefined;
 
@@ -40,13 +40,15 @@ function currentTheme(frame:HTMLIFrameElement) {
     contrast:high ? 'high' : 'standard'};
 }
 
-export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement, rowId, preview = false, readOnly = false, onRuntimeError }: {
+export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement, rowId, preview = false, readOnly = false, refreshData, onRuntimeError }: {
   workspaceId: string; instanceId: string; kind: WorkerKind; targetId: string; placement: WorkerPlacement;
-  rowId?: string; preview?: boolean; readOnly?: boolean; onRuntimeError?: (diagnostic: string) => void;
+  rowId?: string; preview?: boolean; readOnly?: boolean; refreshData?: boolean; onRuntimeError?: (diagnostic: string) => void;
 }) {
   const { t, i18n } = useTranslation();
   const iframe = useRef<HTMLIFrameElement>(null);
   const channel = useRef<MessagePort>();
+  const access = useRef({ preview, readOnly });
+  access.current = { preview, readOnly };
   const generation = useRef(0);
   const operations = useContext(AppOperationsContext);
   const [asset, setAsset] = useState<{ id: string; bundle: string; name: string; context: WorkerContext }>();
@@ -64,6 +66,14 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
     port.postMessage(currentTheme(iframe.current));
     void peydaFont().then(font => { if (font && channel.current === port) port.postMessage({ type:'theme', font }); });
   }, []);
+
+  useEffect(() => {
+    channel.current?.postMessage({ type:'access', readOnly:preview || readOnly });
+  }, [preview, readOnly]);
+
+  useEffect(() => {
+    if (refreshData !== undefined) channel.current?.postMessage({ type:'databaseChanged' });
+  }, [refreshData]);
 
   useEffect(() => {
     if (!source) return;
@@ -177,7 +187,7 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
 
       if (now - windowStart >= 60000) { windowStart = now; calls = 0; }
 
-      if (++calls > 200 || inFlight >= 8 || (preview || readOnly) &&
+      if (++calls > 200 || inFlight >= 8 || (access.current.preview || access.current.readOnly) &&
           ['database.create', 'database.update', 'page.rename', 'page.updateBlock', 'page.create', 'page.metadata', 'page.archive', 'page.restore', 'row.update'].includes(message.method)) {
         port.postMessage({ id: message.id, error: true }); return;
       }
@@ -255,7 +265,8 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
     port.start();
     iframe.current.contentWindow.postMessage({
       type: 'hambaft:init', kind, lang: i18n.language.startsWith('fa') ? 'fa' : 'en',
-      dir: document.documentElement.dir, dark: document.documentElement.dataset.darkMode === 'true', context:asset?.context,
+      dir: document.documentElement.dir, dark: document.documentElement.dataset.darkMode === 'true',
+      context:asset ? { ...asset.context, readOnly:preview || readOnly } : undefined,
       theme:currentTheme(iframe.current),
     }, '*', [pair.port2]);
     sendTheme(port);

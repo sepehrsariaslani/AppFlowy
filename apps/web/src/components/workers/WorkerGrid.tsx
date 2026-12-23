@@ -19,6 +19,9 @@ export function WorkerGrid({ viewId, history = false }: { viewId: string; histor
   const databaseId = database?.get(YjsDatabaseKey.id) as string | undefined;
   const [meta, setMeta] = useState<{ viewId: string; instanceId?: string; failed?: boolean; locked?: boolean; revision?:number }>();
   const [retry,setRetry] = useState(0);
+  const [editingData, setEditingData] = useState(false);
+
+  useEffect(() => { setEditingData(false); }, [viewId]);
 
   useEffect(() => {
     let current = true;
@@ -68,12 +71,18 @@ export function WorkerGrid({ viewId, history = false }: { viewId: string; histor
       setMeta(previous => previous?.viewId === viewId ? {...previous,instanceId:next} : previous);
     }});
   return <div className='flex w-full flex-col'>
-    {!readOnly && canWrite === true && !meta.locked && builder && <div className='flex justify-end'>
-      <Button type='button' variant='ghost' size='sm' onClick={() => {
+    {!readOnly && canWrite === true && !meta.locked && <div className='flex justify-end gap-1'>
+      <Button type='button' variant='ghost' size='sm' aria-expanded={editingData}
+        onClick={() => setEditingData(value => !value)}>
+        {t(editingData ? 'workerPlatform.closeViewData' : 'workerPlatform.editViewData')}
+      </Button>
+      {builder && <Button type='button' variant='ghost' size='sm' onClick={() => {
         try { edit(); } catch { toast.error(t('workerPlatform.unavailable')); }
-      }}>{t('customPageChat.edit')}</Button>
+      }}>{t('customPageChat.edit')}</Button>}
     </div>}
     <WorkerFrame key={instanceId + ':' + (meta.revision ?? 0)} workspaceId={workspaceId} instanceId={instanceId} kind='customView'
-      targetId={databaseId} placement='view' readOnly={readOnly || canWrite !== true} />
+      targetId={databaseId} placement='view' readOnly={readOnly || canWrite !== true || Boolean(meta.locked)}
+      refreshData={editingData} />
+    {editingData && !readOnly && canWrite === true && !meta.locked && <Grid />}
   </div>;
 }

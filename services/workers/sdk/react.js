@@ -3,7 +3,11 @@ import { databases, getContext, getTheme, pages, rows, users } from './index.js'
 import { getTheme as themeMode, getContrastMode } from './preferences.js';
 import { subscribeViewDatabase } from './view-data.js';
 
-export const useWorkerContext = () => getContext();
+const watchAccess = listener => {
+  globalThis.addEventListener('hambaft:access',listener);
+  return () => globalThis.removeEventListener('hambaft:access',listener);
+};
+export const useWorkerContext = () => useSyncExternalStore(watchAccess,getContext,()=>null);
 const watchTheme = listener => {
   globalThis.addEventListener('hambaft:theme',listener);
   return () => globalThis.removeEventListener('hambaft:theme',listener);

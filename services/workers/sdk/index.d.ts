@@ -29,6 +29,7 @@ export interface WorkerContext {
   placement: 'block' | 'view' | 'page' | 'row';
   target: { type: 'page' | 'database'; id: string };
   viewer: { id: string };
+  readOnly?: boolean;
 }
 export interface WorkerTheme { bg?: string; text?: string; border?: string; dark: boolean; contrast?:'standard'|'high' }
 export function getContext(): WorkerContext | null;

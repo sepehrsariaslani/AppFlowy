@@ -518,6 +518,8 @@
     "createFieldNotice": "Add the field “{{name}}” to this database?"
   },
   "workerPlatform": {
+    "editViewData": "Edit data",
+    "closeViewData": "Close data editor",
     "previewUsersNotice": "This preview can read profile information. Allow this access?",
     "users_viewer": "Read the current viewer’s profile",
     "users_workspace": "Read visible workspace member profiles",

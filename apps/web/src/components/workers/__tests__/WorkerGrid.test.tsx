@@ -38,6 +38,35 @@ it('renders an ordinary grid when metadata confirms a normal view', async () => 
   expect(await screen.findByText('native grid')).toBeTruthy();
 });
 
+it('edits the real database inside the custom view without replacing its frame', async () => {
+  mockWritable=true;
+  mockLoadViewMeta.mockResolvedValue({view_id:'view-id',extra:{hambaft_worker_view_v1:{instanceId:'instance-id'}}});
+  const { rerender }=render(<WorkerGrid viewId='view-id' />);
+  const frame=await screen.findByTestId('custom-view');
+  const edit=screen.getByRole('button',{name:'workerPlatform.editViewData'});
+  fireEvent.click(edit);
+  expect(edit.getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByText('native grid')).toBeTruthy();
+  expect(screen.getByTestId('custom-view')).toBe(frame);
+  fireEvent.click(screen.getByRole('button',{name:'workerPlatform.closeViewData'}));
+  expect(screen.queryByText('native grid')).toBeNull();
+  fireEvent.click(edit);
+  mockWritable=false;
+  rerender(<WorkerGrid viewId='view-id' />);
+  expect(screen.queryByText('native grid')).toBeNull();
+  expect(screen.queryByRole('button',{name:'workerPlatform.editViewData'})).toBeNull();
+  expect(screen.getByTestId('custom-view').getAttribute('data-readonly')).toBe('true');
+});
+
+it('does not expose editing for a locked view', async () => {
+  mockWritable=true;
+  mockLoadViewMeta.mockResolvedValue({view_id:'view-id',is_locked:true,extra:{hambaft_worker_view_v1:{instanceId:'instance-id'}}});
+  render(<WorkerGrid viewId='view-id' />);
+  expect((await screen.findByTestId('custom-view')).getAttribute('data-readonly')).toBe('true');
+  expect(screen.queryByRole('button',{name:'workerPlatform.editViewData'})).toBeNull();
+  mockWritable=false;
+});
+
 it('does not silently display a grid for another view’s metadata', async () => {
   mockLoadViewMeta.mockResolvedValueOnce({view_id:'other-view',extra:{}});
   render(<WorkerGrid viewId='view-id' />);

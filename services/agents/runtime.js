@@ -4,6 +4,7 @@ import { hash, Problem } from './security.js';
 import { userContent } from './attachments.js';
 import { toolCatalog, validateArgs, executeTool } from './tools.js';
 import { workerDraftInstructions } from './worker-generation.js';
+import { editableViewInstructions } from './worker-view-data.js';
 import { isWorkerToolName, validateWorkerToolCall, workerToolBindings } from './worker-agent-tools.js';
 import { pageConversationInstructions, parsePageConversation } from './page-conversation.js';
 import { restrictedAgent } from './agent-studio-policy.js';
@@ -32,6 +33,7 @@ export function componentDatabaseContext(draft, fields) {
       'For create_database_field, field_json.type must be one of text, number, date, select, multi_select, checkbox, or url when appropriate.',
       'Only change existing fields or rows when the user requested that change.',
       'Declare manifest.properties.source with the field names and types used by the component, and use the matching property keys.',
+      editableViewInstructions,
       JSON.stringify(schema),
     ].join('\n'),
   };

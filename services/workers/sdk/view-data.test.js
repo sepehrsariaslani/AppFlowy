@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { subscribeViewDatabase, viewQueryOptions, viewRows } from './view-data.js';
+import { databases } from './index.js';
 
 test('views expose live cells by field ID, unique name and configured key',()=>{
   const aliases=new Map([['نام رقیب','a'],['threats','b'],['a','a'],['b','b']]);
@@ -57,4 +58,45 @@ test('default views read all pages while explicit limits retain the cursor',asyn
     assert.equal(limited.next_cursor,'next');
     assert.equal(calls.filter(call=>call.cursor==='next').length,1);
   } finally {stop?.();stopLimited?.();delete globalThis.__hambaftWorkerBridge;}
+});
+
+test('successful writes refresh matching views immediately and failures do not',async()=>{
+  const events=new EventTarget();
+  const names=['addEventListener','removeEventListener','dispatchEvent'];
+  const originals=Object.fromEntries(names.map(name=>[name,globalThis[name]]));
+  for (const name of names) globalThis[name]=events[name].bind(events);
+  let value='before', reads=0;
+  globalThis.__hambaftWorkerBridge=async(method,args)=>{
+    if (method==='database.schema') return {fields:[{id:'a',name:'Name'}]};
+    if (method==='database.query') {reads++;return {rows:[{id:'row',cells:{a:value}}]};}
+    if (args.binding==='bad') throw new Error('denied');
+    value=args.cells.a;return {ok:true};
+  };
+  const settle=()=>new Promise(resolve=>setImmediate(resolve));
+  let stop, other;
+  try {
+    const snapshots=[];
+    stop=subscribeViewDatabase('source',{},data=>snapshots.push(data));
+    other=subscribeViewDatabase('other',{},()=>{});
+    await settle();
+    assert.equal(reads,2);
+    await assert.rejects(databases.update('bad','row',{a:'no'},'revision'),/denied/);
+    await settle(); assert.equal(reads,2);
+    await databases.update('source','row',{a:'after'},'revision');
+    await settle();
+    assert.equal(reads,3);
+    assert.equal(snapshots.at(-1).rows[0].cells.a,'after');
+    await databases.create('source',{a:'created'});
+    await settle();
+    assert.equal(snapshots.at(-1).rows[0].cells.a,'created');
+    stop();other();
+    await databases.update('source','row',{a:'closed'},'revision');
+    await settle(); assert.equal(reads,4);
+  } finally {
+    stop?.();other?.();delete globalThis.__hambaftWorkerBridge;
+    for (const name of names) {
+      if (originals[name]===undefined) delete globalThis[name];
+      else globalThis[name]=originals[name];
+    }
+  }
 });
