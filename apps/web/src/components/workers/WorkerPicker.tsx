@@ -177,7 +177,6 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   const definitionsRequest = useRef(0);
   const operationKeys = useRef<{ publish?: { signature: string; key: string }; instance?: { signature: string; key: string } }>({});
   const previewRequest = useRef(0);
-  const editedCode = useRef(false);
   const repairs = useRef(0);
   const repairing = useRef(false);
   const item = definitions.find(d => d.id === selected);
@@ -770,16 +769,9 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
             {draftVersions.map(version => <option key={version.revision} value={version.revision}>{version.revision}</option>)}
           </select>
         </label>
-        {reviewedVersion && <><div className='grid gap-2 md:grid-cols-2'>
-          <label className='text-sm'>{t('workerPlatform.currentDraftCode')}
-            <TextareaAutosize value={draftSource} readOnly minRows={6} maxRows={12} dir='ltr' />
-          </label>
-          <label className='text-sm'>{t('workerPlatform.selectedDraftCode')}
-            <TextareaAutosize value={reviewedVersion.data.source} readOnly minRows={6} maxRows={12} dir='ltr' />
-          </label>
-        </div><Button type='button' variant='outline' disabled={busy} onClick={() => void restoreDraft(reviewedVersion.revision)}>
+        {reviewedVersion && <Button type='button' variant='outline' disabled={busy} onClick={() => void restoreDraft(reviewedVersion.revision)}>
           {t('workerPlatform.restoreDraftVersion')}
-        </Button></>}
+        </Button>}
       </div>}
       {!libraryOnly && <section className='flex flex-col gap-2 rounded-md border border-border-primary bg-background-primary p-3' aria-label={t('workerPlatform.createWithAI')}>
         {!panel && <><h3 className='text-sm font-semibold text-text-primary'>{t('workerPlatform.createWithAI')}</h3>
@@ -807,13 +799,6 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
         {draftSource && <div className='flex flex-col gap-2 rounded-md border border-border-primary bg-fill-content p-3'>
           {draft && <p className='text-sm font-medium text-text-primary'>{t('workerPlatform.generatedDraftReady', { name:draft.manifest.name })}</p>}
           <p className='text-xs text-text-secondary'>{t(panel ? 'workerRecovery.ready' : 'workerPlatform.generationNotice')}</p>
-          {!panel && <details>
-            <summary className='cursor-pointer text-sm text-text-action'>{t('workerPlatform.reviewGeneratedCode')}</summary>
-            <TextareaAutosize value={draftSource} onChange={event => setDraftSource(event.target.value)}
-              aria-label={t('workerPlatform.reviewGeneratedCode')} minRows={8} maxRows={24}
-              disabled={busy || generating || previewing || Boolean(publishedDraft)} dir='ltr' spellCheck={false}
-              className='mt-2 w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 font-mono text-xs text-text-primary' />
-          </details>}
         </div>}
         {invalidDraft && <p role='alert' className='text-sm text-text-error'>{t('workerPlatform.generatedCodeInvalid')}</p>}
       </section>}
@@ -915,7 +900,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   if (panel) {
     const requestClose = () => {
       if (busy) return;
-      if (editedCode.current || buildPrompt || excluded) setConfirmation('close');
+      if (buildPrompt || excluded) setConfirmation('close');
       else onClose();
     };
 
@@ -967,7 +952,6 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
           key={ownerPageId + ':' + (builderKey ?? targetId)} workspace={workspaceId} pageId={ownerPageId} targetKey={builderKey ?? targetId}
           snapshot={draft ? {source:draftSource,bindings,pages,properties,model} : undefined}
           files={draft?.files} entry={draft?.manifest.entry} disabled={busy || generating || previewing || Boolean(publishedDraft)}
-          onFilesChange={files => { if (draft) { editedCode.current=true;setDraftSource(JSON.stringify({...draft,files},null,2)); } }}
           onRestore={(saved:ComponentSnapshot) => {
             if (!generatedPackage(safeJsonParse(saved.source),kind,placement)) return;
             restoredMappings.current=true;previousMappingSignature.current='';

@@ -1,5 +1,6 @@
 {
   "workerRecovery": {
+    "mainFile": "Main file",
     "ready": "Review the preview before publishing.",
     "createFields": "Add missing fields",
     "createFieldsConfirm": "Add these fields to the connected database? {{names}}",

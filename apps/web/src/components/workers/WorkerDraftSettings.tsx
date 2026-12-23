@@ -16,39 +16,16 @@ function canonical(value: unknown): string {
     ? Object.fromEntries(Object.entries(item).sort(([a],[b]) => a.localeCompare(b))) : item);
 }
 
-export function WorkerFiles({ files, entry, onChange, disabled = false }: {
-  files: Record<string,string>; entry: string; onChange: (files:Record<string,string>)=>void; disabled?: boolean;
-}) {
+export function WorkerFiles({ files, entry }: { files:Record<string,string>; entry:string }) {
   const { t }=useTranslation();
-  const [selected,setSelected]=useState(entry), [name,setName]=useState('');
-  const file=Object.hasOwn(files,selected) ? selected : entry;
-  const valid=/^(?:[\w-]+\/)*[\w-]+\.(?:tsx?|jsx?|mjs|css)$/.test(name) && !Object.hasOwn(files,name);
-  return <div className='flex flex-col gap-2'>
-    <p className='text-sm font-medium'>{t('workerRecovery.files')}</p>
-    <select aria-label={t('workerRecovery.files')} value={file} dir='ltr' disabled={disabled} onChange={e=>setSelected(e.target.value)}
-      className='min-h-10 rounded-md border border-border-primary bg-surface-primary px-2 text-text-primary'>
-      {Object.keys(files).map(key=><option key={key} value={key}>{key}</option>)}
-    </select>
-    <textarea aria-label={t('workerRecovery.fileContent')} dir='ltr' spellCheck={false} disabled={disabled} rows={10} value={files[file] ?? ''}
-      onChange={e=>onChange({...files,[file]:e.target.value})}
-      className='rounded-md border border-border-primary bg-background-primary p-2 font-mono text-xs text-text-primary' />
-    <div className='flex flex-wrap gap-2'>
-      <input aria-label={t('workerRecovery.fileName')} dir='ltr' disabled={disabled} value={name} onChange={e=>setName(e.target.value)}
-        className='min-h-10 min-w-0 flex-1 rounded-md border border-border-primary bg-surface-primary px-2 text-text-primary' />
-      <Button type='button' variant='outline' disabled={disabled || !valid} onClick={()=>{onChange({...files,[name]:''});setSelected(name);setName('');}}>
-        {t('workerRecovery.addFile')}
-      </Button>
-      {file!==entry && <Button type='button' variant='ghost' disabled={disabled} onClick={()=>{
-        if (!window.confirm(t('workerRecovery.deleteConfirm'))) return;
-        const next={...files};delete next[file];onChange(next);setSelected(entry);
-      }}>{t('workerRecovery.deleteFile')}</Button>}
-    </div>
-  </div>;
+  return <ul className='mt-2 flex flex-col gap-1 text-sm text-text-secondary'>
+    {Object.keys(files).map(file=><li key={file}><bdi dir='ltr'>{file}</bdi>{file===entry && ' · ' + t('workerRecovery.mainFile')}</li>)}
+  </ul>;
 }
 
-export function ComponentDraftSettings({ workspace, pageId, targetKey, snapshot, onRestore, onFilesChange, files, entry, disabled }: {
+export function ComponentDraftSettings({ workspace, pageId, targetKey, snapshot, onRestore, files, entry, disabled }: {
   workspace:string; pageId:string; targetKey:string; snapshot?:ComponentSnapshot;
-  onRestore:(value:ComponentSnapshot)=>void; onFilesChange:(files:Record<string,string>)=>void;
+  onRestore:(value:ComponentSnapshot)=>void;
   files?:Record<string,string>; entry?:string; disabled?:boolean;
 }) {
   const { t,i18n }=useTranslation();
@@ -56,7 +33,6 @@ export function ComponentDraftSettings({ workspace, pageId, targetKey, snapshot,
   const [loaded,setLoaded]=useState(false), [error,setError]=useState(false), [tick,setTick]=useState(0);
   const [savedTick,setSavedTick]=useState(0);
   const [versions,setVersions]=useState<Version[]>([]), [historyOpen,setHistoryOpen]=useState(false);
-  const [filesOpen,setFilesOpen]=useState(false);
   const revision=useRef(0), last=useRef(''), saving=useRef(false), blocked=useRef(false);
   const loadedRef=useRef(false), inFlight=useRef<Promise<unknown>>();
   const restore=useRef(onRestore);restore.current=onRestore;
@@ -111,9 +87,9 @@ export function ComponentDraftSettings({ workspace, pageId, targetKey, snapshot,
   return <details className='border-t border-border-primary p-3'>
     <summary className='cursor-pointer text-sm text-text-secondary'>{t('workerRecovery.settings')}</summary>
     <div className='mt-3 flex flex-col gap-3'>
-      {files && entry && <details onToggle={event=>setFilesOpen(event.currentTarget.open)}>
+      {files && entry && <details>
         <summary className='cursor-pointer text-sm'>{t('workerRecovery.files')}</summary>
-        {filesOpen && <WorkerFiles files={files} entry={entry} onChange={onFilesChange} disabled={disabled} />}</details>}
+        <WorkerFiles files={files} entry={entry} /></details>}
       <details onToggle={e=>{setHistoryOpen(e.currentTarget.open);if (e.currentTarget.open) void loadHistory();}}>
         <summary className='cursor-pointer text-sm'>{t('workerPlatform.draftVersions')}</summary>
         {!versions.length && <p className='text-sm text-text-secondary'>{t('workerRecovery.noVersions')}</p>}

@@ -989,7 +989,7 @@ function toolLabel(event:RunEvent,t:ReturnType<typeof useTranslation>['t']) {
   return t('agentStudio.tool.'+name,{defaultValue:name || t('agentStudio.toolCall')});
 }
 
-function ToolActivity({ event, result, completed }: { event: RunEvent; result?: RunEvent; completed: boolean }) {
+function ToolActivity({ event, result, completed, compact = false }: { event: RunEvent; result?: RunEvent; completed: boolean; compact?: boolean }) {
   const { t } = useTranslation();
   const name=toolLabel(event,t);
   let resultText=result?.result ?? '';
@@ -1003,6 +1003,10 @@ function ToolActivity({ event, result, completed }: { event: RunEvent; result?: 
       resultText=JSON.stringify(parsed,null,2);
     } catch {}
   }
+
+  if (compact) return <p className='text-sm text-text-secondary' role='status'>
+    {name} · {t(failed ? 'agentStudio.toolFailed' : completed ? 'agentStudio.toolCompleted' : 'agentStudio.toolRunning')}
+  </p>;
 
   return <details className='overflow-hidden rounded-xl border border-border-primary bg-fill-content'>
     <summary className='flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 text-sm text-text-primary'>
@@ -1561,6 +1565,19 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
   </ThreadPrimitive.Root></AssistantRuntimeProvider>;
 }
 
+function builderMessage(text:string) {
+  const trimmed=text.trim();
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    try {
+      const value=JSON.parse(trimmed);
+      if (typeof value?.message!=='string') return '';
+      text=value.message;
+    } catch { return ''; }
+  }
+  if (/^\s*(?:import\s|export\s|function\s+\w+\s*\()/m.test(text)) return '';
+  return text.replace(/```[\s\S]*?(?:```|$)/g,'').trim();
+}
+
 function RunView({ workspace, run, onChange, onAnswer, onFeedback, onShare, onFork, onRetry, builderMode = false }: {
   workspace: string;
   run: Run;
@@ -1648,7 +1665,8 @@ function RunView({ workspace, run, onChange, onAnswer, onFeedback, onShare, onFo
     finally { setDeciding(false); }
   };
 
-  const answer = events.filter(e => e.type === 'delta').map(e => e.text).join('') || events.find(e => e.type === 'completed')?.text || '';
+  const rawAnswer = events.filter(e => e.type === 'delta').map(e => e.text).join('') || events.find(e => e.type === 'completed')?.text || '';
+  const answer = builderMode ? builderMessage(rawAnswer) : rawAnswer;
   const tokensUsed = events.reduce((total, event) => total + (event.type === 'usage' ? Number(event.tokens) || 0 : 0), 0);
   const toolEvents=events.flatMap((event,index) => event.type==='tool' ? [{
     event,
@@ -1658,8 +1676,8 @@ function RunView({ workspace, run, onChange, onAnswer, onFeedback, onShare, onFo
 
   return <article className='flex flex-col gap-4'>
     {!run.prompt && events.filter(e => e.type === 'user').map((event,index) => <p key={index} dir='auto' className='max-w-[85%] self-end rounded-[22px] bg-fill-theme-thick px-4 py-2.5 leading-6 text-text-on-fill whitespace-pre-wrap sm:max-w-[70%]'>{event.text}</p>)}
-    {toolEvents.map(({event,result},index) => <ToolActivity key={index} event={event} result={result} completed={Boolean(result) || run.status==='completed'} />)}
-    {tokensUsed > 0 && <p className='text-xs text-text-tertiary'>{t('agentStudio.tokens')}: {tokensUsed.toLocaleString(i18n.language)}</p>}
+    {toolEvents.map(({event,result},index) => <ToolActivity key={index} event={event} result={result} compact={builderMode} completed={Boolean(result) || run.status==='completed'} />)}
+    {!builderMode && tokensUsed > 0 && <p className='text-xs text-text-tertiary'>{t('agentStudio.tokens')}: {tokensUsed.toLocaleString(i18n.language)}</p>}
     {answer && <div className='min-w-0 text-text-primary'><MessageMarkdown text={answer} /></div>}
     {!answer && ['queued','running'].includes(run.status) && !pendingApproval && <p role='status' className='flex items-center gap-2 text-sm text-text-secondary'>
       <Loader2 className='animate-spin' size={17} aria-hidden='true' />{t('agentStudio.thinking')}
@@ -1667,10 +1685,10 @@ function RunView({ workspace, run, onChange, onAnswer, onFeedback, onShare, onFo
     {approvalItems.map(({event,decision,interactive},index) => <div key={index} className='rounded-xl border border-border-primary bg-background-primary p-3'>
       <p className='font-medium text-text-primary'>{decision ? t(decision.approved ? 'agentStudio.toolApproved' : 'agentStudio.toolRejected') : t('agentStudio.approval')}</p>
       <p className='mt-1 text-sm text-text-secondary' dir='auto'>{toolLabel(event,t)}</p>
-      <details className='mt-2'>
+      {!builderMode && <details className='mt-2'>
         <summary className='min-h-9 cursor-pointer text-sm text-text-secondary'>{t('agentStudio.toolArguments')}</summary>
         <pre dir='ltr' className='max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-fill-content p-2 text-xs text-text-primary'>{JSON.stringify(event.args,null,2)}</pre>
-      </details>
+      </details>}
       {interactive && <div className='mt-3 flex flex-wrap gap-2'>
         {event.approvalMode === 'run' && <p className='w-full text-sm text-text-secondary'>{t('agentStudio.approvalRunHelp')}</p>}
         <Button disabled={deciding} onClick={() => void decide(event,true)}>{t('agentStudio.approve')}</Button>

@@ -82,10 +82,11 @@ it('uses the shared chat to revise a block and requires preview and confirmation
   expect(screen.queryByLabelText('workerRecovery.fileContent')).toBeNull();
   fireEvent.click(screen.getByText('workerRecovery.settings'));
   fireEvent.click(screen.getByText('workerRecovery.files'));
-  fireEvent.change(await screen.findByLabelText('workerRecovery.files'),{target:{value:'style.css'}});
-  fireEvent.change(screen.getByLabelText('workerRecovery.fileContent'),{target:{value:'p { color: blue; }'}});
-  expect(screen.queryByTestId('worker-frame')).toBeNull();
-  fireEvent.click(screen.getByRole('button',{name:'workerPlatform.refreshPreview'}));
+  expect(screen.getByText('style.css')).toBeTruthy();
+  expect(screen.queryByLabelText('workerRecovery.fileContent')).toBeNull();
+  mockGeneratedPackage={...pkg,files:{...pkg.files,'style.css':'p { color: blue; }'}};
+  fireEvent.click(screen.getByRole('button',{name:'Generate in chat'}));
+  await waitFor(()=>expect(api.mock.calls.filter(call=>call[1]==='workers/previews')).toHaveLength(2));
   await screen.findByTestId('worker-frame');
   expect(api.mock.calls.filter(call => call[1]==='workers/previews')[1][3]).toMatchObject({
     package:{files:{'style.css':'p { color: blue; }'}},
@@ -229,7 +230,7 @@ it('restores and saves a versioned custom page draft', async () => {
   render(<WorkerPicker open onClose={jest.fn()} workspaceId='workspace' kind='customPage'
     targetType='page' targetId='page-id' onCreated={jest.fn()} />);
   expect(await screen.findByText('workerPlatform.draftRestored')).toBeTruthy();
-  expect(screen.getByRole('textbox', {name:'workerPlatform.reviewGeneratedCode'}).value).toBe(source);
+  expect(screen.queryByRole('textbox', {name:'workerPlatform.reviewGeneratedCode'})).toBeNull();
   fireEvent.click(screen.getByRole('button', {name:'workerPlatform.saveDraft'}));
   expect(await screen.findByText('workerPlatform.draftSaved')).toBeTruthy();
   expect(api.mock.calls[2][1]).toBe('workers/page-drafts/page-id');
@@ -352,7 +353,6 @@ it('generates a block with the connected account model in place, then publishes 
     .mockResolvedValueOnce([{ id:'default-model',isDefault:true }])
     .mockResolvedValueOnce(pkg)
     .mockResolvedValueOnce({ id:'preview-id' })
-    .mockResolvedValueOnce({ id:'preview-id-2' })
     .mockResolvedValueOnce({ id:'published-id',version:1,digest:'digest' })
     .mockResolvedValueOnce({ id:'instance-id' });
 
@@ -370,7 +370,7 @@ it('generates a block with the connected account model in place, then publishes 
   expect(api.mock.calls[2][3]).toEqual({
     model:'default-model',prompt:'A habit tracker with daily checkboxes',kind:'customBlock',placement:'block',
   });
-  expect(screen.getByRole('textbox', { name:'workerPlatform.reviewGeneratedCode' })).toBeTruthy();
+  expect(screen.queryByRole('textbox', { name:'workerPlatform.reviewGeneratedCode' })).toBeNull();
   expect(screen.getByRole('button', { name:'workerPlatform.publishAndAdd' }).disabled).toBe(true);
 
   fireEvent.click(screen.getByRole('button', { name:'workerPlatform.previewDraft' }));
@@ -382,25 +382,12 @@ it('generates a block with the connected account model in place, then publishes 
   });
   expect(screen.getByTestId('worker-frame').getAttribute('data-placement')).toBe('block');
 
-  fireEvent.change(screen.getByRole('textbox', { name:'workerPlatform.reviewGeneratedCode' }), {
-    target:{ value:'{invalid' },
-  });
-  expect(screen.getByText('workerPlatform.generatedCodeInvalid')).toBeTruthy();
-  expect(screen.getByRole('textbox', { name:'workerPlatform.reviewGeneratedCode' })).toBeTruthy();
-  fireEvent.change(screen.getByRole('textbox', { name:'workerPlatform.reviewGeneratedCode' }), {
-    target:{ value:JSON.stringify(pkg,null,2) + '\n' },
-  });
-  expect(screen.getByRole('button', { name:'workerPlatform.publishAndAdd' }).disabled).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name:'workerPlatform.refreshPreview' }));
-  await waitFor(() => expect(screen.getByRole('button', { name:'workerPlatform.publishAndAdd' }).disabled).toBe(false));
-  expect(api.mock.calls[4][1]).toBe('workers/previews');
-
   fireEvent.click(screen.getByRole('button', { name:'workerPlatform.publishAndAdd' }));
   await waitFor(() => expect(onCreated).toHaveBeenCalledWith('instance-id','Habit tracker'));
-  expect(api.mock.calls[5][1]).toBe('workers/definitions');
-  expect(api.mock.calls[5][2]).toBe('POST');
-  expect(api.mock.calls[6][1]).toBe('workers/instances');
-  expect(api.mock.calls[6][3]).toMatchObject({
+  expect(api.mock.calls[4][1]).toBe('workers/definitions');
+  expect(api.mock.calls[4][2]).toBe('POST');
+  expect(api.mock.calls[5][1]).toBe('workers/instances');
+  expect(api.mock.calls[5][3]).toMatchObject({
     workerId:'published-id',version:1,targetType:'page',targetId:'page-id',placement:'block',
   });
 });

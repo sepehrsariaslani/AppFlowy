@@ -1,5 +1,6 @@
 {
   "workerRecovery": {
+    "mainFile": "فایل اصلی",
     "ready": "پیش‌نمایش را پیش از انتشار بررسی کنید.",
     "createFields": "افزودن فیلدهای لازم",
     "createFieldsConfirm": "این فیلدها به پایگاه دادهٔ متصل افزوده شوند؟ {{names}}",

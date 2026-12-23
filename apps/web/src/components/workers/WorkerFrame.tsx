@@ -270,13 +270,13 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
     <p>{t('workerPlatform.grantNotice',{name:grant.name})}</p>
     {Object.entries(grant.databases).map(([name,access]) => <p key={name}>{name} · {workerLabel(t,'workerPlatform.' + access)} · <bdi>{grant.bindings[name]}</bdi></p>)}
     {Object.entries(grant.pages ?? {}).map(([name,access]) => <p key={name}>{name} · {workerLabel(t,'workerPlatform.' + access)} · <bdi>{grant.configuration.pages[name]}</bdi></p>)}
+    {Object.entries(grant.pageActions ?? {}).map(([name,actions])=><p key={name}>{name} ·
+      {' '}{actions.map(action=>t(action==='insert' ? 'workerPageActions.insert' : 'workerPageActions.archive')).join(' · ')}</p>)}
     {grant.users && <p>{workerLabel(t,'workerPlatform.users_' + grant.users.scope)}{grant.users.email && ' · ' + t('workerPlatform.userEmail')}</p>}
     {grant.navigationOrigins?.map(origin=><p key={origin}>{t('workerPlatform.externalOrigin')} · <bdi dir='ltr'>{origin}</bdi></p>)}
     {grant.placement === 'row' && <p>{t('workerPlatform.currentRow')} · {workerLabel(t,'workerPlatform.' + grant.rowAccess)}</p>}
     <Button type='button' size='sm' onClick={() => void approve()}>{t('workerPlatform.grantAccess')}</Button>
   </div>;
-    {Object.entries(grant.pageActions ?? {}).map(([name,actions])=><p key={name}>{name} ·
-      {' '}{actions.map(action=>t(action==='insert' ? 'workerPageActions.insert' : 'workerPageActions.archive')).join(' · ')}</p>)}
   if (!source) return <p role='status' className='text-sm text-text-secondary'>{t('workerPlatform.loading')}</p>;
   return <><iframe ref={iframe} title={asset?.name || t('workerPlatform.customBlock')} sandbox='allow-scripts'
     referrerPolicy='no-referrer' allow="camera 'none'; microphone 'none'; geolocation 'none'"

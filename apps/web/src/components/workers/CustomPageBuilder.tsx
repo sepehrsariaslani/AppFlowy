@@ -121,7 +121,6 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
   const [versions,setVersions] = useState<Version[]>([]);
   const [selectedVersion,setSelectedVersion] = useState('');
   const [versionConfirm,setVersionConfirm] = useState(false);
-  const [filesOpen,setFilesOpen] = useState(false);
   const pkg = useMemo(() => packageFrom(draft.source), [draft.source]);
   const previewReady = readyForPreview(pkg,draft);
   const activePreview = preview?.signature === signature(draft);
@@ -466,10 +465,8 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
         {!loading && !blocked && <details className='mt-3 text-sm'>
           <summary className='cursor-pointer text-text-secondary'>{t('workerRecovery.settings')}</summary>
           <div className='mt-3 flex flex-col gap-3'>
-          {pkg && <details onToggle={event=>setFilesOpen(event.currentTarget.open)}><summary className='cursor-pointer'>{t('workerRecovery.files')}</summary>
-            {filesOpen && <WorkerFiles files={pkg.files} entry={pkg.manifest.entry} disabled={disabled} onChange={files => {
-              if (!disabled) change({...draft,source:JSON.stringify({...pkg,files})});
-            }} />}
+          {pkg && <details><summary className='cursor-pointer'>{t('workerRecovery.files')}</summary>
+            <WorkerFiles files={pkg.files} entry={pkg.manifest.entry} />
           </details>}
           <details onToggle={event => {
           if (event.currentTarget.open) void loadVersions();
