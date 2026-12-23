@@ -6264,3 +6264,10 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - آزمون‌ها در `apps/web/src/application/services/js-services/http/__tests__/view-api.test.ts`، `apps/web/src/application/services/js-services/__tests__/workspace-database-catalog.test.ts`، `apps/web/src/components/app/hooks/__tests__/usePageOperations.mentionIndex.test.tsx` و پوشهٔ `apps/web/src/components/app/library/__tests__` در فایل‌های `LibraryPage.test.tsx` و `library-view-metadata.test.ts` به‌روز شدند.
 - ۸ مجموعه و ۸۲ آزمون متمرکز موفق شدند. بررسی نوع ۶ فایل کد و ESLint فایل‌های تغییرکردهٔ مشمول بررسی موفق شدند. آزمون‌های کتابخانه، مالکیت، فهرست HTTP، ساخت، پاسخ قدیمی و محدودیت درخواست هم‌زمان را پوشش می‌دهند.
 - نمایه شامل فرادادهٔ دیتابیس و نماست. دادهٔ ردیف‌ها و طرح پایگاه Cloud تغییر نکرده‌اند. پذیرش با حساب واقعی و اندازه‌گیری زمان در فضای کاری بزرگ پس از انتشار باقی است.
+
+## انتشار نمایه‌سازی سریع دیتابیس‌های وب — ۲۰۲۶-۱۲-۲۳
+
+- نسخهٔ `6ac7cd7d6` وب روی https://app.hambaft.ir منتشر شد. خروجی فعال `/srv/hambaft/web-main-6ac7cd7d6-compact` و فهرست دارایی‌ها `/root/.local/state/hambaft/web-inventories/6ac7cd7d6-compact.json` است.
+- پشتیبان تنظیمات در `/root/.local/state/hambaft/database-index-release-6ac7cd7d6-0bd5ym3Y` و نسخهٔ قبلی وب در `/srv/hambaft/web-main-9c2b43990-compact` برای بازگشت حفظ شدند. داده‌ها و سرویس‌های Cloud تغییر نکردند.
+- ساخت وب و ۸۲ آزمون متمرکز موفق شدند. تطبیق فایل‌های عمومی، از جمله فایل `NotFound-B96n2V6J.js` حاوی کد نمایه، موفق بود. سرویس‌های Cloud، جست‌وجو، PostgreSQL، Redis و Agent سالم بودند. درخواست فهرست بدون نشست با ۴۰۱ رد شد.
+- صفحهٔ ورود فارسی در Chromium آزمایشی با پاسخ ۲۰۰ و بدون خطای صفحه یا دارایی باز شد. بررسی کتابخانه و زمان نمایش دیتابیس تازه با حساب واقعی، به‌ویژه در فضای کاری بزرگ، باقی است. گام بعد اندازه‌گیری با همان حساب و بررسی دسترسی پس از تغییر مجوز است.
