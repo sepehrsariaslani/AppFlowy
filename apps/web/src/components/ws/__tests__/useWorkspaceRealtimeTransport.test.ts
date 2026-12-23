@@ -1,4 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
+import { applyUpdate, Doc, encodeStateAsUpdateV2 } from 'yjs';
 
 import { RealtimeBackpressureError } from '@/application/realtime/send-window';
 import { enqueueOutboxUpdate, startDrainObject } from '@/application/sync-outbox';
@@ -194,6 +195,30 @@ describe('useWorkspaceRealtimeTransport', () => {
     sendWebSocketMessage.mockImplementationOnce(() => { throw new RealtimeBackpressureError(); });
     expect(() => result.current.sendBestEffort({})).not.toThrow();
     expect(reconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('converts a refused legacy v2 update to the outbox format', () => {
+    let forward: ((message: messages.Message) => void) | undefined;
+    mockUseWorkspaceWebSocketLeader.mockReturnValue({ isLeader: true, isCoordinated: true });
+    subscribeProtocolMessages.mockImplementation((listener) => {
+      forward = listener;
+      return jest.fn();
+    });
+    const { unmount } = renderTransport();
+    const source = new Doc();
+    const restored = new Doc();
+
+    source.getText('text').insert(0, 'hello');
+    const message = { collabMessage: { objectId: 'doc-1', collabType: Types.Document,
+      update: { flags: 1, payload: encodeStateAsUpdateV2(source) } } } as messages.Message;
+
+    sendWebSocketMessage.mockImplementationOnce(() => { throw new RealtimeBackpressureError(); });
+    forward?.(message);
+    const record = jest.mocked(enqueueOutboxUpdate).mock.calls[0][0];
+
+    applyUpdate(restored, record.payload);
+    expect(restored.getText('text').toString()).toBe('hello');
+    source.destroy(); restored.destroy(); unmount();
   });
 
   it('uses the leader status and reconnect control path for a coordinated follower', () => {

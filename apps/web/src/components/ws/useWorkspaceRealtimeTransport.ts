@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { convertUpdateFormatV2ToV1 } from 'yjs';
+import { applyUpdateV2, Doc, encodeStateAsUpdate } from 'yjs';
 
 import { RealtimeBackpressureError } from '@/application/realtime/send-window';
 import { enqueueOutboxUpdate, startDrainObject } from '@/application/sync-outbox';
@@ -12,6 +12,18 @@ import { useBroadcastChannel, type BroadcastChannelType } from './useBroadcastCh
 import { useWorkspaceWebSocketLeader } from './useWorkspaceWebSocketLeader';
 
 const WS_READY_STATE_CONNECTING = 0;
+
+function toOutboxUpdate(payload: Uint8Array, flags: number): Uint8Array {
+  if (flags === 0) return payload;
+  const doc = new Doc({ gc: false });
+
+  try {
+    applyUpdateV2(doc, payload);
+    return encodeStateAsUpdate(doc);
+  } finally {
+    doc.destroy();
+  }
+}
 
 interface WorkspaceRealtimeTransportOptions {
   workspaceId: string;
@@ -202,7 +214,7 @@ export function useWorkspaceRealtimeTransport({
             collab.collabType! >= Types.Document && collab.collabType! <= Types.DatabaseRow &&
             update?.payload?.length && (update.flags === 0 || update.flags === 1)) {
           try {
-            const payload = update.flags === 1 ? convertUpdateFormatV2ToV1(update.payload) : update.payload;
+            const payload = toOutboxUpdate(update.payload, update.flags);
             // Legacy binary broadcasts have no durable-message marker. Put
             // refused updates in the same session-scoped, restore-gated outbox.
             void enqueueOutboxUpdate({
