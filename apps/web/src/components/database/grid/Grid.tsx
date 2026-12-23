@@ -21,7 +21,8 @@ export function Grid() {
   const grouping = useGridGrouping();
   const { rowOrders, hydrating } = grouping;
 
-  const { onRendered, isDashboardWidget } = useDatabaseContext();
+  const { onRendered, isDashboardWidget, readOnly, readOnlyPresentation } = useDatabaseContext();
+  const presentation = readOnly ? readOnlyPresentation : undefined;
   // A settled search with no match replaces the header, rows, footer and new row (WP09 §1.2).
   const searchQuery = useDatabaseSearchQuery();
   const searchFoundNothing = searchQuery !== '' && !hydrating && rowOrders !== undefined && rowOrders.length === 0;
@@ -37,6 +38,8 @@ export function Grid() {
       <GridProvider grouping={grouping}>
         <div
           data-testid='database-grid'
+          role={presentation ? 'table' : undefined}
+          aria-label={presentation?.label}
           // Rows the grid lists after filters and sorts, once every row was read;
           // large-database tests read it. While rows are read the grid shows the
           // matches found so far (data-loaded-row-count).

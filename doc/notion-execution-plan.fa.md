@@ -8701,3 +8701,32 @@ doc/{notion-execution-plan.fa.md,notion-feature-parity-roadmap.fa.md}
 ساخت کامل وب و تطبیق ورودی، فایل‌های جاوااسکریپت و CSS، قلم و ورودی‌های بخش‌های جداگانه با سایت عمومی موفق بودند. فایل شامل کتابخانه در دریافت معمولی و فشرده تطبیق داشت. ورود عمومی در Chromium بدون خطای صفحه و دریافت فایل نمایش داده شد. سلامت Cloud، MCP و Agent تأیید شد. پیش‌نمایش رابط با دادهٔ نمونه و ۷۰ آزمون مرتبط موفق بودند. آزمون کتابخانه با حساب واقعی باقی است.
 
 فقط سرویس وب بازسازی شد. سرویس‌های دیگر و داده‌ها تغییر نکردند و مهاجرتی اجرا نشد. برای بازگشت، زیر قفل انتشار مسیر وب قبلی را در تنظیمات مرحله بازگردانید و فقط سرویس وب را بازسازی کنید. پیش‌نمایش محلی Vite روی `http://127.0.0.1:8003` پاسخ داد.
+
+## اتصال کتابخانه به شبکه و فهرست اصلی — ۲۰۲۶-۱۲-۲۳
+
+نمای کتابخانه از همان `Grid` و `List` دیتابیس AppFlowy استفاده می‌کند. مؤلفه‌های سطحی موازی حذف شدند. یک سازگارکنندهٔ دادهٔ حافظه‌ای، فرادادهٔ مجاز کتابخانه را فقط برای نمایش به قالب بومی ردیف و ستون می‌رساند. زمینهٔ این نما فقط‌خواندنی است و دریافت تنظیمات یا نوشتن تغییرات نما را اجرا نمی‌کند. جزئیات همچنان از پنجره و بررسی مجوز موجود استفاده می‌کند.
+
+فایل‌های تغییرکرده و حذف‌شده:
+
+- `apps/web/src/application/database-yjs/__tests__/list-view-color-settings.test.ts`
+- `apps/web/src/application/database-yjs/context.ts`
+- `apps/web/src/application/database-yjs/list-view-settings.ts`
+- `apps/web/src/components/app/library/LibraryCatalog.tsx`
+- `apps/web/src/components/app/library/__tests__/LibraryCatalog.test.tsx`
+- `apps/web/src/components/app/library/__tests__/LibraryPage.test.tsx`
+- `apps/web/src/components/app/library/library-render-data.ts`
+- `apps/web/src/components/database/components/cell/primary/PrimaryCell.tsx`
+- `apps/web/src/components/database/components/database-row/OpenAction.tsx`
+- `apps/web/src/components/database/components/grid/grid-cell/GridRowCell.tsx`
+- `apps/web/src/components/database/components/grid/grid-column/GridHeaderColumn.tsx`
+- `apps/web/src/components/database/components/grid/grid-column/GridVirtualColumn.tsx`
+- `apps/web/src/components/database/components/grid/grid-row/GridVirtualRow.tsx`
+- `apps/web/src/components/database/components/grid/grid-surface/DatabaseGridSurface.tsx`
+- `apps/web/src/components/database/components/grid/grid-table/__tests__/GridVirtualizer.layout.test.tsx`
+- `apps/web/src/components/database/components/grid/grid-table/useGridVirtualizer.ts`
+- `apps/web/src/components/database/grid/Grid.tsx`
+- `apps/web/src/components/database/list/DatabaseListSurface.tsx`
+- `apps/web/src/components/database/list/List.tsx`
+- `apps/web/src/components/database/list/ListRow.tsx`
+
+هفت مجموعهٔ رگرسیون اولیه، ۸۹ آزمون را گذراندند. آزمون‌های نهایی تنظیم فقط‌خواندنی و چیدمان شبکه هم گذشتند. مرورگر محلی هر دو نما را با دادهٔ آزمایشی، مرتب‌سازی، بازکردن جزئیات، پیمایش، جست‌وجو، راست‌به‌چپ و حالت تیره بررسی کرد و هیچ نوشتن شبکه‌ای مشاهده نشد. بررسی نوع ۱۴ فایل منبع موفق بود. پذیرش با فضای کاری و نشست واقعی کاربر هنوز بررسی نشده است. گام بعد ساخت تمیز وب، انتشار کامیت ثبت‌شده و تطبیق فایل‌های عمومی و سلامت سرویس‌ها است. مهاجرت یا تغییر Agent لازم نیست.

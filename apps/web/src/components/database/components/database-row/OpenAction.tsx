@@ -7,13 +7,13 @@ import { useRowPeekLayout } from '@/components/database/row-peek/RowPeekLayout';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
-function OpenAction({ rowId }: { rowId: string }) {
+function OpenAction({ rowId, labelKey }: { rowId: string; labelKey?: 'grid.row.open' }) {
   const navigateToRow = useNavigateToRow();
   const context = useDatabaseContextOptional();
   const layout = useRowPeekLayout();
   const { t } = useTranslation();
   const side = layout?.canShow === true && !context?.openPageModalViewId;
-  const label = t(side ? 'grid.rowPage.openAsSidePeekPanel' : 'grid.rowPage.openAsCenterPeekPanel');
+  const label = labelKey ? t(labelKey) : t(side ? 'grid.rowPage.openAsSidePeekPanel' : 'grid.rowPage.openAsCenterPeekPanel');
 
   return (
     <Tooltip>

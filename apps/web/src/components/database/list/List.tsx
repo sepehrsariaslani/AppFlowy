@@ -84,7 +84,7 @@ function ListContent() {
   );
   const readOnly = useReadOnly();
   const {
-    activeViewId, canWrite, databaseDoc, dataSource, isDashboardWidget, isDocumentBlock,
+    activeViewId, canWrite, databaseDoc, dataSource, isDashboardWidget, isDocumentBlock, readOnlyPresentation,
     onRendered, paddingEnd, paddingStart, templateEditingRowId, variant, workspaceId,
   } = useDatabaseContext();
   const authenticated = useIsAuthenticatedOptional();
@@ -513,6 +513,7 @@ function ListContent() {
       };
       const renderSubgroupRows = (rows: Row[], sectionId: string) => {
         const projection = projectNestedSection(rows, sectionId);
+
         if (!projection || !tree) return renderRows(rows);
 
         const { byId, collapsed, hierarchy, projectedRows, scope } = projection;
@@ -678,7 +679,9 @@ function ListContent() {
   );
 
   return (
-    <div className={containerClassName} data-testid='database-list' dir={direction} ref={scrollContainerRef}>
+    <div className={containerClassName} data-testid='database-list' dir={direction} ref={scrollContainerRef}
+      role={readOnly ? (readOnlyPresentation ? 'list' : undefined) : undefined}
+      aria-label={readOnly ? readOnlyPresentation?.label : undefined}>
       <ListRowLayoutScope
         className='w-full py-2'
         showCover={showCover || listSettings.cardPreview === 'cover'}

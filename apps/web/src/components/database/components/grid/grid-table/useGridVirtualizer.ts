@@ -38,7 +38,7 @@ export function useGridVirtualizer({
   data: RenderRow[];
   frozenColumnIndex?: number;
 }) {
-  const { isDocumentBlock, isDashboardWidget, paddingStart, paddingEnd } = useDatabaseContext();
+  const { isDocumentBlock, isDashboardWidget, paddingStart, paddingEnd, readOnly, readOnlyPresentation } = useDatabaseContext();
   const {
     rowMeasure,
     rowOverscan = DEFAULT_GRID_ROW_OVERSCAN,
@@ -226,7 +226,7 @@ export function useGridVirtualizer({
       return measureElement(element, entry, instance);
     },
     paddingStart: 0,
-    paddingEnd: isDocumentBlock ? 0 : PADDING_END,
+    paddingEnd: isDocumentBlock || (readOnly && readOnlyPresentation) ? 0 : PADDING_END,
   });
 
   // Monitor scroll element changes to recalculate offset
@@ -271,10 +271,10 @@ export function useGridVirtualizer({
 
   const lastColumn = columns[columns.length - 1];
   const isLastColumnNewProperty = lastColumn?.type === GridColumnType.NewProperty;
+  const fillLastColumn = isLastColumnNewProperty || Boolean(readOnly && readOnlyPresentation && lastColumn);
   const [containerWidth, setContainerWidth] = useState(0);
 
-  // Only the New property column's fill reads the grid's width; other grids
-  // skip this forced layout. Whole pixels, so the fill never overflows the grid
+  // Only a filling column reads the grid's width. Whole pixels, so the fill never overflows the grid
   // by a fraction and a sub-pixel change re-renders nothing. The scroller has no
   // padding, border or visible scrollbar, so its bounding width is the content
   // box the observer reports and its first report matches the seed (unlike
@@ -283,7 +283,7 @@ export function useGridVirtualizer({
   useLayoutEffect(() => {
     const el = parentRef.current;
 
-    if (!el || !isLastColumnNewProperty) return;
+    if (!el || !fillLastColumn) return;
 
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0];
@@ -297,13 +297,13 @@ export function useGridVirtualizer({
     setContainerWidth(Math.floor(el.getBoundingClientRect().width));
 
     return () => observer.disconnect();
-  }, [isLastColumnNewProperty]);
+  }, [fillLastColumn]);
 
-  const effectivePaddingStart = paddingStart || PADDING_INLINE;
-  const effectivePaddingEnd = paddingEnd || PADDING_INLINE;
+  const effectivePaddingStart = readOnly && readOnlyPresentation ? 0 : paddingStart || PADDING_INLINE;
+  const effectivePaddingEnd = readOnly && readOnlyPresentation ? 0 : paddingEnd || PADDING_INLINE;
 
   const { shouldFill, fillWidth } = useMemo(() => {
-    if (!isLastColumnNewProperty || containerWidth <= 0) {
+    if (!fillLastColumn || containerWidth <= 0) {
       return { shouldFill: false, fillWidth: lastColumn?.width || 150 };
     }
 
@@ -315,7 +315,7 @@ export function useGridVirtualizer({
     }
 
     return { shouldFill: false, fillWidth: lastColumn.width };
-  }, [isLastColumnNewProperty, containerWidth, columns, effectivePaddingStart, effectivePaddingEnd, lastColumn]);
+  }, [fillLastColumn, containerWidth, columns, effectivePaddingStart, effectivePaddingEnd, lastColumn]);
 
   const getColumn = useCallback((index: number) => columns[index], [columns]);
   const lastIndex = columns.length - 1;

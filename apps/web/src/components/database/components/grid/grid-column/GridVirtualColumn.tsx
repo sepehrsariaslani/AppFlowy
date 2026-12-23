@@ -1,10 +1,9 @@
 import { VirtualItem } from '@tanstack/react-virtual';
 import { memo, useMemo } from 'react';
 
-import { FieldType, useFieldSelector, useReadOnly } from '@/application/database-yjs';
+import { FieldType, useDatabaseContext, useFieldSelector, useReadOnly } from '@/application/database-yjs';
 import { YjsDatabaseKey } from '@/application/types';
 import OpenAction from '@/components/database/components/database-row/OpenAction';
-import { DatabaseGridCellSurface } from '@/components/database/components/grid/grid-surface/DatabaseGridSurface';
 import GridCell from '@/components/database/components/grid/grid-cell/GridCell';
 import { GridColumnType, RenderColumn } from '@/components/database/components/grid/grid-column/useRenderFields';
 import { getRenderRowKey, RenderRow, RenderRowType } from '@/components/database/components/grid/grid-row';
@@ -34,6 +33,8 @@ function GridVirtualColumn({
   const rowKey = getRenderRowKey(rowData);
   const { setActiveCell } = useGridInteractionActions();
   const readOnly = useReadOnly();
+  const { readOnlyPresentation, navigateToRow } = useDatabaseContext();
+  const presentation = readOnly ? readOnlyPresentation : undefined;
   const columnData = useMemo(() => columns[column.index], [columns, column.index]);
   const { field } = useFieldSelector(columnData.fieldId || '');
   const fieldType = columnData.localSubtableField
@@ -63,7 +64,7 @@ function GridVirtualColumn({
   const isFrozenEdge = isFrozenColumn && column.index === frozenColumn.index;
 
   return (
-    <DatabaseGridCellSurface
+    <div
       data-column-id={columnData.fieldId}
       data-row-key={rowKey}
       data-parity-id={
@@ -73,7 +74,20 @@ function GridVirtualColumn({
       data-hover-row={isHoverRow || undefined}
       key={column.key}
       data-is-primary={columnData.isPrimary}
+      role={presentation && rowData.type === RenderRowType.Header ? 'columnheader' :
+        presentation && rowData.type === RenderRowType.Row ? 'cell' : undefined}
+      aria-sort={presentation?.onSortField && rowData.type === RenderRowType.Header
+        ? presentation.sort && presentation.sort.fieldId === columnData.fieldId ? presentation.sort.direction : 'none'
+        : undefined}
       onClick={(e) => {
+        if (presentation && columnData.isPrimary && rowData.type === RenderRowType.Row && rowData.rowId) {
+          if (!(e.target instanceof Element) || !e.target.closest('button, a, [role=button]')) {
+            navigateToRow?.(rowData.rowId);
+          }
+
+          return;
+        }
+
         if (readOnly || columnData.localSubtableField) return;
         if (disableRelationRollupEdit) return;
         if (
@@ -91,6 +105,8 @@ function GridVirtualColumn({
         }
       }}
       className={cn(
+        'grid-row-cell relative min-h-fit',
+        presentation?.renderRowActions && columnData.isPrimary && rowData.type === RenderRowType.Row && 'pe-24',
         isFrozenColumn && 'bg-background-primary data-[hover-row=true]:bg-fill-content-hover',
         readOnly ||
           [FieldType.CreatedTime, FieldType.LastEditedTime].includes(fieldType as FieldType) ||
@@ -123,7 +139,13 @@ function GridVirtualColumn({
         onResizeColumnStart={onResizeColumnStart}
       />
 
-      {showActions && (
+      {presentation?.renderRowActions && columnData.isPrimary && rowData.type === RenderRowType.Row && rowData.rowId ? (
+        <div className='absolute end-2 top-1/2 z-10 flex -translate-y-1/2 items-center gap-1'
+          onClick={(event) => event.stopPropagation()}>
+          {presentation.renderRowActions(rowData.rowId)}
+          <OpenAction rowId={rowData.rowId} labelKey='grid.row.open' />
+        </div>
+      ) : showActions && (
         <div className={'absolute right-2 top-1/2 z-10 min-w-0 -translate-y-1/2'}>
           <OpenAction rowId={rowData.rowId!} />
         </div>
@@ -135,7 +157,7 @@ function GridVirtualColumn({
           }
         />
       )}
-    </DatabaseGridCellSurface>
+    </div>
   );
 }
 

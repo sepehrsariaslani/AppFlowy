@@ -9,8 +9,7 @@ import { Cell, CellValue } from '@/components/database/components/cell';
 import { PrimaryCell } from '@/components/database/components/cell/primary';
 import { useGridInteractionActions, useIsGridCellActive } from '@/components/database/grid/useGridContext';
 import { isFieldEditingDisabled } from '@/components/database/utils/field-editing';
-
-import { DatabaseGridValueSurface } from '@/components/database/components/grid/grid-surface/DatabaseGridSurface';
+import { cn } from '@/lib/utils';
 
 import { GridSubItemLeading } from './GridSubItemLeading';
 
@@ -35,10 +34,10 @@ function LocalSubtableGridRowCell({ rowId, rowKey, fieldId }: GridCellProps) {
   if (!localField) return null;
 
   return (
-    <DatabaseGridValueSurface
+    <div
       data-testid={`grid-cell-${rowId}-${fieldId}`}
       aria-label={localField.name}
-      className='py-2'
+      className='grid-cell flex h-full w-full items-start overflow-hidden px-2 py-2 text-sm'
       onClick={(event) => {
         if (!localSubtable?.canWrite) return;
         event.stopPropagation();
@@ -47,7 +46,7 @@ function LocalSubtableGridRowCell({ rowId, rowKey, fieldId }: GridCellProps) {
     >
       <Cell cell={cell} fieldId={fieldId} rowId={rowId} readOnly={!localSubtable?.canWrite}
         editing={active} setEditing={setEditing} wrap />
-    </DatabaseGridValueSurface>
+    </div>
   );
 }
 
@@ -161,26 +160,26 @@ function RegularGridRowCell({ rowId, rowKey, fieldId }: GridCellProps) {
   // indicator (handled inside PrimaryCell).
   if (!isRowLoaded && !isPrimary) {
     return (
-      <DatabaseGridValueSurface
+      <div
         ref={ref}
         data-testid={`grid-cell-${rowId}-${fieldId}`}
-        className={paddingVertical}
+        className={cn('grid-cell flex h-full w-full items-start overflow-hidden px-2 text-sm', paddingVertical)}
       />
     );
   }
 
   return (
-    <DatabaseGridValueSurface
+    <div
       ref={ref}
       data-testid={`grid-cell-${rowId}-${fieldId}`}
-      className={paddingVertical}
+      className={cn('grid-cell flex h-full w-full items-start overflow-hidden px-2 text-sm', paddingVertical)}
     >
       {isPrimary && subItem && <GridSubItemLeading rowId={rowId} {...subItem} onToggle={toggleSubItem} />}
       {/* Only Rollup and Formula cells run the rollup and formula hooks (W17). */}
       <CellValue rowId={rowId} fieldId={fieldId} fieldType={fieldType as FieldType}>
         {renderCell}
       </CellValue>
-    </DatabaseGridValueSurface>
+    </div>
   );
 }
 

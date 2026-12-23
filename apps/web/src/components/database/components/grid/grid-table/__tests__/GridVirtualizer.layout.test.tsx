@@ -7,6 +7,10 @@ jest.mock('@/application/database-yjs', () => ({
   PADDING_END: 100,
   useDatabaseContext: () => mockDatabaseContext,
 }));
+jest.mock('@/application/database-yjs/grid-column-freeze', () => ({
+  getFrozenColumnIndex: () => -1,
+  useFrozenGridColumnId: () => undefined,
+}));
 jest.mock('@/components/database/grid/useGridContext', () => ({
   useGridContext: () => mockGridContext,
 }));

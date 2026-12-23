@@ -19,7 +19,8 @@ export function PrimaryCell(props: CellProps<CellType>) {
   const { rowId, readOnly } = props;
   const ref = useRef<HTMLDivElement>(null);
   const meta = useRowMetaSelector(rowId);
-  const navigateToRow = useDatabaseContext().navigateToRow;
+  const { navigateToRow, readOnlyPresentation } = useDatabaseContext();
+  const renderRowIcon = readOnly ? readOnlyPresentation?.renderRowIcon : undefined;
   const isRowLoaded = useIsRowLoaded(rowId);
 
   const hasDocument = meta?.isEmptyDocument === false;
@@ -47,7 +48,7 @@ export function PrimaryCell(props: CellProps<CellType>) {
       }}
       className={'primary-cell  relative flex w-full items-start gap-2'}
     >
-      <CustomIconPopover
+      {renderRowIcon ? renderRowIcon(rowId) : <CustomIconPopover
         defaultActiveTab={'emoji'}
         tabs={['emoji']}
         onSelectIcon={(icon) => {
@@ -72,7 +73,7 @@ export function PrimaryCell(props: CellProps<CellType>) {
             )}
           </Button>
         ) : null}
-      </CustomIconPopover>
+      </CustomIconPopover>}
 
       {/* At least one `text-sm` line (20px) tall, whether the row is loading
           (a 14px spinner), loaded, or titled with nothing: a one-line row keeps

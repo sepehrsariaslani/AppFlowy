@@ -14,7 +14,6 @@ import {
   useGridDragContext,
 } from '@/components/database/components/grid/drag-and-drop/GridDragContext';
 import { RenderColumn } from '@/components/database/components/grid/grid-column';
-import { DatabaseGridRowSurface } from '@/components/database/components/grid/grid-surface/DatabaseGridSurface';
 import GridVirtualColumn from '@/components/database/components/grid/grid-column/GridVirtualColumn';
 import { GridRowProvider } from '@/components/database/components/grid/grid-row/GridRowContext';
 import { useGridRowDraggable } from '@/components/database/components/grid/grid-row/useGridRowDraggable';
@@ -60,7 +59,7 @@ function GridVirtualRow({
   const { isGrouped } = useGridContext();
   const subItemDisplay = useContext(GridSubItemDisplayContext);
   // Flattening is visual only: it must not unlock an otherwise disabled row reorder.
-  const { isDashboardWidget, rowIdScope } = useDatabaseContext();
+  const { isDashboardWidget, rowIdScope, readOnlyPresentation } = useDatabaseContext();
   const disableReorder = isGrouped || rowData.subItem !== undefined || Boolean(subItemDisplay?.flat) || Boolean(rowIdScope);
   const { setHoverRowKey } = useGridInteractionActions();
   const hasActiveCell = useIsGridRowActive(rowKey);
@@ -197,7 +196,7 @@ function GridVirtualRow({
         className={cn('relative flex')}
       >
         <div className='flex shrink-0 items-center' style={{ width: `${before}px` }}>
-          {isRegularRow && !isDashboardWidget && !rowIdScope && before >= 24 && <GridRowCheckbox rowId={rowId} />}
+          {isRegularRow && !isDashboardWidget && !rowIdScope && !readOnlyPresentation && before >= 24 && <GridRowCheckbox rowId={rowId} />}
           {isRegularRow && !readOnly && (
             <HoverControls
               compact={before - (!isDashboardWidget && before >= 24 ? 24 : 0) < HOVER_CONTROLS_WIDTH}
@@ -211,8 +210,9 @@ function GridVirtualRow({
             />
           )}
         </div>
-        <DatabaseGridRowSurface
+        <div
           data-testid={`grid-row-${rowId}`}
+          role={readOnly && readOnlyPresentation && (isRegularRow || rowType === RenderRowType.Header) ? 'row' : undefined}
           data-row-key={rowKey}
           data-parity-id={
             rowType === RenderRowType.Header
@@ -221,13 +221,16 @@ function GridVirtualRow({
               ? 'dash-widget-grid-row'
               : undefined
           }
-          className={cn(state.type === GridDragState.DRAGGING && 'opacity-40')}
+          className={cn(
+            'grid-table-row-content relative flex min-h-[36px]',
+            state.type === GridDragState.DRAGGING && 'opacity-40'
+          )}
         >
           {children}
           {state.type === GridDragState.IS_OVER && isRegularRow && state.closestEdge && (
             <DropRowIndicator edge={state.closestEdge} />
           )}
-        </DatabaseGridRowSurface>
+        </div>
 
         <div style={{ width: `${after}px` }} />
       </div>

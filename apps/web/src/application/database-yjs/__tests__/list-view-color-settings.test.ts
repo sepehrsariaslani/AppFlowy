@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 
 import { DatabaseContext, type DatabaseContextState } from '@/application/database-yjs/context';
-import { useListViewSettings, useUpdateListViewSettings } from '@/application/database-yjs/list-view-settings';
+import { DEFAULT_LIST_VIEW_SETTINGS, useListViewSettings, useUpdateListViewSettings } from '@/application/database-yjs/list-view-settings';
 import type { View, ViewExtra } from '@/application/types';
 
 jest.mock('@/application/session/token', () => ({
@@ -73,5 +73,23 @@ it('does not apply an unchecked marker tied to a different List color field', as
 
   await waitFor(() => expect(result.current.colorFieldId).toBe('priority'));
   expect(result.current.colorUnchecked).toBeUndefined();
+  expect(updatePage).not.toHaveBeenCalled();
+});
+
+it('uses local presentation settings only in read-only views without loading or saving metadata', async () => {
+  const loadViewMeta = jest.fn();
+  const updatePage = jest.fn();
+  const listSettings = { ...DEFAULT_LIST_VIEW_SETTINGS, cardPreview: 'none' as const, settingsEditable: false };
+  const context = {
+    activeViewId: 'local-view', databasePageId: 'local-view', databaseDoc: null, rowMap: null,
+    workspaceId: 'local', readOnly: true, canWrite: false, loadViewMeta, updatePage,
+    readOnlyPresentation: { label: 'Library', listSettings },
+  } as unknown as DatabaseContextState;
+  const wrapper = ({ children }: { children: ReactNode }) =>
+    createElement(DatabaseContext.Provider, { value: context }, children);
+  const { result } = renderHook(() => ({ settings: useListViewSettings(), update: useUpdateListViewSettings() }), { wrapper });
+  expect(result.current.settings).toBe(listSettings);
+  await expect(result.current.update({ rowDensity: 'comfortable' })).rejects.toThrow();
+  expect(loadViewMeta).not.toHaveBeenCalled();
   expect(updatePage).not.toHaveBeenCalled();
 });

@@ -142,14 +142,16 @@ function checkedExtra(view: View | null, viewId: string, workspaceId: string): V
   if (view.extra !== null && view.extra !== undefined && !isRecord(view.extra)) {
     throw new Error('Invalid view metadata');
   }
-  const extra: ViewExtra = view.extra ?? {};
+  const extra = (view.extra ?? {}) as ViewExtra;
+
   if (EXTRA_KEY in extra && !isRecord(extra[EXTRA_KEY])) throw new Error('Invalid List metadata');
   return extra;
 }
 
 /** Read the same `View.extra` settings written by Flutter Desktop. */
 export function useListViewSettings(): ListViewSettings {
-  const { activeViewId, databasePageId, dataSource, eventEmitter, loadViewMeta, workspaceId } = useDatabaseContext();
+  const { activeViewId, databasePageId, dataSource, eventEmitter, loadViewMeta, readOnly, readOnlyPresentation, workspaceId } = useDatabaseContext();
+  const presentation = readOnly ? readOnlyPresentation?.listSettings : undefined;
   const viewId = activeViewId || databasePageId;
   const session = captureTokenSession();
   const key = JSON.stringify([session.generation, session.userId, workspaceId, viewId, dataSource?.id ?? 'live']);
@@ -157,6 +159,8 @@ export function useListViewSettings(): ListViewSettings {
   const settings = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
 
   useEffect(() => {
+    if (presentation) return;
+
     const invalidate = () => store.invalidate();
     const onViewChanged = (view?: View) => {
       if (!view || view.view_id === viewId) invalidate();
@@ -178,10 +182,11 @@ export function useListViewSettings(): ListViewSettings {
       unsubscribeExpired();
       unsubscribeRefresh();
     };
-  }, [eventEmitter, store, viewId]);
+  }, [eventEmitter, presentation, store, viewId]);
 
   useEffect(() => {
-    if (store.isLoaded || store.getLoad() || !loadViewMeta || !viewId || dataSource?.type === 'history') return;
+    if (presentation || store.isLoaded || store.getLoad() || !loadViewMeta || !viewId || dataSource?.type === 'history') return;
+
     const witness = captureTokenSession();
     const revision = store.getRevision();
     const loading = loadViewMeta(viewId, undefined, { authoritative: true })
@@ -197,10 +202,11 @@ export function useListViewSettings(): ListViewSettings {
         if (store.getRevision() === revision && isTokenSessionCurrent(witness)) store.set({ ...UNAVAILABLE_LIST_VIEW_SETTINGS });
       });
     store.setLoad(loading);
-  }, [dataSource?.type, loadViewMeta, settings, store, viewId, workspaceId]);
+  }, [dataSource?.type, loadViewMeta, presentation, settings, store, viewId, workspaceId]);
 
   useEffect(() => {
-    if (!loadViewMeta || !viewId || dataSource?.type === 'history' || typeof window === 'undefined') return;
+    if (presentation || !loadViewMeta || !viewId || dataSource?.type === 'history' || typeof window === 'undefined') return;
+
 
     const refresh = () => {
       if (document.visibilityState === 'hidden' || store.getLoad() || refreshQueues.has(key)) return;
@@ -233,9 +239,9 @@ export function useListViewSettings(): ListViewSettings {
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [dataSource?.type, key, loadViewMeta, store, viewId, workspaceId]);
+  }, [dataSource?.type, key, loadViewMeta, presentation, store, viewId, workspaceId]);
 
-  return dataSource?.type === 'history' ? HISTORICAL_LIST_VIEW_SETTINGS : settings;
+  return presentation ?? (dataSource?.type === 'history' ? HISTORICAL_LIST_VIEW_SETTINGS : settings);
 }
 
 /**

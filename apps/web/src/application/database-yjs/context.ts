@@ -4,6 +4,7 @@ import type { CreateDatabaseViewPayload, CreateDatabaseViewResponse } from '@/ap
 
 import { AxiosInstance } from 'axios';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import type { ReactNode } from 'react';
 
 import type { DashboardExtraFilter } from '@/application/database-yjs/dashboard.type';
 import { retainDatabaseHistoryRow } from '@/application/database-yjs/history-row-store';
@@ -40,6 +41,7 @@ import {
   YDatabaseView,
 } from '@/application/types';
 import { DefaultTimeSetting, MetadataKey } from '@/application/user-metadata';
+import type { ListViewSettings } from '@/application/database-yjs/list-view-settings';
 import { useCurrentUser } from '@/components/main/app.hooks';
 import { useWeekStart } from '@/i18n/useWeekStart';
 
@@ -79,6 +81,15 @@ export interface RelatedSubtableRowActions {
 
 export interface DatabaseContextState {
   readOnly: boolean;
+  /** Optional presentation controls for a local, read-only projection of external records. */
+  readOnlyPresentation?: {
+    label: string;
+    renderRowIcon?: (rowId: string) => ReactNode;
+    renderRowActions?: (rowId: string) => ReactNode;
+    onSortField?: (fieldId: string) => void;
+    sort?: { fieldId: string; direction: 'ascending' | 'descending' };
+    listSettings?: ListViewSettings;
+  };
   /** Immutable historical sessions must never fall back to live caches or services. */
   dataSource?: { type: 'history'; id: string };
   /**

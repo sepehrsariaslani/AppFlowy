@@ -30,7 +30,6 @@ import { GalleryPreview } from '@/components/database/gallery/GalleryPreview';
 import { cn } from '@/lib/utils';
 import { isFlagEmoji } from '@/utils/emoji';
 
-import { DatabaseListContentSurface, DatabaseListRowSurface } from './DatabaseListSurface';
 import { LIST_ROW_ACTIONS_WIDTH, LIST_ROW_HEIGHT, LIST_ROW_NARROW_HEIGHT } from './list.constants';
 import {
   getListLeadingFieldMinWidth,
@@ -170,6 +169,8 @@ function ListEditablePropertyCell({ field, leading, rowId, existingRelationTarge
 
 function ListPrimaryField({ field, rowId }: { field: Column; rowId: string }) {
   const { t } = useTranslation();
+  const { readOnly, readOnlyPresentation } = useDatabaseContext();
+  const renderRowIcon = readOnly ? readOnlyPresentation?.renderRowIcon : undefined;
   const cell = useCellSelector({ fieldId: field.fieldId, rowId });
   const meta = useRowMetaSelector(rowId);
   const commentCount = useRowCommentCount(rowId);
@@ -197,7 +198,7 @@ function ListPrimaryField({ field, rowId }: { field: Column; rowId: string }) {
           <GalleryPreview fitImage={false} meta={meta} preview={GalleryCardPreview.PageCover} rowId={rowId} />
         </div>
       ) : null}
-      {indicator === 'icon' ? (
+      {renderRowIcon ? renderRowIcon(rowId) : indicator === 'icon' ? (
         <span
           aria-hidden='true'
           className={cn(
@@ -285,7 +286,7 @@ function ListRowContent({
   const dragHandleRef = useRef<HTMLDivElement | null>(null);
   const readOnly = useReadOnly();
   const hasSorts = useListHasSorts();
-  const { bindRowSync, navigateToRow } = useDatabaseContext();
+  const { bindRowSync, navigateToRow, readOnlyPresentation } = useDatabaseContext();
   const layout = useListRowLayout();
   const narrow = layout === 'narrow';
   const comfortable = rowDensity === 'comfortable';
@@ -324,10 +325,14 @@ function ListRowContent({
 
   return (
     <>
-      <DatabaseListRowSurface
-        tinted={Boolean(rowTint)}
-        dragging={dnd.dragging}
+      <div
+        className={cn(
+          'group/list-row relative flex w-full min-w-0 items-center',
+          rowTint && 'rounded-300',
+          dnd.dragging && 'opacity-40'
+        )}
         data-layout={layout}
+        role={readOnly && readOnlyPresentation ? 'listitem' : undefined}
         data-row-id={rowId}
         data-testid={`list-row-${rowId}`}
         onClick={handleOpenRow}
@@ -369,9 +374,13 @@ function ListRowContent({
           title row (36px wide, 62px narrow with properties). The hover fill
           follows the whole row, gutter included, like desktop's MouseRegion.
         */}
-        <DatabaseListContentSurface
-          stacked={showPreview || narrow}
-          comfortable={comfortable}
+        <div
+          className={cn(
+            'flex min-w-0 flex-1 cursor-pointer overflow-hidden rounded-300 p-2',
+            'group-focus-within/list-row:bg-fill-content-hover group-hover/list-row:bg-fill-content-hover',
+            showPreview || narrow ? 'flex-col items-stretch' : 'items-center',
+            comfortable && 'py-3'
+          )}
           data-testid={`list-row-content-${rowId}`}
         >
           {/* Wide: intrinsic width (desktop's non-flex title row); narrow: a full line. */}
@@ -427,10 +436,15 @@ function ListRowContent({
             </div>
           ) : null}
           {showPreview ? <ListRowPreview mode={previewMode} rowId={rowId} /> : null}
-        </DatabaseListContentSurface>
+        </div>
 
+        {readOnly && readOnlyPresentation?.renderRowActions && (
+          <div className='relative z-20 shrink-0' onClick={(event) => event.stopPropagation()}>
+            {readOnlyPresentation.renderRowActions(rowId)}
+          </div>
+        )}
         {dnd.closestEdge ? <DropRowIndicator edge={dnd.closestEdge} /> : null}
-      </DatabaseListRowSurface>
+      </div>
       {dnd.clearSortsDialog}
     </>
   );

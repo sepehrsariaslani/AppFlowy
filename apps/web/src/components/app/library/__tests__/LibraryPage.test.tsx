@@ -25,6 +25,10 @@ jest.mock('@/components/app/app.hooks', () => ({
 jest.mock('@/components/_shared/view-icon/PageIcon', () => () => null);
 jest.mock('@/components/database/components/field/FieldTypeIcon', () => ({ FieldTypeIcon: () => null }));
 jest.mock('../DatabaseDetails', () => ({ DatabaseDetails: () => null }));
+jest.mock('../LibraryCatalog', () => ({
+  LibraryCatalog: ({ items, onOpen }: { items: { viewId: string; view: { name: string } }[]; onOpen: (id: string) => void }) =>
+    items.map((item) => <button key={item.viewId} onClick={() => onOpen(item.viewId)}>{item.view.name}</button>),
+}));
 
 beforeEach(() => {
   jest.clearAllMocks();
