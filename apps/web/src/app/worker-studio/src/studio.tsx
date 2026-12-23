@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { ChatGPTModelSelector, type ChatGPTSelectorStatus } from '../../../components/app/agents/ChatGPTModelSelector';
 import { browserKind, capabilitySource, editProject, projectCapabilityPackage, projectFiles, projectManifest, projectStarter,
-  validCapabilityKey, validProjectFile, validToolDraft, validManagedDraft, type ProjectCapability, type ProjectPublication, type ProjectResult, type PublishedCapability } from './project-editor';
+  validCapabilityKey, validToolDraft, validManagedDraft, type ProjectCapability, type ProjectPublication, type ProjectResult, type PublishedCapability } from './project-editor';
 import { ProjectCapabilitySettings } from './project-capability-settings';
 import { ManagedOperations } from './managed-operations';
 import { MemberAccess } from './member-access';
@@ -175,14 +175,9 @@ export function Studio({ init }: { init: StudioInit }) {
   const [renamingCapability,setRenamingCapability] = useState(false);
   const [renameKey,setRenameKey] = useState('');
   const [newKind,setNewKind] = useState('tool');
-  const [file,setFile] = useState('');
-  const [newFile,setNewFile] = useState('');
   const [addingCapability,setAddingCapability] = useState(false);
-  const [addingFile,setAddingFile] = useState(false);
-  const [advanced,setAdvanced] = useState(false);
   const [invalidProjectEdit,setInvalidProjectEdit] = useState(false);
   const [capabilitySettings,setCapabilitySettings] = useState(true);
-  const [showCode,setShowCode] = useState(false);
   const projectOperation = useRef<{ signature:string; key:string } | undefined>(undefined);
   const workerRestoreOperation = useRef<{ signature:string; key:string } | undefined>(undefined);
   const [selected,setSelected] = useState('');
@@ -287,8 +282,6 @@ export function Studio({ init }: { init: StudioInit }) {
   const publishedKey=Object.entries(capabilityRenames).find(([,key])=>key===activeKey)?.[0] ??
     (Object.hasOwn(projectCaps,activeKey) ? activeKey : undefined);
   const files = useMemo(() => projectMode ? projectFiles(source) : {},[source,projectMode]);
-  const activeFile = Object.hasOwn(files,file) ? file
-    : project?.capabilities[activeKey]?.entry ?? Object.keys(files)[0] ?? '';
   const manifest = useMemo((): BrowserManifest | undefined => {
     if (projectMode) return project?.capabilities[activeKey];
     try {
@@ -394,7 +387,7 @@ export function Studio({ init }: { init: StudioInit }) {
         ? {databases:{source:'write'},sync:{binding:'source',mode:'incremental'}} : {}),
         ...(newKind==='webhook' ? {webhook:{ratePerMinute:60,retrySafe:false}} : {}) };
       p.files[entry] = capabilitySource(newKind);
-    })) { setCapability(key); setFile(''); setNewCapability(''); setAddingCapability(false); }
+    })) { setCapability(key); setNewCapability(''); setAddingCapability(false); }
   };
   const renameCapability = () => {
     const key=renameKey.trim();
@@ -411,7 +404,7 @@ export function Studio({ init }: { init: StudioInit }) {
       if (key===publishedKey) delete next[publishedKey]; else next[publishedKey]=key;
       return next;
     });
-    setCapability(key);setFile('');setRenameKey('');setRenamingCapability(false);
+    setCapability(key);setRenameKey('');setRenamingCapability(false);
   };
   const retireCapability=()=>{
     if (!publishedKey || !project || secretAccessDirty && !window.confirm(pl('memberDiscard')) ||
@@ -420,7 +413,7 @@ export function Studio({ init }: { init: StudioInit }) {
     retiredDrafts.current[publishedKey]={key:activeKey,capability:project.capabilities[activeKey]};
     setRetireCapabilities(previous=>[...previous,publishedKey]);
     setCapabilityRenames(previous=>{const next={...previous};delete next[publishedKey];return next;});
-    setCapability('');setFile('');setRenamingCapability(false);setRenameKey('');
+    setCapability('');setRenamingCapability(false);setRenameKey('');
   };
   const undoRetirement=(key:string)=>{
     const draft=retiredDrafts.current[key] ?? {key,capability:projectManifest(baseline.source)?.capabilities[key]};
@@ -445,13 +438,8 @@ export function Studio({ init }: { init: StudioInit }) {
       p.manifest.capabilities[key]=capability;
       for (const [file,content] of Object.entries(saved.files)) if (!Object.hasOwn(p.files,file)) p.files[file]=content;
     })) return;
-    setReactivateCapabilities(previous=>[...previous,key]);setCapability(key);setFile('');
+    setReactivateCapabilities(previous=>[...previous,key]);setCapability(key);
   });
-  const addFile = () => {
-    const name = newFile.trim();
-    if (!validProjectFile(name) || Object.hasOwn(files,name)) { setInvalidProjectEdit(true); return; }
-    if (changeProject(p => { p.files[name] = ''; })) { setFile(name); setNewFile(''); setAddingFile(false); }
-  };
   const placements = manifest && placementKinds[manifest.kind]
     ? manifest.placements ?? [placementKinds[manifest.kind]] : [];
   const activePlacement = placements.includes(placement) ? placement : placements[0];
@@ -533,7 +521,7 @@ export function Studio({ init }: { init: StudioInit }) {
     setRetiredPublished(result.retiredCapabilities ?? {});
     setCapabilityRenames({});setRetireCapabilities([]);setReactivateCapabilities([]);retiredDrafts.current={};setRenamingCapability(false);setRenameKey('');
     setCapability(key); setSource(next); setBaseline({ source:next,prompt });
-    setFile(''); setInvalidProjectEdit(false);
+    setInvalidProjectEdit(false);
     setOutput(''); setAuthUrl(''); projectOperation.current = undefined;
   };
   const loadProject = async (id:string, preferredWorker?:string) => {
@@ -546,11 +534,11 @@ export function Studio({ init }: { init: StudioInit }) {
     setProjectMode(true); setProjectId(''); setProjectVersion(0); setProjectCaps({}); setCapability('tool');
     setRetiredPublished({});setCapabilityRenames({});setRetireCapabilities([]);setReactivateCapabilities([]);retiredDrafts.current={};setRenamingCapability(false);setRenameKey('');
     setSelected(''); setVersion(0); setSource(next); setBaseline({ source:next,prompt });
-    setFile(''); setInvalidProjectEdit(false); setAdvanced(false);
+    setInvalidProjectEdit(false);
     setOutput(''); projectOperation.current = undefined;
   };
   const loadDefinition = async (id: string) => {
-    setOutput(''); setAuthUrl(''); setAdvanced(false); setShowCode(false); setCapabilitySettings(true);
+    setOutput(''); setAuthUrl(''); setCapabilitySettings(true);
     if (id === 'newProject') { newProject(); return; }
     if (id.startsWith('project:')) { await loadProject(id.slice(8)); return; }
     if (!id) {
@@ -791,7 +779,7 @@ export function Studio({ init }: { init: StudioInit }) {
           <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')}
             label={pl('capability')} value={activeKey} onChange={v => {
               if (secretAccessDirty && !window.confirm(pl('memberDiscard'))) return;
-              setCapability(v ?? ''); setFile(''); setCapabilitySettings(true);setRenamingCapability(false);setRenameKey('');
+              setCapability(v ?? ''); setCapabilitySettings(true);setRenamingCapability(false);setRenameKey('');
             }}
             options={Object.keys(project?.capabilities ?? {}).map(key => ({ value:key,label:key }))} />
           {project?.capabilities[activeKey] && <>
@@ -810,12 +798,6 @@ export function Studio({ init }: { init: StudioInit }) {
                   });
                   setCapabilitySettings(false);
                 }
-              }} />
-            <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')}
-              label={pl('entryFile')} value={project.capabilities[activeKey].entry}
-              options={Object.keys(files).filter(f => !f.endsWith('.css')).map(f => ({value:f,label:f}))}
-              onChange={v => {
-                if (v && changeProject(p => { p.manifest.capabilities[activeKey].entry = v; })) setFile(v);
               }} />
             <Button variant='secondary' label={capabilitySettings ? pl('hideSettings') : pl('showSettings')}
               onClick={() => setCapabilitySettings(value => !value)} />
@@ -837,7 +819,7 @@ export function Studio({ init }: { init: StudioInit }) {
               <Button variant='secondary' label={pl('removeCapability')} onClick={() => {
                 if (window.confirm(pl('removeNotice')) && changeProject(p => { delete p.manifest.capabilities[activeKey]; })) {
                   setReactivateCapabilities(previous=>previous.filter(key=>key!==activeKey));
-                  setCapability(''); setFile('');
+                  setCapability('');
                 }
               }} />}
           </>}
@@ -869,41 +851,11 @@ export function Studio({ init }: { init: StudioInit }) {
             setKind(v); setSource(pretty({...next,manifest:{...next.manifest,name:manifest?.name ?? ''}}));
           }
         }} />}
-        {!projectMode && standalone && !advanced && <ProjectCapabilitySettings value={standalone.manifest}
+        {!projectMode && standalone && <ProjectCapabilitySettings value={standalone.manifest}
           l={pl} platform={l} onChange={value=>{
             setSource(pretty({...standalone,manifest:value}));
           }} />}
-        {advanced || (projectMode ? !project : !standalone) ? <div className='worker-source'>
-          <TextArea label={l('package')} value={source} onChange={setSource} rows={16} />
-        </div> : <>
-          {showCode && (projectMode && project ? <>
-            <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')}
-              label={pl('sourceFile')} value={activeFile} onChange={v => setFile(v ?? '')}
-              options={Object.keys(files).map(f => ({value:f,label:f}))} />
-            <div className='worker-source'><TextArea label={pl('sourceCode')} value={files[activeFile] ?? ''} rows={16}
-              onChange={value => changeProject(p => { p.files[activeFile] = value; })} /></div>
-            {addingFile ? <VStack gap={2}>
-              <TextInput label={pl('newFile')} value={newFile} onChange={setNewFile} />
-              <HStack gap={2}><Button label={pl('addFile')} isDisabled={!newFile.trim()} onClick={addFile} />
-                <Button label={l('cancel')} variant='secondary' onClick={() => { setAddingFile(false); setInvalidProjectEdit(false); }} />
-              </HStack>
-            </VStack> : <Button label={pl('addFile')} variant='secondary' onClick={() => setAddingFile(true)} />}
-          </> : standalone && <>
-            <Selector placeholder={l('select')} emptyText={l('noResources')} emptySearchText={l('noResources')}
-              label={pl('sourceFile')} value={Object.hasOwn(standalone.files,file) ? file : standalone.manifest.entry}
-              onChange={v=>setFile(v ?? '')} options={Object.keys(standalone.files).map(f=>({value:f,label:f}))} />
-            <div className='worker-source'><TextArea label={pl('sourceCode')} rows={16}
-              value={standalone.files[Object.hasOwn(standalone.files,file) ? file : standalone.manifest.entry] ?? ''}
-              onChange={value=>{
-                const key=Object.hasOwn(standalone.files,file) ? file : standalone.manifest.entry;
-                setSource(pretty({...standalone,files:{...standalone.files,[key]:value}}));
-              }} /></div>
-          </>)}
-        </>}
-        {(project || standalone) && !advanced && <Button variant='secondary'
-          label={showCode ? pl('hideSource') : pl('sourceCode')} onClick={()=>setShowCode(value=>!value)} />}
-        <Button variant='secondary' label={advanced ? pl('visualEditor') : pl('advancedEditor')}
-          onClick={() => {setAdvanced(value => !value); setShowCode(false);}} />
+        {(projectMode ? !project : !standalone) && <Banner title={pl('invalidEdit')} status='error' />}
         <HStack gap={2}>
           {!init.workspaceSettings && <Button label={l('publish')} variant='primary' isLoading={busy}
             isDisabled={!toolDraftsValid} onClick={() => void publish()} />}
