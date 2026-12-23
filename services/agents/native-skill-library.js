@@ -84,12 +84,24 @@ export function makeNativeSkillLibrary({pool,auth,dependencies={}}) {
     await client.query(`UPDATE hambaft_agents.native_skill_libraries SET database_id=$3,view_id=$4,fields=$5,state=$6
       WHERE workspace_id=$1 AND owner_id=$2`,[p.workspace,p.user,b.database_id,b.view_id,b.fields,b.state]);
   }
+  async function privateSharing(p,id,token,email) {
+    const details=await auth.cloud('/api/sharing/workspace/'+p.workspace+'/access-details/v2?'+
+      new URLSearchParams({type:'page',page_id:id}),token);
+    if (!(details?.view_id===id || details?.target?.page_id===id) ||
+        !Array.isArray(details.shared_with) || details.shared_with.some(person=>
+          typeof person.email!=='string' || person.email.toLowerCase()!==String(email).toLowerCase()) ||
+        !Array.isArray(details.groups) || details.groups.length) fail('skill_library_private',403);
+  }
   async function privateSpace(p,space,token) {
     const view=await auth.cloud(base(p)+'/folder?'+new URLSearchParams({root_view_id:space,depth:'1'}),token);
     const info=await auth.cloud(base(p)+'/spaces/'+space+'/permission',token);
     if (view?.view_id!==space || view.is_space!==true || view.parent_view_id!==p.workspace ||
-        view.is_locked || info?.space_id!==space || info.permission?.visibility!=='private' ||
-        info.explicit_member_count!==1) fail('skill_library_private',403);
+        view.is_locked || view.is_private!==true || view.is_published!==false ||
+        info?.space_id!==space || info.permission?.visibility!=='private' ||
+        info.permission.invite_link_enabled!==false || info.can_manage_space!==true ||
+        info.current_user_access_level!==50 || info.explicit_member_count!==0) fail('skill_library_private',403);
+    // The creator is implicit. Cloud counts only explicitly added members.
+    await privateSharing(p,space,token,await auth.session(p));
   }
   async function privateDatabase(p,b,token) {
     await privateSpace(p,b.space_id,token);
@@ -105,13 +117,8 @@ export function makeNativeSkillLibrary({pool,auth,dependencies={}}) {
         if (!uuid(current) || seen.has(current) || seen.size>=128) fail('skill_library_private',403);
         seen.add(current);
         const view=await auth.cloud(base(p)+'/folder?'+new URLSearchParams({root_view_id:current,depth:'1'}),token);
-        const details=await auth.cloud('/api/sharing/workspace/'+p.workspace+'/access-details/v2?'+
-          new URLSearchParams({type:'page',page_id:current}),token);
-        if (view?.view_id!==current || view.is_locked ||
-            !(details?.view_id===current || details?.target?.page_id===current) ||
-            !Array.isArray(details.shared_with) || details.shared_with.some(person=>
-              typeof person.email!=='string' || person.email.toLowerCase()!==String(email).toLowerCase()) ||
-            !Array.isArray(details.groups) || details.groups.length) fail('skill_library_private',403);
+        if (view?.view_id!==current || view.is_locked || view.is_published!==false) fail('skill_library_private',403);
+        await privateSharing(p,current,token,email);
         current=view.parent_view_id;
       }
     }

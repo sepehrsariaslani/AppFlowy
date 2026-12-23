@@ -10,7 +10,7 @@ import { executeExtended } from '../local-mcp/workspace-tools.js';
 
 const url=process.env.AGENTS_TEST_DATABASE_URL;
 function fixture(p) {
-  let space,db,view,fields=[],views=[],privateSpace=true,shared=false,failCreate=false,grouped;
+  let space,db,view,fields=[],views=[],privateSpace=true,shared=false,memberCount=0,published=false,failCreate=false,grouped;
   const rows=new Map(), calls=[];
   const auth={
     workspace:async()=> 'token', session:async()=> 'owner@example.test',
@@ -22,12 +22,13 @@ function fixture(p) {
       if (u.pathname.endsWith('/folder')) {
         const id=u.searchParams.get('root_view_id');
         if (!id) return {children:space ? [{view_id:space,is_space:true}] : []};
-        if (id===space) return {view_id:id,is_space:true,parent_view_id:p.workspace};
-        if (views.some(v=>v.view_id===id)) return {view_id:id,parent_view_id:space};
+        if (id===space) return {view_id:id,is_space:true,is_private:privateSpace,is_published:published,parent_view_id:p.workspace};
+        if (views.some(v=>v.view_id===id)) return {view_id:id,is_published:published,parent_view_id:space};
         throw new Error('unknown view');
       }
       if (u.pathname.endsWith('/permission') && u.pathname.includes('/spaces/'))
-        return {space_id:space,permission:{visibility:privateSpace ? 'private' : 'public'},explicit_member_count:1};
+        return {space_id:space,permission:{visibility:privateSpace ? 'private' : 'public',invite_link_enabled:false},
+          explicit_member_count:memberCount,can_manage_space:true,current_user_access_level:50};
       if (u.pathname.endsWith('/access-details/v2'))
         return {view_id:u.searchParams.get('page_id'),shared_with:shared ? [{email:'other@example.test'}] : [],groups:[]};
       if (u.pathname.endsWith('/fields')) return fields;
@@ -73,6 +74,7 @@ function fixture(p) {
   }))});
   return {auth,dependencies:{execute,query,access:async()=>{},listDatabases:async()=>db ? [{id:db,views}] : []},
     rows,fields:()=>fields,calls,grouped:()=>grouped,setPrivate:v=>{privateSpace=v;},setShared:v=>{shared=v;},
+    setMembers:v=>{memberCount=v;},setPublished:v=>{published=v;},
     interruptCreate:()=>{failCreate=true;}};
 }
 test('native skill database keeps IDs, synchronizes edits and protects linked rows', {skip:!url,timeout:60000},async()=>{
@@ -119,6 +121,11 @@ test('native skill database keeps IDs, synchronizes edits and protects linked ro
     f.setShared(false); f.setPrivate(false);
     await assert.rejects(native.open(p,'fa'),{code:'skill_library_private'});
     f.setPrivate(true);
+    f.setMembers(1);
+    await assert.rejects(native.open(p,'fa'),{code:'skill_library_private'});
+    f.setMembers(0); f.setPublished(true);
+    await assert.rejects(native.open(p,'fa'),{code:'skill_library_private'});
+    f.setPublished(false);
     await raw.save(p,'agent',{...agent.data,skills:[]},agent.id,agent.version);
     f.rows.delete(rowId); await native.sync(p);
     await assert.rejects(raw.get(p,'skill',skill.id),{code:'not_found'});
