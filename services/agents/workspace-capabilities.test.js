@@ -108,3 +108,10 @@ test('large connected catalogs remain callable without exceeding the model tool 
   assert.deepEqual(calls,[['tool74',{}]]);
   assert.equal(store.transitions.at(-1).status,'completed');
 });
+
+test('component MCP failures preserve actionable recovery information',async()=>{
+  const mcp=makeWorkspaceMcp({secret:'test-secret',auth:{async workspace(){return 'token';}},
+    fetchImpl:async()=>new Response(JSON.stringify({error:'PARTIAL_FAILURE',details:{instance_id:page,cause:'VERSION_CONFLICT'}}),{status:502})});
+  const result=await mcp.execute(principal,{name:'mcp_write'},{name:'install_worker_component',arguments_json:'{}'});
+  assert.deepEqual(result,{error:'PARTIAL_FAILURE',details:{instance_id:page,cause:'VERSION_CONFLICT'}});
+});

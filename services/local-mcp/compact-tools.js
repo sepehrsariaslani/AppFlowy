@@ -4,10 +4,12 @@ const extraDeleteScope = new Set(['remove_workspace_member', 'delete_template', 
 const labels = {
   search: 'جست‌وجو', project: 'پروژه و هدف', automation: 'قالب و گردش‌کار',
   file: 'فایل و پیوست', database: 'پایگاه داده و نما', document: 'صفحه و سند', workspace: 'فضای کاری و همکاری',
+  worker: 'ورکر و مؤلفهٔ سفارشی',
 };
 const scopes = { read: 'خواندن', write: 'نوشتن', delete: 'حذف', admin: 'مدیریت', admin_delete: 'مدیریت و حذف' };
 
 function domain(name) {
+  if (/^(generate_worker_|preview_worker_|get_worker_preview|get_worker_draft|call_worker_|publish_worker_|get_worker_component_|install_worker_|remove_worker_|get_worker_instance|read_worker_instance)/.test(name)) return 'worker';
   if (/^(search_|semantic_search|get_backlinks)/.test(name)) return 'search';
   if (/project|task|goal|key_result|milestone/.test(name)) return 'project';
   if (/automation|template|button/.test(name)) return 'automation';

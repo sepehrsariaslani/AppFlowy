@@ -10,6 +10,7 @@ import { recoverRecurringRuns, runDueRecurringTemplates } from './recurring-temp
 import { pollAutomationWatches, recoverAutomationWatches } from './automation-watches.js';
 import { ToolError } from './tool-query.js';
 import { workerDefinitions, isWorkerTool, executeWorkerTool } from './worker-tools.js';
+import { componentDefinitions, isComponentTool, executeComponentTool } from './worker-components.js';
 import { COMPACT_PATH, MANAGEMENT_PATH, MANAGEMENT_TOOLS, MCP_PATH, metadataForPath, resourceForPath, validResource } from './tool-profiles.js';
 import { databaseAccess, executeExtended, extendedDefinitions, extendedSpec, runAudited, snapshotAutomationTrigger, validateSchema } from './workspace-tools.js';
 import { mergeNativeFieldDescriptors, readNativeDatabase } from './native-database.js';
@@ -378,6 +379,7 @@ const ALL_TOOLS = [
   ...TOOL_DEFINITIONS,
   ...extendedDefinitions,
   ...workerDefinitions,
+  ...componentDefinitions,
 ];
 const MANAGEMENT_DEFINITIONS = MANAGEMENT_TOOLS.map((name) => {
   const tool = ALL_TOOLS.find((item) => item.name === name);
@@ -709,12 +711,15 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
           scope: session.scope, store, origin: config.origin, agentsUrl: config.agentsUrl, sessionId: claims.session_id,
           toolDefinitions: ALL_TOOLS };
         try {
-          const result = isWorkerTool(tool.name) ? { data: await executeWorkerTool(tool.name, args, session, config, input.token, fetchImpl) }
+          const result = isComponentTool(tool.name) ? { data: await executeComponentTool(tool.name,args,context,fetchImpl) }
+            : isWorkerTool(tool.name) ? { data: await executeWorkerTool(tool.name, args, session, config, input.token, fetchImpl) }
             : extendedSpec(tool.name) ? await runAudited(tool.name, args, context, () => executeExtended(tool.name, args, context))
             : { data: await executeTool(tool.name, validateToolArgs(tool.name, args), session, config, cloudApi) };
           sendJson(res, 200, { result: result.data, operationId: result.operationId ?? null });
         } catch (error) {
-          sendJson(res, 502, { error: error instanceof ToolError ? error.code : 'tool_failed' });
+          const details=isComponentTool(tool.name) && error instanceof ToolError &&
+            error.code==='PARTIAL_FAILURE' ? {instance_id:error.details.instance_id,cause:error.details.cause} : undefined;
+          sendJson(res, 502, { error: error instanceof ToolError ? error.code : 'tool_failed', ...(details ? {details} : {}) });
         }
         return;
       }
@@ -1238,7 +1243,8 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
             const context = { cloud: cloudApi, token, workspaceId: session.workspace_id, userId: session.user_id, scope: session.scope, store,
               origin: config.origin, agentsUrl:config.agentsUrl, sessionId: session.family_id,
               toolNames: management ? MANAGEMENT_TOOLS : undefined, toolDefinitions: management ? MANAGEMENT_DEFINITIONS : ALL_TOOLS };
-            const result = isWorkerTool(operationName)
+            const result = isComponentTool(operationName) ? { data: await executeComponentTool(operationName,args,context,fetchImpl) }
+              : isWorkerTool(operationName)
               ? { data: await executeWorkerTool(operationName, args, session, config, token, fetchImpl) }
               : extendedSpec(operationName)
               ? await runAudited(operationName, args, context, () => executeExtended(operationName, args, context))

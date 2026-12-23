@@ -281,5 +281,21 @@
       "set_database_icon_color"
     ],
     "version": 1
+  },
+  {
+    "id": "custom-component-designer",
+    "name": "ساخت مؤلفه و نمای سفارشی",
+    "description": "ساخت و ویرایش بلوک صفحه و نمای سفارشی worker بدون کد با پیش‌نمایش و اتصال داده",
+    "required_tools": [
+      "get_worker_component_location",
+      "generate_worker_component",
+      "get_worker_draft",
+      "preview_worker_component",
+      "publish_worker_component",
+      "install_worker_component",
+      "get_database_schema",
+      "query_database"
+    ],
+    "version": 1
   }
 ]
