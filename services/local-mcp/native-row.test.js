@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as Y from 'yjs';
-import { appendNativeRowMedia, readNativeMediaItems, readNativeRow, updateNativeRow } from './native-row.js';
+import { appendNativeRowMedia, nativeRowMetaKey, readNativeMediaItems, readNativeRow, updateNativeRow, updateNativeRowMetadata } from './native-row.js';
 
 const workspaceId = '12345678-1234-4234-8234-123456789abc';
 const databaseId = '12345678-1234-4234-8234-123456789aaa';
@@ -71,6 +71,38 @@ test('rejects unauthorized and formatted cell updates', async () => {
   await assert.rejects(updateNativeRow(context, fields, { name: 'x' }, next, '123'), (e) => e.code === 'VERSION_CONFLICT');
   assert.equal(f.getWrites(), 0);
   f.doc.destroy();
+});
+
+test('writes editor-compatible row metadata with revision and permission checks',async()=>{
+  const f=fixture(), context={cloud:f.cloud,token:'test',workspaceId,databaseId,rowId};
+  const meta=new Y.Map();
+  f.doc.getMap('data').set('meta',meta);
+  meta.set('unrelated','preserve');
+  const revision=async()=>{const state=await readNativeRow(context);try {return state.revision;} finally {state.doc.destroy();}};
+  try {
+    const iconKey=nativeRowMetaKey(rowId,'icon_id'), coverKey=nativeRowMetaKey(rowId,'cover_id');
+    assert.equal(iconKey,'c9aeacc6-eb5e-5927-b925-8a4f6bba55c7');
+    assert.equal(coverKey,'cdb080c6-4e88-5963-a06d-a64401f43e0d');
+    assert.throws(()=>nativeRowMetaKey('bad','icon_id'));
+    const initial=await revision(), cover=JSON.stringify({data:'https://example.com/image.jpg',cover_type:1,offset:0.5});
+    await updateNativeRowMetadata(context,{icon_id:'🧩',cover_id:cover},initial,'123');
+    const saved=f.doc.getMap('data').get('meta');
+    assert.equal(saved.get(iconKey),'🧩');
+    assert.equal(saved.get(coverKey),cover);
+    assert.equal(saved.get('unrelated'),'preserve');
+    assert.equal(f.row.get('last_edited_by'),'123');
+    await assert.rejects(updateNativeRowMetadata(context,{icon_id:'⭐'},initial,'123'),{code:'VERSION_CONFLICT'});
+    await updateNativeRowMetadata(context,{icon_id:'🧩',cover_id:cover},await revision(),'123');
+    assert.equal(f.getWrites(),1);
+    f.setWritable(false);
+    await assert.rejects(updateNativeRowMetadata(context,{icon_id:null},await revision(),'123'),{code:'PERMISSION_DENIED'});
+    f.setWritable(true);
+    await updateNativeRowMetadata(context,{icon_id:null,cover_id:null},await revision(),'123');
+    assert.equal(saved.has(iconKey),false);
+    assert.equal(saved.has(coverKey),false);
+    const dropped={...context,cloud:async(path,token,options)=>path.endsWith('/web-update') ? null : f.cloud(path,token,options)};
+    await assert.rejects(updateNativeRowMetadata(dropped,{icon_id:'⭐'},await revision(),'123'),{code:'PARTIAL_FAILURE'});
+  } finally {f.doc.destroy();}
 });
 
 test('appends media as the editor Y.Array and rejects stale or invalid cells', async () => {

@@ -58,6 +58,11 @@ export async function resolveRowDocument(context, databaseId, rowId, authorizeDa
 // The editor uses this row-meta flag to show that the row has content.
 // Only change it after the document write has succeeded and been read back.
 export async function markRowDocumentNonempty(context, databaseId, rowId) {
+  return markRowDocumentState(context,databaseId,rowId,false);
+}
+
+export async function markRowDocumentState(context, databaseId, rowId, empty) {
+  if (typeof empty!=='boolean') throw new ToolError('VALIDATION_ERROR','وضعیت سند ردیف معتبر نیست.');
   const { cloud, token, workspaceId } = context;
   const key = createHash('sha1').update(Buffer.from(rowId.replaceAll('-', ''), 'hex')).update('is_document_empty').digest();
   key[6] = (key[6] & 15) | 80; key[8] = (key[8] & 63) | 128;
@@ -67,12 +72,12 @@ export async function markRowDocumentNonempty(context, databaseId, rowId) {
   const row = await readNativeRow(native);
   try {
     let meta = row.doc.getMap('data').get('meta');
-    if (meta instanceof Y.Map && meta.get(metaId) === false) return;
+    if (meta instanceof Y.Map && meta.get(metaId) === empty) return;
     if (meta !== undefined && !(meta instanceof Y.Map)) throw new ToolError('VERSION_CONFLICT', 'فراداده ردیف معتبر نیست.');
     const vector = Y.encodeStateVector(row.doc);
     row.doc.transact(() => {
       if (!meta) { meta = new Y.Map(); row.doc.getMap('data').set('meta', meta); }
-      meta.set(metaId, false);
+      meta.set(metaId, empty);
     }, 'hambaft-mcp');
     const current = await readNativeRow(native);
     try { requireRevision(current.revision, row.revision, 'ردیف هنگام ثبت سند تغییر کرده است.'); }

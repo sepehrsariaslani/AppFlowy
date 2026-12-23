@@ -89,7 +89,7 @@ const projectLabels = [
   'pageBindings','placements','rowAccess','origins','allowReplace',
   'removeBindingNotice','removeOriginNotice',
   'syncSettings','syncMode','syncMode_legacy','syncMode_incremental','syncMode_replace','syncNeedsWrite',
-  'syncReplaceNotice','syncAllowDelete','syncDeleteNotice','syncContractNotice','syncCycles','syncReset','syncResetNotice','syncPreview',
+  'syncReplaceNotice','syncAllowDelete','syncDeleteNotice','syncAllowPageContent','syncPageContentNotice','syncContractNotice','syncCycles','syncReset','syncResetNotice','syncPreview',
   'memberAccess','memberAccessNotice','memberLoading','memberLoadError','memberSearch','memberAdd','memberEmpty',
   'memberEmptyGrants','memberLevel','memberConnect','memberManage','memberSource','memberRemove','memberSave',
   'memberReload','memberDiscard','memberConfirm','memberConfirmNotice','memberCancel','memberConflict','memberSaveError',

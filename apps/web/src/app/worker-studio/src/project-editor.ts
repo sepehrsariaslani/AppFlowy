@@ -22,7 +22,7 @@ export type ProjectCapability = {
   pacers?: Record<string,{origin:string;intervalMs:number}>;
   rowAccess?: string;
   allowReplace?: boolean;
-  sync?: { binding:string; mode:'incremental'|'replace'; allowDelete?:boolean };
+  sync?: { binding:string; mode:'incremental'|'replace'; allowDelete?:boolean; allowPageContent?:boolean };
   webhook?: { ratePerMinute:number; retrySafe:boolean; dedupeHeader?:string;
     signature?: { header:string; secret:string; prefix:''|'sha256=' }; verify?: {secrets:string[]} };
   tool?: { title:string; description:string; readOnlyHint?:boolean;
@@ -97,7 +97,8 @@ export function projectManifest(source:string): ProjectManifest | undefined {
           cap.tool.outputSchema!==undefined && !(record(cap.tool.outputSchema) || typeof cap.tool.outputSchema === 'string')) ||
         cap.sync !== undefined && (!record(cap.sync) || typeof cap.sync.binding !== 'string' ||
           !['incremental','replace'].includes(String(cap.sync.mode)) ||
-          cap.sync.allowDelete !== undefined && typeof cap.sync.allowDelete !== 'boolean') ||
+          cap.sync.allowDelete !== undefined && typeof cap.sync.allowDelete !== 'boolean' ||
+          cap.sync.allowPageContent !== undefined && typeof cap.sync.allowPageContent !== 'boolean') ||
         cap.webhook !== undefined && (!record(cap.webhook) || !Number.isSafeInteger(cap.webhook.ratePerMinute) ||
           typeof cap.webhook.retrySafe !== 'boolean' || cap.webhook.dedupeHeader !== undefined &&
           typeof cap.webhook.dedupeHeader !== 'string' || cap.webhook.signature !== undefined &&

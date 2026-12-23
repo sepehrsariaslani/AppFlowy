@@ -154,6 +154,25 @@ hambaft sync reset --id WORKER_UUID --binding target --database DATABASE_UUID --
 
 ورکرهای قدیمی همچنان با `sync.reconcile(binding, records, 'incremental')` کار می‌کنند. حالت قدیمی `replace` نیازمند `allowReplace:true` و حداکثر ۲۰ رکورد مدیریت‌شده است. در بخش نگهداری استودیو، ورودی بازیابی شامل `binding`، `databaseId`، `key`، `action` با مقدار `keep` یا `forget` و برای `keep` شناسهٔ `rowId` است. اتصال پایگاه مدیریت‌شده به `binding`، `databaseId` و `viewId` نیاز دارد. ساخت آن به `binding`، `parentId`، `name` و فهرست اختیاری `fields` نیاز دارد.
 
+### آیکون، کاور و متن صفحه در همگام‌سازی
+
+برای هر تغییر `upsert` می‌توان `icon` و `cover` فرستاد. آیکون از نوع ایموجی و کاور از نشانی HTTPS است. جایگاه عمودی کاور از صفر در بالا تا یک در پایین تعیین می‌شود. حذف صریح هر کدام با `null` انجام می‌شود و حذف کلید مقدار موجود را حفظ می‌کند.
+
+```ts
+import { Builder, type SyncPage } from '@hambaft/workers';
+
+const page: SyncPage = {
+  changes: [{
+    type:'upsert', key:'contact-123', properties:{ [nameFieldId]:'مریم' },
+    icon:Builder.emojiIcon('👩'), cover:Builder.imageCover('https://example.com/cover.jpg', 0.5),
+    pageContentMarkdown:'# یادداشت\n\nمتن **مهم**',
+  }],
+  hasMore:false,
+};
+```
+
+جایگزینی متن صفحه نیازمند `sync.allowPageContent:true` و تأیید آن در تنظیمات ورکر است. متن دستی صفحه با دریافت `pageContentMarkdown` جایگزین می‌شود. رشتهٔ خالی متن را پاک می‌کند و حذف کلید، متن را حفظ می‌کند. بلاک‌های سازگار تا حد ممکن شناسهٔ قبلی را نگه می‌دارند. متن تا ۶۴ کیبی‌بایت و ۱۰۰ بلاک ساده پشتیبانی می‌شود. جدول، تصویر درون متن، HTML و بلاک‌های موجود با ساختار پشتیبانی‌نشده رد می‌شوند. مجوز سند و نسخهٔ ردیف دوباره بررسی می‌شود. آیکون تصویری و آیکون اختصاصی Notion در نمایش بومی ردیف پشتیبانی نمی‌شوند. نگاشت مشترک چند ورکر و حل تعارض با زمان منبع هنوز در دسترس نیستند.
+
 ## راه‌اندازی سرویس
 
 ۱. از ریشهٔ مخزن تصویر runner را بسازید.

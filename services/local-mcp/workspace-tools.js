@@ -1908,7 +1908,7 @@ async function deleteCrossRelation(context, preview, operationKey) {
   }
 }
 
-async function listDatabases(cloud, token, base) {
+export async function listDatabases(cloud, token, base) {
   const databases = await cloud(base + '/database', token);
   if (!Array.isArray(databases)) throw new ToolError('UPSTREAM_ERROR', 'فهرست پایگاه داده معتبر نیست.', true);
   return databases;

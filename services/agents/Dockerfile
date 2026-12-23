@@ -20,16 +20,15 @@ COPY services/agents/worker-policy.js services/agents/worker-agent-tools.js \
      services/agents/worker-managed-schema.js services/agents/worker-managed-fields.js \
      services/agents/worker-projects.js services/agents/worker-sharing.js \
      services/agents/worker-sync-cycle.js services/agents/worker-sync-jobs.js \
-     services/agents/worker-webhooks.js services/agents/worker-secrets.js services/agents/worker-budgets.js ./
+     services/agents/worker-webhooks.js services/agents/worker-secrets.js services/agents/worker-secret-access.js services/agents/worker-budgets.js ./
 COPY services/workers/sdk/contract.js /app/services/workers/sdk/contract.js
-COPY services/workers/sdk/tool-schema.js services/workers/sdk/oauth-config.js services/workers/sdk/managed-schema.js /app/services/workers/sdk/
+COPY services/workers/sdk/tool-schema.js services/workers/sdk/oauth-config.js services/workers/sdk/managed-schema.js services/workers/sdk/sync-metadata.js /app/services/workers/sdk/
 COPY services/workers/examples/movie-carousel /app/services/workers/examples/movie-carousel
 COPY services/workers/examples/diary-book /app/services/workers/examples/diary-book
 COPY services/workers/examples/image-map /app/services/workers/examples/image-map
 COPY services/local-mcp/*.js /app/services/local-mcp/
 COPY services/local-mcp/page-icons.json /app/services/local-mcp/page-icons.json
 COPY services/local-mcp/skills /app/services/local-mcp/skills
-COPY services/agents/worker-secret-access.js ./worker-secret-access.js
 RUN node --input-type=module -e "await import('./tools.js'); await import('./search-console.js'); await import('./block-actions.js'); await import('./workers.js')"
 USER node
 EXPOSE 8030

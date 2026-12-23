@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { advanceSyncCycle, syncPage } from './worker-sync-cycle.js';
+import { Builder } from '../workers/sdk/index.js';
 
 const upsert = key => ({ type:'upsert',key,properties:{ title:key } });
 function fixture(mode, initial = []) {
@@ -37,6 +38,29 @@ test('validates every change and refuses destructive or unsupported changes befo
   assert.throws(() => syncPage({ changes:[{...upsert('a'),cover:'x'}],hasMore:false },'incremental',true));
   assert.throws(() => syncPage({ changes:[],hasMore:true },'incremental',true));
   assert.equal(syncPage({ changes:[upsert('a')],hasMore:false },'incremental',false).upserts[0].key,'a');
+});
+
+test('validates emoji and image metadata before writing any rows',()=>{
+  const icon=Builder.emojiIcon('🧩'), cover=Builder.imageCover('https://example.com/image.jpg',0.5);
+  const page=change=>syncPage({changes:[change],hasMore:false},'incremental',false).upserts[0];
+  assert.deepEqual(page({...upsert('a'),icon,cover}),{key:'a',cells:{title:'a'},icon,cover});
+  assert.deepEqual(page({...upsert('a'),icon:null,cover:null}),{key:'a',cells:{title:'a'},icon:null,cover:null});
+  for (const metadata of [
+    {icon:Builder.emojiIcon('plain text')}, {icon:{type:'notion',value:'document'}},
+    {cover:Builder.imageCover('http://example.com/image.jpg')},
+    {cover:Builder.imageCover('https://user:pass@example.com/image.jpg')},
+    {cover:Builder.imageCover('https://example.com/image.jpg',2)},
+  ]) assert.throws(()=>page({...upsert('a'),...metadata}),{code:'invalid_worker'});
+});
+
+test('requires explicit consent and validates every page body before writing',()=>{
+  const page=change=>({changes:[change],hasMore:false});
+  const change={...upsert('a'),pageContentMarkdown:'# عنوان\n\nمتن **مهم**'};
+  assert.throws(()=>syncPage(page(change),'incremental',false),{code:'invalid_worker'});
+  assert.equal(syncPage(page(change),'incremental',false,true).upserts[0].pageContentMarkdown,change.pageContentMarkdown);
+  assert.equal(syncPage(page({...change,pageContentMarkdown:''}),'incremental',false,true).upserts[0].pageContentMarkdown,'');
+  for (const body of [null,42,'x'.repeat(65537),'![image](https://example.com/image.png)','| a | b |\n| --- | --- |'])
+    assert.throws(()=>syncPage(page({...change,pageContentMarkdown:body}),'incremental',false,true),{code:'invalid_worker'});
 });
 
 test('incremental pages checkpoint cursors and preserve the final watermark', async () => {

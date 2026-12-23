@@ -96,4 +96,8 @@ databases.subscribe = (binding, options, listener, onError = () => {}) => {
   void poll();
   return () => { stopped = true; clearTimeout(timer); };
 };
-export default { databases, pages, rows, navigation, getContext, getTheme, state, secrets, http, oauth, pacer, log, sync };
+export const Builder = {
+  emojiIcon: value => ({type:'emoji',value}),
+  imageCover: (url,position) => ({type:'image',url,...(position===undefined ? {} : {position})}),
+};
+export default { databases, pages, rows, navigation, getContext, getTheme, state, secrets, http, oauth, pacer, log, sync, Builder };

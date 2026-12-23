@@ -1025,7 +1025,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       const bindings=await authorizeBindings(p,def.manifest,input.bindings,false);
       const state=await syncJobs.previewState(p,def,bindings);
       const {runId,result}=await executeOnce(p,def,bindings,input.input ?? {},state,true,true);
-      syncPage(result,def.manifest.sync.mode,def.manifest.sync.allowDelete === true);
+      syncPage(result,def.manifest.sync.mode,def.manifest.sync.allowDelete === true,def.manifest.sync.allowPageContent === true);
       return {runId,result:redactWorkerValue(result,await secretValues(p,def))};
     }
     if (resource === 'sync' && id && action === 'reset' && method === 'POST') {

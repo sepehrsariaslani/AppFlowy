@@ -81,10 +81,11 @@ export function validatePackage(input) {
           !isName(sig.secret) || !secrets.includes(sig.secret) || !['','sha256='].includes(sig.prefix))) fail();
   }
   if (m.sync !== undefined && (m.kind !== 'sync' || !record(m.sync) ||
-      Object.keys(m.sync).some(key => !['binding','mode','allowDelete'].includes(key)) ||
+      Object.keys(m.sync).some(key => !['binding','mode','allowDelete','allowPageContent'].includes(key)) ||
       !isName(m.sync.binding) || databases[m.sync.binding] !== 'write' ||
       !['incremental','replace'].includes(m.sync.mode) ||
       m.sync.allowDelete !== undefined && typeof m.sync.allowDelete !== 'boolean' ||
+      m.sync.allowPageContent !== undefined && typeof m.sync.allowPageContent !== 'boolean' ||
       m.sync.mode === 'replace' && (m.allowReplace !== true || m.sync.allowDelete === true))) fail();
   if (m.tool!==undefined) {
     if (m.kind!=='tool') fail();
@@ -105,6 +106,7 @@ export function validatePackage(input) {
       ...(m.webhook.verify ? {verify:{secrets:[...m.webhook.verify.secrets]}} : {}),
       ...(m.webhook.signature ? {signature:{...m.webhook.signature}} : {}) } } : {}),
     ...(m.sync !== undefined ? { sync:{ binding:m.sync.binding,mode:m.sync.mode,
+      ...(m.sync.allowPageContent === true ? {allowPageContent:true} : {}),
       ...(m.sync.mode === 'incremental' ? { allowDelete:m.sync.allowDelete === true } : {}) } } : {}) }, files: { ...input.files } };
 }
 

@@ -595,9 +595,15 @@ test('configures paginated sync and previews or resets from settings', async ({p
   await frame.getByRole('combobox',{name:'Sync mode'}).click();
   page.once('dialog',dialog=>dialog.accept());
   await frame.getByRole('option',{name:'Full replacement'}).click();
+  page.once('dialog',dialog=>dialog.dismiss());
+  await frame.getByRole('checkbox',{name:'Allow replacing row page content'}).click();
+  await expect(frame.getByRole('checkbox',{name:'Allow replacing row page content'})).not.toBeChecked();
+  page.once('dialog',dialog=>dialog.accept());
+  await frame.getByRole('checkbox',{name:'Allow replacing row page content'}).check();
   await frame.getByRole('button',{name:'Publish version'}).click();
   await expect.poll(()=>syncRequests.length).toBe(1);
-  expect(syncRequests[0].body).toMatchObject({manifest:{kind:'sync',allowReplace:true,sync:{binding:'source',mode:'replace'}}});
+  expect(syncRequests[0].body).toMatchObject({manifest:{kind:'sync',allowReplace:true,
+    sync:{binding:'source',mode:'replace',allowPageContent:true}}});
   await frame.getByRole('link',{name:'Execution and jobs'}).click();
   await frame.getByRole('textbox',{name:'Database bindings (JSON)'}).fill(JSON.stringify({source:databaseId}));
   await frame.getByRole('button',{name:'Sync progress'}).click();

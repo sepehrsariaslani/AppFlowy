@@ -75,9 +75,21 @@ export const secrets: { get(name: string): Promise<string> };
 export const http: { fetch(url: string, options?: { method?: string; headers?: Record<string, string>; body?: string }): Promise<{ status: number; body: string }> };
 export const pacer: { status(name: string): Promise<{ retryAfterMs: number }>; wait(name: string): Promise<void> };
 export function log(...values: Json[]): Promise<void>;
+export type SyncMetadata = {
+  icon?: ReturnType<typeof Builder.emojiIcon> | null;
+  cover?: ReturnType<typeof Builder.imageCover> | null;
+};
+export type SyncChange =
+  | ({ type:'upsert'; key:string; properties:Cells; pageContentMarkdown?:string } & SyncMetadata)
+  | { type:'delete'; key:string };
+export type SyncPage = { changes:SyncChange[]; hasMore:boolean; nextState?:Json };
 export const sync: {
   state: typeof state; databases: typeof databases;
-  reconcile(binding: string, records: { key: string; cells: Cells }[], mode?: 'incremental' | 'replace'): Promise<{ created: number; updated: number; removed: number }>;
+  reconcile(binding: string, records: ({ key: string; cells: Cells } & SyncMetadata)[], mode?: 'incremental' | 'replace'): Promise<{ created: number; updated: number; removed: number }>;
+};
+export const Builder: {
+  emojiIcon(value: string): { type: 'emoji'; value: string };
+  imageCover(url: string, position?: number): { type: 'image'; url: string; position?: number };
 };
 
 export const oauth: { fetch(provider: string, url: string, options?: { method?: string; headers?: Record<string, string>; body?: string }): Promise<{ status: number; body: string }> };

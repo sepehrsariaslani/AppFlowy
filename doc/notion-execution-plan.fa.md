@@ -1,3 +1,38 @@
+## فراداده و متن صفحه در همگام‌سازی — ۲۰۲۶-۱۲-۲۳
+
+- هر تغییر می‌تواند آیکون ایموجی، کاور HTTPS و متن Markdown صفحهٔ ردیف را بفرستد. حذف کلید مقدار موجود را حفظ می‌کند و مقدار null آیکون و کاور را پاک می‌کند. جایگاه کاور از صفر تا یک به مقدار نمایشگر وب تبدیل می‌شود.
+- جایگزینی متن صفحه با گزینه و تأیید صریح در تنظیمات فعال می‌شود. مجوز سند و نسخهٔ ردیف بررسی می‌شوند. بلاک‌های سادهٔ هم‌نوع با حفظ شناسه و قالب‌بندی به‌روزرسانی می‌شوند. متن خالی صفحه را پاک می‌کند و حذف کلید متن را نگه می‌دارد. جدول، تصویر درون متن، HTML و ساختارهای موجود پشتیبانی‌نشده رد می‌شوند.
+- آزمون‌های قرارداد، چرخه، دادهٔ Yjs و Cloud آزمایشی، بررسی نوع استودیو و آزمون Chromium تنظیمات موفق بودند. آزمون Chromium تأیید، لغو و انتشار گزینه را با API آزمایشی بررسی کرد. در آزمون Yjs به علت نصب دو نسخه در محیط آزمون هشدار ثبت شد. ساخت کامل و انتشار برای پایان مجموعه نگه داشته شد.
+- قفل بومی ردیف و ستون، آیکون اختصاصی یا تصویری، نگاشت مشترک چند ورکر و حل تعارض با زمان منبع هنوز پوشش کامل ندارند. قید یکتایی فعلی مالکیت پایگاه و نبود قفل بومی مانع تضمین رفتار مشترک هستند. پذیرش با Cloud و runner واقعی باقی است. گام بعد بررسی نگاشت مشترک با حفظ مالکیت و جلوگیری از بازنویسی دادهٔ تازه است.
+- فایل‌های تغییرکرده
+
+```text
+apps/web/playwright/workers/worker-settings.spec.ts
+apps/web/src/@types/translations/en.json
+apps/web/src/@types/translations/fa.json
+apps/web/src/app/worker-studio/src/project-editor.ts
+apps/web/src/app/worker-studio/src/sync-settings.tsx
+apps/web/src/components/workers/WorkerStudioDialog.tsx
+services/agents/Dockerfile
+services/agents/worker-sync-cycle.js
+services/agents/worker-sync-cycle.test.js
+services/agents/worker-sync-jobs.js
+services/agents/worker-sync.js
+services/agents/worker-sync-metadata.test.js
+services/agents/workers.js
+services/local-mcp/native-row.js
+services/local-mcp/native-row.test.js
+services/local-mcp/row-document.js
+services/local-mcp/sync-row-content.js
+services/local-mcp/workspace-tools.js
+services/workers/README.fa.md
+services/workers/sdk/contract.js
+services/workers/sdk/contract.test.js
+services/workers/sdk/index.d.ts
+services/workers/sdk/index.js
+services/workers/sdk/sync-metadata.js
+```
+
 ## گفت‌وگوی مشترک، دسترسی پایگاه و اعلان سازنده — ۲۰۲۶-۱۲-۲۳
 
 - سازندهٔ بلوک و نما به گفت‌وگوی باز کاربر متصل می‌شود. صفحهٔ سفارشی نیز از همان گفت‌وگو، انتخاب مدل و پیش‌نمایش در پنل استفاده می‌کند.

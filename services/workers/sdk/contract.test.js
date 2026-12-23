@@ -35,6 +35,10 @@ test('validates paginated sync configuration and keeps legacy packages unchanged
   assert.equal(validatePackage(p).manifest.sync,undefined);
   p.manifest.sync={binding:'source',mode:'incremental',allowDelete:true};
   assert.deepEqual(validatePackage(p).manifest.sync,p.manifest.sync);
+  p.manifest.sync.allowPageContent=true;
+  assert.deepEqual(validatePackage(p).manifest.sync,p.manifest.sync);
+  p.manifest.sync.allowPageContent='yes';
+  assert.throws(()=>validatePackage(p));
   p.manifest.sync={binding:'source',mode:'replace'};
   assert.throws(()=>validatePackage(p));
   p.manifest.allowReplace=true;

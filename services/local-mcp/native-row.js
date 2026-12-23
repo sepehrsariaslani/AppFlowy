@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { nativeRevision, requireRevision } from './native-revision.js';
 import * as Y from 'yjs';
 import { ToolError } from './tool-query.js';
@@ -347,6 +348,53 @@ export async function updateNativeRow(context, fields, values, expectedRevision,
     await context.cloud(path, context.token, { method: 'POST', body: { collab_type: 4, doc_state: Array.from(update) } });
     return { row_id: context.rowId, accepted: true, revision };
   } finally { state.doc.destroy(); }
+}
+
+// The web editor derives row metadata keys with UUID v5 in the row namespace.
+export function nativeRowMetaKey(rowId, name) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(rowId) ||
+      !['icon_id','cover_id'].includes(name)) throw new ToolError('VALIDATION_ERROR','مشخصات ردیف معتبر نیست.');
+  const bytes=createHash('sha1').update(Buffer.from(rowId.replaceAll('-',''),'hex')).update(name).digest().subarray(0,16);
+  bytes[6]=(bytes[6]&15)|80; bytes[8]=(bytes[8]&63)|128;
+  const hex=bytes.toString('hex');
+  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
+}
+
+export async function updateNativeRowMetadata(context, values, expectedRevision, actorUid) {
+  if (!values || typeof values!=='object' || Array.isArray(values) || !Object.keys(values).length ||
+      Object.entries(values).some(([key,value])=>!['icon_id','cover_id'].includes(key) ||
+        value!==null && (typeof value!=='string' || value.length>4096))) {
+    throw new ToolError('VALIDATION_ERROR','مشخصات ردیف معتبر نیست.');
+  }
+  const state=await readNativeRow({...context,write:true});
+  try {
+    requireRevision(state.revision,expectedRevision,'ردیف پس از خواندن تغییر کرده است.');
+    let meta=state.doc.getMap('data').get('meta');
+    if (meta!==undefined && !(meta instanceof Y.Map)) throw new ToolError('VERSION_CONFLICT','ساختار مشخصات ردیف معتبر نیست.');
+    const entries=Object.entries(values).map(([name,value])=>[nativeRowMetaKey(context.rowId,name),value]);
+    if (entries.every(([key,value])=>value===null ? !meta?.has(key) || meta.get(key)==='' : meta?.get(key)===value)) return;
+    const vector=Y.encodeStateVector(state.doc);
+    state.doc.transact(()=>{
+      if (!meta) {meta=new Y.Map();state.doc.getMap('data').set('meta',meta);}
+      for (const [key,value] of entries) value===null ? meta.delete(key) : meta.set(key,value);
+      state.row.set('last_modified',String(Math.floor(Date.now()/1000)));
+      if (typeof actorUid==='string' && /^\d+$/.test(actorUid)) state.row.set('last_edited_by',actorUid);
+    },'hambaft-mcp');
+    const update=Y.encodeStateAsUpdate(state.doc,vector);
+    const current=await readNativeRow({...context,write:true});
+    try {requireRevision(current.revision,expectedRevision,'ردیف هنگام ویرایش تغییر کرده است.');}
+    finally {current.doc.destroy();}
+    await context.cloud('/api/workspace/v1/'+context.workspaceId+'/collab/'+context.rowId+'/web-update',
+      context.token,{method:'POST',body:{collab_type:4,doc_state:Array.from(update)}});
+    const saved=await readNativeRow(context);
+    try {
+      const savedMeta=saved.doc.getMap('data').get('meta');
+      if (!(savedMeta instanceof Y.Map) || entries.some(([key,value])=>
+        value===null ? savedMeta.has(key) : savedMeta.get(key)!==value)) {
+        throw new ToolError('PARTIAL_FAILURE','ذخیره مشخصات ردیف تأیید نشد.');
+      }
+    } finally {saved.doc.destroy();}
+  } finally {state.doc.destroy();}
 }
 
 // Keep exact cell encodings for a bounded, server-side undo snapshot.

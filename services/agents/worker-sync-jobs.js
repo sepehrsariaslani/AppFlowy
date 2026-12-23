@@ -56,7 +56,8 @@ export function makeWorkerSyncJobs({ pool, auth, sync, secretAccess }) {
         ON CONFLICT(workspace_id,user_id,worker_id,binding,database_id)
         DO UPDATE SET value=EXCLUDED.value,updated_at=now()`,
         [...keys,JSON.stringify({ ...value,workerVersion:def.version,jobId })]);
-      return await advanceSyncCycle({ state,mode:config.mode,allowDelete:config.allowDelete === true,execute,save,
+      return await advanceSyncCycle({ state,mode:config.mode,allowDelete:config.allowDelete === true,
+        allowPageContent:config.allowPageContent === true,execute,save,
         snapshot:()=>sync.snapshot(p,def,config.binding,bindings[config.binding]),
         upsert:records=>sync.reconcile(p,def,bindings,{ binding:config.binding,records,mode:'incremental' }),
         remove:rows=>sync.remove(p,def,bindings,config.binding,rows) });

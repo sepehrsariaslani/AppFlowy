@@ -54,6 +54,11 @@ export function SyncSettings({ value,onChange,l }: {
         onChange={allowDelete => {
           if (!allowDelete || window.confirm(l('syncDeleteNotice'))) onChange({...value,sync:{...value.sync!,allowDelete}});
         }} />}
+      <CheckboxInput label={l('syncAllowPageContent')} value={value.sync.allowPageContent===true}
+        onChange={allowPageContent => {
+          if (!allowPageContent || window.confirm(l('syncPageContentNotice')))
+            onChange({...value,sync:{...value.sync!,allowPageContent}});
+        }} />
       <Text>{l('syncContractNotice')}</Text>
     </>}
     {!value.sync && <CheckboxInput label={l('allowReplace')} value={value.allowReplace===true}

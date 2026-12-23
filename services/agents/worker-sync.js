@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { executeExtended, databaseAccess } from '../local-mcp/workspace-tools.js';
-import { readNativeRow } from '../local-mcp/native-row.js';
+import { executeExtended, databaseAccess, listDatabases } from '../local-mcp/workspace-tools.js';
+import { readNativeRow, updateNativeRowMetadata } from '../local-mcp/native-row.js';
 import { readNativeDatabase, updateRowOrders } from '../local-mcp/native-database.js';
 import { Problem, hash } from './security.js';
 import { isName } from '../workers/sdk/contract.js';
+import { syncMetadata } from '../workers/sdk/sync-metadata.js';
+import { parseSyncPageContent, syncRowContent } from '../local-mcp/sync-row-content.js';
 
 const deny = () => { throw new Problem(403,'worker_denied'); };
 const invalid = () => { throw new Problem(400,'invalid_worker'); };
@@ -29,18 +31,35 @@ export function makeWorkerSync({ pool, auth, budgets, managed }) {
     });
   }
   async function reconcileRaw(p,def,bindings,args,internal = {}) {
-    const { binding,records,mode } = args;
+    const { binding,records:inputRecords,mode } = args;
     if (def.manifest.kind !== 'sync' || !isName(binding) || def.manifest.databases[binding] !== 'write' ||
         !bindings[binding] || !['incremental','replace'].includes(mode) ||
         mode === 'replace' && !def.manifest.allowReplace) deny();
-    if (!Array.isArray(records) || records.length>20 || records.some(r => !r || typeof r.key !== 'string' ||
+    if (!Array.isArray(inputRecords) || inputRecords.length>20 || inputRecords.some(r => !r || typeof r.key !== 'string' ||
       !r.key.trim() || r.key.length>200 || /[\0-\x1f]/.test(r.key) || !r.cells || typeof r.cells !== 'object' ||
-      Array.isArray(r.cells) || Object.keys(r.cells).length>100) ||
-      new Set(records.map(r=>r.key)).size!==records.length || Buffer.byteLength(JSON.stringify(records))>256*1024) invalid();
+      Array.isArray(r.cells) || Object.keys(r.cells).length>100 ||
+      Object.keys(r).some(key=>!['key','cells','icon','cover','pageContentMarkdown'].includes(key))) ||
+      new Set(inputRecords.map(r=>r.key)).size!==inputRecords.length || Buffer.byteLength(JSON.stringify(inputRecords))>256*1024) invalid();
+    let records;
+    const content=new Map();
+    try {records=inputRecords.map(row=>{
+      if (Object.hasOwn(row,'pageContentMarkdown')) {
+        if (def.manifest.sync?.allowPageContent!==true) invalid();
+        content.set(row.key,parseSyncPageContent(row.pageContentMarkdown));
+      }
+      return {key:row.key,cells:row.cells,...syncMetadata(row),
+        ...(content.has(row.key) ? {pageContentMarkdown:row.pageContentMarkdown} : {})};
+    });} catch {invalid();}
     const db=bindings[binding], token=await auth.workspace(p), base='/api/workspace/' + p.workspace;
     await databaseAccess(auth.cloud,token,base,db,true);
     const context={cloud:auth.cloud,token,workspaceId:p.workspace,userId:p.user,scope:'write'};
     const native={cloud:auth.cloud,token,workspaceId:p.workspace,databaseId:db};
+    let actorUid;
+    if (records.some(row=>Object.hasOwn(row,'icon') || Object.hasOwn(row,'cover'))) {
+      const profile=await auth.cloud('/api/user/profile',token);
+      if (profile?.uuid!==p.user || typeof profile.uid_string!=='string' || !/^\d+$/.test(profile.uid_string)) deny();
+      actorUid=profile.uid_string;
+    }
     const keys=[p.workspace,p.user,def.id,binding,db];
     const client=internal.client ?? await pool.connect();
     const lock=JSON.stringify(keys);
@@ -66,8 +85,12 @@ export function makeWorkerSync({ pool, auth, budgets, managed }) {
       };
       const count={created:0,updated:0,removed:0};
       for (const record of records) {
-        const previous=map.get(record.key), fingerprint=hash(JSON.stringify(record.cells));
-        if (previous?.fingerprint===fingerprint) continue;
+        const {cells,pageContentMarkdown,...metadata}=record;
+        delete metadata.key;
+        const previous=map.get(record.key), fingerprint=hash(JSON.stringify(
+          content.has(record.key) ? {cells,metadata,pageContentMarkdown} : Object.keys(metadata).length ? {cells,metadata} : cells));
+        const unchanged=previous?.fingerprint===fingerprint;
+        if (unchanged && !content.has(record.key)) continue;
         if (previous) await verify(previous);
         await budgets.reserve(p.workspace,[{kind:'syncOperations'}],client);
         state.pending={operation:previous ? 'update' : 'create',key:record.key,rowId:previous?.rowId ?? null};
@@ -75,9 +98,9 @@ export function makeWorkerSync({ pool, auth, budgets, managed }) {
         const deferred=previous ? {} : Object.fromEntries(Object.entries(record.cells)
           .filter(([field])=>internal.twoWayFields?.has(field)));
         const initial=Object.fromEntries(Object.entries(record.cells).filter(([field])=>!Object.hasOwn(deferred,field)));
-        const result=previous
-          ? await executeExtended('update_database_row',{database_id:db,row_id:previous.rowId,cells:record.cells,
-              expected_revision:previous.revision,idempotency_key:randomUUID()},context)
+        const result=unchanged ? {} : previous
+          ? Object.keys(initial).length ? await executeExtended('update_database_row',{database_id:db,row_id:previous.rowId,cells:initial,
+              expected_revision:previous.revision,idempotency_key:randomUUID()},context) : {}
           : await executeExtended('create_database_row',{database_id:db,cells:initial,idempotency_key:randomUUID()},context);
         const rowId=previous?.rowId ?? result.row_id;
         if (Object.keys(deferred).length) {
@@ -90,11 +113,34 @@ export function makeWorkerSync({ pool, auth, budgets, managed }) {
           await executeExtended('update_database_row',{database_id:db,row_id:rowId,cells:deferred,
             expected_revision:created.revision,idempotency_key:randomUUID()},context);
         }
+        if (!unchanged && Object.keys(metadata).length) {
+          state.pending.rowId=rowId; await persist();
+          const current=await get(rowId);
+          if (!current.revision || result.revision && current.revision!==result.revision) conflict();
+          const values={};
+          if (Object.hasOwn(metadata,'icon')) values.icon_id=metadata.icon?.value ?? null;
+          if (Object.hasOwn(metadata,'cover')) values.cover_id=metadata.cover===null ? null : JSON.stringify({
+            data:metadata.cover.url,cover_type:1,...(metadata.cover.position===undefined ? {} : {offset:2*metadata.cover.position-1}),
+          });
+          await budgets.reserve(p.workspace,[{kind:'syncOperations'}],client);
+          await updateNativeRowMetadata({...native,rowId},values,current.revision,actorUid);
+        }
+        let bodyChanged=false;
+        if (content.has(record.key)) {
+          state.pending.rowId=rowId; await persist();
+          const current=await get(rowId);
+          if (!current.revision) conflict();
+          await budgets.reserve(p.workspace,[{kind:'syncOperations'}],client);
+          const outcome=await syncRowContent(context,db,rowId,current.revision,content.get(record.key),
+            !pageContentMarkdown.trim(),databaseAccess,listDatabases);
+          bodyChanged=outcome.changed;
+        }
         const row=await get(rowId);
         if (!row.revision) conflict();
         map.set(record.key,{key:record.key,rowId,revision:row.revision,fingerprint});
         state.pending=null; await persist();
-        previous ? count.updated++ : count.created++;
+        if (!previous) count.created++;
+        else if (!unchanged || bodyChanged) count.updated++;
       }
       if (mode==='replace') {
         const present=new Set(records.map(r=>r.key));
