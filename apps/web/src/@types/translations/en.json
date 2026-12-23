@@ -518,6 +518,7 @@
     "createFieldNotice": "Add the field “{{name}}” to this database?"
   },
   "workerPlatform": {
+    "previewExpired": "This preview expired or is no longer available. Create a new preview to continue.",
     "editViewData": "Edit data",
     "closeViewData": "Close data editor",
     "previewUsersNotice": "This preview can read profile information. Allow this access?",

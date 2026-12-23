@@ -890,7 +890,9 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
           </div>
           <div className={`mx-auto min-h-40 w-full overflow-hidden rounded-md border border-border-primary bg-background-primary ${previewSize === 'mobile' ? 'max-w-[390px]' : ''}`}>
             <WorkerFrame workspaceId={workspaceId} instanceId={previewItem.id} kind={kind} targetId={targetId}
-              placement={placement} rowId={rowId} preview readOnly onRuntimeError={diagnostic => {
+              placement={placement} rowId={rowId} preview readOnly onPreviewExpired={() => {
+                setPreviewItem(undefined); void previewDraft();
+              }} onRuntimeError={diagnostic => {
                 setPreviewItem(undefined);
                 void repairDraft(diagnostic,previewSignature).then(ok => { if (!ok) setPreviewError('workerPlatform.generatedBuildFailed'); });
               }} />

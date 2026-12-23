@@ -40,9 +40,10 @@ function currentTheme(frame:HTMLIFrameElement) {
     contrast:high ? 'high' : 'standard'};
 }
 
-export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement, rowId, preview = false, readOnly = false, refreshData, onRuntimeError }: {
+export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement, rowId, preview = false, readOnly = false, refreshData, onRuntimeError, onPreviewExpired }: {
   workspaceId: string; instanceId: string; kind: WorkerKind; targetId: string; placement: WorkerPlacement;
   rowId?: string; preview?: boolean; readOnly?: boolean; refreshData?: boolean; onRuntimeError?: (diagnostic: string) => void;
+  onPreviewExpired?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const iframe = useRef<HTMLIFrameElement>(null);
@@ -54,10 +55,11 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
   const [asset, setAsset] = useState<{ id: string; bundle: string; name: string; context: WorkerContext }>();
   const [grant, setGrant] = useState<Grant>();
   const [reload,setReload] = useState(0);
-  const [error, setError] = useState<'disabled' | 'unavailable'>();
+  const [error, setError] = useState<'disabled' | 'unavailable' | 'expired'>();
   const reportError = useCallback((cause?: unknown) => {
-    setError(cause instanceof AgentError && cause.code === 'worker_workspace_disabled' ? 'disabled' : 'unavailable');
-  }, []);
+    setError(cause instanceof AgentError && cause.code === 'worker_workspace_disabled' ? 'disabled' :
+      preview && cause instanceof AgentError && cause.code === 'worker_missing' ? 'expired' : 'unavailable');
+  }, [preview]);
   const [height, setHeight] = useState(200);
   const source = useMemo(() => asset?.id === instanceId ? workerFrameDocument(asset.bundle) : '', [asset, instanceId]);
 
@@ -253,6 +255,9 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
         },
         cause => {
           if (channel.current !== port) return;
+          if (preview && cause instanceof AgentError && cause.code === 'worker_missing') {
+            port.close(); channel.current = undefined; reportError(cause); return;
+          }
           const code=cause instanceof AgentError && ['worker_operation_uncertain','worker_conflict','worker_denied'].includes(cause.code)
             ? cause.code : undefined;
           port.postMessage({ id: message.id, error: true, code });
@@ -273,8 +278,11 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
   };
 
   if (error) return <div role='alert' className='flex flex-wrap items-center gap-2 text-sm text-text-secondary'>
-    <span>{t(error === 'disabled' ? 'workerAdmin.policyDisabled' : 'workerPlatform.unavailable')}</span>
-    {error !== 'disabled' && <Button type='button' variant='ghost' size='sm' onClick={() => setReload(n => n + 1)}>
+    <span>{t(error === 'disabled' ? 'workerAdmin.policyDisabled' : error === 'expired' ? 'workerPlatform.previewExpired' : 'workerPlatform.unavailable')}</span>
+    {error === 'expired' && onPreviewExpired && <Button type='button' variant='ghost' size='sm' onClick={onPreviewExpired}>
+      {t('workerPlatform.retry')}
+    </Button>}
+    {error === 'unavailable' && <Button type='button' variant='ghost' size='sm' onClick={() => setReload(n => n + 1)}>
       {t('workerPlatform.retry')}
     </Button>}
   </div>;

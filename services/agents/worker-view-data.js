@@ -14,14 +14,6 @@ export function readsLiveViewData(pkg) {
     files.some(source=>/\b(?:useDatabase|databases\s*\.\s*(?:query|subscribe|byKey))\s*\(/.test(source));
 }
 
-export function writesLiveViewData(pkg) {
-  if (pkg.manifest.databases?.source!=='write') return false;
-  const files=Object.entries(pkg.files).filter(([path])=>/\.(?:tsx?|jsx?|mjs)$/.test(path)).map(([,source])=>source);
-  return files.some(source=>/\bdatabases\s*\.\s*(?:update|create)\s*\(/.test(source) ||
-    /\bdatabases\s*\.\s*byKey\s*\(/.test(source)) &&
-    files.some(source=>/\.\s*update\s*\(/.test(source));
-}
-
 // A repair request has no tool calls, so provide the authorized schema directly.
 export function viewSchemaInstructions(databaseId,fields) {
   const schema=fields.slice(0,200).map(({id,name,field_type})=>({id,name,field_type}));

@@ -7,7 +7,7 @@ import { matchesToolSchema } from '../workers/sdk/tool-schema.js';
 import { workerToolDefinition, workerToolName } from './worker-agent-tools.js';
 import { placementFor, placementConfiguration, compatiblePlacement, placementScope, sameWorkerFieldType } from './worker-placement.js';
 import { workerExamples, workerExample } from './worker-generation.js';
-import { readsLiveViewData, writesLiveViewData } from './worker-view-data.js';
+import { readsLiveViewData } from './worker-view-data.js';
 import { Problem, requireId, hash, random } from './security.js';
 import { publicWorkerUrl, workerFetch, workerAvatar } from './worker-http.js';
 import { makeWorkerOAuth } from './worker-oauth.js';
@@ -662,11 +662,6 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
     if (pkg.manifest.kind==='customView' && placement==='view' && !readsLiveViewData(pkg)) {
       const error=new Problem(422,'worker_build_failed');
       error.diagnostic='View must read live database rows through the worker SDK';
-      throw error;
-    }
-    if (pkg.manifest.kind==='customView' && placement==='view' && !writesLiveViewData(pkg)) {
-      const error=new Problem(422,'worker_build_failed');
-      error.diagnostic='View must declare source write access and save edited rows with the worker SDK';
       throw error;
     }
     // Draft previews run with the viewer's read access only. Publishing and installing

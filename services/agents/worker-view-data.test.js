@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readsLiveViewData, writesLiveViewData, viewSchemaInstructions } from './worker-view-data.js';
+import { readsLiveViewData, viewSchemaInstructions } from './worker-view-data.js';
 import { workerDraftInstructions } from './worker-generation.js';
 
 test('custom views must use the live SDK and declare a database',()=>{
@@ -10,15 +10,6 @@ test('custom views must use the live SDK and declare a database',()=>{
   assert.equal(readsLiveViewData({...pkg,manifest:{databases:{}}}),false);
   assert.equal(readsLiveViewData({...pkg,files:{'index.tsx':"const rows=['رقیب ۱'];"}}),false);
   assert.equal(readsLiveViewData({...pkg,files:{'index.ts':"import {databases} from '@hambaft/workers'; databases.query('source');"}}),true);
-});
-
-test('new views must declare write access and save through the SDK',()=>{
-  const pkg={manifest:{databases:{source:'write'}},files:{'index.tsx':
-    "import {databases} from '@hambaft/workers'; const db=await databases.byKey('source'); await db.update(id, cells, revision);"}};
-  assert.equal(writesLiveViewData(pkg),true);
-  assert.equal(writesLiveViewData({...pkg,manifest:{databases:{source:'read'}}}),false);
-  assert.equal(writesLiveViewData({...pkg,files:{'index.tsx':"databases.query('source')"}}),false);
-  assert.equal(writesLiveViewData({...pkg,files:{'index.tsx':"databases.update('source',id,cells,revision)"}}),true);
 });
 
 test('view generation receives the selected schema and instructions to reuse it',async()=>{

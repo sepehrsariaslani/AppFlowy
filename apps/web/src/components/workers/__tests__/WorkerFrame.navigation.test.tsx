@@ -1,9 +1,11 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-import { agentApi } from '@/components/app/agents/api';
+import { AgentError, agentApi } from '@/components/app/agents/api';
 import { WorkerFrame } from '../WorkerFrame';
 
-jest.mock('@/components/app/agents/api',()=>({AgentError:class extends Error {},agentApi:jest.fn()}));
+jest.mock('@/components/app/agents/api',()=>({AgentError:class extends Error {
+  constructor(public code:string) {super(code);}
+},agentApi:jest.fn()}));
 jest.mock('@/components/app/contexts/AppOperationsContext',()=>({AppOperationsContext:require('react').createContext(undefined)}));
 jest.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string,options?:{url:string})=>key + (options?.url ?? ''),
   i18n:{language:'fa'}})}));
@@ -25,6 +27,25 @@ beforeEach(()=>{
   });
 });
 afterEach(()=>{global.MessageChannel=originalChannel;global.fetch=originalFetch;jest.restoreAllMocks();});
+
+it('stops an expired preview and lets the builder create a fresh one',async()=>{
+  const refresh=jest.fn();
+  jest.mocked(agentApi).mockImplementation(async (_workspace,path)=>{
+    if (path.endsWith('/call')) throw new AgentError('worker_missing');
+    return {bundle:'',name:'Page',kind:'customPage',context:{placement:'page',target:{type:'page',id:'page'},viewer:{id:'viewer'}}};
+  });
+  render(<WorkerFrame workspaceId='workspace' instanceId='instance' kind='customPage' targetId='page' placement='page'
+    preview readOnly onPreviewExpired={refresh} />);
+  const frame=await screen.findByTitle('Page');
+  jest.spyOn((frame as HTMLIFrameElement).contentWindow!,'postMessage').mockImplementation(()=>{});
+  fireEvent.load(frame);
+  act(()=>port.onmessage?.({data:{type:'call',id:1,method:'page.get',args:{binding:'guide'}}}));
+  expect(await screen.findByText('workerPlatform.previewExpired')).toBeTruthy();
+  expect(port.close).toHaveBeenCalled();
+  expect(screen.queryByTitle('Page')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'workerPlatform.retry'}));
+  expect(refresh).toHaveBeenCalledTimes(1);
+});
 
 async function mountFrame(readOnly=false) {
   render(<WorkerFrame workspaceId='workspace' instanceId='instance' kind='customPage' targetId='page' placement='page' readOnly={readOnly} />);
