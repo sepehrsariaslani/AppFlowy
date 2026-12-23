@@ -19,7 +19,7 @@ COPY services/agents/auth.js services/agents/integrations.js services/agents/mig
 COPY services/agents/worker-policy.js services/agents/worker-agent-tools.js \
      services/agents/worker-publish-credentials.js services/agents/worker-publication-page.js \
      services/agents/worker-managed-schema.js services/agents/worker-managed-fields.js \
-     services/agents/worker-projects.js services/agents/worker-sharing.js \
+     services/agents/worker-projects.js services/agents/worker-sharing.js services/agents/worker-users.js \
      services/agents/worker-sync-cycle.js services/agents/worker-sync-jobs.js services/agents/worker-sync-values.js \
      services/agents/worker-sync-namespace.js \
      services/agents/worker-webhooks.js services/agents/worker-secrets.js services/agents/worker-secret-access.js services/agents/worker-budgets.js ./

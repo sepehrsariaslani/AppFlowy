@@ -1,5 +1,17 @@
 export type WorkerFrameCall = { method: string; args: Record<string, unknown> };
 
+// Worker labels are selected from validated manifests or local state at runtime.
+export function workerLabel(translate: (key: never) => unknown, key: string): string {
+  return String(translate(key as never));
+}
+
+export function confirmWorkerProfilePreview(users: unknown, translate: (key:string)=>string): boolean {
+  if (!users || typeof users!=='object' || !('scope' in users) || !['viewer','workspace'].includes(String(users.scope))) return true;
+  const details=[translate('workerPlatform.previewUsersNotice'),translate('workerPlatform.users_' + users.scope)];
+  if ('email' in users && users.email===true) details.push(translate('workerPlatform.userEmail'));
+  return window.confirm(details.join('\n'));
+}
+
 export function workerFrameDocument(bundle: string): string {
   // The bundle is compiled by the isolated runner. Escape HTML script terminators.
   const script = bundle.replace(/<\/script/gi, '<\\/script');
@@ -20,25 +32,27 @@ addEventListener('message',function init(event){
   globalThis.__hambaftWorkerBridge=(method,args)=>new Promise((resolve,reject)=>{
     const id=++seq;pending.set(id,{resolve,reject});port.postMessage({type:'call',id,method,args});
   });
-  port.onmessage=({data})=>{
-    if(data.type==='theme') {
+  const applyTheme=data=>{
       const style=document.documentElement.style;
       if(typeof data.bg==='string') style.setProperty('--worker-bg',data.bg);
       if(typeof data.text==='string') style.setProperty('--worker-text',data.text);
       if(typeof data.border==='string') style.setProperty('--worker-border',data.border);
       if(typeof data.dark==='boolean') style.colorScheme=data.dark?'dark':'light';
-      if(typeof data.bg==='string'||typeof data.text==='string'||typeof data.border==='string'||typeof data.dark==='boolean') {
+      if(typeof data.bg==='string'||typeof data.text==='string'||typeof data.border==='string'||typeof data.dark==='boolean'||typeof data.contrast==='string') {
         globalThis.__hambaftWorkerTheme={...(globalThis.__hambaftWorkerTheme||{}),
           ...(typeof data.bg==='string'?{bg:data.bg}:{}),...(typeof data.text==='string'?{text:data.text}:{}),
-          ...(typeof data.border==='string'?{border:data.border}:{}),...(typeof data.dark==='boolean'?{dark:data.dark}:{})};
+          ...(typeof data.border==='string'?{border:data.border}:{}),...(typeof data.dark==='boolean'?{dark:data.dark}:{}),
+          ...(data.contrast==='high'||data.contrast==='standard'?{contrast:data.contrast}:{})};
         dispatchEvent(new Event('hambaft:theme'));
       }
       if(typeof data.font==='string' && data.font.startsWith('data:font/')) {
         const face=new FontFace('Peyda','url('+data.font+')');
         face.load().then(font=>document.fonts.add(font)).catch(()=>{});
       }
-      return;
-    }
+  };
+  applyTheme(event.data.theme??{dark:event.data.dark,contrast:'standard'});
+  port.onmessage=({data})=>{
+    if(data.type==='theme') {applyTheme(data);return;}
     const item=pending.get(data.id);if(!item)return;
     pending.delete(data.id);data.error?item.reject(new Error('worker_operation_denied')):item.resolve(data.result);
   };
@@ -60,7 +74,8 @@ export function validWorkerCall(value: unknown): value is WorkerFrameCall & { id
 
   if (call.type !== 'call' || !Number.isSafeInteger(call.id) || typeof call.method !== 'string' ||
       !['database.schema', 'database.query', 'database.get', 'database.create', 'database.update',
-        'page.get', 'page.content', 'page.rename', 'page.updateBlock', 'row.get', 'row.update', 'navigation.open'].includes(call.method) ||
+        'page.get', 'page.content', 'page.rename', 'page.updateBlock', 'row.get', 'row.update', 'navigation.open',
+        'user.get', 'user.list', 'user.avatar'].includes(call.method) ||
       !call.args || typeof call.args !== 'object' || Array.isArray(call.args)) return false;
   try { return JSON.stringify(call.args).length <= 65536; } catch { return false; }
 }

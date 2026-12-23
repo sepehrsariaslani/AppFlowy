@@ -42,6 +42,13 @@ test('compiles browser TSX and CSS without executing the source',{skip:!installe
   assert.match(result.result.bundle,/HambaftExtension/);
   assert.match(result.result.bundle,/currentColor/);
 });
+test('compiles browser preferences and profile hooks',{skip:!installed},()=>{
+  const result=build({name:'Preferences',kind:'customPage',entry:'index.tsx'},{'index.tsx':
+    "import { getTheme, subscribeToContrastMode } from '@hambaft/workers/preferences';"+
+    "import { useTheme, useUserEmail } from '@hambaft/workers/react';"+
+    "export default () => [getTheme(),subscribeToContrastMode(console.log),useTheme(),useUserEmail('current')];"});
+  assert.equal(result.type,'result');assert.match(result.result.bundle,/worker_not_initialized/);
+});
 test('rejects filesystem and package imports outside the submitted sources',{skip:!installed},()=>{
   const manifest={name:'Example',kind:'tool',entry:'index.ts'};
   assert.equal(build(manifest,{'index.ts':"import fs from 'node:fs'; export default () => fs;"}).type,'failure');

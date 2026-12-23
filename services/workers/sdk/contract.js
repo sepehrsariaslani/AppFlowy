@@ -13,6 +13,10 @@ export const isName = value => typeof value === 'string' && /^[a-zA-Z][a-zA-Z0-9
   !['constructor','prototype','__proto__'].includes(value);
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const fail = () => { throw new TypeError('invalid_worker'); };
+const httpsOrigin = value => {
+  try { const url=new URL(value); return url.protocol==='https:' && url.origin===value && !url.username && !url.password; }
+  catch { return false; }
+};
 
 export function validatePackage(input) {
   if (!record(input) || !record(input.manifest) || !record(input.files)) fail();
@@ -32,6 +36,11 @@ export function validatePackage(input) {
   const pacers = m.pacers ?? {};
   const pages = m.pages ?? {}, properties = m.properties ?? {};
   const browser = Object.hasOwn(defaultPlacement,m.kind);
+  const navigationOrigins=m.navigationOrigins ?? [], users=m.users;
+  if (!Array.isArray(navigationOrigins) || navigationOrigins.length>20 || navigationOrigins.some(o=>!httpsOrigin(o)) ||
+      new Set(navigationOrigins).size!==navigationOrigins.length || !browser && (navigationOrigins.length || users!==undefined) ||
+      users!==undefined && (!record(users) || Object.keys(users).some(k=>!['scope','email'].includes(k)) ||
+        !['viewer','workspace'].includes(users.scope) || users.email!==undefined && typeof users.email!=='boolean')) fail();
   if (!record(pages) || Object.keys(pages).length > 20 ||
       Object.entries(pages).some(([key,access]) => !isName(key) || !['read','write'].includes(access)) ||
       !record(properties) || Object.keys(properties).length > 20 ||
@@ -49,12 +58,7 @@ export function validatePackage(input) {
       Object.entries(databases).some(([key, value]) => !isName(key) || !['read','write'].includes(value)) ||
       !Array.isArray(secrets) || secrets.length > 20 || secrets.some(s => !isName(s)) ||
       !Array.isArray(oauth) || oauth.length > 10 || oauth.some(s => !isName(s)) ||
-      !Array.isArray(origins) || origins.length > 20 || origins.some(origin => {
-        try {
-          const u = new URL(origin);
-          return u.protocol !== 'https:' || u.origin !== origin || !!u.username || !!u.password;
-        } catch { return true; }
-      })) fail();
+      !Array.isArray(origins) || origins.length > 20 || origins.some(origin => !httpsOrigin(origin))) fail();
   let oauthProviders;
   let managedDatabases;
   if (m.managedDatabases !== undefined) {
@@ -96,7 +100,9 @@ export function validatePackage(input) {
   return { manifest: { name:m.name.trim(), kind:m.kind, entry:m.entry, databases,
     ...(managedDatabases && Object.keys(managedDatabases).length ? {managedDatabases} : {}),
     ...(browser ? { placements:m.placements ?? [defaultPlacement[m.kind]],
-      ...((m.placements ?? []).includes('row') ? { rowAccess:m.rowAccess ?? 'read' } : {}), pages, properties } : {}),
+      ...((m.placements ?? []).includes('row') ? { rowAccess:m.rowAccess ?? 'read' } : {}), pages, properties,
+      ...(navigationOrigins.length ? {navigationOrigins:[...navigationOrigins]} : {}),
+      ...(users ? {users:{scope:users.scope,...(users.email ? {email:true} : {})}} : {}) } : {}),
     secrets:[...new Set(secrets)], origins:[...new Set(origins)], oauth:[...new Set(oauth)], pacers,
     ...(oauthProviders && Object.keys(oauthProviders).length ? {oauthProviders} : {}),
     allowReplace:m.kind === 'sync' && m.allowReplace === true,

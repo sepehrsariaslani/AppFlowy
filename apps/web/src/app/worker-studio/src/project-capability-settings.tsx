@@ -154,6 +154,25 @@ export function ProjectCapabilitySettings({ value, onChange, l, platform, projec
     {browser ? <>
       <Bindings title={l('pageBindings')} value={value.pages} l={l} onChange={pages => onChange({...value,pages})} />
       <Properties value={value.properties} databases={value.databases} l={l} onChange={properties => onChange({...value,properties})} />
+      <Collapsible value='users' trigger={l('workerUsers')}>
+        <VStack gap={2}>
+          <Selector label={l('workerUserScope')} value={value.users?.scope ?? 'none'}
+            options={['none','viewer','workspace'].map(scope=>({value:scope,label:l('workerUserScope_' + scope)}))}
+            onChange={scope=>{
+              if (!scope) return;
+              const {users:old,...rest}=value;
+              if (scope==='none') onChange(rest);
+              else if (scope==='viewer' || scope==='workspace') onChange({...rest,users:{scope,...(old?.email ? {email:true} : {})}});
+            }} />
+          {value.users && <CheckboxInput label={l('workerUserEmail')} value={value.users.email===true} onChange={email=>{
+            if (!email || window.confirm(l('workerUserEmailNotice'))) onChange({...value,users:{...value.users!,email}});
+          }} />}
+        </VStack>
+      </Collapsible>
+      <Collapsible value='navigationOrigins' trigger={l('workerNavigationOrigins')}>
+        <StringList value={value.navigationOrigins} l={l} origin onChange={navigationOrigins=>onChange({...value,navigationOrigins})} />
+        <Text>{l('workerNavigationHelp')}</Text>
+      </Collapsible>
       <Heading level={3}>{l('placements')}</Heading>
       {placements.map(place => <CheckboxInput key={place} label={platform(place)} value={selected.includes(place)}
         isDisabled={selected.length === 1 && selected.includes(place)} onChange={checked => {

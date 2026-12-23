@@ -1,5 +1,14 @@
 {
   "workerProjects": {
+    "workerUsers": "Workspace users",
+    "workerUserScope": "Profile access",
+    "workerUserScope_none": "No profile access",
+    "workerUserScope_viewer": "Current viewer",
+    "workerUserScope_workspace": "Visible workspace members",
+    "workerUserEmail": "Allow email addresses",
+    "workerUserEmailNotice": "Allow this component to read email addresses in the selected scope? Each viewer must approve access.",
+    "workerNavigationOrigins": "External navigation origins",
+    "workerNavigationHelp": "Links must use a listed HTTPS origin. Viewers confirm each link before it opens.",
     "managedSettings": "Managed databases",
     "managedSettingsNotice": "Define a schema and primary key for a writable binding. Review changes after publishing.",
     "managedOperationNotice": "Connect a database, review its schema changes, then apply them. Detaching keeps the database data.",
@@ -382,6 +391,12 @@
     "createFieldNotice": "Add the field “{{name}}” to this database?"
   },
   "workerPlatform": {
+    "previewUsersNotice": "This preview can read profile information. Allow this access?",
+    "users_viewer": "Read the current viewer’s profile",
+    "users_workspace": "Read visible workspace member profiles",
+    "userEmail": "including email addresses",
+    "externalOrigin": "Open external links to",
+    "externalNavigationNotice": "Open this link in a new tab?\n{{url}}",
     "viewBuilderIntro": "Describe the view and how it should use this database. Request changes, review the code and preview before publishing.",
     "viewSourceRequired": "Connect this view to its database before publishing. Ask the assistant to use the current database as source.",
     "blockBuilderIntro": "Describe your block. Request changes, edit its code and preview it before adding it.",

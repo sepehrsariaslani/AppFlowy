@@ -1,5 +1,7 @@
 const messages = {
   en: {
+    previewUsersConfirm:'Review the profile scope and restart dev with --confirm after changing it.',
+    externalNavigationNotice:'Open this link in a new tab?',
     managedOptions:'Specify a valid binding and operation. Migration requires a saved plan file.',
     managedConfirm:'Review the operation and pass --confirm.',
     managedUncertain:'The operation could not be confirmed. Check database status and recover before retrying.',
@@ -40,6 +42,8 @@ const messages = {
     unavailable:'The worker operation failed. Check the connection, permissions and project settings.',
   },
   fa: {
+    previewUsersConfirm:'محدودهٔ نمایه را بررسی کنید و پس از تغییر آن، dev را با --confirm دوباره اجرا کنید.',
+    externalNavigationNotice:'این پیوند در برگهٔ تازه باز شود؟',
     managedOptions:'اتصال و عملیات معتبر را مشخص کنید. مهاجرت به فایل پیش‌نمایش نیاز دارد.',
     managedConfirm:'عملیات را بررسی کنید و گزینهٔ --confirm را بفرستید.',
     managedUncertain:'نتیجهٔ عملیات تأیید نشد. پیش از تلاش دوباره وضعیت پایگاه را بررسی و در صورت نیاز بازیابی کنید.',

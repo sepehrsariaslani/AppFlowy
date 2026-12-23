@@ -21,6 +21,8 @@ export type ProjectCapability = {
   oauthProviders?: Record<string,OAuthProviderConfig>;
   pacers?: Record<string,{origin:string;intervalMs:number}>;
   rowAccess?: string;
+  users?: {scope:'viewer'|'workspace';email?:boolean};
+  navigationOrigins?:string[];
   allowReplace?: boolean;
   sync?: { binding:string; mode:'incremental'|'replace'; allowDelete?:boolean; allowPageContent?:boolean; group?:string };
   webhook?: { ratePerMinute:number; retrySafe:boolean; dedupeHeader?:string;
@@ -87,7 +89,9 @@ export function projectManifest(source:string): ProjectManifest | undefined {
     if (Object.entries(value.capabilities).some(([key,cap]) => !validCapabilityKey(key) || !record(cap) ||
         typeof cap.kind !== 'string' || typeof cap.entry !== 'string' ||
         cap.managedDatabases !== undefined && !managedStructure(cap.managedDatabases) ||
-        ['placements','secrets','origins','oauth'].some(k => cap[k] !== undefined && !strings(cap[k])) ||
+        ['placements','secrets','origins','oauth','navigationOrigins'].some(k => cap[k] !== undefined && !strings(cap[k])) ||
+        cap.users !== undefined && (!record(cap.users) || !['viewer','workspace'].includes(String(cap.users.scope)) ||
+          cap.users.email!==undefined && typeof cap.users.email!=='boolean') ||
         ['databases','pages'].some(k => cap[k] !== undefined && !stringMap(cap[k])) ||
         cap.rowAccess !== undefined && typeof cap.rowAccess !== 'string' ||
         cap.allowReplace !== undefined && typeof cap.allowReplace !== 'boolean' ||

@@ -41,6 +41,8 @@ export function compatiblePlacement(manifest, placement, bindings, configuration
 export function placementScope(manifest, placement, bindings, configuration) {
   const scope = { placement, databases:manifest.databases ?? {}, pages:manifest.pages ?? {},
     bindings, configuration, properties:manifest.properties ?? {},
+    ...(manifest.users ? {users:manifest.users} : {}),
+    ...(manifest.navigationOrigins?.length ? {navigationOrigins:manifest.navigationOrigins} : {}),
     rowAccess:placement === 'row' ? manifest.rowAccess ?? 'read' : null };
   return createHash('sha256').update(JSON.stringify(ordered(scope))).digest('hex');
 }

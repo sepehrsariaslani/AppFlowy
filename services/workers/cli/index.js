@@ -132,8 +132,11 @@ async function init() {
   if (browser || multi) {
     const configuration={pages:{},properties:{}};
     await writeFile(path.join(dir,'configuration.json'),pretty(multi ? {tool:configuration,webhook:configuration} : configuration) + '\n',{flag:'wx'});
-    const reactTypes=(await readFile(new URL('../sdk/react.d.ts',import.meta.url),'utf8')).replaceAll("'./index'","'@hambaft/workers'");
+    const reactTypes=(await readFile(new URL('../sdk/react.d.ts',import.meta.url),'utf8'))
+      .replaceAll("'./index'","'@hambaft/workers'").replaceAll("'./preferences'","'@hambaft/workers/preferences'");
     await writeFile(path.join(dir,'types/react.d.ts'),"declare module '@hambaft/workers/react' {\n" + reactTypes + '\n}\n',{flag:'wx'});
+    const preferenceTypes=await readFile(new URL('../sdk/preferences.d.ts',import.meta.url),'utf8');
+    await writeFile(path.join(dir,'types/preferences.d.ts'),"declare module '@hambaft/workers/preferences' {\n" + preferenceTypes + '\n}\n',{flag:'wx'});
   }
   await writeFile(path.join(dir,'types/workers.d.ts'),"declare module '@hambaft/workers' {\n" + types + '\n}\n',{flag:'wx'});
   await writeFile(path.join(dir,'types/schema-builder.d.ts'),"declare module '@hambaft/workers/schema-builder' {\n" + schemaTypes + '\n}\n',{flag:'wx'});
@@ -155,7 +158,7 @@ async function dev(api) {
     if (!Object.hasOwn(pkg.manifest.capabilities,values.capability)) throw cliError('projectCapability');
     return capabilityPackage(pkg,values.capability);
   };
-  let timer,active=false,again=false;
+  let timer,active=false,again=false,confirmedUsers;
   async function refresh() {
     if (active) { again=true; return; }
     active=true;
@@ -165,6 +168,8 @@ async function dev(api) {
         await api('projects/build','POST',pkg); event('buildVerified');
       } else if (['customBlock','customView','customPage'].includes(pkg.manifest.kind)) {
         if (!values['target-type'] || !validId(values['target-id'])) throw cliError('previewTarget');
+        if (pkg.manifest.users && (!values.confirm || JSON.stringify(pkg.manifest.users)!==confirmedUsers))
+          throw cliError('previewUsersConfirm');
         const allBindings=await read('bindings.json');
         const bindings=values.capability ? allBindings[values.capability] ?? {} : allBindings;
         let configuration;
@@ -172,7 +177,7 @@ async function dev(api) {
         if (values.capability) configuration=configuration?.[values.capability];
         if (values.placement==='row' && !validId(values['row-id'])) throw cliError('previewTarget');
         const result=await api('previews','POST',{package:pkg,targetType:values['target-type'],targetId:values['target-id'],
-          placement:values.placement,bindings,configuration});
+          placement:values.placement,bindings,configuration,confirmUsers:!!pkg.manifest.users && values.confirm===true});
         const asset=await api('previews/' + result.id);
         host.update(result.id,asset.kind,asset.bundle,asset.context,values['row-id']);
         event('previewUpdated');
@@ -186,6 +191,7 @@ async function dev(api) {
     finally { active=false; if (again) { again=false; void refresh(); } }
   }
   const pkg=await selectedProject();
+  confirmedUsers=JSON.stringify(pkg.manifest.users ?? null);
   if (['customBlock','customView','customPage'].includes(pkg.manifest.kind)) {
     await host.listen(); event('preview',{ url:'http://127.0.0.1:' + values.port });
   }

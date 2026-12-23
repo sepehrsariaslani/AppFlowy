@@ -30,7 +30,7 @@ export interface WorkerContext {
   target: { type: 'page' | 'database'; id: string };
   viewer: { id: string };
 }
-export interface WorkerTheme { bg?: string; text?: string; border?: string; dark: boolean }
+export interface WorkerTheme { bg?: string; text?: string; border?: string; dark: boolean; contrast?:'standard'|'high' }
 export function getContext(): WorkerContext | null;
 export function getTheme(): WorkerTheme | null;
 export interface DatabaseRow { id: string; cells: Cells; revision: string }
@@ -66,6 +66,16 @@ export const navigation: {
   openPage(binding: string): Promise<void>;
   openDatabase(binding: string): Promise<void>;
   openRow(binding: string, rowId: string): Promise<void>;
+  openExternalUrl(url:string): Promise<{status:'success'} | {status:'error';error:{code:string}}>;
+};
+export interface WorkerUser { id:string; name:string|null; avatarUrl:string|null; email?:string|null }
+export const users: {
+  viewer(options?:{includeEmail?:boolean}): Promise<WorkerUser>;
+  get(userId:string,options?:{includeEmail?:boolean}): Promise<WorkerUser>;
+  avatar(userId:string): Promise<string|null>;
+  list(options?:{limit?:number;cursor?:string;includeEmail?:boolean}): Promise<{
+    users:WorkerUser[];nextCursor:string|null;hasMore:boolean;
+  }>;
 };
 export const state: {
   get(key: string): Promise<{ value: Json; revision: number } | null>;

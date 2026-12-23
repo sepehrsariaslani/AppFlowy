@@ -5,7 +5,7 @@ import { AgentError, agentApi } from '@/components/app/agents/api';
 import { AppOperationsContext } from '@/components/app/contexts/AppOperationsContext';
 import { Button } from '@/components/ui/button';
 
-import { validWorkerCall, workerFrameDocument } from './worker-frame';
+import { validWorkerCall, workerFrameDocument, workerLabel } from './worker-frame';
 
 export type WorkerKind = 'customBlock' | 'customView' | 'customPage';
 export type WorkerPlacement = 'block' | 'view' | 'page' | 'row';
@@ -15,6 +15,7 @@ let fontData: Promise<string | undefined> | undefined;
 
 type Grant = { approved: boolean; name: string; databases: Record<string,'read' | 'write'>; bindings: Record<string,string>;
   pages: Record<string,'read' | 'write'>; configuration: { pages: Record<string,string> };
+  users?:{scope:'viewer'|'workspace';email?:boolean}; navigationOrigins?:string[];
   rowAccess: 'read' | 'write'; followLatest: boolean; updateAvailable: boolean; version: number; targetId: string; placement: WorkerPlacement };
 function peydaFont() {
   return fontData ??= fetch('/fonts/peyda/Peyda-Regular.ttf').then(async response => {
@@ -26,6 +27,16 @@ function peydaFont() {
       binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
     return 'data:font/ttf;base64,' + btoa(binary);
   }).catch(() => undefined);
+}
+
+const contrastMedia=()=>['(prefers-contrast: more)','(forced-colors: active)']
+  .map(query=>window.matchMedia?.(query)).filter((m):m is MediaQueryList=>Boolean(m));
+function currentTheme(frame:HTMLIFrameElement) {
+  const tokens=getComputedStyle(frame);
+  const high=contrastMedia().some(m=>m.matches);
+  return {type:'theme',bg:tokens.getPropertyValue('--bg-body').trim(),text:tokens.getPropertyValue('--text-primary').trim(),
+    border:tokens.getPropertyValue('--border-primary').trim(),dark:document.documentElement.dataset.darkMode==='true',
+    contrast:high ? 'high' : 'standard'};
 }
 
 export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement, rowId, preview = false, readOnly = false }: {
@@ -49,21 +60,19 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
 
   const sendTheme = useCallback((port: MessagePort) => {
     if (!iframe.current) return;
-    const tokens = getComputedStyle(iframe.current);
-    const theme = { type:'theme', bg:tokens.getPropertyValue('--bg-body').trim(),
-      text:tokens.getPropertyValue('--text-primary').trim(), border:tokens.getPropertyValue('--border-primary').trim(),
-      dark:document.documentElement.dataset.darkMode === 'true' };
-
-    port.postMessage(theme);
+    port.postMessage(currentTheme(iframe.current));
     void peydaFont().then(font => { if (font && channel.current === port) port.postMessage({ type:'theme', font }); });
   }, []);
 
   useEffect(() => {
     if (!source) return;
     const observer = new MutationObserver(() => { if (channel.current) sendTheme(channel.current); });
+    const media=contrastMedia();
+    const update=()=>{if (channel.current) sendTheme(channel.current);};
 
     observer.observe(document.documentElement, { attributes:true, attributeFilter:['class','style','data-dark-mode','data-theme'] });
-    return () => observer.disconnect();
+    media.forEach(m=>m.addEventListener('change',update));
+    return () => {observer.disconnect();media.forEach(m=>m.removeEventListener('change',update));};
   }, [source,sendTheme]);
 
   useEffect(() => {
@@ -142,6 +151,8 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
     let calls = 0;
     let windowStart = Date.now();
     let inFlight = 0;
+    let externalPending=false, blockedUntil=0;
+    let declines:number[]=[];
 
     channel.current = port;
     port.onmessage = ({ data }: MessageEvent<unknown>) => {
@@ -164,6 +175,12 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
         port.postMessage({ id: message.id, error: true }); return;
       }
 
+      const external=message.method==='navigation.open' && message.args.resource==='external';
+      if (external && (externalPending || now<blockedUntil)) {
+        port.postMessage({id:message.id,result:{status:'error',error:{code:externalPending ? 'pending_navigation' : 'navigation_unavailable'}}});
+        return;
+      }
+      if (external) externalPending=true;
       inFlight++;
       void agentApi(workspaceId, 'workers/' + (preview ? 'previews/' : 'instances/') + instanceId + '/call', 'POST',
         { method: message.method, args: message.args, rowId }).then(
@@ -171,12 +188,27 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
           let response = result;
 
           if (message.method === 'navigation.open') {
-            const destination = result as { id: string; type?: string; rowId?: string };
-
-            if (!operations || !window.confirm(t('workerPlatform.navigationNotice'))) throw new Error('cancelled');
-
-            await operations.toView(destination.id, destination.type === 'row' ? destination.rowId : undefined);
-            response = null;
+            const destination = result as { id: string; type?: string; rowId?: string;url?:string };
+            if (external) {
+              if (destination.type==='external' && destination.url) {
+                const url=new URL(destination.url);
+                if (url.protocol!=='https:' || url.username || url.password || url.href.length>2048) throw new Error('invalid_url');
+                if (window.confirm(t('workerPlatform.externalNavigationNotice',{url:url.href}))) {
+                  const link=document.createElement('a');
+                  link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';
+                  document.body.appendChild(link);link.click();link.remove();
+                  response={status:'success'};
+                } else {
+                  const time=Date.now();declines=[...declines.filter(t=>time-t<10000),time];
+                  if (declines.length>=3) {blockedUntil=time+60000;declines=[];}
+                  response={status:'error',error:{code:'user_decline'}};
+                }
+              }
+            } else {
+              if (!operations || !window.confirm(t('workerPlatform.navigationNotice'))) throw new Error('cancelled');
+              await operations.toView(destination.id, destination.type === 'row' ? destination.rowId : undefined);
+              response = null;
+            }
           }
 
           if (channel.current === port) port.postMessage({ id: message.id, result:response });
@@ -187,13 +219,14 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
           if (cause instanceof AgentError && cause.code === 'worker_workspace_disabled') reportError(cause);
         }
       ).catch(() => { if (channel.current === port) port.postMessage({ id: message.id, error:true }); })
-        .finally(() => { inFlight--; });
+      .finally(() => { inFlight--;if (external) externalPending=false; });
     };
 
     port.start();
     iframe.current.contentWindow.postMessage({
       type: 'hambaft:init', kind, lang: i18n.language.startsWith('fa') ? 'fa' : 'en',
       dir: document.documentElement.dir, dark: document.documentElement.dataset.darkMode === 'true', context:asset?.context,
+      theme:currentTheme(iframe.current),
     }, '*', [pair.port2]);
     sendTheme(port);
   };
@@ -206,9 +239,11 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
   </div>;
   if (grant && !grant.approved) return <div className='space-y-2 text-sm text-text-primary'>
     <p>{t('workerPlatform.grantNotice',{name:grant.name})}</p>
-    {Object.entries(grant.databases).map(([name,access]) => <p key={name}>{name} · {t('workerPlatform.' + access)} · <bdi>{grant.bindings[name]}</bdi></p>)}
-    {Object.entries(grant.pages ?? {}).map(([name,access]) => <p key={name}>{name} · {t('workerPlatform.' + access)} · <bdi>{grant.configuration.pages[name]}</bdi></p>)}
-    {grant.placement === 'row' && <p>{t('workerPlatform.currentRow')} · {t('workerPlatform.' + grant.rowAccess)}</p>}
+    {Object.entries(grant.databases).map(([name,access]) => <p key={name}>{name} · {workerLabel(t,'workerPlatform.' + access)} · <bdi>{grant.bindings[name]}</bdi></p>)}
+    {Object.entries(grant.pages ?? {}).map(([name,access]) => <p key={name}>{name} · {workerLabel(t,'workerPlatform.' + access)} · <bdi>{grant.configuration.pages[name]}</bdi></p>)}
+    {grant.users && <p>{workerLabel(t,'workerPlatform.users_' + grant.users.scope)}{grant.users.email && ' · ' + t('workerPlatform.userEmail')}</p>}
+    {grant.navigationOrigins?.map(origin=><p key={origin}>{t('workerPlatform.externalOrigin')} · <bdi dir='ltr'>{origin}</bdi></p>)}
+    {grant.placement === 'row' && <p>{t('workerPlatform.currentRow')} · {workerLabel(t,'workerPlatform.' + grant.rowAccess)}</p>}
     <Button type='button' size='sm' onClick={() => void approve()}>{t('workerPlatform.grantAccess')}</Button>
   </div>;
   if (!source) return <p role='status' className='text-sm text-text-secondary'>{t('workerPlatform.loading')}</p>;

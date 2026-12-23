@@ -19,10 +19,12 @@ import { useCustomPageBuilder, type CustomPageTarget } from './CustomPageBuilder
 import { WorkerFrame } from './WorkerFrame';
 import { WorkerPropertyMapping, type WorkerProperty } from './WorkerPropertyMapping';
 import { WorkerResourcePicker } from './WorkerResourcePicker';
+import { confirmWorkerProfilePreview, workerLabel } from './worker-frame';
 
 type Package = {
   manifest: { name: string; kind: 'customPage'; entry: string; placements?: string[];
     databases: Record<string, 'read' | 'write'>; pages?: Record<string, 'read' | 'write'>;
+    users?:{scope:'viewer'|'workspace';email?:boolean};
     properties?: Record<string, Record<string, WorkerProperty>> };
   files: Record<string, string>;
 };
@@ -301,13 +303,14 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
 
   const buildPreview = async () => {
     if (!pkg || !previewReady || locked.current || draft.pending) return;
+    if (!confirmWorkerProfilePreview(pkg.manifest.users,key=>workerLabel(t,key))) return;
     setBuilding(true); setError('');
     try {
       if (dirty) await persist(current.current);
       const next = current.current;
       const result = await agentApi<{ id: string }>(workspaceId,'workers/previews','POST',{
         package:pkg,targetType:'page',targetId:pageId,placement:'page',bindings:next.bindings,
-        configuration:{pages:next.pages,properties:next.properties},
+        configuration:{pages:next.pages,properties:next.properties},confirmUsers:!!pkg.manifest.users,
       });
 
       setPreview({id:result.id,signature:signature(next),size:'desktop'});
@@ -432,7 +435,7 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
         {pkg && <section className='mt-4 flex flex-col gap-3 rounded-lg border border-border-primary p-3'>
           <h3 className='font-medium'>{t('workerPlatform.generatedDraftReady',{name:pkg.manifest.name})}</h3>
           {Object.entries(pkg.manifest.databases).map(([key,access]) => <div key={key} className='flex flex-col gap-1 text-sm'>
-            <span>{key} · {t('workerPlatform.' + access)}</span>
+            <span>{key} · {workerLabel(t,'workerPlatform.' + access)}</span>
             <WorkerResourcePicker workspaceId={workspaceId} type='database' value={draft.bindings[key] ?? ''} disabled={disabled}
               onChange={value => change({...draft,bindings:{...draft.bindings,[key]:value},properties:{...draft.properties,[key]:{}}})} />
             {draft.bindings[key] && pkg.manifest.properties?.[key] && <WorkerPropertyMapping workspaceId={workspaceId}
@@ -443,7 +446,7 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
               }} />}
           </div>)}
           {Object.entries(pkg.manifest.pages ?? {}).map(([key,access]) => <div key={key} className='flex flex-col gap-1 text-sm'>
-            <span>{key} · {t('workerPlatform.' + access)}</span>
+            <span>{key} · {workerLabel(t,'workerPlatform.' + access)}</span>
             <WorkerResourcePicker workspaceId={workspaceId} type='page' value={draft.pages[key] ?? ''} disabled={disabled}
               onChange={value => change({...draft,pages:{...draft.pages,[key]:value}})} />
           </div>)}
@@ -458,12 +461,12 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
               variant={preview?.size === size ? 'outline' : 'ghost'} aria-pressed={preview?.size === size} onClick={() => {
                 if (!preview) return;
                 setPreview({...preview,size}); builder?.setPreview({workspaceId,pageId,id:preview.id,size});
-              }}>{t('workerPlatform.' + size)}</Button>)}
+              }}>{workerLabel(t,'workerPlatform.' + size)}</Button>)}
             <Button type='button' disabled={disabled} onClick={() => setConfirm(true)}>{t('customPageChat.publish')}</Button>
           </div>}
         </section>}
         {error && <div role='alert' className='mt-3 flex flex-col gap-2 text-sm text-text-error'>
-          <span>{t(error)}</span>
+          <span>{workerLabel(t,error)}</span>
           {(draft.pending || error === 'customPageChat.loadError' || error === 'workerPlatform.draftConflict') &&
             <Button variant='outline' onClick={() => { setBlocked(false); setDirty(false); setRetry(value => value + 1); }}>
               {t('workerPlatform.retry')}

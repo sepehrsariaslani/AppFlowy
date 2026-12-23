@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { databases, pages, rows, navigation } from './index.js';
+import { databases, pages, rows, navigation, users } from './index.js';
 
 test('semantic keys map reads, writes and query filters to field IDs',async()=>{
   const calls = [];
@@ -24,5 +24,13 @@ test('semantic keys map reads, writes and query filters to field IDs',async()=>{
     await navigation.openRow('source','row-1');
     assert.deepEqual(calls.slice(-4).map(c=>c.method),['page.rename','row.get','navigation.open','navigation.open']);
     assert.deepEqual(calls.at(-1).args,{resource:'row',binding:'source',rowId:'row-1'});
+    await users.viewer({includeEmail:true}); await users.get('user-1'); await users.list({limit:20,cursor:'next'});
+    await navigation.openExternalUrl('https://example.com/a');
+    assert.deepEqual(calls.slice(-4),[
+      {method:'user.get',args:{includeEmail:true,userId:'current'}},
+      {method:'user.get',args:{userId:'user-1'}},
+      {method:'user.list',args:{limit:20,cursor:'next'}},
+      {method:'navigation.open',args:{resource:'external',url:'https://example.com/a'}},
+    ]);
   } finally { delete globalThis.__hambaftWorkerBridge; }
 });

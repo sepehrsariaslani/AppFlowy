@@ -8,7 +8,7 @@ import { workerToolDefinition, workerToolName } from './worker-agent-tools.js';
 import { placementFor, placementConfiguration, compatiblePlacement, placementScope, sameWorkerFieldType } from './worker-placement.js';
 import { workerExamples, workerExample } from './worker-generation.js';
 import { Problem, requireId, hash, random } from './security.js';
-import { publicWorkerUrl, workerFetch } from './worker-http.js';
+import { publicWorkerUrl, workerFetch, workerAvatar } from './worker-http.js';
 import { makeWorkerOAuth } from './worker-oauth.js';
 import { makeWorkerSync } from './worker-sync.js';
 import { makeWorkerSyncJobs } from './worker-sync-jobs.js';
@@ -27,6 +27,7 @@ import { makeWorkerSecrets } from './worker-secrets.js';
 import { makeWorkerSecretAccess } from './worker-secret-access.js';
 import { makeWorkerBudgets } from './worker-budgets.js';
 import { redactWorkerValue, workerRowCells } from './worker-values.js';
+import { externalWorkerUrl, workerUsers } from './worker-users.js';
 
 const jsonSize = value => Buffer.byteLength(JSON.stringify(value ?? null));
 const canonicalJson = value => JSON.stringify(value,(_key,item) =>
@@ -37,7 +38,7 @@ const denied = () => { throw new Problem(403,'worker_denied'); };
 const missing = () => { throw new Problem(404,'worker_missing'); };
 const conflict = () => { throw new Problem(409,'worker_conflict'); };
 const previewMethods = new Set([
-  'database.schema','database.query','database.get','page.get','page.content','row.get','navigation.open',
+  'database.schema','database.query','database.get','page.get','page.content','row.get','navigation.open','user.get','user.list','user.avatar',
 ]);
 function packageValue(value) { try { return validatePackage(value); } catch { return invalid(); } }
 function bindingsValue(manifest,value) { try { return validateBindings(manifest,value); } catch { return invalid(); } }
@@ -363,6 +364,13 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
     if (!args || typeof args !== 'object' || Array.isArray(args)) invalid();
     if (placementContext?.readOnly && !previewMethods.has(method)) denied();
     const manifest = def.manifest;
+    if (placementContext && method==='user.avatar') {
+      if (Object.keys(args).some(key=>key!=='userId')) invalid();
+      const user=await workerUsers(p,auth.workspace,auth.cloud,manifest,'user.get',args);
+      return workerAvatar(user.avatarUrl);
+    }
+    if (placementContext && ['user.get','user.list'].includes(method))
+      return workerUsers(p,auth.workspace,auth.cloud,manifest,method,args);
     if (method.startsWith('database.')) {
       const name = keyValue(args.binding), db = bindings[name], level = manifest.databases[name];
       if (!db || !level || !['database.schema','database.query','database.get','database.create','database.update'].includes(method)) denied();
@@ -447,6 +455,10 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
         { binding:'current',rowId,cells:args.cells,revision:args.revision });
     }
     if (placementContext && method === 'navigation.open') {
+      if (args.resource==='external') {
+        if (Object.keys(args).some(key=>!['resource','url'].includes(key))) invalid();
+        return externalWorkerUrl(args.url,manifest.navigationOrigins ?? []);
+      }
       const name = keyValue(args.binding);
       const type = args.resource;
       const id = type === 'page' ? placementContext.configuration.pages[name]
@@ -622,6 +634,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
   async function preview(p,input) {
     const pkg = packageValue(input.package);
     if (!['customBlock','customView','customPage'].includes(pkg.manifest.kind)) denied();
+    if (pkg.manifest.users && input.confirmUsers !== true) denied();
     const placement = placementValue(pkg.manifest,input.placement,input.targetType);
     // Draft previews run with the viewer's read access only. Publishing and installing
     // the component are the explicit actions that can grant write capabilities.
@@ -1154,6 +1167,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       await authorizeConfiguration(p,def.manifest,row.bindings,configuration,false);
       return { approved:await granted(p,id,scope), name:def.manifest.name, databases:def.manifest.databases, bindings:row.bindings,
         pages:def.manifest.pages ?? {}, configuration, placement, rowAccess:def.manifest.rowAccess ?? 'read',
+        users:def.manifest.users, navigationOrigins:def.manifest.navigationOrigins ?? [],
         targetId:row.target_id, followLatest:row.follow_latest === true, version:def.version, latestVersion, updateAvailable };
     }
     if (resource === 'instances' && id && action === 'grants' && method === 'POST') {
@@ -1180,7 +1194,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       const { row,def,placement,configuration,scope } = await instance(p,id);
       await requireGrant(p,id,scope);
       if (!['database.schema','database.query','database.get','database.create','database.update','page.get','page.content','page.rename','page.updateBlock',
-        'row.get','row.update','navigation.open'].includes(input.method)) denied();
+        'row.get','row.update','navigation.open','user.get','user.list','user.avatar'].includes(input.method)) denied();
       if (['database.create','database.update','row.update','page.rename','page.updateBlock'].includes(input.method)) await target(p,row.target_type,row.target_id,true);
       return rpc(p,def,row.bindings,input.method,input.args,undefined,{
         configuration,placement,targetId:row.target_id,rowId:input.rowId,

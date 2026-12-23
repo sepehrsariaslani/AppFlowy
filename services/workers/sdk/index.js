@@ -60,6 +60,13 @@ export const navigation = {
   openPage: binding => call('navigation.open',{ resource:'page',binding }),
   openDatabase: binding => call('navigation.open',{ resource:'database',binding }),
   openRow: (binding,rowId) => call('navigation.open',{ resource:'row',binding,rowId }),
+  openExternalUrl: url => call('navigation.open',{ resource:'external',url }),
+};
+export const users = {
+  viewer: (options={}) => call('user.get',{ ...options,userId:'current' }),
+  get: (userId,options={}) => call('user.get',{ ...options,userId }),
+  avatar: userId => call('user.avatar',{userId}),
+  list: (options={}) => call('user.list',options),
 };
 export const getContext = () => globalThis.__hambaftWorkerContext ?? null;
 export const getTheme = () => globalThis.__hambaftWorkerTheme ?? null;
@@ -115,4 +122,4 @@ export const Builder = {
   catalogIcon: (value,color) => ({type:'icon',value,...(color===undefined ? {} : {color})}),
   imageCover: (url,position) => ({type:'image',url,...(position===undefined ? {} : {position})}),
 };
-export default { databases, pages, rows, navigation, getContext, getTheme, state, secrets, http, oauth, pacer, log, sync, Builder };
+export default { databases, pages, rows, navigation, users, getContext, getTheme, state, secrets, http, oauth, pacer, log, sync, Builder };

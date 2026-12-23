@@ -15,6 +15,7 @@ import { WorkerFrame } from './WorkerFrame';
 import { WorkerPropertyMapping, type WorkerProperty } from './WorkerPropertyMapping';
 import { WorkerResourcePicker } from './WorkerResourcePicker';
 import { retryWorkerRequest } from './worker-request';
+import { confirmWorkerProfilePreview, workerLabel } from './worker-frame';
 
 import type { WorkerKind, WorkerPlacement } from './WorkerFrame';
 
@@ -27,7 +28,8 @@ const ChatGptControls = lazy(() => import('@/components/app/agents/AgentStudio')
 type Definition = {
   id: string; name: string; kind: string; current_version: number;
   manifest: { databases: Record<string, 'read' | 'write'>; pages?: Record<string, 'read' | 'write'>;
-    properties?: Record<string,Record<string,WorkerProperty>>; placements?: WorkerPlacement[] };
+    properties?: Record<string,Record<string,WorkerProperty>>; placements?: WorkerPlacement[];
+    users?:{scope:'viewer'|'workspace';email?:boolean} };
 };
 type WorkerPackage = { manifest: Definition['manifest'] & { name: string; kind: WorkerKind; entry: string }; files: Record<string,string> };
 type Model = { id: string; name?: string; isDefault?: boolean; hidden?: boolean };
@@ -441,13 +443,14 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     (kind !== 'customView' || !draft || Object.values(bindings).includes(targetId));
   const previewDraft = async () => {
     if (!draft || !configurationReady || previewing || busy) return;
+    if (!confirmWorkerProfilePreview(draft.manifest.users,key=>workerLabel(t,key))) return;
     const current = ++previewRequest.current;
     const signature = previewSignature;
 
     setPreviewing(true); setPreviewError(null); setSubmitError(null);
     try {
       const result = await withTimeout(120000,signal => agentApi<{ id: string }>(workspaceId,'workers/previews','POST',{
-        package:draft,targetType,targetId,placement,bindings,configuration:{ pages,properties },
+        package:draft,targetType,targetId,placement,bindings,configuration:{ pages,properties },confirmUsers:!!draft.manifest.users,
       },signal));
 
       if (current === previewRequest.current && signature === currentPreviewSignature.current)
@@ -463,6 +466,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   useEffect(() => {
     if (!panel || !autoPreview.current || !draft || !configurationReady || previewing || busy || generating) return;
     autoPreview.current = false;
+    if (draft.manifest.users) return;
     void previewDraft();
     // Run once for each generated revision after its resources are mapped.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -712,7 +716,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
           onClick={() => void reviewDraftVersions()}>{t('workerPlatform.draftVersions')}</Button>
         <Button type='button' variant='outline' disabled={busy || generating || previewing || draftStorageBusy}
           onClick={() => void openAgentPanel()}>{t('workerPlatform.useAgent')}</Button>
-        {draftStorageMessage && <p role='status' className='text-sm text-text-secondary'>{t(draftStorageMessage)}</p>}
+        {draftStorageMessage && <p role='status' className='text-sm text-text-secondary'>{workerLabel(t,draftStorageMessage)}</p>}
       </div>}
       {kind === 'customPage' && agentPanel && <section className='flex flex-col gap-2 rounded-md border border-border-primary p-3'>
         <label className='flex flex-col gap-1 text-sm'>{t('workerPlatform.selectAgent')}
@@ -782,7 +786,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
           </div>
         </div></>}
         {generating && <p role='status' className='text-sm text-text-secondary'>{t('workerPlatform.aiWorking')}</p>}
-        {generationError && <p role='alert' className='text-sm text-text-error'>{t(generationError)}</p>}
+        {generationError && <p role='alert' className='text-sm text-text-error'>{workerLabel(t,generationError)}</p>}
         {draftSource && <div className='flex flex-col gap-2 rounded-md border border-border-primary bg-fill-content p-3'>
           {draft && <p className='text-sm font-medium text-text-primary'>{t('workerPlatform.generatedDraftReady', { name:draft.manifest.name })}</p>}
           <p className='text-xs text-text-secondary'>{t('workerPlatform.generationNotice')}</p>
@@ -837,7 +841,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
         </select>
       </label>}
       {manifest && Object.entries(manifest.databases ?? {}).map(([name, access]) => <div key={name} className='flex flex-col gap-1 text-sm'>
-        <span>{name} · {t('workerPlatform.' + access)}</span>
+        <span>{name} · {workerLabel(t,'workerPlatform.' + access)}</span>
           <WorkerResourcePicker workspaceId={workspaceId} type='database' value={bindings[name] ?? ''} disabled={busy || generating || previewing}
           onChange={value => {
             autoPreview.current = true;
@@ -854,7 +858,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
           }} />}
       </div>)}
       {manifest && Object.entries(manifest.pages ?? {}).map(([name,access]) => <div key={name} className='flex flex-col gap-1 text-sm'>
-        <span>{name} · {t('workerPlatform.' + access)}</span>
+        <span>{name} · {workerLabel(t,'workerPlatform.' + access)}</span>
         <WorkerResourcePicker workspaceId={workspaceId} type='page' value={pages[name] ?? ''} disabled={busy || generating || previewing}
           onChange={value => setPages(previous => ({ ...previous,[name]:value }))} />
       </div>)}
@@ -868,7 +872,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
             {previewing ? t('workerPlatform.previewingDraft') : t(previewItem ? 'workerPlatform.refreshPreview' : 'workerPlatform.previewDraft')}
           </Button>
         </div>
-        {previewError && <p role='alert' className='text-sm text-text-error'>{t(previewError)}</p>}
+        {previewError && <p role='alert' className='text-sm text-text-error'>{workerLabel(t,previewError)}</p>}
         {currentPreview && previewItem && <div className='flex flex-col gap-2'>
           <div className='flex items-center gap-2'>
             <span className='text-xs text-text-secondary'>{t('workerPlatform.previewSize')}</span>
@@ -888,7 +892,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
         </div>}
       </section>}
       {(draft || activeDefinition) && hasConnectedResources && <p className='text-xs text-text-secondary'>{t('workerPlatform.consent')}</p>}
-      {submitError && <p role='alert' className='text-sm text-text-error'>{t(submitError)}</p>}
+      {submitError && <p role='alert' className='text-sm text-text-error'>{workerLabel(t,submitError)}</p>}
       {!panel && <div className='flex justify-end gap-2'>
         <Button type='button' variant='ghost' disabled={busy || generating || previewing} onClick={onClose}>{t('workerPlatform.cancel')}</Button>
         <Button type='button' disabled={!ready || busy || generating || previewing || invalidDraft} onClick={() => void submit()}>
@@ -913,7 +917,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
       else onClose();
     };
 
-    return <ChatSidePanel testId='custom-block-builder' label={t('workerPlatform.' + kind)} direction={i18n?.dir?.() ?? 'ltr'} elevated={elevated}>
+    return <ChatSidePanel testId='custom-block-builder' label={workerLabel(t,'workerPlatform.' + kind)} direction={i18n?.dir?.() ?? 'ltr'} elevated={elevated}>
       <div dir={i18n?.dir?.() ?? 'ltr'} className='flex h-full min-h-0 flex-col'
         onKeyDown={event => {
           if (event.key === 'Escape' && !event.defaultPrevented &&
@@ -926,7 +930,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
         <ChatPanelHeader>
           <div className='flex min-w-0 items-center gap-2'>
             <ChatPanelMark />
-            <h2 className='truncate text-base font-medium'>{t('workerPlatform.' + kind)}</h2>
+            <h2 className='truncate text-base font-medium'>{workerLabel(t,'workerPlatform.' + kind)}</h2>
           </div>
           <div className='flex items-center gap-1'>
             {(draftSource || selected || turns.length > 0) && <Button type='button' variant='ghost' size='sm'
@@ -969,7 +973,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
 
   return <Dialog open={open} onOpenChange={value => { if (!value && !busy && !generating && !previewing) onClose(); }}>
     <DialogContent className='max-h-[85dvh] overflow-y-auto'>
-      <DialogTitle>{t(libraryOnly ? 'workerPlatform.choose' : 'workerPlatform.' + kind)}</DialogTitle>
+      <DialogTitle>{workerLabel(t,libraryOnly ? 'workerPlatform.choose' : 'workerPlatform.' + kind)}</DialogTitle>
       <DialogDescription>{t(libraryOnly ? 'workerPlatform.consent' : 'workerPlatform.chooseOrCreate')}</DialogDescription>
       {content}
     </DialogContent>

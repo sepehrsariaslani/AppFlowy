@@ -5,6 +5,29 @@
 - ۳۳ آزمون Agent و ۴ آزمون MCP موفق شدند؛ یک آزمون یکپارچهٔ Agent به علت نبود تنظیم PostgreSQL آزمون رد شد. ساخت کامل وب، بررسی مهاجرت‌ها روی پایگاه بازیابی‌شده، سلامت سرویس‌ها، تطبیق ۱۰ فایل عمومی و فونت و رد درخواست بدون نشست موفق بودند.
 - پشتیبان تکمیلی در `/root/.local/state/hambaft/capabilities-release-41c4f711b/supplement-backup` نگهداری می‌شود. پذیرش با حساب واقعی و اتصال MCP کاربر هنوز بررسی نشده است. برای ایجنت‌های قبلی، دسترسی به همهٔ ابزارهای مجاز را در ویرایش ایجنت روشن کنید.
 
+## نمایه، ناوبری و ظاهر رابط ورکر — ۲۰۲۶-۱۲-۲۳
+
+- سازنده محدودهٔ نمایهٔ بیننده یا اعضای قابل مشاهده و مجوز جداگانهٔ ایمیل را تعیین می‌کند. خواندن نمایه عضویت واقعی فضای کاری را بررسی می‌کند. تصویر کوچک با بررسی نشانی عمومی، نوع، امضا و اندازه برای قاب ایزوله آماده می‌شود.
+- مبدأهای HTTPS پیوند بیرونی در تنظیمات اعلام می‌شوند. هر پیوند پیش از باز شدن تأیید می‌گیرد و درخواست‌های مکرر لغوشده متوقف می‌شوند. پیش‌نمایش دارای دسترسی نمایه به تأیید جداگانه نیاز دارد؛ CLI از `dev --confirm` استفاده می‌کند.
+- SDK تم و کنتراست را پیش از اجرای رابط مقداردهی می‌کند و تغییرات میزبان و دسترس‌پذیری مرورگر را به اشتراک و قلاب‌های React می‌رساند. قلاب‌های نام، تصویر و ایمیل نیز به مجوز نمایه وابسته‌اند.
+- ۶۳ آزمون Node و ۳۵ آزمون رابط در پنج مجموعه موفق شدند. آزمون‌ها شامل قرارداد، مجوز، تصویر، ناوبری، CLI و ساخت نمونه در runner محلی هستند. بررسی نوع استودیوی وب موفق بود. بررسی نوع متمرکز برنامهٔ وب در چهار خطای موجود بیرون از فایل‌های تغییرکرده، در `database-yjs` و `related-views` متوقف شد. خطاهای فایل‌های ورکر برطرف شدند و ۹ آزمون مرتبط دوباره موفق شدند. Jest دربارهٔ خروج اجباری پردازش هشدار داد. پذیرش با دو حساب Cloud و مرورگر و runner واقعی باقی است. انتشار و ساخت نهایی پس از جمع‌شدن تغییرات انجام می‌شود.
+- ساخت صفحه و بایگانی از SDK رابط هنوز به مجوزهای جداگانه و مسیر امن Cloud نیاز دارند؛ قفل بومی ردیف و ستون و اشتراک زندهٔ داده نیز کامل نیستند. گام بعد: بررسی پذیرش واقعی و تکمیل قابلیت‌های وابسته به بستر با حفظ محدودیت وب.
+
+فایل‌های این تغییر
+
+```text
+apps/web/src/@types/translations/{en.json,fa.json}
+apps/web/src/app/worker-studio/src/{project-capability-settings.tsx,project-editor.ts}
+apps/web/src/components/workers/{CustomPageBuilder.tsx,WorkerFrame.tsx,WorkerPicker.tsx,WorkerStudioDialog.tsx,worker-frame.ts}
+apps/web/src/components/workers/__tests__/{CustomPageBuilder.test.tsx,WorkerFrame.test.tsx,WorkerFrame.navigation.test.tsx,worker-frame.test.ts}
+services/agents/{Dockerfile,worker-http.js,worker-placement.js,workers.js,worker-users.js,worker-users.test.js}
+services/workers/{README.fa.md,package.json}
+services/workers/cli/{index.js,messages.js,preview.js,preview.test.js}
+services/workers/runner/{sandbox.js,sandbox.test.js}
+services/workers/sdk/{contract.js,index.d.ts,index.js,react.d.ts,react.js,runtime.test.js,preferences.d.ts,preferences.js,preferences.test.js}
+doc/{notion-execution-plan.fa.md,notion-feature-parity-roadmap.fa.md,notion-feature-inventory-326.fa.csv,worker-notion-parity.fa.md}
+```
+
 ## دسترسی ابزار و زمینهٔ جاری چت — ۲۰۲۶-۱۲-۲۳
 
 - چت عادی ابزارهای فضای کاری و اتصال‌های مجاز حساب را می‌بیند. ایجنت تازه با گزینهٔ دسترسی به همهٔ ابزارها ساخته می‌شود؛ برای ایجنت‌های قبلی این گزینه را در ویرایش ایجنت روشن کنید. در کار تیمی، محدودهٔ مشترک اعضا و سرپرست اعمال می‌شود.

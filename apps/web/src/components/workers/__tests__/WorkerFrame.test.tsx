@@ -24,5 +24,6 @@ it('explains when the workspace owner disabled workers', async () => {
 it('keeps other failures distinct from a disabled workspace', async () => {
   jest.mocked(agentApi).mockRejectedValue(new Error('offline'));
   render(<WorkerFrame workspaceId='workspace' instanceId='instance' kind='customPage' targetId='page' placement='page' />);
-  expect((await screen.findByRole('alert')).textContent).toBe('workerPlatform.unavailable');
+  expect((await screen.findByRole('alert')).querySelector('span')?.textContent).toBe('workerPlatform.unavailable');
+  expect(screen.getByRole('button',{name:'workerPlatform.retry'})).toBeTruthy();
 });

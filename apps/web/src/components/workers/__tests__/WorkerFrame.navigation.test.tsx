@@ -1,0 +1,58 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+
+import { agentApi } from '@/components/app/agents/api';
+import { WorkerFrame } from '../WorkerFrame';
+
+jest.mock('@/components/app/agents/api',()=>({AgentError:class extends Error {},agentApi:jest.fn()}));
+jest.mock('@/components/app/contexts/AppOperationsContext',()=>({AppOperationsContext:require('react').createContext(undefined)}));
+jest.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string,options?:{url:string})=>key + (options?.url ?? ''),
+  i18n:{language:'fa'}})}));
+
+type Port = {onmessage?: (event:{data:unknown})=>void; postMessage:jest.Mock; start:jest.Mock; close:jest.Mock};
+let port:Port;
+const originalChannel=global.MessageChannel, originalFetch=global.fetch;
+
+beforeEach(()=>{
+  global.MessageChannel=class {
+    port1=port={postMessage:jest.fn(),start:jest.fn(),close:jest.fn()};
+    port2={};
+  } as unknown as typeof MessageChannel;
+  global.fetch=jest.fn().mockResolvedValue({ok:false});
+  jest.mocked(agentApi).mockImplementation(async (_workspace,path,method,args)=>{
+    if (path.endsWith('/grants')) return {approved:true,targetId:'page',placement:'page',version:1};
+    if (path.endsWith('/call')) return {type:'external',url:'https://example.com/a'};
+    return {bundle:'',name:'Page',context:{placement:'page',target:{type:'page',id:'page'},viewer:{id:'viewer'}}};
+  });
+});
+afterEach(()=>{global.MessageChannel=originalChannel;global.fetch=originalFetch;jest.restoreAllMocks();});
+
+async function mountFrame() {
+  render(<WorkerFrame workspaceId='workspace' instanceId='instance' kind='customPage' targetId='page' placement='page' />);
+  const frame=await screen.findByTitle('Page');
+  jest.spyOn((frame as HTMLIFrameElement).contentWindow!,'postMessage').mockImplementation(()=>{});
+  fireEvent.load(frame);
+}
+async function navigate(id:number) {
+  act(()=>port.onmessage?.({data:{type:'call',id,method:'navigation.open',args:{resource:'external',url:'https://example.com/a'}}}));
+  await waitFor(()=>expect(port.postMessage).toHaveBeenCalledWith(expect.objectContaining({id,result:expect.anything()})));
+}
+
+it('opens only after confirmation and suppresses repeated declined prompts',async()=>{
+  const confirm=jest.spyOn(window,'confirm').mockReturnValue(false);
+  const click=jest.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+  await mountFrame();
+  await navigate(1); await navigate(2); await navigate(3); await navigate(4);
+  expect(confirm).toHaveBeenCalledTimes(3);
+  expect(click).not.toHaveBeenCalled();
+  expect(port.postMessage).toHaveBeenCalledWith({id:4,result:{status:'error',error:{code:'navigation_unavailable'}}});
+});
+
+it('opens a confirmed HTTPS destination in a separate tab',async()=>{
+  jest.spyOn(window,'confirm').mockReturnValue(true);
+  const click=jest.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(function(this:HTMLAnchorElement) {
+    expect(this.href).toBe('https://example.com/a');expect(this.target).toBe('_blank');expect(this.rel).toBe('noopener noreferrer');
+  });
+  await mountFrame();await navigate(1);
+  expect(click).toHaveBeenCalledTimes(1);
+  expect(port.postMessage).toHaveBeenCalledWith({id:1,result:{status:'success'}});
+});

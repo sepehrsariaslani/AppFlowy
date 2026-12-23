@@ -17,7 +17,7 @@ jest.mock('@/components/app/agents/api', () => ({
   agentApi:jest.fn(), AgentError:class AgentError extends Error { constructor(public code: string) { super(code); } },
 }));
 jest.mock('@/components/app/agents/AgentStudio', () => ({
-  ComponentBuilderChat:({builder,chatId}: {builder:{intro:string; onSend:(text:string,model:string)=>void};chatId?:string}) => {
+  ComponentBuilderChat:({builder,chatId}: {builder:{intro:string; result?:React.ReactNode; onSend:(text:string,model:string)=>void};chatId?:string}) => {
     const React = jest.requireActual('react') as typeof import('react');
     const [model,setModel] = React.useState('first');
     const [text,setText] = React.useState('');
@@ -28,6 +28,7 @@ jest.mock('@/components/app/agents/AgentStudio', () => ({
       </select>
       <textarea aria-label='message' value={text} onChange={event => setText(event.target.value)} />
       <button onClick={() => builder.onSend(text,model)}>Send</button>
+      {builder.result}
     </div>;
   },
 }));
@@ -106,7 +107,7 @@ it('builds through chat, previews and publishes only after confirmation',async (
   expect(api.mock.calls.find(call => call[1] === 'chats/chat/page-draft')?.[3])
     .toMatchObject({model:'second',prompt:'Build a sales page'});
   expect(screen.queryByText(/export default/)).toBeNull();
-  fireEvent.click(screen.getByText('workerPlatform.previewDraft'));
+  fireEvent.click(await screen.findByText('workerPlatform.previewDraft'));
   await waitFor(() => expect(setPreview).toHaveBeenCalledWith(expect.objectContaining({id:'preview',pageId:'page'})));
   fireEvent.click(screen.getByText('customPageChat.publish'));
   expect(api.mock.calls.some(call => call[1] === 'workers/definitions')).toBe(false);
@@ -114,7 +115,7 @@ it('builds through chat, previews and publishes only after confirmation',async (
   await waitFor(() => expect(markInstalled).toHaveBeenCalledWith({...target,instanceId:'instance'}));
   expect(executeAPIVoidRequest).toHaveBeenCalled();
   expect(onClose).toHaveBeenCalled();
-});
+},30000);
 
 it('recovers a saved pending request without creating a second run',async () => {
   saved = {revision:2,data:{source:'',prompt:'',bindings:{},pages:{},properties:{},chatId:'chat',

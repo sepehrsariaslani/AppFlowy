@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 
 import { WorkerFrame, type WorkerKind, type WorkerPlacement } from './WorkerFrame';
+import { confirmWorkerProfilePreview, workerLabel } from './worker-frame';
 
 const labels = [
   'studio','studioNotice','newWorker','kind','database','sync','tool','webhook','oauth','pacer','customBlock','customView',
@@ -87,6 +88,8 @@ const projectLabels = [
   'showSettings','hideSettings','kindNotice','accessLevel','read','write','removeSetting','bindingName','addSetting',
   'settingName','origin','rateLimits','selectSetting','intervalMs','properties','propertyKey','propertyName','propertyType',
   'pageBindings','placements','rowAccess','origins','allowReplace',
+  'workerUsers','workerUserScope','workerUserScope_none','workerUserScope_viewer','workerUserScope_workspace',
+  'workerUserEmail','workerUserEmailNotice','workerNavigationOrigins','workerNavigationHelp',
   'removeBindingNotice','removeOriginNotice',
   'syncSettings','syncMode','syncMode_legacy','syncMode_incremental','syncMode_replace','syncNeedsWrite',
   'syncReplaceNotice','syncAllowDelete','syncDeleteNotice','syncAllowPageContent','syncPageContentNotice','syncGroup','syncSetGroup','syncGroupNotice','syncGroupHelp','syncContractNotice','syncCycles','syncReset','syncResetNotice','syncPreview',
@@ -186,7 +189,7 @@ async function studioRequest(workspace: string, operation: string, value: unknow
     });
     case 'models': {
       const [models,accountName] = await Promise.all([
-        boundedRequest(signal => agentApi<Resource[]>(workspace,'models','GET',undefined,signal),30000),
+        boundedRequest(signal => agentApi<Model[]>(workspace,'models','GET',undefined,signal),30000),
         optionalAccountName(workspace),
       ]);
 
@@ -310,14 +313,14 @@ export function WorkerStudioSurface({ workspaceId, onManageAI, workerId, workspa
       type:'worker-studio-init', language:latest.current.language.startsWith('fa') ? 'fa' : 'en',
       workerId, workspaceAdmin, workspaceSettings:embedded, workspaceVisible:latest.current.visible,
       mode:document.documentElement.getAttribute('data-dark-mode') === 'true' ? 'dark' : 'light',
-      labels:Object.fromEntries(labels.map(key => [key,latest.current.t('workerPlatform.' + key)])),
+      labels:Object.fromEntries(labels.map(key => [key,workerLabel(latest.current.t,'workerPlatform.' + key)])),
       adminLabels:{
-        ...Object.fromEntries(adminLabels.map(key => [key, latest.current.t('workerAdmin.' + key)])),
-        ...Object.fromEntries(['running','completed','uncertain','rate_limited','unknown','worker','status'].map(key => [key, latest.current.t('workerHistory.' + key)])),
-        ...Object.fromEntries(['active','paused','jobError','manage'].map(key => [key, latest.current.t('workerSettings.' + key)])),
+        ...Object.fromEntries(adminLabels.map(key => [key, workerLabel(latest.current.t,'workerAdmin.' + key)])),
+        ...Object.fromEntries(['running','completed','uncertain','rate_limited','unknown','worker','status'].map(key => [key, workerLabel(latest.current.t,'workerHistory.' + key)])),
+        ...Object.fromEntries(['active','paused','jobError','manage'].map(key => [key, workerLabel(latest.current.t,'workerSettings.' + key)])),
       },
-      creationLabels:Object.fromEntries(creationLabels.map(key => [key, latest.current.t('workerCreation.' + key)])),
-      projectLabels:Object.fromEntries(projectLabels.map(key => [key, latest.current.t('workerProjects.' + key)])),
+      creationLabels:Object.fromEntries(creationLabels.map(key => [key, workerLabel(latest.current.t,'workerCreation.' + key)])),
+      projectLabels:Object.fromEntries(projectLabels.map(key => [key, workerLabel(latest.current.t,'workerProjects.' + key)])),
     },location.origin);
     const receive = (event: MessageEvent<unknown>) => {
       if (event.source !== frame.current?.contentWindow || event.origin !== location.origin || !record(event.data)) return;
@@ -339,7 +342,17 @@ export function WorkerStudioSurface({ workspaceId, onManageAI, workerId, workspa
         return;
       }
 
-      void studioRequest(workspaceId,data.operation,data.value).then(
+      let value=data.value;
+      if (data.operation==='preview' && record(value) && record(value.package) && record(value.package.manifest)) {
+        const users=value.package.manifest.users;
+        if (!confirmWorkerProfilePreview(users,key=>workerLabel(latest.current.t,key))) {
+          target?.postMessage({type:'worker-studio-response',id:data.id,error:'unavailable'},location.origin);
+          return;
+        }
+        value={...value,confirmUsers:!!users};
+      }
+
+      void studioRequest(workspaceId,data.operation,value).then(
         result => {
           if (!active) return;
           if (data.operation === 'preview' && record(data.value) && record(result)) {
