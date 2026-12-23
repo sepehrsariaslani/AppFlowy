@@ -29,6 +29,7 @@ test('reads a bounded chat transcript using owner and workspace scope',async()=>
     calls.push([sql,params]);
     if (sql.startsWith('SELECT id,version,data,created_at,updated_at FROM hambaft_agents.objects'))
       return {rows:[{id:chat,version:1,data:{name:'پژوهش'}}]};
+    if (sql.startsWith("SELECT DISTINCT data->'workerDraft'")) return {rows:[]};
     if (sql.startsWith('SELECT count(*) AS total FROM hambaft_agents.runs')) return {rows:[{total:'1'}]};
     if (sql.startsWith('SELECT id,status,created_at,data->>'))
       return {rows:[{id:'run-1',status:'completed',prompt:'سلام',response:'درود'}]};
@@ -39,8 +40,24 @@ test('reads a bounded chat transcript using owner and workspace scope',async()=>
     id:chat,name:'پژوهش',agent_id:null,
     messages:[{id:'run-1',status:'completed',prompt:'سلام',response:'درود'}],next_offset:null,
   });
-  assert.deepEqual(calls.map(([,params])=>params),[[workspace,user,'chat',chat],[workspace,user,chat],[workspace,user,chat,40,0]]);
-  assert.match(calls[2][0],/LIMIT \$4 OFFSET \$5/);
+  assert.deepEqual(calls.map(([,params])=>params),[[workspace,user,'chat',chat],[workspace,user,chat],
+    [workspace,user,chat],[workspace,user,chat,40,0]]);
+  assert.match(calls[3][0],/LIMIT \$4 OFFSET \$5/);
+});
+
+test('a chat with scoped workspace data requires authorization before reading messages',async()=>{
+  const calls=[];
+  const store=new Store({async query(sql,params){
+    calls.push([sql,params]);
+    if (sql.startsWith('SELECT id,version,data,created_at,updated_at FROM hambaft_agents.objects'))
+      return {rows:[{id:chat,version:1,data:{name:'پژوهش'}}]};
+    if (sql.startsWith("SELECT DISTINCT data->'workerDraft'"))
+      return {rows:[{page_id:chat,database_id:null}]};
+    throw new Error('Messages must remain inaccessible');
+  }});
+  await assert.rejects(store.chatTranscript(principal,chat),{code:'access_denied'});
+  assert.equal(calls.length,2);
+  assert.deepEqual(calls[1][1],[workspace,user,chat]);
 });
 
 test('auto title only replaces a pending first chat title still owned by this member',async()=>{

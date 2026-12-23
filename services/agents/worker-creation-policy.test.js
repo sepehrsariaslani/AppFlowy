@@ -45,7 +45,7 @@ function fixture() {
     if (sql.startsWith('DELETE FROM hambaft_workers.creation_grants')) { grants.set(space,new Set()); return { rows:[] }; }
     if (sql.includes('INSERT INTO hambaft_workers.creation_grants')) { grants.set(space,new Set(value)); return { rows:[] }; }
     if (sql.includes('INSERT INTO hambaft_workers.definitions') || sql.includes('INSERT INTO hambaft_workers.versions') ||
-        sql.includes('INSERT INTO hambaft_workers.secret_scopes'))
+        sql.includes('INSERT INTO hambaft_workers.secret_scopes') || sql.includes('INSERT INTO hambaft_workers.worker_publication_events'))
       return { rows:[], rowCount:1 };
     throw new Error('Unexpected query: ' + sql);
   }
@@ -94,6 +94,7 @@ test('publication enforces creation permissions and rechecks after acquiring the
   assert.equal((await f.service.handle(principal,['creation-access'],'GET')).canCreate, true);
   await f.service.handle(principal,['definitions'],'POST',pkg);
   assert.equal(f.builds(), 1);
+  assert.equal(f.queries.filter(({sql})=>sql.includes('INSERT INTO hambaft_workers.worker_publication_events')).length,1);
   f.cloud(false);
   await assert.rejects(f.service.handle({ workspace,user:member },['definitions'],'POST',pkg), /Cloud unavailable/);
   assert.equal(f.builds(), 1);
