@@ -267,3 +267,23 @@ CREATE TABLE IF NOT EXISTS hambaft_agents.skill_views (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS skill_view_name
   ON hambaft_agents.skill_views(workspace_id,owner_id,lower(name));
+
+-- The skill library uses a private native database for its views and properties.
+CREATE TABLE IF NOT EXISTS hambaft_agents.native_skill_libraries (
+  workspace_id uuid NOT NULL,
+  owner_id uuid NOT NULL,
+  space_id uuid NOT NULL,
+  database_id uuid,
+  view_id uuid,
+  fields jsonb,
+  state jsonb NOT NULL DEFAULT '{"stage":"space"}'::jsonb,
+  PRIMARY KEY(workspace_id,owner_id)
+);
+CREATE TABLE IF NOT EXISTS hambaft_agents.native_skill_rows (
+  workspace_id uuid NOT NULL,
+  owner_id uuid NOT NULL,
+  skill_id uuid NOT NULL,
+  row_id uuid NOT NULL,
+  PRIMARY KEY(workspace_id,owner_id,skill_id),
+  UNIQUE(workspace_id,owner_id,row_id)
+);

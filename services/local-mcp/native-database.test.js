@@ -1,11 +1,30 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as Y from 'yjs';
-import { copyNativeViewConfiguration, deleteNativeSimpleField, describeNativeView, listDeletedRowIds, nativeViewCopyFingerprint, readNativeDatabase, restoreNativeSimpleField, updateRowOrders, mutateNativeDatabase, renameNativeField, reorderNativeFields, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility } from './native-database.js';
+import { copyNativeViewConfiguration, deleteNativeSimpleField, describeNativeView, listDeletedRowIds, nativeViewCopyFingerprint, readNativeDatabase, restoreNativeSimpleField, updateRowOrders, mutateNativeDatabase, renameNativeField, reorderNativeFields, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility } from './native-database.js';
 
 const databaseId = '12345678-1234-4234-8234-123456789aaa';
 const workspaceId = '12345678-1234-4234-8234-123456789abc';
 const row = '12345678-1234-4234-8234-123456789bbb';
+
+test('writes the shared native filter format for grid, board and gallery views',()=>{
+  const f=fixture(), state={doc:f.doc,database:f.database};
+  try {
+    for (const [id,field] of f.database.get('fields')) { field.set('id',id); field.set('ty',0); }
+    for (const [id,layout] of [['v1',0],['v2',1]]) {
+      const view=f.database.get('views').get(id);
+      view.set('layout',layout);
+      setNativeViewFilters(state,id,'and',[{field_id:'a',condition:'equals',value:'test'}]);
+      assert.equal(view.get('filters').get(0).get('content'),'test');
+    }
+    const view=f.database.get('views').get('v2');
+    view.set('layout',5);
+    setNativeViewFilters(state,'v2','and',[{field_id:'a',condition:'contains',value:'gallery'}]);
+    assert.equal(view.get('filters').get(0).get('content'),'gallery');
+    view.set('layout',2);
+    assert.throws(()=>setNativeViewFilters(state,'v2','and',[]));
+  } finally { f.doc.destroy(); }
+});
 
 function fixture() {
   const doc = new Y.Doc();

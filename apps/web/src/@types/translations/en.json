@@ -1,5 +1,17 @@
 {
   "skillLibrary": {
+    "nativeHelp": "Open your private skill database to use the built-in table, gallery, board and view settings. The first opening creates the database and moves your existing skills into it.",
+    "nativeOpen": "Open skill database",
+    "nativeOpening": "Opening skill database…",
+    "skill_library_busy": "The skill library is syncing. Please try again shortly.",
+    "skill_library_private": "The skill database must remain private to your account. Check its sharing settings.",
+    "skill_library_pending": "Database setup could not be confirmed. Check the private skill space before retrying.",
+    "skill_library_schema": "A required skill property changed. Restore its original type in the database.",
+    "skill_library_conflict": "Skill data changed during setup. Check the database and try again.",
+    "skill_library_incomplete": "A skill is incomplete. Check its name in the database.",
+    "skill_library_limit": "The skill database exceeds the supported size.",
+    "skill_library_use_database": "Manage and delete skills in the native database.",
+    "skill_in_use": "This skill is linked to an agent. Restore the row or remove the link from the agent first.",
     "skillInUse": "This skill is linked to an agent. Remove the link from the agent before deleting it.",
     "reload": "Reload latest version",
     "title": "Skill library",

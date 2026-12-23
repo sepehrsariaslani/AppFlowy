@@ -793,8 +793,8 @@ export function setNativeViewGroup(state, viewId, fieldId = null) {
 
 export function setNativeViewFilters(state, viewId, operator, rules) {
   const view = nativeView(state, viewId);
-  if (Number(view.get('layout')) !== 0 || !['and', 'or'].includes(operator)) {
-    throw new ToolError('VALIDATION_ERROR', 'فیلتر فقط برای نمای جدولی پشتیبانی می‌شود.');
+  if (![0, 1, 5].includes(Number(view.get('layout'))) || !['and', 'or'].includes(operator)) {
+    throw new ToolError('VALIDATION_ERROR', 'فیلتر برای این نمای پایگاه پشتیبانی نمی‌شود.');
   }
   const current = view.get('filters');
   if (current !== undefined && !(current instanceof Y.Array)) {

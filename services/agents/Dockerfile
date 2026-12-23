@@ -27,6 +27,7 @@ COPY services/workers/sdk/contract.js /app/services/workers/sdk/contract.js
 COPY services/agents/chat-library.js services/agents/chat-folders.js ./
 COPY services/agents/agent-memory.js ./
 COPY services/agents/skill-library.js ./
+COPY services/agents/native-skill-library.js ./
 COPY services/agents/workspace-capabilities.js services/agents/page-context.js ./
 COPY services/agents/worker-page-actions.js ./
 COPY services/agents/worker-page-references.js ./

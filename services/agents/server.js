@@ -32,7 +32,8 @@ import { parsePageContext } from './page-context.js';
 import { chatInbox, chatPins, readInboxItem, searchChats, setChatPin, setChatReaction } from './chat-library.js';
 import { deleteChatFolder, listChatFolders, moveChatToFolder, saveChatFolder } from './chat-folders.js';
 import { deleteMemory, listMemories, memorySources, saveMemory } from './agent-memory.js';
-import { listSkills, listSkillViews, saveSkillView, deleteSkillView, deleteSkill, skillOptions, findSkillNames } from './skill-library.js';
+import { listSkills, listSkillViews, saveSkillView, deleteSkillView, skillOptions, findSkillNames } from './skill-library.js';
+import { makeNativeSkillLibrary } from './native-skill-library.js';
 
 const kinds=['agent','skill','chat','connection','trigger','settings'];
 const terminal=['completed','failed','cancelled','uncertain','approval'];
@@ -102,6 +103,18 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
   if (!env.APPFLOWY_GOTRUE_JWT_SECRET || !env.APPFLOWY_CLOUD_BASE_URL || !env.AGENTS_PUBLIC_ORIGIN) throw new Error('Missing agent configuration');
   const origin=new URL(env.AGENTS_PUBLIC_ORIGIN).origin;
   const store=new Store(pool), auth=makeAuth({pool,secret:env.APPFLOWY_GOTRUE_JWT_SECRET,cloudUrl:env.APPFLOWY_CLOUD_BASE_URL,fetchImpl,logger});
+  const nativeSkills=makeNativeSkillLibrary({pool,auth});
+  // All skill consumers, including background runs and chat imports, see the
+  // current native rows before they read the execution cache.
+  for (const method of ['list','get','getMany']) {
+    const original=store[method].bind(store);
+    store[method]=async(p,kind,...args)=>{
+      if (kind==='skill') await nativeSkills.sync(p);
+      return original(p,kind,...args);
+    };
+  }
+  const saveObject=store.save.bind(store);
+  store.save=(p,kind,...args)=>kind==='skill' ? nativeSkills.save(p,...args) : saveObject(p,kind,...args);
   const oauth=makeOAuth({store,pool,vault:box,env,fetchImpl});
   const searchConsole=makeSearchConsole({pool,auth,oauth,env,fetchImpl});
   const skillsAnalytics=makeSkillsAnalytics({pool,auth});
@@ -239,17 +252,25 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
         : await auth.authenticate(req.headers.authorization,parts[2]);
       const [, , ,resource, id, action] = parts;
       if (resource==='skill-library' && !action) {
+        if (id==='native' && req.method==='POST') return json(res,200,await nativeSkills.open(p,(await body(req,4096)).locale));
+        if (['options','lookup','items'].includes(id) && req.method==='GET') await nativeSkills.sync(p);
         if (id==='options' && req.method==='GET') return json(res,200,await skillOptions(pool,p,url.searchParams.get('offset')));
         if (id==='lookup' && req.method==='GET') return json(res,200,await findSkillNames(pool,p,url.searchParams.get('name')));
         if (id==='items' && req.method==='GET') return json(res,200,await listSkills(pool,p,Object.fromEntries(url.searchParams)));
         if (id==='views' && req.method==='GET') return json(res,200,await listSkillViews(pool,p));
-        if (id==='views' && req.method==='POST') return json(res,201,await saveSkillView(pool,p,await body(req,4096)));
+        if (id==='views' && req.method==='POST') {
+          const input=await body(req,4096);
+          return json(res,201,await nativeSkills.legacyView(p,()=>saveSkillView(pool,p,input)));
+        }
       }
       if (resource==='skill-library' && id==='items' && action && req.method==='DELETE')
-        return json(res,200,await deleteSkill(pool,p,action,await body(req,4096)));
+        return json(res,200,await nativeSkills.remove(p,action,(await body(req,4096)).version));
       if (resource==='skill-library' && id==='views' && action) {
-        if (req.method==='PUT') return json(res,200,await saveSkillView(pool,p,await body(req,4096),action));
-        if (req.method==='DELETE') return json(res,200,await deleteSkillView(pool,p,action,await body(req,4096)));
+        if (req.method==='PUT' || req.method==='DELETE') {
+          const input=await body(req,4096);
+          return json(res,200,await nativeSkills.legacyView(p,()=>req.method==='PUT'
+            ? saveSkillView(pool,p,input,action) : deleteSkillView(pool,p,action,input)));
+        }
       }
       if (resource==='agent-memory' && id) {
         if (action==='sources' && req.method==='GET') return json(res,200,await memorySources(store,p,id,Number(url.searchParams.get('offset') ?? 0)));
@@ -494,7 +515,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
           if (kind==='connection') return json(res,200,await oauth.disconnect(p,requireId(objectId)));
           if (kind==='skill') {
             const skill=await store.get(p,'skill',objectId);
-            return json(res,200,await deleteSkill(pool,p,objectId,{version:skill.version}));
+            return json(res,200,await nativeSkills.remove(p,objectId,skill.version));
           }
           await store.remove(p,kind,objectId);
           return json(res,200,{ok:true});
