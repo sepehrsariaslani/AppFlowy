@@ -13,14 +13,17 @@ const mockNavigate = jest.fn();
 const mockNative = jest.fn();
 let mockWorkspace = 'workspace';
 let mockUser: string | undefined;
+let mockCatalogOnly = true;
 let userSequence = 0;
 
 jest.mock('react-router-dom', () => ({
   useNavigate: () => mockNavigate,
-  useSearchParams: () => [new URLSearchParams()],
+  useSearchParams: () => [new URLSearchParams(mockCatalogOnly ? 'catalog=1' : '')],
 }));
 jest.mock('../LibraryTableActions', () => ({
   LibraryTableActions: () => null,
+}));
+jest.mock('../native-database-library', () => ({
   libraryRoute: (workspace: string, view: string) => `/app/${workspace}/${view}?library=1&nativeLibrary=1`,
   openNativeLibrary: (...args: unknown[]) => mockNative(...args),
 }));
@@ -66,6 +69,7 @@ const databases = [
 beforeEach(() => {
   jest.clearAllMocks();
   mockNative.mockResolvedValue(null);
+  mockCatalogOnly = true;
   mockWorkspace = 'workspace';
   mockUser = `user-${++userSequence}`;
   mockCatalog.mockResolvedValue(databases);
@@ -129,21 +133,39 @@ it('does not request data without a signed-in user', () => {
 });
 
 
-it('opens an existing native library and requires confirmation to create one', async () => {
+it('opens or provisions the native library directly without a setup button', async () => {
+  mockCatalogOnly = false;
   mockNative.mockResolvedValueOnce('native-view');
-  const first = render(<LibraryPage />);
+  render(<LibraryPage />);
 
   await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith(
     '/app/workspace/native-view?library=1&nativeLibrary=1', { replace: true }
   ));
-  first.unmount();
-  mockNavigate.mockClear();
-  mockNative.mockResolvedValueOnce(null).mockResolvedValueOnce('created-view');
+  expect(mockNative).toHaveBeenCalledWith('workspace', true, 'fa', expect.any(AbortSignal), false);
+  expect(screen.queryByRole('button', { name: 'databaseLibrary.nativeTable' })).not.toBeTruthy();
+  expect(mockCatalog).not.toHaveBeenCalled();
+});
+
+it('shows a retry and allows recovery if the native library cannot be opened', async () => {
+  mockCatalogOnly = false;
+  mockNative.mockRejectedValueOnce(new Error('Unavailable')).mockResolvedValueOnce('created-view');
   render(<LibraryPage />);
-  fireEvent.click(await screen.findByRole('button', { name: 'databaseLibrary.nativeTable' }));
-  expect(mockNative.mock.calls.some((call) => call[1] === true)).toBe(false);
-  fireEvent.click(await screen.findByRole('button', { name: 'databaseLibrary.nativeContinue' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('databaseLibrary.nativeError');
+  fireEvent.click(screen.getByRole('button', { name: 'databaseLibrary.reload' }));
   await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith(
     '/app/workspace/created-view?library=1&nativeLibrary=1', { replace: true }
   ));
+});
+
+it('does not navigate after the account changes while opening the library', async () => {
+  mockCatalogOnly = false;
+  let resolve!: (value: string) => void;
+
+  mockNative.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+  const page = render(<LibraryPage />);
+
+  mockUser = 'another-user';
+  await act(async () => resolve('old-view'));
+  expect(mockNavigate).not.toHaveBeenCalled();
+  page.unmount();
 });

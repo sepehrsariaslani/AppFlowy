@@ -6,7 +6,7 @@ import { libraryCatalogEntries, makeNativeDatabaseLibrary } from './native-datab
 function fixture() {
   const p={workspace:randomUUID(),user:randomUUID()}, space=randomUUID(), database=randomUUID(), view=randomUUID();
   const source=randomUUID(), sourceView=randomUUID(), records=new Map(), seen=new Set(), calls=[];
-  let binding, createdSpace, createdDatabase, privateSpace=true, shared=false, interrupted=false, embeddedView;
+  let binding, createdSpace, createdDatabase, privateSpace=true, shared=false, interrupted=false, embeddedView, sourceDetails, fieldInterrupted=false;
   const denied=new Set();
   const fields=[
     {id:'name',name:'نام',field_type:'RichText',is_primary:true},
@@ -53,21 +53,41 @@ function fixture() {
       if (url.pathname.endsWith('/view/'+sourceView))
         return {view_id:sourceView,name:'نمای جدول',parent_view_id:source,extra:{database_id:source}};
       if (url.pathname.endsWith('/view/'+source))
-        return {view_id:source,name:'صفحات سایت',extra:{database_id:source,is_database_container:true}};
+        return {view_id:source,name:'صفحات سایت',last_edited_time:'2026-12-20T12:00:00Z',
+          extra:{database_id:source,is_database_container:true,...(sourceDetails ? {hambaft_library:sourceDetails} : {})}};
       if (url.pathname.endsWith('/fields')) return fields;
       throw new Error('unexpected cloud '+path);
     }};
   const dependencies={
     listDatabases:async()=>[sourceDb,...(createdDatabase ? [{id:database,views:[{view_id:view,name:'کتابخانه'}]}] : [])],
     access:async(_cloud,_token,_base,id)=>{ if (denied.has(id)) throw Object.assign(new Error('denied'),{code:'PERMISSION_DENIED'}); },
-    query:async()=>({total:records.size,has_more:false,next_cursor:null,rows:[...records].map(([id,cells])=>({id,cells:{
-      نام:cells.name,پیوند:cells.link,'شناسهٔ دیتابیس':cells.marker,
-    }}))}),
+    query:async()=>({total:records.size,has_more:false,next_cursor:null,rows:[...records].map(([id,cells])=>({id,
+      cells:Object.fromEntries(fields.filter(f=>Object.hasOwn(cells,f.id)).map(f=>[f.name,cells[f.id]])),
+    }))}),
     execute:async(name,args)=>{
       calls.push(name);
       if (name==='create_database') { createdDatabase=true; return {database_id:database,view_id:view}; }
+      if (name==='create_database_field') {
+        const id=randomUUID();
+        fields.push({id,name:args.name,field_type:args.type==='date' ? 'DateTime' : 'RichText'});
+        if (fieldInterrupted) { fieldInterrupted=false; throw new Error('field response lost'); }
+        return {field_id:id};
+      }
       if (name==='get_database_schema') return {revision:'a'.repeat(64)};
+      if (name==='reorder_database_fields') {
+        assert.equal(args.expected_revision,'a'.repeat(64));
+        assert.equal(args.field_ids.length,fields.length);
+        fields.sort((a,b)=>args.field_ids.indexOf(a.id)-args.field_ids.indexOf(b.id));
+        return {};
+      }
       if (name==='set_view_field_visibility') return {};
+      if (name==='get_database_row') return {row_revision:'b'.repeat(64),
+        cells:Object.fromEntries(fields.filter(f=>Object.hasOwn(records.get(args.row_id),f.id))
+          .map(f=>[f.name,records.get(args.row_id)[f.id]]))};
+      if (name==='update_database_row') {
+        assert.equal(args.expected_revision,'b'.repeat(64));
+        Object.assign(records.get(args.row_id),args.cells); return {};
+      }
       if (name==='create_database_row') {
         const id=randomUUID(); records.set(id,args.cells);
         if (interrupted) { interrupted=false; throw new Error('interrupted'); }
@@ -78,7 +98,12 @@ function fixture() {
   };
   return {p,records,seen,calls,sourceDb,library:makeNativeDatabaseLibrary({pool,auth,origin:'https://app.hambaft.ir',dependencies}),
     setPrivate:v=>{privateSpace=v;},setShared:v=>{shared=v;},interrupt:()=>{interrupted=true;},
-    deny:id=>denied.add(id),embed:id=>{embeddedView=id;},space,database,view,source,sourceView};
+    deny:id=>denied.add(id),embed:id=>{embeddedView=id;},
+    setDetails:v=>{sourceDetails=v;},interruptField:()=>{fieldInterrupted=true;},
+    legacy:()=>{delete binding.state.detailsVersion; delete binding.state.detailFields; delete binding.state.detailsBackfill;
+      fields.splice(0,fields.length,...fields.filter(field=>['name','link','marker'].includes(field.id)));},
+    addField:(name,type='RichText')=>fields.push({id:randomUUID(),name,field_type:type}),
+    fields,space,database,view,source,sourceView};
 }
 
 test('catalog selects a usable view, deduplicates and omits the library',()=>{
@@ -132,4 +157,40 @@ test('does not copy inaccessible databases or write into a shared library',async
   assert.equal(f.records.size,0);
   f.setShared(false); f.setPrivate(false);
   await assert.rejects(f.library.open(f.p),{code:'database_library_private'});
+});
+
+test('creates native metadata columns and copies only verified source details',async()=>{
+  const f=fixture();
+  f.setDetails({version:1,owner:'مریم',status:'فعال',description:'توضیح'});
+  await f.library.open(f.p,{create:true});
+  const cells=[...f.records.values()][0];
+  const value=name=>cells[f.fields.find(field=>field.name===name).id];
+  assert.equal(value('مالک'),'مریم');
+  assert.equal(value('وضعیت'),'فعال');
+  assert.equal(value('توضیحات'),'توضیح');
+  assert.equal(value('آخرین ویرایش'),'2026-12-20T12:00:00.000Z');
+  assert.deepEqual(f.fields.map(field=>field.name),['نام','مالک','وضعیت','توضیحات','آخرین ویرایش','پیوند','شناسهٔ دیتابیس']);
+});
+
+test('upgrades an existing grid without overwriting user columns or edits',async()=>{
+  const f=fixture();
+  await f.library.open(f.p,{create:true});
+  f.legacy(); f.addField('وضعیت');
+  f.setDetails({version:1,owner:'مریم',status:'فعال',description:'توضیح'});
+  await f.library.open(f.p,{syncIndex:false});
+  const owner=f.fields.find(field=>field.name==='مالک');
+  const status=f.fields.find(field=>field.name==='وضعیت');
+  const cells=[...f.records.values()][0];
+  cells[owner.id]='ویرایش کاربر'; cells[status.id]='وضعیت کاربر';
+  await f.library.open(f.p);
+  assert.equal(cells[owner.id],'ویرایش کاربر');
+  assert.equal(cells[status.id],'وضعیت کاربر');
+  assert.equal(cells[f.fields.find(field=>field.name==='توضیحات').id],'توضیح');
+});
+
+test('recovers a created column after a lost response without duplicating it',async()=>{
+  const f=fixture(); f.interruptField();
+  await assert.rejects(f.library.open(f.p,{create:true}),/field response lost/);
+  await f.library.open(f.p,{create:true});
+  assert.equal(f.fields.filter(field=>field.name==='مالک').length,1);
 });

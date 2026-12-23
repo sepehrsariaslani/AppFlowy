@@ -26,6 +26,7 @@ import {
 } from '@/application/types';
 import { isDatabaseLayout } from '@/application/view-utils';
 import { findParentView, findView, findViewInShareWithMe } from '@/components/_shared/outline/utils';
+import { syncNativeLibrary } from '@/components/app/library/native-database-library';
 import { assertGenericDeepDuplicateIsSafe } from '@/components/app/view-actions/formDuplicateSafety';
 import {
   recordMentionViewCreated,
@@ -58,12 +59,19 @@ function refreshDatabaseCatalogAfterMutation(workspaceId: string): void {
 
 function indexCreatedDatabase(workspaceId: string, layout: ViewLayout, response: CreatePageResponse): void {
   if (!isDatabaseLayout(layout)) return;
+  const syncLibrary = () => {
+    void syncNativeLibrary(workspaceId).catch((error) => {
+      Log.warn('[NativeDatabaseLibrary] failed to refresh after creation', error);
+    });
+  };
+
   if (response.database_id && ViewService.indexCreatedWorkspaceDatabase) {
     void ViewService.indexCreatedWorkspaceDatabase(workspaceId, response.database_id, response.view_id).catch((error) => {
       Log.warn('[WorkspaceDatabaseCatalog] failed to index after creation', error);
-    });
+    }).finally(syncLibrary);
   } else {
     refreshDatabaseCatalogAfterMutation(workspaceId);
+    syncLibrary();
   }
 }
 

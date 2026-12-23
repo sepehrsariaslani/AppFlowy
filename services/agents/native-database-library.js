@@ -4,9 +4,12 @@ import { cellKeys, queryRows } from '../local-mcp/tool-query.js';
 import { Problem, uuid } from './security.js';
 
 const labels={
-  fa:{space:'فضای خصوصی کتابخانه',database:'کتابخانه',name:'نام',link:'پیوند',marker:'شناسهٔ دیتابیس',table:'دیتابیس‌ها'},
-  en:{space:'Private library space',database:'Library',name:'Name',link:'Link',marker:'Database ID',table:'Databases'},
+  fa:{space:'فضای خصوصی کتابخانه',database:'کتابخانه',name:'نام',link:'پیوند',marker:'شناسهٔ دیتابیس',table:'دیتابیس‌ها',
+    owner:'مالک',status:'وضعیت',description:'توضیحات',lastEdited:'آخرین ویرایش'},
+  en:{space:'Private library space',database:'Library',name:'Name',link:'Link',marker:'Database ID',table:'Databases',
+    owner:'Owner',status:'Status',description:'Description',lastEdited:'Last edited'},
 };
+const detailTypes={owner:'text',status:'text',description:'text',lastEdited:'date'};
 const fail=(code='database_library_conflict',status=409)=>{throw new Problem(status,code);};
 const extra=view=>{
   if (typeof view?.extra!=='string') return view?.extra ?? {};
@@ -171,6 +174,67 @@ export function makeNativeDatabaseLibrary({pool,auth,origin,dependencies={}}) {
     }
     if (b.state.stage!=='ready') fail('database_library_pending');
   }
+  // Add the library columns once. Existing user-created columns are left alone.
+  async function ensureDetails(client,p,b,token) {
+    if (b.state.detailsVersion===1) return;
+    const l=labels[b.state.locale] ?? labels.fa;
+    let fields=await auth.cloud(base(p)+'/database/'+b.database_id+'/fields',token);
+    if (!Array.isArray(fields)) fail('database_library_schema');
+    let mapping={...b.state.detailFields};
+    for (const [key,type] of Object.entries(detailTypes)) {
+      if (mapping[key]) continue;
+      const matches=fields.filter(f=>f.name===l[key]);
+      if (b.state.detailPending===key) {
+        const expected=type==='date' ? /^(date|datetime)$/i : /^(text|richtext)$/i;
+        if (matches.length!==1 || !expected.test(String(matches[0].field_type))) fail('database_library_pending');
+        mapping[key]=matches[0].id;
+      } else if (matches.length) {
+        // A column with this name belongs to the user.
+        mapping[key]=null;
+      } else {
+        b.state={...b.state,detailPending:key}; await save(client,p,b);
+        let created;
+        try {
+          created=await execute('create_database_field',{database_id:b.database_id,name:l[key],type,
+            idempotency_key:randomUUID()},ctx(p,token));
+        } catch (error) {
+          if (['VALIDATION_ERROR','PERMISSION_DENIED'].includes(error?.code)) {
+            b.state={...b.state,detailPending:null}; await save(client,p,b);
+          }
+          throw error;
+        }
+        if (typeof created.field_id!=='string' || !created.field_id) fail('database_library_pending');
+        mapping[key]=created.field_id;
+        fields=await auth.cloud(base(p)+'/database/'+b.database_id+'/fields',token);
+        if (!Array.isArray(fields)) fail('database_library_schema');
+      }
+      b.state={...b.state,detailFields:mapping,detailPending:null}; await save(client,p,b);
+    }
+    if (b.state.newLibrary) {
+      const order=[b.fields.name,...Object.keys(detailTypes).map(key=>mapping[key]),b.fields.link,b.fields.marker];
+      // Reorder only a newly provisioned grid with exactly the expected columns.
+      if (order.every(Boolean) && fields.length===order.length && fields.every(field=>order.includes(field.id))) {
+        const schema=await execute('get_database_schema',{database_id:b.database_id,include_revision:true},ctx(p,token));
+        await execute('reorder_database_fields',{database_id:b.database_id,field_ids:order,
+          expected_revision:schema.revision,idempotency_key:randomUUID()},ctx(p,token));
+      }
+    }
+    b.state={...b.state,detailsVersion:1,newLibrary:false,detailsBackfill:true,detailsAfter:null}; await save(client,p,b);
+  }
+  function detailCells(b,view) {
+    const details=extra(view).hambaft_library;
+    const values={};
+    for (const key of ['owner','status','description']) {
+      const value=details?.version===1 && details[key];
+      if (b.state.detailFields?.[key] && typeof value==='string' && value.trim()) values[b.state.detailFields[key]]=value.slice(0,500);
+    }
+    const time=view.last_edited_time;
+    const parsed=typeof time==='number' || typeof time==='string' && /^\d{10,13}$/.test(time)
+      ? Number(time)*(Number(time)<1e12 ? 1000 : 1) : Date.parse(time);
+    if (b.state.detailFields?.lastEdited && Number.isFinite(parsed) && Math.abs(parsed)<=8.64e15)
+      values[b.state.detailFields.lastEdited]=new Date(parsed).toISOString();
+    return values;
+  }
   async function sync(client,p,b,token,email) {
     await privateDatabase(p,b,token,email);
     const fields=await auth.cloud(base(p)+'/database/'+b.database_id+'/fields',token);
@@ -201,10 +265,7 @@ export function makeNativeDatabaseLibrary({pool,auth,origin,dependencies={}}) {
     const sources=new Map(databases.map(db=>[db.id,db]));
     const entries=libraryCatalogEntries(databases,b.database_id,p.workspace,origin);
     const denied=error=>error.code==='PERMISSION_DENIED' || error.code==='access_denied';
-    let count=0;
-    for (const entry of entries) {
-      if (seen.has(entry.id)) continue;
-      if (count===20) return true;
+    async function sourceView(entry) {
       // The catalog may contain stale or inaccessible entries. Never copy
       // their names into the private index without checking current access.
       try {
@@ -222,7 +283,7 @@ export function makeNativeDatabaseLibrary({pool,auth,origin,dependencies={}}) {
           view=candidate;
           break;
         }
-        if (!view) continue;
+        if (!view) return null;
         entry.url=new URL('/app/'+p.workspace+'/'+view.view_id,origin).href;
         entry.name=view.name;
         if (uuid(view.parent_view_id)) {
@@ -230,13 +291,49 @@ export function makeNativeDatabaseLibrary({pool,auth,origin,dependencies={}}) {
           try { parent=await getView(view.parent_view_id); } catch (error) { if (!denied(error)) throw error; }
           const parentExtra=extra(parent);
           if (parent?.view_id===view.parent_view_id && parentExtra.is_database_container===true &&
-              parentExtra.database_id===entry.id && typeof parent.name==='string') entry.name=parent.name;
+              parentExtra.database_id===entry.id && typeof parent.name==='string') {
+            entry.name=parent.name;
+            return parent;
+          }
         }
-        if (typeof entry.name!=='string') continue;
-      } catch (error) { if (denied(error)) continue; throw error; }
+        return view;
+      } catch (error) { if (denied(error)) return null; throw error; }
+    }
+    let count=0;
+    if (b.state.detailsBackfill) {
+      const byId=new Map(entries.map(entry=>[entry.id,entry]));
+      const remaining=rows.filter(row=>uuid(row.id) && (!b.state.detailsAfter || row.id>b.state.detailsAfter))
+        .sort((a,c)=>a.id.localeCompare(c.id));
+      for (const row of remaining) {
+        if (count===20) return true;
+        const entry=byId.get(row.cells?.[names.get(b.fields.marker)]);
+        const source=entry && await sourceView(entry);
+        if (source) {
+          const current=await execute('get_database_row',{database_id:b.database_id,row_id:row.id,include_revision:true},ctx(p,token));
+          if (!current.cells || typeof current.cells!=='object' || Array.isArray(current.cells)) fail('database_library_pending');
+          const values=detailCells(b,source);
+          const cells=Object.fromEntries(Object.entries(values).filter(([id])=>{
+            const name=names.get(id);
+            return name && (current.cells?.[name] == null || current.cells[name]==='');
+          }));
+          if (Object.keys(cells).length) {
+            if (!/^[a-f0-9]{64}$/.test(current.row_revision ?? '')) fail('database_library_pending');
+            await execute('update_database_row',{database_id:b.database_id,row_id:row.id,
+              cells,expected_revision:current.row_revision,idempotency_key:randomUUID()},ctx(p,token));
+          }
+        }
+        b.state={...b.state,detailsAfter:row.id}; await save(client,p,b); count++;
+      }
+      b.state={...b.state,detailsBackfill:false,detailsAfter:null}; await save(client,p,b);
+    }
+    for (const entry of entries) {
+      if (seen.has(entry.id)) continue;
+      if (count===20) return true;
+      const source=await sourceView(entry);
+      if (!source || typeof entry.name!=='string') continue;
       b.state={...b.state,pending:entry.id}; await save(client,p,b);
       await execute('create_database_row',{database_id:b.database_id,
-        cells:{[b.fields.name]:entry.name,[b.fields.link]:entry.url,[b.fields.marker]:entry.id},
+        cells:{[b.fields.name]:entry.name,[b.fields.link]:entry.url,[b.fields.marker]:entry.id,...detailCells(b,source)},
         idempotency_key:randomUUID()},ctx(p,token));
       await client.query(`INSERT INTO hambaft_agents.native_database_library_entries(workspace_id,owner_id,database_id)
         VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,[p.workspace,p.user,entry.id]);
@@ -251,13 +348,14 @@ export function makeNativeDatabaseLibrary({pool,auth,origin,dependencies={}}) {
       if (!b && !create) return {viewId:null,more:false};
       const token=await auth.workspace(p), email=await auth.session(p);
       if (!b) {
-        b={space_id:randomUUID(),database_id:null,view_id:null,fields:null,state:{stage:'space',locale,requested:false}};
+        b={space_id:randomUUID(),database_id:null,view_id:null,fields:null,state:{stage:'space',locale,requested:false,newLibrary:true}};
         await client.query(`INSERT INTO hambaft_agents.native_database_libraries(workspace_id,owner_id,space_id,state)
           VALUES($1,$2,$3,$4)`,[p.workspace,p.user,b.space_id,b.state]);
       }
       if (b.state.stage!=='ready') await provision(client,p,b,token,email);
+      if (b.state.detailsVersion!==1 || !syncIndex) await privateDatabase(p,b,token,email);
+      await ensureDetails(client,p,b,token);
       if (!syncIndex) {
-        await privateDatabase(p,b,token,email);
         return {viewId:b.view_id,more:false};
       }
       const more=await sync(client,p,b,token,email);

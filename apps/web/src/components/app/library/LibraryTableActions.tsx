@@ -1,48 +1,27 @@
-import { ArrowRight, Plus, RefreshCw } from 'lucide-react';
+import { Plus, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import { getTokenParsed } from '@/application/session/token';
 import { ViewLayout } from '@/application/types';
 import { isSpaceView } from '@/application/view-utils';
-import { agentApi } from '@/components/app/agents/api';
 import { useAppOperations, useAppOutline, useCurrentWorkspaceId } from '@/components/app/app.hooks';
 import { useViewActionPermissions } from '@/components/app/view-actions/useViewActionPermissions';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 
-export async function openNativeLibrary(workspace: string, create: boolean, locale: 'fa' | 'en', signal?: AbortSignal, syncIndex = true) {
-  const user = getTokenParsed()?.user.id;
-  let shouldCreate = create;
-
-  if (!user) throw new Error('Session unavailable');
-  for (;;) {
-    const result = await agentApi<{ viewId: string | null; more: boolean }>(
-      workspace, 'database-library/native', 'POST', { create: shouldCreate, locale, syncIndex }, signal
-    );
-
-    if (getTokenParsed()?.user.id !== user) throw new Error('Session changed');
-    if (!result.more) return result.viewId;
-    shouldCreate = false;
-  }
-}
-
-export function libraryRoute(workspace: string, viewId: string) {
-  return `/app/${workspace}/${viewId}?library=1&nativeLibrary=1`;
-}
+import { syncNativeLibrary } from './native-database-library';
 
 export function LibraryTableActions({ native = false, onCreated }: { native?: boolean; onCreated?: () => void }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const translateRef = useRef(t);
 
   translateRef.current = t;
   const workspace = useCurrentWorkspaceId();
   const outline = useAppOutline();
   const { addPage } = useAppOperations();
-  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [spaceId, setSpaceId] = useState('');
   const [name, setName] = useState('');
@@ -70,20 +49,21 @@ export function LibraryTableActions({ native = false, onCreated }: { native?: bo
   const permission = useViewActionPermissions(space, open);
   const canCreate = Boolean(space && !space.is_locked && permission.hasLoadedViewActionPermissions &&
     !permission.isLoadingViewActionPermissions && permission.canCreateViewActions);
-  const locale = i18n.resolvedLanguage?.startsWith('fa') || i18n.language?.startsWith('fa') ? 'fa' : 'en';
 
   useEffect(() => {
     if (!native || !workspace) return;
-    const controller = new AbortController();
+    let active = true;
 
     setRefreshing(true);
-    void openNativeLibrary(workspace, false, locale, controller.signal).catch(() => {
-      if (!controller.signal.aborted) toast.error(translateRef.current('databaseLibrary.indexRefreshFailed'));
+    void syncNativeLibrary(workspace).then((id) => {
+      if (!id && active) throw new Error('Library unavailable');
+    }).catch(() => {
+      if (active) toast.error(translateRef.current('databaseLibrary.indexRefreshFailed'));
     }).finally(() => {
-      if (!controller.signal.aborted) setRefreshing(false);
+      if (active) setRefreshing(false);
     });
-    return () => controller.abort();
-  }, [native, workspace, locale, scope]);
+    return () => { active = false; };
+  }, [native, workspace, scope]);
 
   const createTable = async () => {
     if (!workspace || !addPage || !space || !canCreate || !name.trim() || pending.current) return;
@@ -103,7 +83,7 @@ export function LibraryTableActions({ native = false, onCreated }: { native?: bo
       onCreated?.();
       if (native) {
         try {
-          await openNativeLibrary(workspace, false, locale);
+          await syncNativeLibrary(workspace);
         } catch {
           if (active.current && scopeRef.current === scope) toast.error(t('databaseLibrary.indexRefreshFailed'));
         }
@@ -120,7 +100,7 @@ export function LibraryTableActions({ native = false, onCreated }: { native?: bo
     if (!workspace || refreshing) return;
     setRefreshing(true);
     try {
-      const id = await openNativeLibrary(workspace, false, locale);
+      const id = await syncNativeLibrary(workspace);
 
       if (!id && active.current) toast.error(t('databaseLibrary.indexRefreshFailed'));
     } catch {
@@ -133,13 +113,10 @@ export function LibraryTableActions({ native = false, onCreated }: { native?: bo
   return <>
     <div className='flex flex-wrap items-center gap-2'>
       {native && workspace && <>
-        <Button type='button' variant='ghost' size='sm'
-          onClick={() => navigate(`/app/${workspace}?library=1&catalog=1`)}>
-          <ArrowRight aria-hidden className='size-4 rtl:rotate-0 ltr:rotate-180' />{t('databaseLibrary.all')}
-        </Button>
         <Button type='button' variant='ghost' size='sm' disabled={refreshing} onClick={() => void refresh()}>
           <RefreshCw aria-hidden className='size-4' />{t('databaseLibrary.refresh')}
         </Button>
+        {refreshing && <span role='status' className='text-sm text-text-secondary'>{t('databaseLibrary.indexing')}</span>}
       </>}
       <Button type='button' variant={native ? 'outline' : 'default'} size='sm' disabled={!workspace || !addPage}
         onClick={() => setOpen(true)}>

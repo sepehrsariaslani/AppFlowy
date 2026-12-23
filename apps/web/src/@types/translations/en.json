@@ -7347,6 +7347,7 @@
     "switchFailed": "Could not switch workspace. Please try again."
   },
   "databaseLibrary": {
+    "indexing": "Adding databases to the library…",
     "newTable": "New table",
     "space": "Destination space",
     "chooseSpace": "Choose a space",

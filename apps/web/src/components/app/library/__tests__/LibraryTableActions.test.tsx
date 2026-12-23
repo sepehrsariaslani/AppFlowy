@@ -2,7 +2,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { ViewLayout } from '@/application/types';
 
-import { LibraryTableActions, openNativeLibrary } from '../LibraryTableActions';
+import { LibraryTableActions } from '../LibraryTableActions';
+import { openNativeLibrary } from '../native-database-library';
 
 const mockAdd = jest.fn();
 const mockApi = jest.fn();
@@ -58,4 +59,13 @@ it('continues indexing in bounded batches without repeating setup', async () => 
   mockApi.mockResolvedValueOnce({ viewId: 'native', more: true });
   await expect(openNativeLibrary('workspace', true, 'fa')).resolves.toBe('native');
   expect(mockApi.mock.calls.map(call => call[3].create)).toEqual([true, false]);
+});
+
+it('indexes on opening the native view and does not offer a link back to the old catalog', async () => {
+  render(<LibraryTableActions native />);
+  await waitFor(() => expect(mockApi).toHaveBeenCalledWith(
+    'workspace', 'database-library/native', 'POST', { create: false, locale: 'fa', syncIndex: true }, undefined
+  ));
+  expect(screen.queryByRole('button', { name: 'databaseLibrary.all' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'databaseLibrary.newTable' })).toBeTruthy();
 });
