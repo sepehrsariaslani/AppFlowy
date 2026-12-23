@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { hash, Problem, requireId, textValue } from './security.js';
 import { parseTeamPlan, studioId, teamInput } from './agent-studio-policy.js';
+import { makeAgentWorkflows } from './agent-workflows.js';
 
 const done=new Set(['completed','failed','cancelled','uncertain']);
 const activeTeam=['planning','working','summarizing'];
@@ -11,6 +12,7 @@ const promptValue=value=>{
 };
 
 export function makeAgentStudio({pool,store,auth,runtime,browser,wake}) {
+  const workflows=makeAgentWorkflows({pool,store,auth,runtime,wake});
   const owned=(p)=>[p.workspace,p.user];
   const teamRow=async(p,id)=>{
     const row=(await pool.query('SELECT id,version,data,updated_at FROM hambaft_agents.studio_teams WHERE workspace_id=$1 AND owner_id=$2 AND id=$3',
@@ -146,7 +148,7 @@ export function makeAgentStudio({pool,store,auth,runtime,browser,wake}) {
   function tick() {
     if (ticking) return ticking;
     ticking=(async()=>{
-      await browser.sweep?.();
+      await Promise.all([browser.sweep?.(),workflows.tick()]);
       const seen=[];
       for (let i=0;i<50;i++) {
         const db=await pool.connect();
@@ -170,6 +172,7 @@ export function makeAgentStudio({pool,store,auth,runtime,browser,wake}) {
   }
   async function handle(p,method,path,input={}) {
     const [resource,id,action]=path;
+    if (resource==='workflows' || resource==='workflow-runs') return await workflows.handle(p,method,path,input);
     if (resource==='browser') return await browser.handle(p,method,path.slice(1),input);
     if (resource==='teams') {
       if (!id && method==='GET') return (await pool.query(
@@ -250,5 +253,5 @@ export function makeAgentStudio({pool,store,auth,runtime,browser,wake}) {
     }
     throw new Problem(404,'not_found');
   }
-  return {handle,tick};
+  return {handle,tick,hook:workflows.hook};
 }

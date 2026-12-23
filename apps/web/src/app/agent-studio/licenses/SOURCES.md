@@ -7,3 +7,5 @@ The following components are adapted for Hambaft's data, localization and Astryx
 - Nod, https://github.com/n8n-io/nod (Apache-2.0), commit `0040074e83d2efc43a7d98d7d98b6e1d14e911f9`, `src/web/components/action-card.tsx` → `src/upstream/action-card.tsx`.
 
 License and notice files are retained alongside this record. No enterprise modules, upstream logos, or provider credentials are included.
+
+The workflow canvas and runner implement general workflow concepts independently. The [n8n repository](https://github.com/n8n-io/n8n) is distributed under its Sustainable Use and enterprise terms; its implementation and assets are not copied into the product.

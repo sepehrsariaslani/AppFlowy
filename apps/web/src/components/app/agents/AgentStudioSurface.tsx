@@ -72,6 +72,17 @@ export function AgentStudioSurface({ workspace, item }: { workspace: string; ite
         case 'teamRunList': return studio('team-runs');
         case 'teamRunGet': return studio('team-runs/' + id(v.id));
         case 'teamRunCancel': return studio('team-runs/' + id(v.id) + '/cancel','POST');
+        case 'workflowList': return studio('workflows');
+        case 'workflowSave': return studio('workflows' + (v.id ? '/' + id(v.id) : ''),v.id ? 'PUT' : 'POST',
+          {data:v.data,version:v.version});
+        case 'workflowDelete': return studio('workflows/' + id(v.id),'DELETE');
+        case 'workflowHookRotate': return studio('workflows/' + id(v.id) + '/hook','POST');
+        case 'workflowHookRevoke': return studio('workflows/' + id(v.id) + '/hook','DELETE');
+        case 'workflowRunList': return studio('workflow-runs');
+        case 'workflowRunGet': return studio('workflow-runs/' + id(v.id));
+        case 'workflowRunStart': return studio('workflow-runs','POST',
+          {workflowId:id(v.workflowId),requestId:id(v.requestId),input:v.input});
+        case 'workflowRunCancel': return studio('workflow-runs/' + id(v.id) + '/cancel','POST');
         case 'runList': return studio('runs');
         case 'runStart': return studio('runs','POST',v);
         case 'runEvents': {

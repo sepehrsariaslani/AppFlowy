@@ -111,13 +111,13 @@ export class Store {
     const result = await this.pool.query('DELETE FROM hambaft_agents.objects WHERE id=$1 AND workspace_id=$2 AND owner_id=$3 AND kind=$4', [id,p.workspace,p.user,kind]);
     if (!result.rowCount) throw new Problem(404,'not_found');
   }
-  async createRun(p, { chatId, agentId, prompt, model, effort, mode='default', skillIds=[], attachments=[], triggerId, occurrence, autoTitle, workspaceAccess, approvalMode, workerDraft, workspaceTask, requestId, requestHash }) {
-    const client = await this.pool.connect();
+  async createRun(p, { chatId, agentId, prompt, model, effort, mode='default', skillIds=[], attachments=[], triggerId, occurrence, autoTitle, workspaceAccess, approvalMode, workerDraft, workspaceTask, requestId, requestHash }, transaction) {
+    const client = transaction ?? await this.pool.connect();
     try {
-      await client.query('BEGIN');
+      if (!transaction) await client.query('BEGIN');
       if (triggerId) {
         const inserted = await client.query('INSERT INTO hambaft_agents.firings VALUES($1,$2) ON CONFLICT DO NOTHING', [triggerId,occurrence]);
-        if (!inserted.rowCount) { await client.query('ROLLBACK'); return null; }
+        if (!inserted.rowCount) { if (!transaction) await client.query('ROLLBACK'); return null; }
       }
       const priorRuns=await client.query('SELECT 1 FROM hambaft_agents.runs WHERE workspace_id=$1 AND owner_id=$2 AND chat_id=$3 LIMIT 1',[p.workspace,p.user,chatId]);
       const id = requestId ? requireId(requestId) : randomUUID();
@@ -134,17 +134,17 @@ export class Store {
         const previous=(await client.query('SELECT status,data FROM hambaft_agents.runs WHERE id=$1 AND workspace_id=$2 AND owner_id=$3 AND chat_id=$4',
           [id,p.workspace,p.user,chatId])).rows[0];
         if (!previous || previous.data.requestHash!==requestHash) throw new Problem(409,'request_conflict');
-        await client.query('COMMIT');
+        if (!transaction) await client.query('COMMIT');
         return {id,status:previous.status};
       }
       await client.query('INSERT INTO hambaft_agents.events(run_id,data) VALUES($1,$2)', [id,{type:'user',text:prompt}]);
-      await client.query('COMMIT');
+      if (!transaction) await client.query('COMMIT');
       return {id,status:'queued'};
     } catch (e) {
-      await client.query('ROLLBACK');
+      if (!transaction) await client.query('ROLLBACK');
       if (e.code === '23505') throw new Problem(409,'chat_busy');
       throw e;
-    } finally { client.release(); }
+    } finally { if (!transaction) client.release(); }
   }
   async run(p,id) {
     requireId(id);

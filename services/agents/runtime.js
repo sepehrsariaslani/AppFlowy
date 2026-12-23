@@ -343,7 +343,7 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,workers,br
         agent=restrictedAgent(agent,supervisor,task);
       }
       if (d.agentVersion!==undefined && d.agentVersion!==(agent?.version ?? 0)) throw new Problem(409,'agent_changed');
-      const approvalMode=d.workerDraft ? 'ask' : agent?.data.approvalMode ?? d.approvalMode ?? 'ask';
+      const approvalMode=d.workerDraft || task?.workflowRunId ? 'ask' : agent?.data.approvalMode ?? d.approvalMode ?? 'ask';
       const workspaceAccess=agent ? agent.data.workspaceAccess===true : d.workspaceAccess===true;
       const ctx=await context(p,agent,d.prompt,d.skillIds ?? [],{workspaceAccess});
       if (task && ['plan','summary'].includes(task.role)) {
@@ -371,6 +371,15 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,workers,br
       d.agentVersion=ctx.version; d.skillVersions=ctx.skillVersions; d.builtinSkillVersions=ctx.builtinSkillVersions;
       const checkVersion=async()=>{
         if (!agent) return;
+        if (task?.workflowRunId) {
+          const workflow=(await pool.query(`SELECT w.version,r.status FROM hambaft_agents.studio_workflows w
+            JOIN hambaft_agents.studio_workflow_runs r ON r.workflow_id=w.id
+            AND r.workspace_id=w.workspace_id AND r.owner_id=w.owner_id
+            WHERE w.workspace_id=$1 AND w.owner_id=$2 AND w.id=$3 AND r.id=$4 AND w.deleted_at IS NULL`,
+            [p.workspace,p.user,task.workflowId,task.workflowRunId])).rows[0];
+          if (!workflow || workflow.version!==task.workflowVersion || workflow.status!=='running')
+            throw new Problem(409,'workflow_changed');
+        }
         if (task && task.role!=='single') {
           const team=(await pool.query(`SELECT t.version,r.status FROM hambaft_agents.studio_teams t
             JOIN hambaft_agents.studio_team_runs r ON r.workspace_id=t.workspace_id AND r.owner_id=t.owner_id

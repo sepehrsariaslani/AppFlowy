@@ -14,6 +14,7 @@ import { AgentCard } from './upstream/agent-card';
 import { BotPickerList } from './upstream/bot-picker';
 import { ActionCard, ApprovalFields } from './upstream/action-card';
 import { BrowserScreen } from './upstream/browser-screen';
+import { Workflows } from './workflow';
 
 const blank: AgentData = { name:'', description:'', instructions:'', model:'', skills:[], connections:[], tools:[],
   sources:[], workspaceAccess:false, approvalMode:'ask', autoSkills:false, memory:'', memoryEnabled:false };
@@ -25,7 +26,7 @@ const asBots = (agents: Agent[]) => agents.map(a => ({id:a.id,name:a.data.name})
 
 export function Studio({ init }: { init: Init }) {
   const l = init.labels ?? labels(init.language);
-  const [tab, setTab] = useState<'agents'|'teams'|'activity'|'browser'>('agents');
+  const [tab, setTab] = useState<'agents'|'teams'|'workflows'|'activity'|'browser'>('agents');
   const [agents, setAgents] = useState<Agent[]>();
   const [status, setStatus] = useState<Status>();
   const [skills, setSkills] = useState<Named[]>([]);
@@ -68,7 +69,7 @@ export function Studio({ init }: { init: Init }) {
   const changeTab = (next: typeof tab) => { setTab(next); setError(false); };
   return <main className="studio studio-stack" dir={init.language === 'fa' ? 'rtl' : 'ltr'}>
     <nav className="studio-nav" aria-label={l.title}>
-      {(['agents','teams','activity','browser'] as const).map(x =>
+      {(['agents','teams','workflows','activity','browser'] as const).map(x =>
         <Button key={x} label={l[x]} variant={tab === x ? 'secondary' : 'ghost'} onClick={() => changeTab(x)} />)}
     </nav>
     {error && <Banner title={l.error} status="error" />}
@@ -98,6 +99,7 @@ export function Studio({ init }: { init: Init }) {
           {!agents.filter(a => a.data.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())).length && <p className="empty">{l.empty}</p>}
         </>)}
     {tab === 'teams' && agents && <Teams agents={agents} l={l} />}
+    {tab === 'workflows' && agents && <Workflows agents={agents} l={l} />}
     {tab === 'activity' && agents && <Activity agents={agents} l={l} />}
     {tab === 'browser' && agents && <Browser agents={agents} l={l} />}
   </main>;

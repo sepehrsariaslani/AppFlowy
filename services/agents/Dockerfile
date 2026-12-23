@@ -4,6 +4,7 @@ FROM ${NODE_IMAGE}
 USER root
 WORKDIR /app/services/agents
 COPY services/agents/package.json services/agents/package-lock.json ./
+COPY services/agents/agent-workflows.js services/agents/agent-workflow-policy.js ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 RUN mkdir -p /app/services/local-mcp && ln -s /app/services/agents/node_modules /app/services/local-mcp/node_modules
 COPY services/agents/auth.js services/agents/integrations.js services/agents/migrate.js \

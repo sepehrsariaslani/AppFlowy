@@ -200,6 +200,11 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
         if (!bearer?.startsWith('Bearer ')) throw new Problem(403,'worker_denied');
         return json(res,200,await workers.publishProject(parts[2],parts[3],bearer.slice(7),await body(req)));
       }
+      if (parts[0]==='agent-api' && parts[1]==='workflow-hooks' && parts.length===3 && req.method==='POST') {
+        const bearer=req.headers.authorization;
+        if (!bearer?.startsWith('Bearer ')) throw new Problem(401,'workflow_hook_denied');
+        return json(res,202,await studio.hook(parts[2],bearer.slice(7),await body(req,16384)),{'referrer-policy':'no-referrer'});
+      }
       if (parts[0]==='agent-api' && parts[1]==='worker-hooks' && parts.length===4) {
         const result=await workers.webhookRequest(parts[2],parts[3],{
           method:req.method,headers:req.headers,path:url.pathname+url.search,readBody:()=>webhookBody(req)
