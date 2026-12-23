@@ -8434,3 +8434,10 @@ doc/{notion-execution-plan.fa.md,notion-feature-parity-roadmap.fa.md}
 - بررسی نوع استودیوی ایجنت، ۲۵ آزمون متمرکز Node و آزمون PostgreSQL مستقل برای مالکیت، تأیید، ویرایش، حذف و لغو دسترسی موفق شدند.
 - فایل‌ها شامل `services/agents/{agent-memory.js,agent-memory.pg.test.js,agent-memory-runtime.test.js,Dockerfile,runtime.js,schema.sql,server.js}`، `apps/web/src/app/agent-studio/src/{agent-memory.tsx,agent-editor.tsx,labels.ts}`، `apps/web/src/components/app/agents/AgentStudioSurface.tsx` و ترجمه‌های فارسی و انگلیسی هستند.
 - گام بعد ساخت و انتشار وب و Agent با مهاجرت افزایشی و پشتیبان است. پذیرش با حساب و مدل واقعی باقی است.
+
+## انتشار حافظهٔ منبع‌دار — ۲۰۲۶-۱۲-۲۳
+
+- نسخهٔ `e37240f9874cbcb6a09cf5021d50bfe996a43e5b` روی https://app.hambaft.ir منتشر شد. وب در `/srv/hambaft/web-main-e37240f98-r1`، Agent با تصویر `hambaft/agents:main-e37240f98` و محیط خصوصی از `/opt/hambaft-worker-runner/e37240f98-r1` استفاده می‌کنند.
+- پشتیبان پیش از مهاجرت در `/root/.local/state/hambaft/agent-memory-release-e37240f98-39t5li65` و پشتیبان تلاش موفق در `/root/.local/state/hambaft/agent-memory-release-e37240f98-cra7ajul` است. مهاجرت جدول حافظه افزایشی بود و نخست در تراکنش برگشت‌پذیر بررسی شد. تلاش اول به خطای وارد نشدن کتابخانهٔ بررسی فایل عمومی برخورد و تنظیمات پیشین بازگردانده شد. بررسی اصلاح و انتشار دوباره موفق شد.
+- ساخت وب و Agent، اجرای واقعی ساخت مؤلفه و بررسی روش‌های صفحه در SDK خصوصی، رد درخواست بدون مجوز، سلامت سرویس‌ها و تطبیق ۲۲ فایل عمومی موفق بودند. سایت پاسخ ۲۰۰ و مسیر حافظه بدون مجوز پاسخ ۴۰۱ داد.
+- وب و تصویرهای قبلی برای بازگشت حفظ شدند. پذیرش حافظه با حساب و مدل واقعی باقی است. استخراج خودکار پیشنهادهای حافظه، صندوق مشترک سازمانی، صوت و اتصال‌های خارجی همچنان در [جدول تطبیق](agent-chat-parity.fa.md) پیگیری می‌شوند.
