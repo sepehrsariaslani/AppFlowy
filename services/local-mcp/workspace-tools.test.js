@@ -7,6 +7,7 @@ import * as Y from 'yjs';
 import { JsonStore } from './store.js';
 import { queryGridView, queryRows, ToolError } from './tool-query.js';
 import { databaseAccess, executeExtended, runAudited, validateSchema } from './workspace-tools.js';
+import { createCloudApi, toolFailure } from './server.js';
 
 const ws = '12345678-1234-4234-8234-123456789abc';
 const user = '12345678-1234-4234-8234-123456789def';
@@ -513,6 +514,75 @@ test('validates every bulk row before starting writes', async (t) => {
   assert.equal(f.calls.filter((c) => c.method === 'POST').length, 0);
   const result = await executeExtended('bulk_create_database_rows', { ...args, rows: [{ cells: { name: 'اول' } }, { cells: { number: 2 } }] }, ctx);
   assert.equal(result.row_ids.length, 2);
+});
+
+test('records a Cloud folder denial before row writes and permits the same request after access is restored', async (t) => {
+  const f = fixture();
+  const ctx = await makeContext(t, f);
+  let denied = true;
+  const cloudFailure = createCloudApi({ cloudBaseUrl: 'http://cloud' }, async () =>
+    Response.json({ code: 1012, message: 'Not enough permissions' }));
+  ctx.cloud = (path, token, options) => denied && path.includes('/folder?')
+    ? cloudFailure(path, token, options) : f.cloud(path, token, options);
+  const args = { database_id: db, rows: [{ cells: { name: 'اول' } }], idempotency_key: 'bulk-denied-1' };
+  let operationId;
+  await assert.rejects(runAudited('bulk_create_database_rows', args, ctx,
+    () => executeExtended('bulk_create_database_rows', args, ctx)), (error) => {
+    const failure = toolFailure(error);
+    operationId = failure.details.operation_id;
+    assert.equal(failure.code, 'PERMISSION_DENIED');
+    assert.equal(failure.details.stage, 'folder_read');
+    assert.equal(failure.details.method, 'GET');
+    assert.equal(failure.details.cloud_code, 1012);
+    return true;
+  });
+  const status = await executeExtended('get_operation_status', { operation_id: operationId }, ctx);
+  assert.equal(status.status, 'failed');
+  assert.equal(status.error_code, 'PERMISSION_DENIED');
+  const reconciliation = await executeExtended('reconcile_operation', { operation_id: operationId }, ctx);
+  assert.equal(reconciliation.reconciliation, 'not_applied');
+  assert.equal(f.calls.filter((call) => call.method === 'POST').length, 0);
+  denied = false;
+  const result = await runAudited('bulk_create_database_rows', args, ctx,
+    () => executeExtended('bulk_create_database_rows', args, ctx));
+  assert.equal(result.operationId, operationId);
+  assert.equal(result.data.row_ids.length, 1);
+  const applied = await executeExtended('reconcile_operation', { operation_id: operationId }, ctx);
+  assert.equal(applied.reconciliation, 'applied');
+  assert.deepEqual(applied.confirmed_row_ids, result.data.row_ids);
+  f.setLocked(true);
+  await assert.rejects(runAudited('bulk_create_database_rows', args, ctx,
+    () => executeExtended('bulk_create_database_rows', args, ctx)), (error) => error.code === 'PERMISSION_DENIED');
+});
+
+test('keeps confirmed row IDs when a later create has an uncertain outcome', async (t) => {
+  const f = fixture();
+  const ctx = await makeContext(t, f);
+  let creates = 0;
+  ctx.cloud = async (path, token, options) => {
+    const result = await f.cloud(path, token, options);
+    if (path.endsWith('/row') && options?.method === 'POST' && ++creates === 2)
+      throw new Error('response lost after create');
+    return result;
+  };
+  const args = { database_id: db, rows: [{ cells: { name: 'اول' } }, { cells: { name: 'دوم' } }],
+    idempotency_key: 'bulk-uncertain-1' };
+  let operationId, confirmed;
+  await assert.rejects(runAudited('bulk_create_database_rows', args, ctx,
+    () => executeExtended('bulk_create_database_rows', args, ctx)), (error) => {
+    assert.equal(error.code, 'PARTIAL_FAILURE');
+    operationId = error.details.operation_id;
+    confirmed = error.details.confirmed_row_ids;
+    return true;
+  });
+  const reconciliation = await executeExtended('reconcile_operation', { operation_id: operationId }, ctx);
+  assert.equal(reconciliation.status, 'unknown');
+  assert.equal(reconciliation.reconciliation, 'manual_review_required');
+  assert.deepEqual(reconciliation.confirmed_row_ids, confirmed);
+  assert.deepEqual(reconciliation.unconfirmed_row_indexes, [1]);
+  await assert.rejects(runAudited('bulk_create_database_rows', args, ctx,
+    () => executeExtended('bulk_create_database_rows', args, ctx)), (error) => error.code === 'VERSION_CONFLICT');
+  assert.equal(creates, 2);
 });
 
 test('reserves idempotency keys, rejects changed requests and records uncertain outcomes', async (t) => {

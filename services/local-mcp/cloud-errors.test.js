@@ -66,11 +66,13 @@ test('safe diagnostics distinguish field, row and profile requests without expos
   for (const [url, method, stage] of [
     ['/api/workspace/w/database/private-id/fields', 'GET', 'database_fields_read'],
     ['/api/workspace/w/database/private-id/row', 'POST', 'database_rows_write'],
+    ['/api/workspace/w/folder?root_view_id=private-id&depth=1', 'GET', 'folder_read'],
     ['/api/user/profile', 'GET', 'user_profile_read'],
   ]) {
     await assert.rejects(cloud(url, 'token', { method }), (error) => {
       const details = toolFailure(error).details;
       assert.equal(details.stage, stage);
+      assert.equal(details.method, method);
       assert.doesNotMatch(JSON.stringify(details), /private-id|token/);
       return true;
     });

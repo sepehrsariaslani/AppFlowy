@@ -1652,7 +1652,38 @@ async function prepareRowCreations(context, databaseId, rows) {
   return { plans, schemaRevision };
 }
 
-async function createPreparedRow(context, databaseId, plan, schemaRevision, key) {
+const rowPreflightErrors = new WeakSet();
+
+async function rowPreflight(check) {
+  try { return await check(); }
+  catch (error) {
+    if (error instanceof Error) rowPreflightErrors.add(error);
+    throw error;
+  }
+}
+
+function rowCreationProgress(context, args, total) {
+  const { store, userId, workspaceId } = context;
+  const operationId = digest([userId, workspaceId, args.idempotency_key]);
+  const name = total === 1 && !args.rows ? 'create_database_row' : 'bulk_create_database_rows';
+  return async (index, stage, rowId) => {
+    if (!store) return;
+    await updateStoreOperation(store, operationId, (operation) => {
+      if (!operation || operation.status !== 'pending' || operation.name !== name ||
+          operation.fingerprint !== digest([name, args])) return;
+      const progress = operation.row_creation ??= { database_id: args.database_id, total, rows: [] };
+      progress.index = index;
+      progress.stage = stage;
+      if (rowId) {
+        const row = progress.rows.find((entry) => entry.index === index);
+        if (row) Object.assign(row, { row_id: rowId, complete: stage === 'complete' });
+        else progress.rows.push({ index, row_id: rowId, complete: stage === 'complete' });
+      }
+    });
+  };
+}
+
+async function createPreparedRow(context, databaseId, plan, schemaRevision, key, progress, index) {
   const { cloud, token, workspaceId } = context;
   const base = '/api/workspace/' + workspaceId;
   if (schemaRevision) {
@@ -1661,11 +1692,14 @@ async function createPreparedRow(context, databaseId, plan, schemaRevision, key)
       if (digest(describeNativeFields(state)) !== schemaRevision) throw new ToolError('VERSION_CONFLICT', 'ساختار پایگاه هنگام ساخت ردیف تغییر کرده است.');
     } finally { state.doc.destroy(); }
   }
+  await progress(index, 'creating');
   const rowId = await cloud(base + '/database/' + databaseId + '/row', token, {
     method: 'POST', body: { cells: plan.initial, document: null },
   });
   if (!isUuid(rowId)) throw new ToolError('PARTIAL_FAILURE', 'شناسه ردیف ساخته‌شده تأیید نشد.', false, { stage: 'create' });
-  if (Object.keys(plan.postCells ?? {}).length) {
+  const needsPostUpdate = Object.keys(plan.postCells ?? {}).length > 0;
+  await progress(index, needsPostUpdate ? 'finishing' : 'complete', rowId);
+  if (needsPostUpdate) {
     try {
       const row = await readNativeRow({ cloud, token, workspaceId, databaseId, rowId, write: true });
       let revision;
@@ -1677,6 +1711,7 @@ async function createPreparedRow(context, databaseId, plan, schemaRevision, key)
       throw new ToolError('PARTIAL_FAILURE', 'ردیف ساخته شد اما تکمیل فیلدهای آن تأیید نشد.', false,
         { created_row_id: rowId, cause: error.code ?? 'UPSTREAM_ERROR' });
     }
+    await progress(index, 'complete', rowId);
   }
   return rowId;
 }
@@ -2850,7 +2885,8 @@ export async function executeExtended(name, args, context) {
     const databaseOps = ['get_database_schema','query_database','get_database_row','create_database_row','update_database_row'];
     const pageOps = ['get_page','get_document_blocks','update_page','update_block'];
     if (databaseOps.includes(name)) {
-      await databaseAccess(cloud,token,base,args.database_id,['create_database_row','update_database_row'].includes(name));
+      const check = () => databaseAccess(cloud,token,base,args.database_id,['create_database_row','update_database_row'].includes(name));
+      await (name === 'create_database_row' ? rowPreflight(check) : check());
     } else if (pageOps.includes(name)) {
       const permission = await cloud(`${base}/collab/${args.page_id}/permission?collab_type=0`,token);
       if (permission?.object_id !== args.page_id || permission.collab_type !== 0 || permission.can_read !== true)
@@ -2983,6 +3019,31 @@ export async function executeExtended(name, args, context) {
     if (name === 'get_operation_status') return status;
     const detail = op.error_details ?? {};
     if (name === 'reconcile_operation') {
+      if (['create_database_row', 'bulk_create_database_rows'].includes(op.name)) {
+        if (op.status === 'failed' && detail.write_not_started === true && !op.row_creation)
+          return { ...status, reconciliation: 'not_applied' };
+        const progress = op.row_creation;
+        const completedIds = op.status === 'complete'
+          ? (op.result?.row_ids ?? (op.result?.row_id ? [op.result.row_id] : [])) : [];
+        const rows = progress?.rows ?? completedIds.map((row_id, index) => ({ row_id, index, complete: true }));
+        const databaseId = progress?.database_id ?? op.resourceRefs?.database_id;
+        const total = progress?.total ?? completedIds.length;
+        if (!isUuid(databaseId) || !Number.isInteger(total) || total < 1 || total > 20 ||
+            !Array.isArray(rows) || rows.some((row) => !isUuid(row.row_id) ||
+              !Number.isInteger(row.index) || row.index < 0 || row.index >= total) ||
+            new Set(rows.map((row) => row.index)).size !== rows.length) {
+          return { ...status, reconciliation: 'manual_review_required' };
+        }
+        await databaseAccess(cloud, token, base, databaseId);
+        const visible = await cloud(base + '/database/' + databaseId + '/row', token);
+        if (!Array.isArray(visible)) throw new ToolError('UPSTREAM_ERROR', 'فهرست ردیف‌ها معتبر نیست.', true);
+        const visibleIds = new Set(visible.map((row) => row.id));
+        const confirmed = rows.filter((row) => row.complete === true && visibleIds.has(row.row_id));
+        const confirmedIndexes = new Set(confirmed.map((row) => row.index));
+        return { ...status, reconciliation: confirmed.length === total ? 'applied' : 'manual_review_required',
+          confirmed_row_ids: confirmed.map((row) => row.row_id),
+          unconfirmed_row_indexes: Array.from({ length: total }, (_, index) => index).filter((index) => !confirmedIndexes.has(index)) };
+      }
       if (op.name !== 'create_relation_field' || !detail.forward || !detail.reverse) {
         return { ...status, reconciliation: 'manual_review_required' };
       }
@@ -5990,7 +6051,8 @@ export async function executeExtended(name, args, context) {
     return { row_ids: updated.map((entry) => entry.row_id), ...(inverse ? { inverse } : { rollback_available: false }) };
   }
   if (['get_database', 'get_database_schema', 'list_database_views', 'get_database_field', 'create_database_field', 'update_database_field', 'reorder_database_fields', 'create_database_row', 'bulk_create_database_rows', 'get_database_row', 'update_database_row', 'query_database'].includes(name)) {
-    await databaseAccess(cloud, token, base, args.database_id, ['create_database_field', 'update_database_field', 'reorder_database_fields', 'create_database_row', 'bulk_create_database_rows', 'update_database_row'].includes(name));
+    const check = () => databaseAccess(cloud, token, base, args.database_id, ['create_database_field', 'update_database_field', 'reorder_database_fields', 'create_database_row', 'bulk_create_database_rows', 'update_database_row'].includes(name));
+    await (['create_database_row', 'bulk_create_database_rows'].includes(name) ? rowPreflight(check) : check());
     const path = `${base}/database/${args.database_id}`;
     const nativeDatabase = { cloud, token, workspaceId, databaseId: args.database_id };
     if (name === 'update_database_field' || name === 'reorder_database_fields') {
@@ -6013,21 +6075,24 @@ export async function executeExtended(name, args, context) {
     if (name === 'create_database_field' && args.relation_field_id) throw new ToolError('VALIDATION_ERROR', 'شناسه ارتباط فقط برای زیرجدول معتبر است.');
     if (name === 'create_database_field') return { field_id: await createField(cloud, token, base, path, args, nativeDatabase) };
     if (name === 'create_database_row') {
-      const { plans, schemaRevision } = await prepareRowCreations(context, args.database_id, [args.cells]);
-      return { row_id: await createPreparedRow(context, args.database_id, plans[0], schemaRevision, args.idempotency_key) };
+      const { plans, schemaRevision } = await rowPreflight(() => prepareRowCreations(context, args.database_id, [args.cells]));
+      return { row_id: await createPreparedRow(context, args.database_id, plans[0], schemaRevision, args.idempotency_key,
+        rowCreationProgress(context, args, 1), 0) };
     }
     if (name === 'bulk_create_database_rows') {
-      const { plans, schemaRevision } = await prepareRowCreations(context, args.database_id, args.rows.map((row) => row.cells));
+      const { plans, schemaRevision } = await rowPreflight(() => prepareRowCreations(context, args.database_id, args.rows.map((row) => row.cells)));
       const created = [];
+      const progress = rowCreationProgress(context, args, plans.length);
       try {
         for (const [index, plan] of plans.entries()) {
           created.push(await createPreparedRow(context, args.database_id, plan, schemaRevision,
-            'create-row-' + digest([args.idempotency_key, index])));
+            'create-row-' + digest([args.idempotency_key, index]), progress, index));
         }
       } catch (error) {
         throw new ToolError('PARTIAL_FAILURE', 'ساخت همه ردیف‌ها تأیید نشد. ردیف‌های ثبت‌شده را بررسی کنید.', false,
           { confirmed_row_ids: created, ...(error.details?.created_row_id ? { created_row_id: error.details.created_row_id } : {}),
-            cause: error.code ?? 'UPSTREAM_ERROR' });
+            cause: error.code ?? (error.status === 403 ? 'PERMISSION_DENIED' : 'UPSTREAM_ERROR'),
+            ...(error.diagnostics ? { cloud: error.diagnostics } : {}) });
       }
       return { row_ids: created };
     }
@@ -6674,13 +6739,17 @@ export async function runAudited(name, args, context, execute) {
     if (existing) {
       if (existing.fingerprint !== fingerprint) throw new ToolError('VERSION_CONFLICT', 'کلید تکراری با درخواست دیگری استفاده شده است.');
       if (existing.status === 'complete') return { result: { result: existing.result } };
-      throw new ToolError('VERSION_CONFLICT', 'نتیجه عملیات قبلی نامشخص است؛ تاریخچه را بررسی کنید.', false,
-        { operation_id: operationId, status: existing.status });
+      if (!(['create_database_row', 'bulk_create_database_rows'].includes(name) &&
+          existing.status === 'failed' && existing.error_details?.write_not_started === true)) {
+        throw new ToolError('VERSION_CONFLICT', 'نتیجه عملیات قبلی نامشخص است؛ تاریخچه را بررسی کنید.', false,
+          { operation_id: operationId, status: existing.status });
+      }
     }
     const resourceRefs = Object.fromEntries(['database_id', 'target_database_id', 'page_id', 'view_id', 'row_id', 'parent_id']
       .filter((key) => isUuid(args[key])).map((key) => [key, args[key]]));
     return {
       operation: { userId, workspaceId, name, fingerprint, resourceRefs, status: 'pending', started: Date.now() },
+      ...(existing ? { replace: true } : {}),
       result: null,
     };
   });
@@ -6810,13 +6879,23 @@ export async function runAudited(name, args, context, execute) {
     });
     return { data: result, operationId };
   } catch (error) {
+    const rowCreation = ['create_database_row', 'bulk_create_database_rows'].includes(name);
+    const permissionDenied = error instanceof ToolError ? error.code === 'PERMISSION_DENIED' : error?.status === 403;
+    const safeDenial = rowCreation && rowPreflightErrors.has(error) && permissionDenied;
+    const knownFailure = error instanceof ToolError &&
+      ['VALIDATION_ERROR', 'PERMISSION_DENIED', 'RESOURCE_NOT_FOUND', 'UNSUPPORTED_CAPABILITY'].includes(error.code);
+    const code = error instanceof ToolError ? error.code : safeDenial ? 'PERMISSION_DENIED' : undefined;
+    const details = error instanceof ToolError ? error.details : error?.diagnostics;
     await updateStoreOperation(store, operationId, (operation) => Object.assign(operation, {
-      status: error instanceof ToolError && ['VALIDATION_ERROR', 'PERMISSION_DENIED', 'RESOURCE_NOT_FOUND', 'UNSUPPORTED_CAPABILITY'].includes(error.code) ? 'failed' : 'unknown',
-      ...(error instanceof ToolError ? { error_code: error.code, error_details: error.details } : {}),
+      status: safeDenial || knownFailure && (!rowCreation || rowPreflightErrors.has(error)) ? 'failed' : 'unknown',
+      ...(code ? { error_code: code } : {}),
+      ...(details || safeDenial ? { error_details: { ...details, ...(safeDenial ? { write_not_started: true } : {}) } } : {}),
       finished: Date.now(),
     }));
     if (error instanceof ToolError) {
       error.details = { ...error.details, operation_id: operationId };
+    } else if (error?.diagnostics) {
+      error.diagnostics = { ...error.diagnostics, operation_id: operationId };
     }
     throw error;
   }

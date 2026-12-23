@@ -10,8 +10,10 @@ const safeMessages = new Set([
 ]);
 
 export function cloudDiagnostics(path, method, response, payload, cause) {
+  const requestMethod = String(method ?? 'GET').toUpperCase();
   const stage = path.includes('/web-update') ? 'collab_write'
     : path.includes('/permission') ? 'permission_read'
+    : /\/workspace\/[^/?]+\/folder(?:\?|$)/.test(path) ? (requestMethod === 'GET' ? 'folder_read' : 'folder_write')
     : path.includes('/page-view/row-document') ? 'row_document_create'
     : path.includes('/row-document-collab-exists') ? 'row_document_exists'
     : path.includes('/collab-exists') ? 'collab_exists'
@@ -29,7 +31,8 @@ export function cloudDiagnostics(path, method, response, payload, cause) {
   const requestId = hasUpstreamId ? upstreamId : randomUUID();
   const code = payload?.code;
   const message = typeof payload?.message === 'string' && safeMessages.has(payload.message) ? payload.message : undefined;
-  return { service: 'local_cloud', stage, request_id: requestId, request_id_source: hasUpstreamId ? 'cloud' : 'local',
+  return { service: 'local_cloud', stage, ...(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'].includes(requestMethod) ? { method: requestMethod } : {}),
+    request_id: requestId, request_id_source: hasUpstreamId ? 'cloud' : 'local',
     ...(response ? { upstream_status: response.status } : {}),
     ...(Number.isSafeInteger(code) ? { cloud_code: code } : {}),
     ...(message ? { cloud_message: message } : {}), ...(cause ? { cause } : {}) };

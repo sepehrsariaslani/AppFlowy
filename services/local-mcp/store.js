@@ -590,7 +590,12 @@ export class JsonStore {
             const current = candidate.has(entry.id) ? candidate.get(entry.id) : ownEntry({ operations }, 'operations', entry.id);
             const decision = await entry.decide(structuredClone(current));
             if (decision.operation !== undefined) {
-              if (candidate.has(entry.id) || Object.hasOwn(operations, entry.id)) throw new Error('Operation already exists');
+              if ((candidate.has(entry.id) || Object.hasOwn(operations, entry.id)) &&
+                  !(decision.replace === true && current?.status === 'failed' &&
+                  current.error_details?.write_not_started === true &&
+                  current.fingerprint === decision.operation.fingerprint &&
+                  current.userId === decision.operation.userId && current.workspaceId === decision.operation.workspaceId &&
+                  current.name === decision.operation.name)) throw new Error('Operation already exists');
               const record = structuredClone(decision.operation);
               candidate.set(entry.id, record);
               if (!sameSnapshotExpiry(undefined, record)) {

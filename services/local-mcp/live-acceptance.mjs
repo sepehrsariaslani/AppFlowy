@@ -83,7 +83,7 @@ async function authorize(user, workspaceId, scope) {
   return tokens.access_token;
 }
 let sequence = 0;
-async function call(token, name, args = {}, expectError) {
+async function call(token, name, args = {}, expectError, includeMeta = false) {
   const result = await json(local + '/mcp/manage', { method: 'POST', token,
     body: { jsonrpc: '2.0', id: ++sequence, method: 'tools/call', params: { name, arguments: args } } });
   const data = result.result?.structuredContent;
@@ -94,7 +94,7 @@ async function call(token, name, args = {}, expectError) {
     return;
   }
   assert.equal(data.success, true, name + ' failed: ' + JSON.stringify(data.error));
-  return data.data;
+  return includeMeta ? { data: data.data, meta: data.meta } : data.data;
 }
 let primaryError;
 try {
@@ -137,6 +137,17 @@ try {
   const row = await call(ownerToken, 'create_database_row', { database_id: database.database_id, cells, idempotency_key: 'live-row-' + run });
   const replay = await call(ownerToken, 'create_database_row', { database_id: database.database_id, cells, idempotency_key: 'live-row-' + run });
   assert.equal(replay.row_id, row.row_id);
+  const bulkArgs = { database_id: database.database_id, rows: [
+    { cells: { [primary.id]: 'ردیف گروهی اول', [count.id]: 1 } },
+    { cells: { [primary.id]: 'ردیف گروهی دوم', [count.id]: 2 } },
+  ], idempotency_key: 'live-bulk-' + run };
+  const bulk = await call(ownerToken, 'bulk_create_database_rows', bulkArgs, undefined, true);
+  assert.equal(bulk.data.row_ids.length, 2);
+  const bulkReplay = await call(ownerToken, 'bulk_create_database_rows', bulkArgs);
+  assert.deepEqual(bulkReplay.row_ids, bulk.data.row_ids);
+  const reconciled = await call(ownerToken, 'reconcile_operation', { operation_id: bulk.meta.operation_id });
+  assert.equal(reconciled.reconciliation, 'applied');
+  assert.deepEqual(reconciled.confirmed_row_ids, bulk.data.row_ids);
   const read = await call(ownerToken, 'get_database_row', { database_id: database.database_id, row_id: row.row_id, include_revision: true });
   assert.ok(read.revision);
   await call(ownerToken, 'update_database_row', { database_id: database.database_id, row_id: row.row_id,
