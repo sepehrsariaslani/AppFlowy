@@ -81,3 +81,18 @@ it('rejects page actions in read-only placements before contacting the service',
   expect(port.postMessage).toHaveBeenCalledWith({id:1,error:true});
   expect(agentApi).not.toHaveBeenCalled();
 });
+
+it('preserves the referenced page when previewing and confirming restoration',async()=>{
+  jest.spyOn(window,'confirm').mockReturnValue(true);
+  await mountFrame();
+  jest.mocked(agentApi).mockImplementation(async (_workspace,_path,_method,body)=>{
+    const request=body as {method:string};
+    return request.method==='page.restorePreview' ? {name:'Child',revision:'rev'} : {id:'child',archived:false};
+  });
+  act(()=>port.onmessage?.({data:{type:'call',id:1,method:'page.restore',args:{binding:'guide',pageId:'child'}}}));
+  await waitFor(()=>expect(port.postMessage).toHaveBeenCalledWith({id:1,result:{id:'child',archived:false}}));
+  const calls=jest.mocked(agentApi).mock.calls.map(call=>call[3] as {method?:string});
+  expect(calls).toContainEqual({method:'page.restorePreview',args:{binding:'guide',pageId:'child'},rowId:undefined});
+  expect(calls).toContainEqual({method:'page.restore',args:{binding:'guide',pageId:'child',revision:'rev'},
+    rowId:undefined,confirmed:true});
+});

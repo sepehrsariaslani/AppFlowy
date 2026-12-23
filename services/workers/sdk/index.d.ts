@@ -62,6 +62,8 @@ export interface PageReference {
   rename(title: string): Promise<unknown>;
   updateBlock(blockId: string, text: string, revision: string): Promise<unknown>;
   createChild(title: string, requestId: string): Promise<PageSnapshot>;
+  archive(): Promise<{ id: string; archived: true }>;
+  restore(): Promise<{ id: string; archived: false }>;
 }
 export const pages: {
   byId(binding: string, pageId: string): PageReference;

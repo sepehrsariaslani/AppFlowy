@@ -197,8 +197,9 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
         pageActionPending=true;
         try {
           const binding=message.args.binding;
+          const ref={binding,...(Object.hasOwn(message.args,'pageId') ? {pageId:message.args.pageId} : {})};
           const preview=await agentApi<{name:string;revision:string}>(workspaceId,path,'POST',
-            {method:message.method+'Preview',args:{binding},rowId});
+            {method:message.method+'Preview',args:ref,rowId});
           if (channel.current!==port) throw new Error('cancelled');
           const notice=message.method==='page.archive' ? 'workerPageActions.confirmArchive' : 'workerPageActions.confirmRestore';
           if (!window.confirm(t(notice,{name:preview.name}))) {
@@ -207,7 +208,7 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
             throw new Error('cancelled');
           }
           return await agentApi(workspaceId,path,'POST',
-            {method:message.method,args:{binding,revision:preview.revision},rowId,confirmed:true});
+            {method:message.method,args:{...ref,revision:preview.revision},rowId,confirmed:true});
         } finally { pageActionPending=false; }
       };
       void request().then(

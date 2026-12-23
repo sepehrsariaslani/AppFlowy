@@ -57,9 +57,52 @@ test('SDK references preserve the binding and page ID for every operation',async
     const ref=pages.byId('guide',leaf);
     await ref.get(); await ref.content(); await ref.rename('Title'); await ref.updateBlock('block','text','rev');
     await ref.createChild('Child',other);
-    assert.deepEqual(calls.map(c=>c.method),['page.get','page.content','page.rename','page.updateBlock','page.create']);
+    await ref.archive(); await ref.restore();
+    assert.deepEqual(calls.map(c=>c.method),['page.get','page.content','page.rename','page.updateBlock','page.create',
+      'page.archive','page.restore']);
     assert.ok(calls.every(c=>c.args.binding==='guide' && c.args.pageId===leaf));
   } finally { delete globalThis.__hambaftWorkerBridge; }
+});
+
+test('nested archive and restore verify the current trash entry and every ancestor',async()=>{
+  const views=new Map([[root,{view_id:root}],[child,{view_id:child,parent_view_id:root}],
+    [leaf,{view_id:leaf,parent_view_id:child,name:'Leaf'}],[other,{view_id:other}]]);
+  let trashed=false,canWrite=true;
+  const writes=[];
+  const cloud=async(path,_token,options={})=>{
+    if (path.includes('/folder?')) {
+      const id=new URLSearchParams(path.split('?')[1]).get('root_view_id');
+      if (trashed && id===leaf) throw Error('trashed view is absent from folder');
+      return views.get(id);
+    }
+    if (path.endsWith('/trash')) return {views:trashed?[views.get(leaf)]:[]};
+    if (path.includes('/permission?')) return {object_id:leaf,collab_type:0,can_read:true,can_write:canWrite};
+    if (path.endsWith('/move-to-trash')) {writes.push(path);trashed=true;return;}
+    if (path.endsWith('/restore-from-trash')) {writes.push(path);trashed=false;return;}
+    throw Error('unexpected request');
+  };
+  const access=async()=> 'token', target=async (_p,_type,id,write)=>{
+    if (write && views.get(id)?.is_locked) throw Error('locked');
+  };
+  const references=makeWorkerPageReferences({access,cloud,target});
+  const run=makeWorkerPageActions({access,cloud,target,references,budgets:{reserve:async()=>{}}});
+  const scope={pages:{guide:'write'},pageActions:{guide:['archive','descendants','editDescendants']}};
+  const args={binding:'guide',pageId:leaf};
+  let preview=await run(p,scope,configuration,'page.archivePreview',args);
+  await run(p,scope,configuration,'page.archive',{...args,revision:preview.revision},true);
+  preview=await run(p,scope,configuration,'page.restorePreview',args);
+  canWrite=false;
+  await assert.rejects(run(p,scope,configuration,'page.restore',{...args,revision:preview.revision},true),
+    {code:'worker_denied'});
+  canWrite=true;views.get(child).is_locked=true;
+  await assert.rejects(run(p,scope,configuration,'page.restore',{...args,revision:preview.revision},true),
+    /locked|worker_denied/);
+  views.get(child).is_locked=false;
+  await run(p,scope,configuration,'page.restore',{...args,revision:preview.revision},true);
+  assert.equal(writes.length,2);
+  await assert.rejects(run(p,scope,configuration,'page.archivePreview',{...args,pageId:other}),{code:'worker_denied'});
+  await assert.rejects(run(p,{...scope,pageActions:{guide:['archive','descendants']}},configuration,
+    'page.archivePreview',args),{code:'worker_denied'});
 });
 
 test('creating under a reference checks the parent scope before sending a write',async()=>{

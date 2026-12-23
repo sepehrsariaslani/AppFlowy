@@ -19,9 +19,12 @@ export function makeWorkerPageActions({pool,access,cloud,target,budgets,referenc
     if (!uuid(root) || !Object.hasOwn(manifest.pages ?? {},binding) || manifest.pages[binding] !== 'write' ||
         !Array.isArray(manifest.pageActions?.[binding]) || !manifest.pageActions[binding].includes(action)) denied();
     const allowed = method === 'page.create' ? ['binding','title','requestId','pageId'] :
-      method.endsWith('Preview') ? ['binding'] : ['binding','revision'];
+      method.endsWith('Preview') ? ['binding','pageId'] : ['binding','revision','pageId'];
     if (Object.keys(args).some(key=>!allowed.includes(key))) invalid();
-    const id=Object.hasOwn(args,'pageId') ? await references(p,manifest,configuration,binding,args.pageId,true) : root;
+    const hasReference=Object.hasOwn(args,'pageId'), restoring=method.startsWith('page.restore');
+    const id=hasReference ? args.pageId : root;
+    if (hasReference && !uuid(id)) invalid();
+    if (hasReference && !restoring) await references(p,manifest,configuration,binding,id,true);
     const token=await access(p), base='/api/workspace/'+p.workspace;
     const writable = async () => {
       await target(p,'page',id,true);
@@ -67,7 +70,6 @@ export function makeWorkerPageActions({pool,access,cloud,target,budgets,referenc
         return page;
       } catch { uncertain(); }
     }
-    const restoring=method.startsWith('page.restore');
     let view;
     if (restoring) {
       // Trashed pages are absent from the folder tree. Require a current trash listing and write permission.
@@ -77,6 +79,7 @@ export function makeWorkerPageActions({pool,access,cloud,target,budgets,referenc
       const permission=await cloud(base+'/collab/'+id+'/permission?collab_type=0',token);
       if (permission?.object_id!==id || permission.collab_type!==0 || permission.can_read!==true || permission.can_write!==true) denied();
       view=matches[0];
+      if (hasReference) await references(p,manifest,configuration,binding,id,true,view);
     } else {
       view=await writable();
     }
