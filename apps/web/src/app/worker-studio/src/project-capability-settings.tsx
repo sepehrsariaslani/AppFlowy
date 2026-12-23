@@ -16,7 +16,7 @@ import { OAuthSettings } from './oauth-settings';
 import { ManagedSettings } from './managed-settings';
 
 type Labels = (key:string) => string;
-type Props = { value:ProjectCapability; onChange:(value:ProjectCapability) => void; l:Labels; platform:Labels };
+type Props = { value:ProjectCapability; onChange:(value:ProjectCapability) => void; l:Labels; platform:Labels; project?:boolean };
 const placements = ['block','view','page','row'];
 const defaults:Record<string,string> = {customBlock:'block',customView:'view',customPage:'page'};
 const accessOptions = (l:Labels) => ['read','write'].map(value => ({value,label:l(value)}));
@@ -117,12 +117,12 @@ function Properties({ value = {}, databases = {}, onChange, l }: {
   </VStack>;
 }
 
-export function ProjectCapabilitySettings({ value, onChange, l, platform }: Props) {
+export function ProjectCapabilitySettings({ value, onChange, l, platform, project }: Props) {
   const browser = browserKind(value.kind);
   const selected = value.placements ?? (defaults[value.kind] ? [defaults[value.kind]] : []);
   return <Card><VStack gap={3}>
     {!browser && <>
-      {value.kind === 'sync' && <SyncSettings value={value} onChange={onChange} l={l} />}
+      {value.kind === 'sync' && <SyncSettings value={value} onChange={onChange} l={l} project={project} />}
       {value.kind === 'tool' && <ToolSettings value={value} onChange={onChange} l={l} />}
       {value.kind === 'webhook' && <WebhookSettings value={value} onChange={onChange} l={l} />}
     </>}

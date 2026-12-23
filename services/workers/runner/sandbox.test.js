@@ -23,6 +23,16 @@ test('passes persisted sync state to the worker entry',{skip:!installed},()=>{
   assert.equal(result.status,0,result.stderr);
   assert.deepEqual(JSON.parse(result.stdout.trim()).result,{state:{cursor:'next'},input:{limit:10}});
 });
+
+test('bundles sync value builders into the isolated worker',{skip:!installed},()=>{
+  const result=build({name:'Sync',kind:'sync',entry:'index.ts'},{'index.ts':
+    "import { Builder } from '@hambaft/workers'; export default () => [Builder.title('A'),Builder.number(3),Builder.people('a@example.com')];"});
+  assert.equal(result.type,'result');
+  const run=spawnSync(process.execPath,[runner],{input:JSON.stringify({mode:'execute',kind:'sync',
+    bundle:result.result.bundle})+'\n',encoding:'utf8',timeout:30000});
+  assert.equal(run.status,0,run.stderr);
+  assert.deepEqual(JSON.parse(run.stdout.trim()).result,['A',3,{type:'people',emails:['a@example.com']}]);
+});
 test('compiles browser TSX and CSS without executing the source',{skip:!installed},()=>{
   const result=build({name:'Example',kind:'customView',entry:'index.tsx'},{
     'index.tsx':"import React from 'react'; import './style.css'; throw new Error('must not execute'); export default () => <div>Hello</div>;",

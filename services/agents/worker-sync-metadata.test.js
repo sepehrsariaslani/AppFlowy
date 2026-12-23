@@ -12,6 +12,7 @@ const user='12345678-1234-4234-8234-123456789def';
 const database='12345678-1234-4234-8234-123456789aaa';
 const view='12345678-1234-4234-8234-123456789ccc';
 const row='12345678-1234-4234-8234-123456789bbb';
+const person='12345678-1234-4234-8234-123456789ddd';
 
 test('sync writes native metadata and page content with permission checks and preserves omitted values',async()=>{
   const db=new Y.Doc(), rowDoc=new Y.Doc(), page=new Y.Doc(), pageId=rowDocumentId(row);
@@ -28,6 +29,10 @@ test('sync writes native metadata and page content with permission checks and pr
   const field=new Y.Map(), options=new Y.Map();
   fields.set('title',field);field.set('id','title');field.set('name','Name');field.set('ty',0);
   field.set('type_option',options);options.set('0',new Y.Map());
+  const personField=new Y.Map();
+  fields.set('assignees',personField);personField.set('id','assignees');personField.set('name','Assignees');personField.set('ty',15);
+  const personOptions=new Y.Map(), personType=new Y.Map();
+  personField.set('type_option',personOptions);personOptions.set('15',personType);personType.set('is_single_select',false);
   const data=new Y.Map();
   rowDoc.getMap('data').set('data',data);
   rowDoc.getMap('data').set('meta',new Y.Map());
@@ -40,7 +45,11 @@ test('sync writes native metadata and page content with permission checks and pr
     if (p==='/api/workspace') return [{workspace_id:workspace,role:'Owner'}];
     if (p===base+'/database') return [{id:database,views:[{view_id:view}]}];
     if (p===base+'/folder') return {view_id:view,is_locked:false};
-    if (p===base+'/database/'+database+'/fields') return [{id:'title',name:'Name',field_type:'RichText',is_primary:true}];
+    if (p===base+'/database/'+database+'/fields') return [
+      {id:'title',name:'Name',field_type:'RichText',is_primary:true},
+      {id:'assignees',name:'Assignees',field_type:'Person',type_option:{is_single_select:false}},
+    ];
+    if (p===base+'/mentionable-person') return {persons:[{person_id:person,email:'person@example.com',invited:false}]};
     if (p===base+'/database/'+database+'/row') {
       if (options.method==='POST') {exists=true;orders.push([{id:row}]);return row;}
       return exists ? [{id:row}] : [];
@@ -68,6 +77,7 @@ test('sync writes native metadata and page content with permission checks and pr
   const client={query:async(sql,params)=>{
     if (sql.includes('pg_try_advisory_lock')) return {rows:[{locked:true}]};
     if (sql.includes('pg_advisory_unlock')) return {rows:[]};
+    if (sql.includes('FROM hambaft_workers.sync_links')) return {rows:[],rowCount:0};
     if (sql.includes('SELECT value FROM')) return {rows:saved ? [{value:saved}] : []};
     if (sql.includes('INSERT INTO')) {saved=JSON.parse(params.at(-1));return {rows:[]};}
     throw new Error('Unexpected SQL '+sql);
@@ -85,6 +95,13 @@ test('sync writes native metadata and page content with permission checks and pr
     const previousWrites=writes;
     assert.deepEqual(await run(input),{created:0,updated:0,removed:0});
     assert.equal(writes,previousWrites);
+    await run({...input,icon:Builder.imageIcon('https://example.com/icon.png')});
+    assert.equal(meta().get(nativeRowMetaKey(row,'icon_id')),'https://example.com/icon.png');
+    await run({...input,icon:Builder.catalogIcon('work_education/task-list','#2ac985')});
+    assert.deepEqual(JSON.parse(meta().get(nativeRowMetaKey(row,'icon_id'))),
+      {color:'#2AC985',groupName:'work_education',iconName:'task-list'});
+    await assert.rejects(run({...input,icon:Builder.catalogIcon('work_education/not-an-icon')}),{code:'invalid_worker'});
+    await assert.rejects(run({...input,icon:Builder.imageIcon('https://user:pass@example.com/icon.png')}),{code:'invalid_worker'});
     for (const [position,offset] of [[0,-1],[1,1]]) {
       await run({...input,cover:Builder.imageCover('https://example.com/a.jpg',position)});
       assert.equal(JSON.parse(meta().get(nativeRowMetaKey(row,'cover_id'))).offset,offset);
@@ -116,6 +133,10 @@ test('sync writes native metadata and page content with permission checks and pr
     bytes[6]=(bytes[6]&15)|80; bytes[8]=(bytes[8]&63)|128;
     const hex=bytes.toString('hex'), flag=[hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
     assert.equal(meta().get(flag),true);
+    await run({key:'a',cells:{title:'Name',assignees:Builder.people('PERSON@example.com')}});
+    assert.deepEqual(JSON.parse(rowDoc.getMap('data').get('data').get('cells').get('assignees').get('data')),[person]);
+    await assert.rejects(run({key:'a',cells:{title:'Name',assignees:Builder.people('outsider@example.com')}}),{code:'worker_denied'});
+    // A denied lookup happens before the sync journal is opened.
     canWritePage=false;
     await assert.rejects(run({...body,pageContentMarkdown:'متن تازه'}),{code:'PERMISSION_DENIED'});
   } finally {db.destroy();rowDoc.destroy();page.destroy();}

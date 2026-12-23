@@ -2,8 +2,11 @@ import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
 import { Selector } from '@astryxdesign/core/Selector';
 import { VStack } from '@astryxdesign/core/Stack';
 import { Heading, Text } from '@astryxdesign/core/Text';
+import { Button } from '@astryxdesign/core/Button';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { useEffect, useState } from 'react';
 
-import type { ProjectCapability } from './project-editor';
+import { validCapabilityKey, type ProjectCapability } from './project-editor';
 
 export type SyncProgress = { binding:string; database_id:string; phase:string; pages:string; version:string; updated_at:string };
 
@@ -27,9 +30,11 @@ export function SyncProgressList({ rows,l,language }: {rows:SyncProgress[];l:(ke
   </VStack>;
 }
 
-export function SyncSettings({ value,onChange,l }: {
-  value:ProjectCapability; onChange:(value:ProjectCapability) => void; l:(key:string) => string;
+export function SyncSettings({ value,onChange,l,project }: {
+  value:ProjectCapability; onChange:(value:ProjectCapability) => void; l:(key:string) => string; project?:boolean;
 }) {
+  const [group,setGroup]=useState(value.sync?.group ?? '');
+  useEffect(()=>setGroup(value.sync?.group ?? ''),[value.sync?.group]);
   const writes=Object.entries(value.databases ?? {}).filter(([,access]) => access==='write').map(([key]) => key);
   const mode=value.sync?.mode ?? 'legacy';
   const options=['legacy','incremental','replace'].filter(v => v==='legacy' || writes.length > 0)
@@ -42,8 +47,12 @@ export function SyncSettings({ value,onChange,l }: {
         if (v==='replace' && !window.confirm(l('syncReplaceNotice'))) return;
         const { sync:ignored,allowReplace:old, ...rest }=value;
         if (v==='legacy') onChange({...rest,allowReplace:false});
-        else if ((v==='incremental' || v==='replace') && writes[0])
-          onChange({...rest,allowReplace:v==='replace',sync:{binding:writes[0],mode:v}});
+        else if ((v==='incremental' || v==='replace') && writes[0]) {
+          const previous=value.sync;
+          onChange({...rest,allowReplace:v==='replace',sync:{binding:previous?.binding ?? writes[0],mode:v,
+            ...(previous?.group ? {group:previous.group} : {}),
+            ...(previous?.allowPageContent ? {allowPageContent:true} : {})}});
+        }
       }} />
     {!writes.length && <Text>{l('syncNeedsWrite')}</Text>}
     {value.sync && <>
@@ -59,6 +68,18 @@ export function SyncSettings({ value,onChange,l }: {
           if (!allowPageContent || window.confirm(l('syncPageContentNotice')))
             onChange({...value,sync:{...value.sync!,allowPageContent}});
         }} />
+      {project && <>
+        <TextInput label={l('syncGroup')} value={group} onChange={setGroup} />
+        <Button variant='secondary' label={l('syncSetGroup')}
+          isDisabled={group=== (value.sync.group ?? '') || Boolean(group && !validCapabilityKey(group))}
+          onClick={()=>{
+            if (window.confirm(l('syncGroupNotice'))) {
+              const {group:previous,...sync}=value.sync!;
+              onChange({...value,sync:{...sync,...(group ? {group} : {})}});
+            }
+          }} />
+        <Text>{l('syncGroupHelp')}</Text>
+      </>}
       <Text>{l('syncContractNotice')}</Text>
     </>}
     {!value.sync && <CheckboxInput label={l('allowReplace')} value={value.allowReplace===true}

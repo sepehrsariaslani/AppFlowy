@@ -75,6 +75,11 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
       </script></head>
       <body id="body"><div id="root"></div><script type="module" src="/playwright/workers/worker-settings-harness.tsx"></script></body></html>`,
   }));
+  if (process.env.WORKER_STUDIO_DEV_URL) await page.route('**/worker-studio/**',async route=>{
+    const url=new URL(route.request().url());
+    const response=await route.fetch({url:process.env.WORKER_STUDIO_DEV_URL+url.pathname+url.search});
+    await route.fulfill({response});
+  });
   await page.route('**/agent-api/**', async route => {
     const url = new URL(route.request().url());
     const path = url.pathname.split('/').slice(4).join('/');
@@ -581,6 +586,31 @@ for (const locale of ['en','fa'] as const) test('explains unavailable worker bui
   await frame.getByRole('button',{name:fa ? 'انتشار نسخه' : 'Publish version'}).click();
   await expect.poll(()=>syncRequests.length).toBe(1);
   expect(syncRequests[0].body).toMatchObject({manifest:{name:'Draft worker'}});
+});
+
+test('configures a shared sync group in a project',async ({page})=>{
+  test.setTimeout(180_000);
+  const {projectRequests}=await openSettings(page,'en','light');
+  await page.getByRole('button',{name:'Create worker'}).click({timeout:120000});
+  const frame=page.frameLocator('iframe[title="Worker Studio"]:visible');
+  await frame.getByRole('combobox',{name:'Component'}).click();
+  await frame.getByRole('option',{name:'New worker project'}).click();
+  await frame.getByRole('textbox',{name:'Worker name'}).fill('CRM');
+  await frame.getByRole('button',{name:'Add capability'}).click();
+  await frame.getByRole('textbox',{name:'Capability name'}).fill('backfill');
+  await frame.getByRole('combobox',{name:'Capability type'}).click();
+  await frame.getByRole('option',{name:'Sync',exact:true}).click();
+  await frame.getByRole('button',{name:'Add capability'}).click();
+  await frame.getByRole('textbox',{name:'Shared sync group'}).fill('orders');
+  page.once('dialog',dialog=>dialog.dismiss());
+  await frame.getByRole('button',{name:'Set group'}).click();
+  page.once('dialog',dialog=>dialog.accept());
+  await frame.getByRole('button',{name:'Set group'}).click();
+  await frame.getByRole('button',{name:'Publish version'}).click();
+  await expect.poll(()=>projectRequests.length).toBe(1);
+  expect(projectRequests[0].body).toMatchObject({manifest:{capabilities:{
+    backfill:{kind:'sync',sync:{binding:'source',mode:'incremental',group:'orders'}},
+  }}});
 });
 
 test('configures paginated sync and previews or resets from settings', async ({page})=>{

@@ -51,6 +51,21 @@ test('validates paginated sync configuration and keeps legacy packages unchanged
   }
 });
 
+test('preserves shared sync groups in projects and rejects unsafe group declarations',()=>{
+  const project={manifest:{schemaVersion:2,name:'CRM',capabilities:{
+    orders:{kind:'sync',entry:'sync.ts',databases:{source:'write'},sync:{binding:'source',mode:'incremental',group:'orders'}},
+  }},files:{'sync.ts':'export default () => null'}};
+  assert.equal(validateProject(project).manifest.capabilities.orders.sync.group,'orders');
+  for (const group of ['', '../orders','constructor',12]) {
+    const invalid=structuredClone(project);invalid.manifest.capabilities.orders.sync.group=group;
+    assert.throws(()=>validateProject(invalid));
+  }
+  const managed=structuredClone(project);
+  managed.manifest.capabilities.orders.managedDatabases={source:{type:'managed',initialTitle:'Orders',primaryKeyProperty:'id',
+    schema:{properties:{name:{type:'title'},id:{type:'text'}}}}};
+  assert.equal(validateProject(managed).manifest.capabilities.orders.sync.group,'orders');
+});
+
 test('validates outbound pacers and forbids them in browser components',()=>{
   const p=pkg();p.manifest.kind='tool';p.manifest.origins=['https://example.com'];
   p.manifest.pacers={api:{origin:'https://example.com',intervalMs:500}};

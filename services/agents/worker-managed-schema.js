@@ -6,6 +6,7 @@ import { managedFieldTypes, planManagedSchema, projectManagedRemovals, projectMa
 import { isName } from '../workers/sdk/contract.js';
 import { Problem, hash, requireId } from './security.js';
 import { managedFieldOperations } from './worker-managed-fields.js';
+import { syncNamespace } from './worker-sync-namespace.js';
 
 const denied = () => { throw new Problem(403,'worker_denied'); };
 const conflict = () => { throw new Problem(409,'worker_managed_conflict'); };
@@ -19,6 +20,8 @@ const conversionBackup = backup => {
 const dataBackup = backup => typeof backup?.snapshot === 'string' && backup.snapshot.startsWith('{') && !conversionBackup(backup);
 const lockKey = (workspace,owner,worker,binding) => JSON.stringify([workspace,owner,worker,binding]);
 const keysFor = (p,def,binding) => [p.workspace,def.owner_id,def.id,binding];
+const sharedMember=(p,def,binding)=>def.kind==='sync' && def.manifest.sync?.group!==undefined &&
+  def.manifest.sync.binding===binding && ['connect','manage'].includes(def.member_level);
 const context = (auth,token,p,databaseId) => ({cloud:auth.cloud,token,workspaceId:p.workspace,userId:p.user,databaseId});
 
 async function readSchema(native) {
@@ -232,18 +235,42 @@ export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExt
       }
       if (action==='detach') {
         if (!['ready','unconfigured'].includes(row.status)) conflict();
-        await client.query('BEGIN');
-        try {
-          await client.query(`UPDATE hambaft_workers.jobs SET enabled=false,last_error='worker_database_detached'
-            WHERE workspace_id=$1 AND worker_id=$2 AND bindings->>$3::text=$4::text`,
-          [p.workspace,def.id,binding,row.database_id]);
-          for (const table of ['sync_state','sync_cycles'])
-            await client.query('DELETE FROM hambaft_workers.'+table+
-              ' WHERE workspace_id=$1 AND worker_id=$2 AND binding=$3 AND database_id=$4',
+        const linked=def.project_id ? (await client.query(`SELECT DISTINCT l.namespace_id FROM hambaft_workers.sync_links l
+          JOIN hambaft_workers.project_capabilities pc ON pc.worker_id=l.worker_id WHERE l.workspace_id=$1
+          AND l.user_id=$2 AND l.database_id=$3 AND pc.project_id=$4`,[p.workspace,def.owner_id,row.database_id,def.project_id])).rows : [];
+        if (linked.length>1) conflict();
+        const group=def.manifest.sync?.binding===binding && def.manifest.sync?.group;
+        const namespace=linked[0]?.namespace_id ?? (group ? syncNamespace(p,def,binding,row.database_id).keys[2] : null);
+        const detach=async()=>{
+          await client.query('BEGIN');
+          try {
+            await client.query(`UPDATE hambaft_workers.jobs SET enabled=false,last_error='worker_database_detached'
+              WHERE workspace_id=$1 AND worker_id=$2 AND bindings->>$3::text=$4::text`,
             [p.workspace,def.id,binding,row.database_id]);
-          await saveRow({status:'detached',declaration:null,properties:null,operation:null});
-          await client.query('COMMIT');
-        } catch (error) { await client.query('ROLLBACK'); throw error; }
+            for (const table of ['sync_state','sync_cycles'])
+              await client.query('DELETE FROM hambaft_workers.'+table+
+                ' WHERE workspace_id=$1 AND worker_id=$2 AND binding=$3 AND database_id=$4',
+              [p.workspace,def.id,binding,row.database_id]);
+            if (namespace) {
+              await client.query(`UPDATE hambaft_workers.jobs j SET enabled=false,last_error='worker_database_detached'
+                FROM hambaft_workers.project_capabilities pc,hambaft_workers.versions v
+                WHERE j.workspace_id=$1 AND j.kind='sync_run' AND pc.project_id=$2 AND pc.worker_id=j.worker_id
+                  AND v.worker_id=j.worker_id AND v.version=j.version
+                  AND j.bindings->>(v.manifest->'sync'->>'binding')=$3`,[p.workspace,def.project_id,row.database_id]);
+              await client.query(`DELETE FROM hambaft_workers.sync_cycles c USING hambaft_workers.project_capabilities pc,
+                hambaft_workers.definitions d,hambaft_workers.versions v WHERE c.workspace_id=$1 AND c.database_id=$2
+                AND pc.project_id=$3 AND pc.worker_id=c.worker_id AND d.id=c.worker_id AND v.worker_id=d.id
+                AND v.version=d.current_version AND c.binding=v.manifest->'sync'->>'binding'`,[p.workspace,row.database_id,def.project_id]);
+              await client.query(`DELETE FROM hambaft_workers.sync_links WHERE workspace_id=$1 AND user_id=$2
+                AND namespace_id=$3 AND database_id=$4`,[p.workspace,def.owner_id,namespace,row.database_id]);
+              await client.query(`DELETE FROM hambaft_workers.sync_state WHERE workspace_id=$1 AND user_id=$2
+                AND worker_id=$3 AND binding='shared' AND database_id=$4`,[p.workspace,def.owner_id,namespace,row.database_id]);
+            }
+            await saveRow({status:'detached',declaration:null,properties:null,operation:null});
+            await client.query('COMMIT');
+          } catch (error) { await client.query('ROLLBACK'); throw error; }
+        };
+        if (namespace) await claim(client,keys,row.database_id,detach); else await detach();
         return {status:'detached',database_id:row.database_id};
       }
       if (!['plan','migrate'].includes(action) || !['ready','unconfigured'].includes(row.status)) conflict();
@@ -484,7 +511,7 @@ export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExt
     });
   }
   async function assertBindings(p,def,bindings) {
-    if (Object.keys(def.manifest.managedDatabases ?? {}).length && def.owner_id!==p.user) denied();
+    if (def.owner_id!==p.user && Object.keys(def.manifest.managedDatabases ?? {}).some(binding=>!sharedMember(p,def,binding))) denied();
     for (const [binding,decl] of Object.entries(def.manifest.managedDatabases ?? {})) {
       const row=(await pool.query(`SELECT database_id,status,declaration FROM hambaft_workers.managed_databases
         WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3 AND binding=$4`,keysFor(p,def,binding))).rows[0];
@@ -493,7 +520,7 @@ export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExt
     }
   }
   async function withBinding(p,def,binding,db,fn,exclusive=false) {
-    if (def.owner_id!==p.user) denied();
+    if (def.owner_id!==p.user && !sharedMember(p,def,binding)) denied();
     const decl=declaration(p,def,binding,false);
     return withLock(p,def,binding,!exclusive,async({get,client})=>{
       const row=await get();
@@ -524,6 +551,28 @@ export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExt
           await client.query('SELECT pg_advisory_unlock_shared(hashtextextended($1,1))',[key]).catch(()=>{});
       }
     });
+  }
+  // A second sync in the same project can use the schema owned by the first.
+  async function withSyncGroupBinding(p,def,binding,db,fn) {
+    if (def.kind!=='sync' || !def.project_id || !def.manifest.sync?.group || def.manifest.sync.binding!==binding ||
+        def.owner_id!==p.user && !sharedMember(p,def,binding)) denied();
+    const rows=(await pool.query(`SELECT m.*,pc.project_id,d.owner_id AS control_owner,v.manifest AS control_manifest
+      FROM hambaft_workers.managed_databases m
+      LEFT JOIN hambaft_workers.definitions d ON d.id=m.worker_id AND d.workspace_id=m.workspace_id
+      LEFT JOIN hambaft_workers.project_capabilities pc ON pc.worker_id=d.id AND pc.active
+      LEFT JOIN hambaft_workers.versions v ON v.worker_id=d.id AND v.version=d.current_version
+      WHERE m.workspace_id=$1 AND m.database_id=$2 AND
+        (m.controlled AND m.status<>'detached' OR m.status='detached' AND pc.project_id=$3 AND d.owner_id=$4)`,
+    [p.workspace,db,def.project_id,def.owner_id])).rows;
+    if (!rows.length) return null;
+    const active=rows.filter(row=>row.status!=='detached');
+    if (active.length!==1) conflict();
+    const row=active[0],manifest=row.control_manifest;
+    if (row.status!=='ready' || row.project_id!==def.project_id || row.control_owner!==def.owner_id || row.user_id!==def.owner_id ||
+        manifest?.kind!=='sync' || manifest.sync?.group!==def.manifest.sync.group || manifest.sync.binding!==row.binding ||
+        !isDeepStrictEqual(row.declaration,manifest.managedDatabases?.[row.binding])) conflict();
+    const control={id:row.worker_id,owner_id:row.user_id,project_id:row.project_id,kind:'sync',manifest,member_level:def.member_level};
+    return withBinding(p,control,row.binding,db,(managedRow,targets,client)=>fn(control,row.binding,managedRow,targets,client));
   }
   async function directWrite(p,def,binding,db,method,args,fn) {
     if (def.kind!=='database' || !['database.create','database.update'].includes(method)) denied();
@@ -595,9 +644,11 @@ export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExt
           if (!Array.isArray(value) || value.length>100 || value.some(key=>typeof key!=='string' || !key || key.length>200)) invalid();
           const target=props[name].target, targetDb=targets[target];
           if (!targetDb) conflict();
+          const keys=target===binding && def.manifest.sync?.group!==undefined
+            ? syncNamespace(p,def,target,targetDb).keys : [p.workspace,def.owner_id,def.id,target,targetDb];
           const saved=(await client.query(`SELECT value FROM hambaft_workers.sync_state
             WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3 AND binding=$4 AND database_id=$5`,
-          [p.workspace,p.user,def.id,target,targetDb])).rows[0]?.value;
+          keys)).rows[0]?.value;
           if (!Array.isArray(saved?.rows) || saved.pending) conflict();
           const ids=new Map(saved.rows.map(item=>[item.key,item.rowId]));
           if (value.some(key=>!ids.has(key))) conflict();
@@ -622,5 +673,5 @@ export function makeManagedSchemas({pool,auth,read=readSchema,execute=executeExt
       FROM hambaft_workers.managed_field_backups WHERE workspace_id=$1 AND user_id=$2 AND worker_id=$3
       AND status IN ('deleted','restore_pending','converted','conversion_pending') ORDER BY created_at DESC LIMIT 100`,[p.workspace,p.user,workerId])).rows;
   }
-  return {handle,assertBindings,withUnmanagedWrite,withBinding,directWrite,records,status,backups,claim};
+  return {handle,assertBindings,withUnmanagedWrite,withBinding,withSyncGroupBinding,directWrite,records,status,backups,claim};
 }

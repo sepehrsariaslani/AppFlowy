@@ -2,12 +2,14 @@ import { useMemo, useRef } from 'react';
 
 import CircularProgress from '@mui/material/CircularProgress';
 
+import { ViewIconType } from '@/application/types';
 import { RowMetaKey, useDatabaseContext, useIsRowLoaded, useRowMetaSelector } from '@/application/database-yjs';
 import { Cell as CellType, CellProps } from '@/application/database-yjs/cell.type';
 import { useUpdateRowMetaDispatch } from '@/application/database-yjs/dispatch';
 import { ReactComponent as DocumentSvg } from '@/assets/icons/doc.svg';
 import { CustomIconPopover } from '@/components/_shared/cutsom-icon';
 import { Cell as DatabaseCell } from '@/components/database/components/cell';
+import { GalleryRowIcon, resolveGalleryRowIcon } from '@/components/database/gallery/GalleryRowIcon';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { isFlagEmoji } from '@/utils/emoji';
@@ -63,7 +65,8 @@ export function PrimaryCell(props: CellProps<CellType>) {
             disabled={readOnly}
           >
             {icon ? (
-              <div className={cn('flex h-5 w-5 items-center justify-center', isFlag && 'icon')}>{icon}</div>
+              resolveGalleryRowIcon(icon)?.ty !== ViewIconType.Emoji ? <GalleryRowIcon icon={icon} /> :
+                <div className={cn('flex h-5 w-5 items-center justify-center', isFlag && 'icon')}>{icon}</div>
             ) : (
               <DocumentSvg className={'h-5 w-5'} data-testid={`row-document-icon-${rowId}`} />
             )}

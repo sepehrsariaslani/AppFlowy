@@ -25,20 +25,21 @@ export function resolveGalleryRowIcon(rawIcon: string): ViewIcon | null {
   return { ty: ViewIconType.Emoji, value: rawIcon };
 }
 
-export function GalleryRowIcon({ className, icon }: { className?: string; icon: string }) {
+export function GalleryRowIcon({ className, icon, iconSize = 16 }: { className?: string; icon: string; iconSize?: number }) {
   const resolvedIcon = useMemo(() => resolveGalleryRowIcon(icon), [icon]);
 
   if (!resolvedIcon) return null;
 
   return (
-    <span aria-hidden='true' className={cn('flex h-4 w-4 shrink-0 items-center justify-center', className)}>
+    <span aria-hidden='true' style={{ width: iconSize, height: iconSize }}
+      className={cn('flex shrink-0 items-center justify-center', className)}>
       <PageIcon
         className={cn(
-          'h-4 w-4 text-base leading-4 text-[var(--gallery-card-hint)]',
+          'h-full w-full text-base leading-4 text-[var(--gallery-card-hint)]',
           resolvedIcon.ty === ViewIconType.Emoji && isFlagEmoji(resolvedIcon.value) && 'icon'
         )}
         hideLayoutFallback
-        iconSize={16}
+        iconSize={iconSize}
         view={{ icon: resolvedIcon, layout: ViewLayout.Document }}
       />
     </span>

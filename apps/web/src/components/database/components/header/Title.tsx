@@ -11,6 +11,7 @@ import { RowCoverType, ViewIconType } from '@/application/types';
 import { CustomIconPopover } from '@/components/_shared/cutsom-icon';
 import { RichTextCellEditor } from '@/components/database/components/cell/text/rich-text/load';
 import RichTextCellContent from '@/components/database/components/cell/text/rich-text/RichTextCellContent';
+import { GalleryRowIcon, resolveGalleryRowIcon } from '@/components/database/gallery/GalleryRowIcon';
 import { useRowPeekBannerActions } from '@/components/database/row-peek/RowPeekBannerActions';
 import { TextareaAutosize } from '@/components/ui/textarea-autosize';
 import AddIconCover from '@/components/view-meta/AddIconCover';
@@ -96,7 +97,7 @@ export function Title({
             templateIcon && 'h-[88px] w-[88px] rounded-[6px] p-0 text-[64px] leading-none'
           )}
         >
-          {icon}
+          {resolveGalleryRowIcon(icon)?.ty === ViewIconType.Emoji ? icon : <GalleryRowIcon icon={icon} iconSize={32} />}
         </div>
       </CustomIconPopover>
     );

@@ -819,7 +819,7 @@ export function Studio({ init }: { init: StudioInit }) {
               }} />
             <Button variant='secondary' label={capabilitySettings ? pl('hideSettings') : pl('showSettings')}
               onClick={() => setCapabilitySettings(value => !value)} />
-            {capabilitySettings && <ProjectCapabilitySettings key={activeKey} value={project.capabilities[activeKey]}
+            {capabilitySettings && <ProjectCapabilitySettings key={activeKey} project value={project.capabilities[activeKey]}
               l={pl} platform={l} onChange={changeCapability} />}
             {publishedKey && (renamingCapability ? <VStack gap={2}>
               <Text>{pl('renameCapabilityNotice')}</Text>

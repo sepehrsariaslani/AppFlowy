@@ -96,8 +96,23 @@ databases.subscribe = (binding, options, listener, onError = () => {}) => {
   void poll();
   return () => { stopped = true; clearTimeout(timer); };
 };
+const textValue=value=>{
+  if (typeof value!=='string' || value.length>100000) throw new TypeError('invalid_sync_value');
+  return value;
+};
 export const Builder = {
+  title: textValue, richText: textValue, text: textValue, url: textValue, email: textValue,
+  phoneNumber: textValue, select: textValue, status: textValue, date: textValue, dateTime: textValue,
+  number: value=>{if (!Number.isFinite(value)) throw new TypeError('invalid_sync_value'); return value;},
+  checkbox: value=>{if (typeof value!=='boolean') throw new TypeError('invalid_sync_value'); return value;},
+  multiSelect: (...values)=>values.map(textValue),
+  dateRange: (start,end)=>({start:textValue(start),end:textValue(end),include_time:false}),
+  dateTimeRange: (start,end)=>({start:textValue(start),end:textValue(end),include_time:true}),
+  people: (...emails)=>({type:'people',emails:emails.map(textValue)}),
+  relation: textValue,
   emojiIcon: value => ({type:'emoji',value}),
+  imageIcon: url => ({type:'image',url}),
+  catalogIcon: (value,color) => ({type:'icon',value,...(color===undefined ? {} : {color})}),
   imageCover: (url,position) => ({type:'image',url,...(position===undefined ? {} : {position})}),
 };
 export default { databases, pages, rows, navigation, getContext, getTheme, state, secrets, http, oauth, pacer, log, sync, Builder };

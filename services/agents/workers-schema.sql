@@ -147,6 +147,13 @@ CREATE TABLE IF NOT EXISTS hambaft_workers.sync_state (
   binding text NOT NULL, database_id uuid NOT NULL, value jsonb NOT NULL,
   PRIMARY KEY(workspace_id,user_id,worker_id,binding,database_id)
 );
+CREATE TABLE IF NOT EXISTS hambaft_workers.sync_links (
+  workspace_id uuid NOT NULL, user_id uuid NOT NULL, worker_id uuid NOT NULL,
+  binding text NOT NULL, database_id uuid NOT NULL, namespace_id uuid NOT NULL,
+  PRIMARY KEY(workspace_id,user_id,worker_id,binding,database_id)
+);
+CREATE INDEX IF NOT EXISTS sync_links_database ON hambaft_workers.sync_links(workspace_id,database_id);
+CREATE INDEX IF NOT EXISTS sync_state_database ON hambaft_workers.sync_state(workspace_id,database_id);
 CREATE TABLE IF NOT EXISTS hambaft_workers.sync_cycles (
   workspace_id uuid NOT NULL, user_id uuid NOT NULL, worker_id uuid NOT NULL,
   binding text NOT NULL, database_id uuid NOT NULL, value jsonb NOT NULL,

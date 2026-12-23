@@ -51,6 +51,15 @@ function renderPrimaryCell(rowDoc: YDoc, ensureRow?: DatabaseContextState['ensur
 }
 
 describe('PrimaryCell', () => {
+  it('renders a row image icon instead of its URL', async () => {
+    const doc = new Y.Doc() as YDoc, meta = new Y.Map<unknown>();
+    meta.set(getMetaIdMap(rowId).get(RowMetaKey.IconId) as string, 'https://example.com/icon.png');
+    doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.meta, meta);
+    renderPrimaryCell(doc);
+    expect((await screen.findByTestId('page-icon-image')).getAttribute('src')).toBe('https://example.com/icon.png');
+    expect(screen.queryByText('https://example.com/icon.png')).toBeNull();
+  });
+
   it('shows the row document icon when non-empty metadata arrives remotely', async () => {
     const localRowDoc = new Y.Doc() as YDoc;
     const localRoot = localRowDoc.getMap(YjsEditorKey.data_section);

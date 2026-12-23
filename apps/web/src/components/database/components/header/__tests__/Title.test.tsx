@@ -114,6 +114,11 @@ describe('editable row title', () => {
 });
 
 describe('read-only row title', () => {
+  it('renders the row image icon', async () => {
+    render(<Title rowId='row-1' fieldId='field-1' name='My row' hasCover={false} icon='https://example.com/icon.png' />);
+    expect((await screen.findByTestId('page-icon-image')).getAttribute('src')).toBe('https://example.com/icon.png');
+  });
+
   it("is the page's heading, named by its text", () => {
     render(<Title rowId='row-1' fieldId='field-1' name='My row' hasCover={false} />);
 

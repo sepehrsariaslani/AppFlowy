@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { Problem, hash } from './security.js';
 import { syncMetadata } from '../workers/sdk/sync-metadata.js';
 import { parseSyncPageContent } from '../local-mcp/sync-row-content.js';
+import { encodePageIcon } from '../local-mcp/page-icons.js';
+import { upstreamTime } from './worker-sync-namespace.js';
 
 const invalid = () => { throw new Problem(400,'invalid_worker'); };
 const conflict = () => { throw new Problem(409,'worker_sync_conflict'); };
@@ -13,7 +15,7 @@ const json = value => JSON.stringify(value,(_key,item) => item && typeof item ==
   ? Object.fromEntries(Object.keys(item).sort().map(key => [key,item[key]])) : item);
 
 // Validate the whole page before any Cloud writes. Unsupported metadata is rejected.
-export function syncPage(value, mode, allowDelete, allowPageContent=false) {
+export function syncPage(value, mode, allowDelete, allowPageContent=false, shared=false) {
   if (!value || typeof value !== 'object' || Array.isArray(value) ||
       Object.keys(value).some(key => !['changes','hasMore','nextState'].includes(key)) ||
       typeof value.hasMore !== 'boolean' || !Array.isArray(value.changes) || value.changes.length > 20 ||
@@ -24,28 +26,36 @@ export function syncPage(value, mode, allowDelete, allowPageContent=false) {
   for (const change of value.changes) {
     if (!change || !keyValid(change.key) || keys.has(change.key)) invalid();
     keys.add(change.key);
+    let timestamp;
+    if (shared || Object.hasOwn(change,'upstreamUpdatedAt')) {
+      try {timestamp=upstreamTime(change.upstreamUpdatedAt);} catch {invalid();}
+    }
+    const time=timestamp ? {upstreamUpdatedAt:timestamp} : {};
     if (change.type === 'upsert') {
-      if (Object.keys(change).some(key => !['type','key','properties','icon','cover','pageContentMarkdown'].includes(key)) ||
+      if (Object.keys(change).some(key => !['type','key','properties','icon','cover','pageContentMarkdown','upstreamUpdatedAt'].includes(key)) ||
           !change.properties || typeof change.properties !== 'object' || Array.isArray(change.properties) ||
           Object.keys(change.properties).length > 100) invalid();
       let metadata;
-      try {metadata=syncMetadata(change);} catch {invalid();}
+      try {
+        metadata=syncMetadata(change);
+        if (metadata.icon?.type==='icon') encodePageIcon(metadata.icon);
+      } catch {invalid();}
       if (Object.hasOwn(change,'pageContentMarkdown')) {
         if (!allowPageContent) invalid();
         try {parseSyncPageContent(change.pageContentMarkdown);} catch {invalid();}
         metadata.pageContentMarkdown=change.pageContentMarkdown;
       }
-      upserts.push({ key:change.key,cells:change.properties,...metadata });
+      upserts.push({ key:change.key,cells:change.properties,...metadata,...time });
     } else if (change.type === 'delete') {
-      if (mode !== 'incremental' || !allowDelete || Object.keys(change).some(key => !['type','key'].includes(key))) invalid();
-      deletes.push({ key:change.key });
+      if (mode !== 'incremental' || !allowDelete || Object.keys(change).some(key => !['type','key','upstreamUpdatedAt'].includes(key))) invalid();
+      deletes.push({ key:change.key,...time });
     } else invalid();
   }
   return { upserts,deletes,hasMore:value.hasMore,cursor };
 }
 
 // One durable step at a time. A failed page never advances its cursor or starts a sweep.
-export async function advanceSyncCycle({ state, mode, allowDelete, allowPageContent, execute, upsert, remove, snapshot, save }) {
+export async function advanceSyncCycle({ state, mode, allowDelete, allowPageContent, shared, execute, upsert, remove, snapshot, save }) {
   if (!['incremental','replace'].includes(mode)) invalid();
   let fresh=false;
   if (!state || state.phase === 'idle') {
@@ -73,7 +83,7 @@ export async function advanceSyncCycle({ state, mode, allowDelete, allowPageCont
     return { hasMore:false,removed:batch.length };
   }
   if (!Number.isSafeInteger(state.pages) || state.pages >= 1000) conflict();
-  const page = syncPage(await execute(state.cursor),mode,allowDelete,allowPageContent);
+  const page = syncPage(await execute(state.cursor),mode,allowDelete,allowPageContent,shared);
   const cursorHash = hash(json(page.cursor));
   if (page.hasMore && (state.hashes.includes(cursorHash) || cursorHash === hash(json(state.cursor)))) conflict();
   const seen = new Set(state.seen);

@@ -1,3 +1,51 @@
+## نگاشت مشترک و آیکون ردیف در همگام‌سازی — ۲۰۲۶-۱۲-۲۳
+
+- قابلیت‌های یک پروژه با گروه و پایگاه یکسان می‌توانند نگاشت ردیف و شِمای مدیریت‌شدهٔ مالک را به اشتراک بگذارند. زمان منبع، سابقهٔ حذف، بررسی نسخه و قفل پایگاه از بازنویسی تغییر تازه جلوگیری می‌کنند. تغییر گروه یا اتصال به نگاشت ناسازگار با تعارض متوقف می‌شود. قطع اتصال کارهای گروه را متوقف می‌کند و دادهٔ Cloud را نگه می‌دارد.
+- سازنده‌های مقدار و افراد فضای کاری، آیکون تصویر HTTPS و آیکون کتابخانهٔ هم‌بافت اضافه شدند. آیکون در نمایش ردیف و سربرگ نیز رندر می‌شود. نام آیکون‌های اختصاصی Notion نگاشت خودکار ندارد. آیکون کتابخانه با فهرست واقعی بررسی می‌شود.
+- آزمون‌های قرارداد، چرخه، فراداده، افراد، نگاشت مشترک با PostgreSQL مستقل، ۱۰ آزمون runner، بررسی نوع استودیوی وب و آزمون Chromium تنظیم گروه موفق شدند. آزمون Chromium از API آزمایشی استفاده می‌کند. سه مجموعهٔ آزمون نمایش آیکون وب با ۱۴ قبولی پس از اصلاح عبارت بررسی موفق شدند؛ Jest دربارهٔ خروج اجباری یک پردازش هشدار داد. هشدار بارگیری دو نسخهٔ Yjs در آزمون‌های سرویس وجود داشت.
+- مهاجرت افزایشی جدول `sync_links` برای Agent لازم است. قفل بومی ردیف و ستون در Cloud و پذیرش با Cloud و runner واقعی باقی‌اند. ساخت و انتشار نهایی طبق درخواست کاربر به پایان مجموعه موکول شد. گام بعد: تکمیل فهرست اعضا و ناوبری بیرونی با مجوز و تأیید کاربر، سپس بررسی پذیرش موارد باز.
+
+فایل‌های این تغییر
+
+```text
+apps/web/playwright/workers/build-studio.ts
+apps/web/playwright/workers/worker-settings.spec.ts
+apps/web/src/@types/translations/en.json
+apps/web/src/@types/translations/fa.json
+apps/web/src/app/worker-studio/src/project-capability-settings.tsx
+apps/web/src/app/worker-studio/src/project-editor.ts
+apps/web/src/app/worker-studio/src/studio.tsx
+apps/web/src/app/worker-studio/src/sync-settings.tsx
+apps/web/src/components/database/components/cell/primary/PrimaryCell.tsx
+apps/web/src/components/database/components/cell/primary/__tests__/PrimaryCell.test.tsx
+apps/web/src/components/database/components/header/Title.tsx
+apps/web/src/components/database/components/header/__tests__/Title.test.tsx
+apps/web/src/components/database/gallery/GalleryRowIcon.tsx
+apps/web/src/components/workers/WorkerStudioDialog.tsx
+doc/notion-feature-parity-roadmap.fa.md
+doc/worker-notion-parity.fa.md
+services/agents/Dockerfile
+services/agents/worker-managed-schema.js
+services/agents/worker-sync-cycle.js
+services/agents/worker-sync-jobs.js
+services/agents/worker-sync-metadata.test.js
+services/agents/worker-sync-namespace.js
+services/agents/worker-sync-namespace.test.js
+services/agents/worker-sync-shared.pg.test.js
+services/agents/worker-sync-values.js
+services/agents/worker-sync-values.test.js
+services/agents/worker-sync.js
+services/agents/workers-schema.sql
+services/agents/workers.js
+services/workers/README.fa.md
+services/workers/runner/sandbox.test.js
+services/workers/sdk/contract.js
+services/workers/sdk/contract.test.js
+services/workers/sdk/index.d.ts
+services/workers/sdk/index.js
+services/workers/sdk/sync-metadata.js
+```
+
 ## فراداده و متن صفحه در همگام‌سازی — ۲۰۲۶-۱۲-۲۳
 
 - هر تغییر می‌تواند آیکون ایموجی، کاور HTTPS و متن Markdown صفحهٔ ردیف را بفرستد. حذف کلید مقدار موجود را حفظ می‌کند و مقدار null آیکون و کاور را پاک می‌کند. جایگاه کاور از صفر تا یک به مقدار نمایشگر وب تبدیل می‌شود.

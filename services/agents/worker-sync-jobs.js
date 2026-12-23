@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { databaseAccess } from '../local-mcp/workspace-tools.js';
 import { Problem } from './security.js';
 import { advanceSyncCycle } from './worker-sync-cycle.js';
+import { syncNamespace } from './worker-sync-namespace.js';
 
 const conflict = () => { throw new Problem(409,'worker_sync_conflict'); };
 const denied = () => { throw new Problem(403,'worker_denied'); };
@@ -9,11 +10,12 @@ const keysFor = (p,def,binding,db) => [p.workspace,p.user,def.id,binding,db];
 const lockFor = keys => JSON.stringify(['sync-cycle',...keys]);
 export function makeWorkerSyncJobs({ pool, auth, sync, secretAccess }) {
   const allowed=async(p,def)=>def.owner_id===p.user ||
-    Boolean(def.member_level && (!def.manifest.secrets.length || secretAccess && await secretAccess.canExecute(p,def)));
+    Boolean(def.member_level && secretAccess && await secretAccess.canExecute(p,def));
   async function target(p,def,bindings) {
     const config=def.manifest.sync;
     if (def.kind!=='sync' || !await allowed(p,def) || !config ||
         def.manifest.databases[config.binding]!=='write' || !bindings[config.binding]) denied();
+    syncNamespace(p,def,config.binding,bindings[config.binding]);
     return { config,keys:keysFor(p,def,config.binding,bindings[config.binding]) };
   }
   async function enqueue(p,def,bindings,input) {
@@ -57,7 +59,7 @@ export function makeWorkerSyncJobs({ pool, auth, sync, secretAccess }) {
         DO UPDATE SET value=EXCLUDED.value,updated_at=now()`,
         [...keys,JSON.stringify({ ...value,workerVersion:def.version,jobId })]);
       return await advanceSyncCycle({ state,mode:config.mode,allowDelete:config.allowDelete === true,
-        allowPageContent:config.allowPageContent === true,execute,save,
+        allowPageContent:config.allowPageContent === true,shared:config.group!==undefined,execute,save,
         snapshot:()=>sync.snapshot(p,def,config.binding,bindings[config.binding]),
         upsert:records=>sync.reconcile(p,def,bindings,{ binding:config.binding,records,mode:'incremental' }),
         remove:rows=>sync.remove(p,def,bindings,config.binding,rows) });

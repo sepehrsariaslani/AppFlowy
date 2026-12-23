@@ -76,19 +76,28 @@ export const http: { fetch(url: string, options?: { method?: string; headers?: R
 export const pacer: { status(name: string): Promise<{ retryAfterMs: number }>; wait(name: string): Promise<void> };
 export function log(...values: Json[]): Promise<void>;
 export type SyncMetadata = {
-  icon?: ReturnType<typeof Builder.emojiIcon> | null;
+  icon?: ReturnType<typeof Builder.emojiIcon> | ReturnType<typeof Builder.imageIcon> | ReturnType<typeof Builder.catalogIcon> | null;
   cover?: ReturnType<typeof Builder.imageCover> | null;
 };
 export type SyncChange =
-  | ({ type:'upsert'; key:string; properties:Cells; pageContentMarkdown?:string } & SyncMetadata)
-  | { type:'delete'; key:string };
+  | ({ type:'upsert'; key:string; properties:Cells; pageContentMarkdown?:string; upstreamUpdatedAt?:string } & SyncMetadata)
+  | { type:'delete'; key:string; upstreamUpdatedAt?:string };
 export type SyncPage = { changes:SyncChange[]; hasMore:boolean; nextState?:Json };
 export const sync: {
   state: typeof state; databases: typeof databases;
   reconcile(binding: string, records: ({ key: string; cells: Cells } & SyncMetadata)[], mode?: 'incremental' | 'replace'): Promise<{ created: number; updated: number; removed: number }>;
 };
 export const Builder: {
+  title(value:string):string; richText(value:string):string; text(value:string):string;
+  url(value:string):string; email(value:string):string; phoneNumber(value:string):string;
+  select(value:string):string; status(value:string):string; multiSelect(...values:string[]):string[];
+  number(value:number):number; checkbox(value:boolean):boolean; date(value:string):string; dateTime(value:string):string;
+  dateRange(start:string,end:string):{start:string;end:string;include_time:false};
+  dateTimeRange(start:string,end:string):{start:string;end:string;include_time:true};
+  people(...emails:string[]):{type:'people';emails:string[]}; relation(primaryKey:string):string;
   emojiIcon(value: string): { type: 'emoji'; value: string };
+  imageIcon(url: string): { type:'image'; url:string };
+  catalogIcon(value: string, color?: string): { type:'icon'; value:string; color?:string };
   imageCover(url: string, position?: number): { type: 'image'; url: string; position?: number };
 };
 
