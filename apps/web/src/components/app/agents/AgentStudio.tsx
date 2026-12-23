@@ -254,7 +254,8 @@ function ScopedAgentStudio({ userId }: { userId: string }) {
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => setRevision(x => x + 1), []);
 
-  return <section className={area === 'chats' ? 'flex min-h-0 w-full flex-1 flex-col' : 'mx-auto w-full max-w-4xl px-4 py-8 md:px-10'}>
+  return <section className={area === 'chats' ? 'flex min-h-0 w-full flex-1 flex-col' : area === 'agents'
+    ? 'mx-auto w-full max-w-[1600px] px-4 py-6 md:px-6' : 'mx-auto w-full max-w-4xl px-4 py-8 md:px-10'}>
     {area !== 'chats' && <div className='mb-6 flex flex-wrap items-center justify-between gap-2'>
       <h1 className='text-2xl font-semibold text-text-primary'>{t('agentStudio.' + (area || 'agents'))}</h1>
       <div className='flex flex-wrap gap-1'>
@@ -1021,7 +1022,7 @@ function ToolActivity({ event, result, completed }: { event: RunEvent; result?: 
 type BuilderChat = {
   pageId: string; kind: 'customBlock' | 'customView' | 'customPage'; placement: 'block' | 'view' | 'row' | 'page';
   databaseId?: string; targetKey?: string; result?: ReactNode;
-  package?: unknown; onPackage?: (value: unknown) => void; intro: string;
+  package?: unknown; onPackage?: (value: unknown) => void; onModelChange?: (model:string)=>void; intro: string;
   onSend?: (text: string, model: string) => Promise<boolean>; disabled?: boolean; refreshKey?: string; pending?: boolean; restoreLatest?: boolean;
 };
 
@@ -1136,6 +1137,7 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
   const agentDefault = agentChat && models.value?.some(m => m.id === agent.value?.data.model)
     ? agent.value?.data.model ?? '' : '';
   const effectiveModel = chosenModel || agentDefault || personalDefault || cachedModel || (agentChat ? '' : models.value?.[0]?.id ?? '');
+  useEffect(() => { if (effectiveModel) builderRef.current?.onModelChange?.(effectiveModel); }, [effectiveModel]);
   const selectedModel = models.value?.find(m => m.id === effectiveModel);
   const availableSkills = Array.isArray(skills.value) ? skills.value : [];
   const selectedSkills = availableSkills.filter(skill => selectedSkillIds.includes(skill.id));

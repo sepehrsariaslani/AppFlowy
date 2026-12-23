@@ -2,7 +2,7 @@ export type AgentData = {
   name: string; description: string; instructions: string; model: string;
   skills: string[]; connections: string[]; tools: string[]; sources: string[];
   workerBindings?: Record<string, Record<string, string>>;
-  workspaceAccess: boolean; approvalMode: 'ask' | 'run' | 'always';
+  workspaceAccess: boolean; allTools?: boolean; approvalMode: 'ask' | 'run' | 'always';
   autoSkills: boolean; memory: string; memoryEnabled: boolean;
 };
 export type Item<T> = { id: string; version: number; data: T; updated_at: string };
@@ -14,5 +14,6 @@ export type Run = { id: string; agent_id?: string; status: string; prompt?: stri
 export type TeamRun = { id: string; status: string; prompt: string; runs?: Run[]; result?: string; error?: string; created_at?: string };
 export type BrowserProfile = { id: string; site: string; agentId: string; expires_at: string; granted: boolean };
 export type BrowserSession = { id: string; site: string; status: string; frame?: string };
-export type Status = { activeChatgptId?: string | null; tools: { name: string; title?: string; description?: string; write: boolean }[]; connections: Named[] };
+export type Tool = { name: string; title?: string; description?: string; write: boolean; workerId?: string; databases?: Record<string, 'read' | 'write'> };
+export type Status = { activeChatgptId?: string | null; tools: Tool[]; connections: (Named & { data: { name: string; description?: string; provider?: string } })[] };
 export type Init = { type: 'agent-studio-init'; language: 'fa' | 'en'; mode: 'light' | 'dark'; item?: string; labels?: import('./labels').Labels };

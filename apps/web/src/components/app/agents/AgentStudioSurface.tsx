@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+
+import { useAppOutline } from '@/components/app/app.hooks';
 
 import { agentApi, notifyAgentsChanged, saveItem, type Agent, type AgentData, type Status } from './api';
 import { useAgentTranslation } from './i18n';
@@ -15,9 +17,21 @@ function id(value: unknown) {
 export function AgentStudioSurface({ workspace, item }: { workspace: string; item?: string | null }) {
   const { t, i18n } = useAgentTranslation();
   const { go } = useAgentNav();
+  const outline = useAppOutline();
+  const sources = useMemo(() => {
+    const result: { id: string; name: string }[] = [];
+    const visit = (views: typeof outline) => {
+      for (const view of views ?? []) {
+        result.push({ id: view.view_id, name: view.name || view.view_id });
+        if (view.children?.length) visit(view.children);
+      }
+    };
+    visit(outline);
+    return result;
+  }, [outline]);
   const frame = useRef<HTMLIFrameElement>(null);
-  const latest = useRef({ t, language:i18n.language, item, go });
-  latest.current = { t, language:i18n.language, item, go };
+  const latest = useRef({ t, language:i18n.language, item, go, sources });
+  latest.current = { t, language:i18n.language, item, go, sources };
   const [height,setHeight] = useState(700);
 
   useEffect(() => {
@@ -37,6 +51,10 @@ export function AgentStudioSurface({ workspace, item }: { workspace: string; ite
         case 'agentList': return call('objects/agent');
         case 'skills': return call('objects/skill');
         case 'models': return call('models');
+        case 'sourceList': return latest.current.sources;
+        case 'databaseCatalog':
+          if (typeof v.query !== 'string' || v.query.length > 200) throw new Error();
+          return call('workers/catalog','POST',{type:'database',query:v.query});
         case 'usage': return call('usage');
         case 'settings': return call('objects/settings');
         case 'status': {
@@ -84,6 +102,7 @@ export function AgentStudioSurface({ workspace, item }: { workspace: string; ite
           {workflowId:id(v.workflowId),requestId:id(v.requestId),input:v.input});
         case 'workflowRunCancel': return studio('workflow-runs/' + id(v.id) + '/cancel','POST');
         case 'runList': return studio('runs');
+        case 'runGet': return studio('runs/' + id(v.id));
         case 'runStart': return studio('runs','POST',v);
         case 'runEvents': {
           const after = typeof v.after === 'string' && /^\d{1,18}$/.test(v.after) ? v.after : '0';

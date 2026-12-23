@@ -1,23 +1,22 @@
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
-import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
 import { Heading } from '@astryxdesign/core/Heading';
 import { Selector } from '@astryxdesign/core/Selector';
 import { TextArea } from '@astryxdesign/core/TextArea';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Bot, Globe as BrowserIcon, GitBranch, List, LayoutGrid, Network, Plus, Activity as ActivityIcon } from 'lucide-react';
+import { AgentEditor } from './agent-editor';
 import { labels, type Labels } from './labels';
 import { rpc } from './rpc';
-import type { Agent, AgentData, BrowserProfile, BrowserSession, Init, Named, Run, Status, Team, TeamRun } from './types';
+import type { Agent, BrowserProfile, BrowserSession, Init, Named, Run, Status, Team, TeamRun } from './types';
 import { AgentCard } from './upstream/agent-card';
 import { BotPickerList } from './upstream/bot-picker';
 import { ActionCard, ApprovalFields } from './upstream/action-card';
 import { BrowserScreen } from './upstream/browser-screen';
 import { Workflows } from './workflow';
 
-const blank: AgentData = { name:'', description:'', instructions:'', model:'', skills:[], connections:[], tools:[],
-  sources:[], workspaceAccess:false, approvalMode:'ask', autoSkills:false, memory:'', memoryEnabled:false };
 const statusLabel = (l: Labels, s: string) => ({
   queued:l.queued, planning:l.queued, working:l.running, summarizing:l.running, running:l.running,
   completed:l.completed, failed:l.failed, cancelled:l.cancelled, uncertain:l.uncertain, approval:l.approvalStatus,
@@ -33,6 +32,7 @@ export function Studio({ init }: { init: Init }) {
   const [models, setModels] = useState<{ id:string; name:string }[]>([]);
   const [selected, setSelected] = useState(init.item && init.item !== 'new' ? init.item : init.item === 'new' ? 'new' : '');
   const [query, setQuery] = useState('');
+  const [view,setView] = useState<'grid'|'list'>('grid');
   const [metrics,setMetrics] = useState<{requests:number;tokens:number}>();
   useEffect(() => {
     let live=true;
@@ -68,108 +68,52 @@ export function Studio({ init }: { init: Init }) {
   const current = agents?.find(a => a.id === selected);
   const changeTab = (next: typeof tab) => { setTab(next); setError(false); };
   return <main className="studio studio-stack" dir={init.language === 'fa' ? 'rtl' : 'ltr'}>
-    <nav className="studio-nav" aria-label={l.title}>
+    {!(tab === 'agents' && selected) && <nav className="studio-nav" aria-label={l.title}>
       {(['agents','teams','workflows','activity','browser'] as const).map(x =>
-        <Button key={x} label={l[x]} variant={tab === x ? 'secondary' : 'ghost'} onClick={() => changeTab(x)} />)}
-    </nav>
+        <Button key={x} label={l[x]} icon={{agents:<Bot size={16}/>,teams:<Network size={16}/>,workflows:<GitBranch size={16}/>,activity:<ActivityIcon size={16}/>,browser:<BrowserIcon size={16}/>}[x]} variant={tab === x ? 'secondary' : 'ghost'} onClick={() => changeTab(x)} />)}
+    </nav>}
     {error && <Banner title={l.error} status="error" />}
     {!agents && !error && <p role="status">{l.loading}</p>}
     {tab === 'agents' && agents && (selected === 'new' || current
       ? <AgentEditor key={selected} agent={current} l={l} status={status} skills={skills} models={models}
-          onBack={() => navigate()} onSaved={id => { refresh(); navigate(id); }}
-          onDeleted={() => { refresh(); navigate(); }} onError={() => setError(true)} />
+          onBack={() => navigate()} onSaved={saved => {
+            setAgents(old => [...(old ?? []).filter(a => a.id !== saved.id), saved]);
+            refresh(); if (selected === 'new') navigate(saved.id);
+          }}
+          onDeleted={() => { refresh(); navigate(); }}
+          renderRun={(run,onChange) => <RunCard run={run} l={l} onChange={onChange} initialExpanded />} />
       : <>
+          <header className="library-heading">
+            <div><Heading level={2}>{l.agentLibrary}</Heading><p className="muted">{l.agentIntro}</p></div>
+            <Button label={l.newAgent} icon={<Plus size={16}/>} variant="primary" onClick={() => navigate('new')} />
+          </header>
+          {status && !status.activeChatgptId && models.length === 0 && <Banner title={l.connectAI} status="info">
+            <Button label={l.connections} variant="secondary" onClick={() => void rpc('navigate',{area:'connections'})} />
+          </Banner>}
+          <div className="library-toolbar">
+            <TextInput label={l.search} value={query} onChange={setQuery} />
+            <div className="library-views">
+              <Button label={l.gridView} icon={<LayoutGrid size={16}/>} variant={view === 'grid' ? 'secondary' : 'ghost'} onClick={() => setView('grid')} />
+              <Button label={l.listView} icon={<List size={16}/>} variant={view === 'list' ? 'secondary' : 'ghost'} onClick={() => setView('list')} />
+            </div>
+          </div>
+          <div className={view === 'grid' ? 'agent-grid' : 'agent-list'}>
+            {agents.filter(a => a.data.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(a =>
+              <AgentCard key={a.id} agent={{id:a.id,name:a.data.name,description:a.data.description,model:a.data.model}}
+                appearance={view === 'list' ? 'row' : 'compact'} details={l.details} onSelect={() => navigate(a.id)} />)}
+          </div>
+          {!agents.filter(a => a.data.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())).length && <p className="empty">{query ? l.noResults : l.empty}</p>}
           <div className="studio-row">
             <Card><strong>{l.agentCount} · {agents.length.toLocaleString(init.language)}</strong></Card>
             {metrics && <><Card>{l.requestsToday} · {metrics.requests.toLocaleString(init.language)}</Card>
               <Card>{l.tokensMonth} · {metrics.tokens.toLocaleString(init.language)}</Card></>}
           </div>
-          {status && !status.activeChatgptId && models.length === 0 && <Banner title={l.connectAI} status="info">
-            <Button label={l.connections} variant="secondary" onClick={() => void rpc('navigate',{area:'connections'})} />
-          </Banner>}
-          <div className="studio-row">
-            <TextInput label={l.search} value={query} onChange={setQuery} />
-            <Button label={l.newAgent} variant="primary" onClick={() => navigate('new')} />
-          </div>
-          <div className="agent-grid">
-            {agents.filter(a => a.data.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(a =>
-              <AgentCard key={a.id} agent={{id:a.id,name:a.data.name,description:a.data.description}}
-                details={l.details} onSelect={() => navigate(a.id)} />)}
-          </div>
-          {!agents.filter(a => a.data.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())).length && <p className="empty">{l.empty}</p>}
         </>)}
     {tab === 'teams' && agents && <Teams agents={agents} l={l} />}
     {tab === 'workflows' && agents && <Workflows agents={agents} l={l} />}
     {tab === 'activity' && agents && <Activity agents={agents} l={l} />}
     {tab === 'browser' && agents && <Browser agents={agents} l={l} />}
   </main>;
-}
-
-function AgentEditor({ agent, l, status, skills, models, onBack, onSaved, onDeleted, onError }: {
-  agent?: Agent; l: Labels; status?: Status; skills: Named[]; models: {id:string;name:string}[];
-  onBack: () => void; onSaved: (id:string) => void; onDeleted: () => void; onError: () => void;
-}) {
-  const [draft,setDraft] = useState<AgentData>(() => ({...blank,...agent?.data}));
-  const [busy,setBusy] = useState(false);
-  const [sources,setSources] = useState((agent?.data.sources ?? []).join('\n'));
-  const set = <K extends keyof AgentData>(key: K, value: AgentData[K]) => setDraft(d => ({...d,[key]:value}));
-  async function act(operation: string, value: unknown, success: (r: {id:string}) => void) {
-    setBusy(true);
-    try { success(await rpc(operation,value)); } catch { onError(); } finally { setBusy(false); }
-  }
-  const toggle = (key: 'tools'|'skills'|'connections', id: string, checked: boolean) => {
-    const next = checked ? [...new Set([...draft[key],id])] : draft[key].filter(x => x !== id);
-    if (key === 'tools' && !checked && draft.workerBindings) {
-      const {[id]:_, ...rest} = draft.workerBindings;
-      setDraft(d => ({...d,tools:next,workerBindings:rest}));
-    } else set(key,next);
-  };
-  return <Card><div className="studio-stack">
-    <div className="studio-row">
-      <Button label={l.back} variant="ghost" onClick={onBack} />
-      {agent && <Button label={l.chat} variant="secondary" isDisabled={busy} onClick={() => void act('openChat',{id:agent.id},() => {})} />}
-      {agent && <Button label={l.advanced} variant="ghost" onClick={() => void act('advanced',{id:agent.id},() => {})} />}
-    </div>
-    <Heading level={2}>{agent ? agent.data.name : l.newAgent}</Heading>
-    <TextInput label={l.name} value={draft.name} onChange={v => set('name',v)} />
-    <TextInput label={l.description} value={draft.description} onChange={v => set('description',v)} />
-    <TextArea label={l.instructions} value={draft.instructions} onChange={v => set('instructions',v)} />
-    <Selector label={l.model} value={draft.model} placeholder={l.defaultModel} emptyText={l.noModels}
-      emptySearchText={l.noModels} onChange={v => set('model',v ?? '')}
-      options={[{value:'',label:l.defaultModel},...(draft.model && !models.some(m => m.id === draft.model)
-        ? [{value:draft.model,label:draft.model}] : []),...models.map(m => ({value:m.id,label:m.name}))]} />
-    <CheckboxInput label={l.workspace} value={draft.workspaceAccess} onChange={v => set('workspaceAccess',v)} />
-    {!draft.workspaceAccess && <TextArea label={l.sources} value={sources} onChange={setSources} />}
-    <Selector label={l.approval} value={draft.approvalMode} onChange={v => {
-      if (v === 'ask' || v === 'run' || v === 'always') set('approvalMode',v);
-    }} options={[{value:'ask',label:l.ask},{value:'run',label:l.perRun},{value:'always',label:l.always}]} />
-    {draft.approvalMode === 'always' && <Banner title={l.approvalWarning} status="warning" />}
-    <details><summary>{l.tools}</summary><div className="studio-stack">
-      {(status?.tools ?? []).map(t => <CheckboxInput key={t.name} label={t.name === 'browser_use' ? l.browser : t.title || t.name} value={draft.tools.includes(t.name)}
-        onChange={v => toggle('tools',t.name,v)} />)}
-    </div></details>
-    <details><summary>{l.skills}</summary><div className="studio-stack">
-      {skills.map(s => <CheckboxInput key={s.id} label={s.data.name} value={draft.skills.includes(s.id)}
-        onChange={v => toggle('skills',s.id,v)} />)}
-      <CheckboxInput label={l.autoSkills} value={draft.autoSkills} onChange={v => set('autoSkills',v)} />
-    </div></details>
-    <details><summary>{l.connections}</summary><div className="studio-stack">
-      {(status?.connections ?? []).map(c => <CheckboxInput key={c.id} label={c.data.name} value={draft.connections.includes(c.id)}
-        onChange={v => toggle('connections',c.id,v)} />)}
-    </div></details>
-    <details><summary>{l.memory}</summary><div className="studio-stack">
-      <p className="muted">{l.memoryHelp}</p>
-      <CheckboxInput label={l.memoryEnabled} value={draft.memoryEnabled} onChange={v => set('memoryEnabled',v)} />
-      <TextArea label={l.memory} value={draft.memory} onChange={v => set('memory',v)} />
-    </div></details>
-    <div className="studio-row">
-      <Button label={l.save} variant="primary" isDisabled={busy || !draft.name.trim() || !draft.instructions.trim()}
-        onClick={() => void act('agentSave',{data:{...draft,sources:sources.split('\n').map(s => s.trim()).filter(Boolean)},id:agent?.id,version:agent?.version},r => onSaved(r.id))} />
-      {agent && <Button label={l.remove} variant="destructive" isDisabled={busy} onClick={() => {
-        if (window.confirm(l.confirmRemove)) void act('agentDelete',{id:agent.id},onDeleted);
-      }} />}
-    </div>
-  </div></Card>;
 }
 
 function Teams({ agents, l }: {agents:Agent[];l:Labels}) {
@@ -226,11 +170,11 @@ function Teams({ agents, l }: {agents:Agent[];l:Labels}) {
   </div>;
 }
 
-function RunCard({ run, l, onChange }: {run:Run;l:Labels;onChange:() => void}) {
+function RunCard({ run, l, onChange, initialExpanded = false }: {run:Run;l:Labels;onChange:() => void;initialExpanded?:boolean}) {
   const [events,setEvents] = useState('');
   const [tools,setTools] = useState<string[]>([]);
   const [error,setError] = useState(false);
-  const [expanded,setExpanded] = useState(false);
+  const [expanded,setExpanded] = useState(initialExpanded);
   useEffect(() => {
     if (!expanded) return;
     let live=true, busy=false, after='0', output='', actions:string[]=[];
