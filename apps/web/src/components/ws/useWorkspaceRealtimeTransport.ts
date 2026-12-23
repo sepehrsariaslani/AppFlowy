@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { convertUpdateFormatV2ToV1 } from 'yjs';
 
-import { startDrainObject } from '@/application/sync-outbox';
+import { RealtimeBackpressureError } from '@/application/realtime/send-window';
+import { enqueueOutboxUpdate, startDrainObject } from '@/application/sync-outbox';
+import { Types } from '@/application/types';
 import type { messages } from '@/proto/messages';
+import { Log } from '@/utils/log';
 
 import { useAppflowyWebSocket, type AppflowyWebSocketType } from './useAppflowyWebSocket';
 import { useBroadcastChannel, type BroadcastChannelType } from './useBroadcastChannel';
@@ -59,6 +63,7 @@ export function useWorkspaceRealtimeTransport({
   const lastWebSocketMessage = localWebSocket.lastMessage;
   const localReadyState = localWebSocket.readyState;
   const localReconnect = localWebSocket.reconnect;
+  const recoverConnection = localWebSocket.recoverConnection ?? localReconnect;
   const postBroadcastMessage = broadcastChannel.postMessage;
   const postServerManifest = broadcastChannel.postServerManifest;
   const subscribeProtocolMessages = broadcastChannel.subscribeProtocolMessages;
@@ -163,14 +168,21 @@ export function useWorkspaceRealtimeTransport({
   const sendBestEffort = useCallback(
     (message: messages.IMessage) => {
       if (canSendToServer) {
-        sendWebSocketMessage(message, true);
+        try {
+          sendWebSocketMessage(message, true);
+        } catch (error) {
+          if (!(error instanceof RealtimeBackpressureError)) throw error;
+          // IndexedDB failed for this best-effort send. Reconnect so live
+          // documents can recover through their permission-checked manifests.
+          recoverConnection();
+        }
       } else {
         // A coordinated follower has no socket. Raw protocol traffic is picked
         // up by the leader's subscription above and forwarded to the server.
         postBroadcastMessage(message);
       }
     },
-    [canSendToServer, postBroadcastMessage, sendWebSocketMessage]
+    [canSendToServer, recoverConnection, postBroadcastMessage, sendWebSocketMessage]
   );
 
   // Followers send ephemeral sync and awareness traffic through the leader.
@@ -179,9 +191,43 @@ export function useWorkspaceRealtimeTransport({
     if (!isCoordinatedLeader) return;
 
     return subscribeProtocolMessages((message) => {
-      sendWebSocketMessage(message, true);
+      try {
+        sendWebSocketMessage(message, true);
+      } catch (error) {
+        if (!(error instanceof RealtimeBackpressureError)) throw error;
+        const collab = message.collabMessage;
+        const update = collab?.update;
+
+        if (collab?.objectId && Number.isInteger(collab.collabType) &&
+            collab.collabType! >= Types.Document && collab.collabType! <= Types.DatabaseRow &&
+            update?.payload?.length && (update.flags === 0 || update.flags === 1)) {
+          try {
+            const payload = update.flags === 1 ? convertUpdateFormatV2ToV1(update.payload) : update.payload;
+            // Legacy binary broadcasts have no durable-message marker. Put
+            // refused updates in the same session-scoped, restore-gated outbox.
+            void enqueueOutboxUpdate({
+              objectId: collab.objectId,
+              collabType: collab.collabType as Types,
+              version: update.version ?? null,
+              databaseRestoreId: update.databaseRestoreId ?? undefined,
+              payload,
+              beforeStateVector: update.beforeStateVector ?? undefined,
+            }, { broadcast: false }).catch((failure) => {
+              Log.warn('[realtime] Could not retain a relayed update', failure);
+              recoverConnection();
+            });
+            return;
+          } catch (failure) {
+            Log.warn('[realtime] Could not decode a relayed update', failure);
+          }
+        }
+
+        // A message that cannot be queued is recovered by the next manifest
+        // exchange instead of throwing out of the BroadcastChannel handler.
+        recoverConnection();
+      }
     });
-  }, [isCoordinatedLeader, sendWebSocketMessage, subscribeProtocolMessages]);
+  }, [isCoordinatedLeader, recoverConnection, sendWebSocketMessage, subscribeProtocolMessages]);
 
   // Durable rows are announced only after IndexedDB commits. The leader can
   // then read the shared row and drain it through the sole workspace socket.

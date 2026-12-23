@@ -57,6 +57,8 @@ export type AppflowyWebSocketType = {
   sendMessage: (msg: messages.IMessage, keep?: boolean) => void;
   canSendUpdate?: (objectId?: string) => boolean;
   subscribeSendReady?: (listener: () => void) => () => void;
+  /** Reconnect an open socket to re-run permission-checked manifest recovery. */
+  recoverConnection?: () => void;
   /**
    * The current ready state of the WebSocket.
    * It can be one of the following values:
@@ -500,6 +502,12 @@ export const useAppflowyWebSocket = (options: Options): AppflowyWebSocketType =>
 
   const canSendUpdate = useCallback((objectId?: string) => sendWindow.canSendUpdate(objectId), [sendWindow]);
   const subscribeSendReady = useCallback((listener: () => void) => sendWindow.subscribeReady(listener), [sendWindow]);
+  const lastRecoveryRef = useRef(0);
+  const recoverConnection = useCallback(() => {
+    if (!shouldConnect || Date.now() - lastRecoveryRef.current < 5000) return;
+    lastRecoveryRef.current = Date.now();
+    triggerNonceReconnect('outbox-storage-unavailable');
+  }, [shouldConnect, triggerNonceReconnect]);
 
   const manualReconnect = useCallback(() => {
     if (!shouldConnect || readyState !== WS_READY_STATE_CLOSED) return;
@@ -548,11 +556,12 @@ export const useAppflowyWebSocket = (options: Options): AppflowyWebSocketType =>
       sendMessage: sendProtobufMessage,
       canSendUpdate,
       subscribeSendReady,
+      recoverConnection,
       readyState: effectiveReadyState,
       options: resolvedOptions,
       reconnectAttempt,
       reconnect: manualReconnect,
     }),
-    [lastProtobufMessage, sendProtobufMessage, canSendUpdate, subscribeSendReady, effectiveReadyState, resolvedOptions, reconnectAttempt, manualReconnect]
+    [lastProtobufMessage, sendProtobufMessage, canSendUpdate, subscribeSendReady, recoverConnection, effectiveReadyState, resolvedOptions, reconnectAttempt, manualReconnect]
   );
 };

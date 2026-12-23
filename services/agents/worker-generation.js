@@ -1,7 +1,7 @@
 import { placementsFor, validatePackage } from '../workers/sdk/contract.js';
 import { Problem } from './security.js';
 import { readFile } from 'node:fs/promises';
-import { editableViewInstructions } from './worker-view-data.js';
+import { editableViewInstructions, readsLiveViewData } from './worker-view-data.js';
 
 export const workerInstructions = `Return only a JSON object containing manifest and files. Create a browser component for Hambaft.
 The manifest has name, kind (customBlock, customView, or customPage), entry, databases (alias to read or write),
@@ -51,6 +51,40 @@ export function parseWorkerDraft(output, expected = {}) {
     if (expected.placement && !placementsFor(pkg.manifest).includes(expected.placement)) throw new Error();
     return pkg;
   } catch { throw new Problem(502,'invalid_output'); }
+}
+
+// Check generated source in the private compiler before handing it to the UI or
+// MCP. Only compiler failures are repairable here. Authorization, quota and
+// runner failures must retain their original meaning.
+export async function generateCheckedWorkerDraft({ prompt, previous, kind, placement, generate, build, signal }) {
+  let request=workerRevisionPrompt(prompt,previous,{kind,placement});
+  let expected={kind,placement};
+  for (let attempt=0; attempt<3; attempt++) {
+    signal?.throwIfAborted();
+    const pkg=parseWorkerDraft(await generate(request),expected);
+    const draftKind=kind ?? pkg.manifest.kind;
+    const draftPlacement=placement ?? placementsFor(pkg.manifest)[0];
+    expected={kind:draftKind,placement:draftPlacement};
+    try {
+      if (draftKind==='customView' && draftPlacement==='view' && !readsLiveViewData(pkg)) {
+        const error=new Problem(422,'worker_build_failed');
+        error.diagnostic='View must read live database rows through the worker SDK';
+        throw error;
+      }
+      await build(pkg);
+      return pkg;
+    } catch (error) {
+      if (!(error instanceof Problem) || error.status!==422 || error.code!=='worker_build_failed' || attempt===2)
+        throw error;
+      // The diagnostic is produced by the private compiler, never by the user
+      // source. Keep the original request and the complete package for repair.
+      const diagnostic=typeof error.diagnostic==='string' && error.diagnostic.length<=200
+        ? error.diagnostic : 'Compilation failed';
+      request=workerRevisionPrompt(prompt+'\nThe previous package failed validation: '+diagnostic+
+        '. Repair the indicated source and return the complete package.',pkg,expected);
+    }
+  }
+  throw new Problem(502,'invalid_output');
 }
 
 const examples = {

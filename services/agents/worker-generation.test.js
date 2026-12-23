@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseWorkerDraft, workerDraftInstructions, workerRevisionPrompt, workerExample, workerExamples } from './worker-generation.js';
+import { generateCheckedWorkerDraft, parseWorkerDraft, workerDraftInstructions, workerRevisionPrompt, workerExample, workerExamples } from './worker-generation.js';
+import { Problem } from './security.js';
 
 test('block revisions include validated source and reject mismatched packages',async()=>{
   const example=await workerExample('movie-carousel');
@@ -64,4 +65,55 @@ test('existing custom views and pages can be revised with their original placeme
     assert.throws(()=>workerRevisionPrompt('Change',pkg,{kind:'customBlock',placement:'block'}),{code:'invalid_worker'});
   }
   assert.match(workerDraftInstructions('customView','view'),/database alias named source/);
+});
+
+test('generated components are compiled and repaired before returning a draft',async()=>{
+  const example=await workerExample('movie-carousel');
+  const pkg={...example,manifest:{...example.manifest,kind:'customBlock',placements:['block']}};
+  const requests=[];
+  let builds=0;
+  const result=await generateCheckedWorkerDraft({
+    prompt:'نمای درخواستی',kind:'customBlock',placement:'block',
+    generate:async request=>{ requests.push(request); return JSON.stringify(pkg); },
+    build:async()=>{
+      if (++builds===1) {
+        const error=new Problem(422,'worker_build_failed');
+        error.diagnostic='Syntax error at src/index.tsx:126';
+        throw error;
+      }
+    }
+  });
+  assert.deepEqual(result,pkg);
+  assert.equal(builds,2);
+  assert.match(requests[1],/Syntax error at src\/index\.tsx:126/);
+  assert.ok(requests[1].includes('نمای درخواستی') && requests[1].includes(JSON.stringify(pkg)));
+});
+
+test('compilation repairs are bounded and service failures are not retried',async()=>{
+  const example=await workerExample('movie-carousel');
+  const pkg={...example,manifest:{...example.manifest,kind:'customBlock',placements:['block']}};
+  let calls=0;
+  const options={prompt:'Change',kind:'customBlock',placement:'block',
+    generate:async()=>{ calls++; return JSON.stringify(pkg); }};
+  await assert.rejects(generateCheckedWorkerDraft({...options,build:async()=>{throw new Problem(422,'worker_build_failed');}}),
+    {code:'worker_build_failed'});
+  assert.equal(calls,3);
+  calls=0;
+  await assert.rejects(generateCheckedWorkerDraft({...options,build:async()=>{throw new Problem(503,'worker_runner_unavailable');}}),
+    {code:'worker_runner_unavailable'});
+  assert.equal(calls,1);
+});
+
+test('a view without live bindings is repaired before invoking the compiler',async()=>{
+  const example=await workerExample('movie-carousel');
+  const view={...example,manifest:{...example.manifest,kind:'customView',placements:['view'],databases:{source:'read'},properties:{}},
+    files:{...example.files,'index.tsx':'export default function View() { return null; }'}};
+  const fixed={...view,files:{...view.files,'index.tsx':
+    "import {useDatabase} from '@hambaft/workers/react'; const data=useDatabase('source');"}};
+  let calls=0, builds=0;
+  const result=await generateCheckedWorkerDraft({prompt:'View',kind:'customView',placement:'view',
+    generate:async request=>{ if (++calls===2) assert.match(request,/live database rows/); return JSON.stringify(calls===1 ? view : fixed); },
+    build:async()=>{ builds++; }});
+  assert.equal(result.files['index.tsx'],fixed.files['index.tsx']);
+  assert.equal(builds,1);
 });

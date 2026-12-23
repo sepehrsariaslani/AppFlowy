@@ -217,6 +217,15 @@ describe('useAppflowyWebSocket', () => {
     expect(await resolveLastSocketUrl()).toContain('token=token-B');
   });
 
+  it('recovers an open connection once when durable storage cannot retain an update', async () => {
+    const { result } = renderHook(() => useAppflowyWebSocket(baseOptions));
+    await act(async () => {
+      result.current.recoverConnection?.();
+      result.current.recoverConnection?.();
+    });
+    expect(await resolveLastSocketUrl()).toContain('_rc=1');
+  });
+
   it('preserves the session on an OAuth-shaped temporary refresh failure', async () => {
     mockReadyState = 3;
     mockGetTokenParsed.mockReturnValue({ access_token: 'token-A', refresh_token: 'refresh-a', expires_at: 1 });

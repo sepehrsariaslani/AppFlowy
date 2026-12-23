@@ -1,6 +1,8 @@
 import { act, renderHook } from '@testing-library/react';
 
-import { startDrainObject } from '@/application/sync-outbox';
+import { RealtimeBackpressureError } from '@/application/realtime/send-window';
+import { enqueueOutboxUpdate, startDrainObject } from '@/application/sync-outbox';
+import { Types } from '@/application/types';
 import type { messages } from '@/proto/messages';
 
 import { useAppflowyWebSocket, type AppflowyWebSocketType } from '../useAppflowyWebSocket';
@@ -13,6 +15,7 @@ import { useWorkspaceRealtimeTransport } from '../useWorkspaceRealtimeTransport'
 import { useWorkspaceWebSocketLeader } from '../useWorkspaceWebSocketLeader';
 
 jest.mock('@/application/sync-outbox', () => ({
+  enqueueOutboxUpdate: jest.fn(async () => true),
   startDrainObject: jest.fn(),
 }));
 
@@ -161,6 +164,36 @@ describe('useWorkspaceRealtimeTransport', () => {
     renderTransport();
     expect(postMessage).toHaveBeenCalledWith(serverMessage);
     expect(postServerManifest).toHaveBeenCalledWith(serverMessage.collabMessage);
+  });
+
+  it('retains a refused binary update in the scoped outbox without throwing in the broadcast handler', () => {
+    let forward: ((message: messages.Message) => void) | undefined;
+    mockUseWorkspaceWebSocketLeader.mockReturnValue({ isLeader: true, isCoordinated: true });
+    subscribeProtocolMessages.mockImplementation((listener) => {
+      forward = listener;
+      return jest.fn();
+    });
+    const { unmount } = renderTransport();
+    const payload = Uint8Array.of(1, 2, 3);
+    const vector = Uint8Array.of(4, 5);
+    const message = { collabMessage: { objectId: 'row-1', collabType: Types.DatabaseRow,
+      update: { flags: 0, payload, version: 'v1', databaseRestoreId: 'restore-1', beforeStateVector: vector } } } as messages.Message;
+
+    sendWebSocketMessage.mockImplementationOnce(() => { throw new RealtimeBackpressureError(); });
+    expect(() => forward?.(message)).not.toThrow();
+    expect(enqueueOutboxUpdate).toHaveBeenCalledWith({
+      objectId: 'row-1', collabType: Types.DatabaseRow, payload, version: 'v1',
+      databaseRestoreId: 'restore-1', beforeStateVector: vector,
+    }, { broadcast: false });
+    unmount();
+  });
+
+  it('recovers a refused best-effort update through reconnect without throwing', () => {
+    mockUseWorkspaceWebSocketLeader.mockReturnValue({ isLeader: true, isCoordinated: false });
+    const { result } = renderTransport();
+    sendWebSocketMessage.mockImplementationOnce(() => { throw new RealtimeBackpressureError(); });
+    expect(() => result.current.sendBestEffort({})).not.toThrow();
+    expect(reconnect).toHaveBeenCalledTimes(1);
   });
 
   it('uses the leader status and reconnect control path for a coordinated follower', () => {

@@ -20,7 +20,7 @@ import { executeBlockAction } from './block-actions.js';
 import { makeSearchConsole } from './search-console.js';
 import { makeWorkers } from './workers.js';
 import { WEBHOOK_BODY_LIMIT } from './worker-webhooks.js';
-import { parseWorkerDraft, workerDraftInstructions, workerRevisionPrompt } from './worker-generation.js';
+import { generateCheckedWorkerDraft, parseWorkerDraft, workerDraftInstructions } from './worker-generation.js';
 import { viewSchemaInstructions } from './worker-view-data.js';
 import { parsePageConversation } from './page-conversation.js';
 import { placementsFor, validatePackage } from '../workers/sdk/contract.js';
@@ -451,9 +451,13 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
         const abort=()=>{ if (!res.writableEnded) controller.abort(); };
         res.once('close',abort);
         try {
-          const revisionPrompt=workerRevisionPrompt(prompt,input.package,{kind,placement});
-          const output=await runtime.generateContent(p,{model,prompt:revisionPrompt,signal:controller.signal,instructions});
-          return json(res,200,parseWorkerDraft(output,{kind,placement}));
+          const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(210000)]);
+          const pkg=await generateCheckedWorkerDraft({
+            prompt,previous:input.package,kind,placement,signal,
+            generate:prompt=>runtime.generateContent(p,{model,prompt,signal,instructions}),
+            build:pkg=>workers.handle(p,['build'],'POST',pkg)
+          });
+          return json(res,200,pkg);
         } finally { res.off('close',abort); }
       }
       if (resource==='html-generation' && !id && req.method==='POST') {

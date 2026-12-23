@@ -2004,7 +2004,7 @@ async function fetchReadyDiff(
         }
 
         if (attempt === maxAttempts) {
-          Log.warn('[Database] blob diff still pending; abandoning page walk and falling back to row sync', {
+          Log.debug('[Database] blob diff pending; using row sync', {
             databaseId,
             pageNumber: stagedPages.pageCount + 1,
             stagedPages: stagedPages.pageCount,

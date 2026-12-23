@@ -387,8 +387,9 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
         available.find(candidate => candidate.isDefault) ?? available[0];
 
       if (!selectedModel) throw Object.assign(new Error('no_available_model'),{ code:'no_available_model' });
-      const value = await withTimeout(180000,signal => agentApi<unknown>(workspaceId,'worker-generation','POST',{
+      const value = await withTimeout(240000,signal => agentApi<unknown>(workspaceId,'worker-generation','POST',{
         model:selectedModel.id,prompt:(panel && avoid ? `Requirements:\n${requestText}\nAvoid:\n${avoid}` : requestText).slice(0,4000),kind,placement,
+        ...(kind==='customView' && placement==='view' && targetType==='database' ? {databaseId:targetId} : {}),
         ...(panel && draft ? {package:draft} : {}),
       },signal));
 
