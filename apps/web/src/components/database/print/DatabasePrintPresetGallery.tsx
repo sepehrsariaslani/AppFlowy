@@ -19,6 +19,8 @@ const labelKeys = [
   'sample_item2', 'sample_quantity2', 'sample_price2', 'sample_amount2',
 ];
 
+const usePrintTranslation = useTranslation as unknown as () => { t: (key: string) => string };
+
 function PresetPreview({ template, values, label }: { template: Template; values: Record<string, string>; label: string }) {
   const id = useId().replace(/:/g, '');
   const input = buildDatabasePrintInput(template, values);
@@ -69,7 +71,7 @@ export default function DatabasePrintPresetGallery({ fields, subtables, disabled
   disabled: boolean;
   onUse: (name: string, template: Template) => void;
 }) {
-  const { t } = useTranslation();
+  const { t } = usePrintTranslation();
   const labels = useMemo(() => Object.fromEntries(labelKeys.map((key) => [key, t(`databasePrint.presets.labels.${key}`)])), [t]);
   const [selected, setSelected] = useState<PrintPreset>('salesInvoice');
   const [bindings, setBindings] = useState<PresetBindings>(() => matchPrintPresetFields(fields));
