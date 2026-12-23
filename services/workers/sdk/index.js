@@ -78,11 +78,13 @@ export const pages = {
       rename:title=>call('page.rename',{...ref,title}),
       updateBlock:(blockId,text,revision)=>call('page.updateBlock',{...ref,blockId,text,revision}),
       createChild:(title,requestId)=>call('page.create',{...ref,title,requestId}),
+      updateMetadata:(changes,revision)=>call('page.metadata',{...ref,changes,revision}),
       archive:()=>call('page.archive',ref),
       restore:()=>call('page.restore',ref),
     };
   },
   createChild: (binding,title,requestId) => call('page.create',{binding,title,requestId}),
+  updateMetadata: (binding,changes,revision) => call('page.metadata',{binding,changes,revision}),
   archive: binding => call('page.archive',{binding}),
   restore: binding => call('page.restore',{binding}),
   rename: (binding,title) => call('page.rename',{ binding,title }),

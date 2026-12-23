@@ -52,26 +52,33 @@ export const databases: {
   update(binding: string, rowId: string, cells: Cells, revision: string): Promise<unknown>;
 };
 export type PageSnapshot = { id: string; name: string; icon: Json };
+export type PageDetails = PageSnapshot & { cover: Json; revision: string };
+export type PageMetadataChanges = {
+  icon?: {type:'emoji';value:string} | {type:'image';url:string} | {type:'icon';value:string;color?:string} | null;
+  cover?: {type:'image';url:string;position?:number} | null;
+};
 export type PageContent = { blocks: { id: string; parent_id: string; type: string; text: string; data: Json }[];
   revision: string; truncated: boolean };
 export interface PageReference {
-  get(): Promise<PageSnapshot>;
+  get(): Promise<PageDetails>;
   content(): Promise<PageContent>;
-  subscribe(listener: (page: PageSnapshot) => void, onError?: (error: Error) => void): () => void;
+  subscribe(listener: (page: PageDetails) => void, onError?: (error: Error) => void): () => void;
   subscribeContent(listener: (content: PageContent) => void, onError?: (error: Error) => void): () => void;
   rename(title: string): Promise<unknown>;
   updateBlock(blockId: string, text: string, revision: string): Promise<unknown>;
   createChild(title: string, requestId: string): Promise<PageSnapshot>;
+  updateMetadata(changes: PageMetadataChanges, revision: string): Promise<PageDetails>;
   archive(): Promise<{ id: string; archived: true }>;
   restore(): Promise<{ id: string; archived: false }>;
 }
 export const pages: {
   byId(binding: string, pageId: string): PageReference;
-  get(binding: string): Promise<PageSnapshot>;
+  get(binding: string): Promise<PageDetails>;
   content(binding: string): Promise<PageContent>;
-  subscribe(binding: string, listener: (page: PageSnapshot) => void, onError?: (error: Error) => void): () => void;
+  subscribe(binding: string, listener: (page: PageDetails) => void, onError?: (error: Error) => void): () => void;
   subscribeContent(binding: string, listener: (content: PageContent) => void, onError?: (error: Error) => void): () => void;
   createChild(binding: string, title: string, requestId: string): Promise<PageSnapshot>;
+  updateMetadata(binding: string, changes: PageMetadataChanges, revision: string): Promise<PageDetails>;
   archive(binding: string): Promise<{ id: string; archived: true }>;
   restore(binding: string): Promise<{ id: string; archived: false }>;
   rename(binding: string, title: string): Promise<unknown>;

@@ -22,6 +22,7 @@ import { makeWorkerPolicy } from './worker-policy.js';
 import { makeWorkerProjects } from './worker-projects.js';
 import { makeWorkerPageActions } from './worker-page-actions.js';
 import { makeWorkerPageReferences } from './worker-page-references.js';
+import { pageSnapshot } from './worker-page-metadata.js';
 import { makeComponentDrafts } from './worker-component-drafts.js';
 import { makeWorkerPublishCredentials } from './worker-publish-credentials.js';
 import { PUBLICATION_PAGE_SIZE, publicationCursor, publicationPage } from './worker-publication-page.js';
@@ -441,8 +442,8 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       return safeJson(result,1024*1024);
     }
     if (placementContext && method.startsWith('page.')) {
-      if (['page.create','page.archivePreview','page.archive','page.restorePreview','page.restore'].includes(method))
-        return pageActions(p,manifest,placementContext.configuration,method,args,placementContext.confirmed===true);
+      if (['page.create','page.metadata','page.archivePreview','page.archive','page.restorePreview','page.restore'].includes(method))
+        return safeJson(await pageActions(p,manifest,placementContext.configuration,method,args,placementContext.confirmed===true));
       const name = keyValue(args.binding), bound = placementContext.configuration.pages[name];
       if (!bound || !manifest.pages?.[name] || !['page.get','page.content','page.rename','page.updateBlock'].includes(method)) denied();
       const write = ['page.rename','page.updateBlock'].includes(method);
@@ -465,7 +466,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       }
       if (method === 'page.content') return safeJson(await executeExtended('get_document_blocks',{page_id:id},context),1024*1024);
       const page = await executeExtended('get_page',{page_id:id},context);
-      return safeJson({ id, name:page.name ?? '', icon:page.icon ?? null });
+      return safeJson(pageSnapshot(page));
     }
     if (placementContext && method.startsWith('row.')) {
       const { placement, targetId, rowId } = placementContext;
@@ -1261,9 +1262,9 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       const { row,def,placement,configuration,scope } = await instance(p,id);
       await requireGrant(p,id,scope);
       if (!['database.schema','database.query','database.get','database.create','database.update','page.get','page.content','page.rename','page.updateBlock',
-        'page.create','page.archivePreview','page.archive','page.restorePreview','page.restore',
+        'page.create','page.metadata','page.archivePreview','page.archive','page.restorePreview','page.restore',
         'row.get','row.update','navigation.open','user.get','user.list','user.avatar'].includes(input.method)) denied();
-      if (['database.create','database.update','row.update','page.rename','page.updateBlock','page.create','page.archivePreview',
+      if (['database.create','database.update','row.update','page.rename','page.updateBlock','page.create','page.metadata','page.archivePreview',
         'page.archive','page.restorePreview','page.restore'].includes(input.method)) await target(p,row.target_type,row.target_id,true);
       return rpc(p,def,row.bindings,input.method,input.args,undefined,{
         configuration,placement,targetId:row.target_id,rowId:input.rowId,confirmed:input.confirmed===true,

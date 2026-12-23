@@ -37,6 +37,7 @@ const creationLabels = [
 const pageActionLabels = {
   pageActionTitle:'title',pageActionInsert:'insert',pageActionArchive:'archive',
   pageActionInsertNotice:'insertNotice',pageActionArchiveNotice:'archiveNotice',
+  pageActionMetadata:'metadata',pageActionMetadataNotice:'metadataNotice',
   pageActionDescendants:'descendants',pageActionEditDescendants:'editDescendants',
   pageActionDescendantsNotice:'descendantsNotice',pageActionEditDescendantsNotice:'editDescendantsNotice',
 } as const;

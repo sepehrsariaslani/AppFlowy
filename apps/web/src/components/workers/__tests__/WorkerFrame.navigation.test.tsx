@@ -80,6 +80,9 @@ it('rejects page actions in read-only placements before contacting the service',
   act(()=>port.onmessage?.({data:{type:'call',id:1,method:'page.restore',args:{binding:'guide'}}}));
   expect(port.postMessage).toHaveBeenCalledWith({id:1,error:true});
   expect(agentApi).not.toHaveBeenCalled();
+  act(()=>port.onmessage?.({data:{type:'call',id:2,method:'page.metadata',args:{binding:'guide',changes:{icon:null}}}}));
+  expect(port.postMessage).toHaveBeenCalledWith({id:2,error:true});
+  expect(agentApi).not.toHaveBeenCalled();
 });
 
 it('preserves the referenced page when previewing and confirming restoration',async()=>{

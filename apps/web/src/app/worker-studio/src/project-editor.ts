@@ -78,10 +78,10 @@ const managedStructure = (value:unknown) => record(value) && Object.values(value
     (field.relatedPropertyName===undefined || typeof field.relatedPropertyName==='string') &&
     (field.singlePerson===undefined || typeof field.singlePerson==='boolean')));
 
-export type PageAction = 'insert'|'archive'|'descendants'|'editDescendants';
+export type PageAction = 'insert'|'archive'|'metadata'|'descendants'|'editDescendants';
 const pageActionStructure = (value:unknown,pages:unknown) => record(value) && record(pages) &&
   Object.entries(value).every(([key,actions])=>['read','write'].includes(String(pages[key])) && Array.isArray(actions) && actions.length>0 &&
-    actions.length<=4 && actions.every(action=>['insert','archive','descendants','editDescendants'].includes(action) &&
+    actions.length<=5 && actions.every(action=>['insert','archive','metadata','descendants','editDescendants'].includes(action) &&
       (pages[key]==='write' || action==='descendants')) && new Set(actions).size===actions.length &&
     (!actions.includes('editDescendants') || actions.includes('descendants')));
 

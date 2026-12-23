@@ -1,24 +1,24 @@
 import { Problem, hash, requireId, uuid } from './security.js';
+import { pageRevision as revision, updateWorkerPageMetadata } from './worker-page-metadata.js';
 
 const denied = () => { throw new Problem(403,'worker_denied'); };
 const invalid = () => { throw new Problem(400,'invalid_worker'); };
 const uncertain = () => { throw new Problem(409,'worker_operation_uncertain'); };
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const revision = view => hash(JSON.stringify([view.view_id,view.parent_view_id,view.name,view.icon,
-  view.is_locked,view.extra,view.version,view.last_edited_time]));
 const writableView = (view,id) => view?.view_id===id && view.is_locked!==true &&
   (view.access_level===undefined || [30,50].includes(view.access_level));
 
 // Actions are scoped to a declared page binding. Cloud remains the authority for access and locks.
 export function makeWorkerPageActions({pool,access,cloud,target,budgets,references}) {
   return async function run(p,manifest,configuration,method,args,confirmed=false) {
-    const action = method === 'page.create' ? 'insert' :
+    const action = method === 'page.create' ? 'insert' : method === 'page.metadata' ? 'metadata' :
       ['page.archivePreview','page.archive','page.restorePreview','page.restore'].includes(method) ? 'archive' : null;
     if (!action || !record(args) || typeof args.binding !== 'string') denied();
     const binding=args.binding, root=configuration.pages?.[binding];
     if (!uuid(root) || !Object.hasOwn(manifest.pages ?? {},binding) || manifest.pages[binding] !== 'write' ||
         !Array.isArray(manifest.pageActions?.[binding]) || !manifest.pageActions[binding].includes(action)) denied();
     const allowed = method === 'page.create' ? ['binding','title','requestId','pageId'] :
+      method === 'page.metadata' ? ['binding','pageId','changes','revision'] :
       method.endsWith('Preview') ? ['binding','pageId'] : ['binding','revision','pageId'];
     if (Object.keys(args).some(key=>!allowed.includes(key))) invalid();
     const hasReference=Object.hasOwn(args,'pageId'), restoring=method.startsWith('page.restore');
@@ -26,6 +26,8 @@ export function makeWorkerPageActions({pool,access,cloud,target,budgets,referenc
     if (hasReference && !uuid(id)) invalid();
     if (hasReference && !restoring) await references(p,manifest,configuration,binding,id,true);
     const token=await access(p), base='/api/workspace/'+p.workspace;
+    if (method==='page.metadata')
+      return updateWorkerPageMetadata({p,id,changes:args.changes,revision:args.revision,token,cloud,target,budgets});
     const writable = async () => {
       await target(p,'page',id,true);
       const view=await cloud(base+'/folder?'+new URLSearchParams({root_view_id:id,depth:'1'}),token);

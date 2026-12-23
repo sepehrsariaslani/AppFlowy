@@ -89,7 +89,7 @@ export function validWorkerCall(value: unknown): value is WorkerFrameCall & { id
 
   if (call.type !== 'call' || !Number.isSafeInteger(call.id) || typeof call.method !== 'string' ||
       !['database.schema', 'database.query', 'database.get', 'database.create', 'database.update',
-        'page.get', 'page.content', 'page.rename', 'page.updateBlock', 'page.create', 'page.archive', 'page.restore',
+        'page.get', 'page.content', 'page.rename', 'page.updateBlock', 'page.create', 'page.metadata', 'page.archive', 'page.restore',
         'row.get', 'row.update', 'navigation.open',
         'user.get', 'user.list', 'user.avatar'].includes(call.method) ||
       !call.args || typeof call.args !== 'object' || Array.isArray(call.args)) return false;

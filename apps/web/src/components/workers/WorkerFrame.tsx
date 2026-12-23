@@ -15,7 +15,7 @@ let fontData: Promise<string | undefined> | undefined;
 
 type Grant = { approved: boolean; name: string; databases: Record<string,'read' | 'write'>; bindings: Record<string,string>;
   pages: Record<string,'read' | 'write'>; configuration: { pages: Record<string,string> };
-  pageActions?: Record<string,('insert'|'archive'|'descendants'|'editDescendants')[]>;
+  pageActions?: Record<string,('insert'|'archive'|'metadata'|'descendants'|'editDescendants')[]>;
   users?:{scope:'viewer'|'workspace';email?:boolean}; navigationOrigins?:string[];
   rowAccess: 'read' | 'write'; followLatest: boolean; updateAvailable: boolean; version: number; targetId: string; placement: WorkerPlacement };
 function peydaFont() {
@@ -178,7 +178,7 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
       if (now - windowStart >= 60000) { windowStart = now; calls = 0; }
 
       if (++calls > 200 || inFlight >= 8 || (preview || readOnly) &&
-          ['database.create', 'database.update', 'page.rename', 'page.updateBlock', 'page.create', 'page.archive', 'page.restore', 'row.update'].includes(message.method)) {
+          ['database.create', 'database.update', 'page.rename', 'page.updateBlock', 'page.create', 'page.metadata', 'page.archive', 'page.restore', 'row.update'].includes(message.method)) {
         port.postMessage({ id: message.id, error: true }); return;
       }
 
