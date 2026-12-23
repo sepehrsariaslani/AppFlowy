@@ -128,6 +128,10 @@ function agentClient(config,token,workspace,fetchImpl) {
       data = JSON.parse(raw);
     } catch { fail('UPSTREAM_ERROR','سرویس ورکر پاسخ معتبر نداد.'); }
     if (!response.ok) {
+      if (data?.error==='worker_build_failed' && typeof data.diagnostic==='string' &&
+          /^(?:(?:Syntax error|Unsupported import|Missing source file|Compilation failed)(?: at (?:[\w-]+\/)*[\w-]+\.(?:tsx?|jsx?|mjs|css)(?::\d{1,6})?)?|View must read live database rows through the worker SDK)$/.test(data.diagnostic) &&
+          data.diagnostic.length<=200) fail('BUILD_FAILED','ساخت پیش‌نویس ناموفق بود. پیش‌نویس را اصلاح و دوباره پیش‌نمایش کن.',{diagnostic:data.diagnostic});
+      if (data?.error==='worker_build_failed') fail('UPSTREAM_ERROR','سرویس ساخت پاسخ قابل بررسی نداد.');
       if ([401,403].includes(response.status)) fail('PERMISSION_DENIED','مجوز ورکر یا منبع تأیید نشد.');
       if (response.status===409) fail('VERSION_CONFLICT','نسخه یا جایگاه ورکر تغییر کرده است.');
       if (response.status===429) fail('RATE_LIMITED','سقف درخواست‌های ورکر پر شده است.');

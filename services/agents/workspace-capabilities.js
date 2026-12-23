@@ -53,11 +53,13 @@ export function makeWorkspaceMcp({auth,secret,url='http://appflowy_mcp:8002',fet
       try { result=await response.json(); } catch { throw new Problem(503,'mcp_unavailable'); }
       if (!response.ok) {
         const codes=new Set(['VALIDATION_ERROR','PERMISSION_DENIED','VERSION_CONFLICT','RESOURCE_NOT_FOUND',
-          'UNSUPPORTED_CAPABILITY','UPSTREAM_ERROR','RATE_LIMITED','PARTIAL_FAILURE']);
+          'UNSUPPORTED_CAPABILITY','UPSTREAM_ERROR','RATE_LIMITED','PARTIAL_FAILURE','BUILD_FAILED']);
         if (typeof payload.name==='string' && /^(generate_worker_component|preview_worker_component|get_worker_(draft|preview|component_location|instance)|call_worker_(preview|instance)|publish_worker_component|install_worker_component|remove_worker_component|read_worker_instance)$/.test(payload.name) &&
             codes.has(result?.error)) {
-          const details=result.error==='PARTIAL_FAILURE' && result.details &&
-            typeof result.details.instance_id==='string' ? {instance_id:result.details.instance_id,cause:result.details.cause} : undefined;
+          const details=result.error==='PARTIAL_FAILURE' && result.details && typeof result.details.instance_id==='string'
+            ? {instance_id:result.details.instance_id,cause:result.details.cause}
+            : result.error==='BUILD_FAILED' && typeof result.details?.diagnostic==='string'
+              ? {diagnostic:result.details.diagnostic.slice(0,200)} : undefined;
           return {error:result.error,...(details ? {details} : {})};
         }
         throw new Problem(response.status===403 ? 403 : 502,response.status===403 ? 'access_denied' : 'mcp_unavailable');

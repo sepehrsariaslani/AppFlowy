@@ -147,3 +147,20 @@ test('view installation preserves metadata and checks host ownership, locks and 
     await assert.rejects(f.run('install_worker_component',args),{code:'PERMISSION_DENIED'});
   } finally {f.doc.destroy();}
 });
+
+test('reports only safe build diagnostics for revising a draft',async()=>{
+  const f=fixture();
+  const fetchWithFailure=diagnostic=>async (url,options)=>{
+    if (new URL(url).pathname.endsWith('/workers/previews'))
+      return new Response(JSON.stringify({error:'worker_build_failed',diagnostic}),{status:422});
+    return f.fetchImpl(url,options);
+  };
+  try {
+    const draft=await f.run('generate_worker_component',{prompt:'ماتریس',kind:'customView',placement:'view'});
+    const args={draft_id:draft.draft_id,placement:'view',target_id:db,bindings:{source:db}};
+    await assert.rejects(executeComponentTool('preview_worker_component',args,f.context,fetchWithFailure('Syntax error at index.tsx:12')),
+      error=>error.code==='BUILD_FAILED' && error.details.diagnostic==='Syntax error at index.tsx:12');
+    await assert.rejects(executeComponentTool('preview_worker_component',args,f.context,fetchWithFailure('private source code')),
+      {code:'UPSTREAM_ERROR'});
+  } finally {f.doc.destroy();}
+});

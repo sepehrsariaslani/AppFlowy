@@ -717,8 +717,9 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
             : { data: await executeTool(tool.name, validateToolArgs(tool.name, args), session, config, cloudApi) };
           sendJson(res, 200, { result: result.data, operationId: result.operationId ?? null });
         } catch (error) {
-          const details=isComponentTool(tool.name) && error instanceof ToolError &&
-            error.code==='PARTIAL_FAILURE' ? {instance_id:error.details.instance_id,cause:error.details.cause} : undefined;
+          const details=isComponentTool(tool.name) && error instanceof ToolError
+            ? error.code==='PARTIAL_FAILURE' ? {instance_id:error.details.instance_id,cause:error.details.cause}
+              : error.code==='BUILD_FAILED' ? {diagnostic:error.details.diagnostic} : undefined : undefined;
           sendJson(res, 502, { error: error instanceof ToolError ? error.code : 'tool_failed', ...(details ? {details} : {}) });
         }
         return;
