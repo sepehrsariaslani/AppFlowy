@@ -10,7 +10,7 @@ export type AgentData = {
 };
 export type Item<T = Record<string, unknown>> = { id: string; version: number; data: T; updated_at: string };
 export type Agent = Item<AgentData>;
-export type Named = Item<{ name: string; description?: string; instructions?: string; agentId?: string; workspaceAccess?: boolean; approvalMode?: 'ask' | 'run' | 'always' }>;
+export type Named = Item<{ name: string; description?: string; instructions?: string; category?: string; agentId?: string; workspaceAccess?: boolean; approvalMode?: 'ask' | 'run' | 'always' }>;
 export type Connection = Item<{ name: string; provider: string; tools?: string[] }>;
 export type Trigger = Item<{ name: string; agentId: string; type: 'interval' | 'change'; minutes?: number; objectId?: string; objectType?: string; prompt: string }>;
 export type Status = { chatgptAvailable: boolean; chatgptCodexAvailable: boolean; chatgptImportAvailable: boolean; chatgptEnrollmentAvailable: boolean; activeChatgptId: string | null; googleAvailable: boolean; githubAvailable: boolean; slackAvailable?: boolean; connections: Connection[]; mcpServers: string[]; tools: { name: string; write: boolean; title?: string; description?: string; workerId?: string; databases?: Record<string, 'read' | 'write'> }[] };
@@ -89,4 +89,20 @@ export async function saveItem<T>(workspace: string, kind: Kind, data: unknown, 
 
   notifyAgentsChanged(workspace);
   return result;
+}
+
+
+export async function loadSkillOptions(workspace: string, signal?: AbortSignal): Promise<Named[]> {
+  const items = new Map<string, Named>();
+  let offset: number | null = 0;
+
+  while (offset !== null) {
+    const page: { items: Named[]; nextOffset: number | null } = await agentApi(workspace,
+      'skill-library/options?offset=' + offset, 'GET', undefined, signal);
+
+    for (const item of page.items) items.set(item.id, item);
+    if (page.nextOffset !== null && page.nextOffset <= offset) throw new AgentError('invalid_data');
+    offset = page.nextOffset;
+  }
+  return [...items.values()];
 }

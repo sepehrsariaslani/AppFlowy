@@ -254,3 +254,16 @@ CREATE TABLE IF NOT EXISTS hambaft_agents.agent_memories (
   UNIQUE(agent_id,slot),
   UNIQUE(agent_id,source_run_id)
 );
+
+-- Personal views of the skill library, scoped to the current workspace and owner.
+CREATE TABLE IF NOT EXISTS hambaft_agents.skill_views (
+  id uuid PRIMARY KEY,
+  workspace_id uuid NOT NULL,
+  owner_id uuid NOT NULL,
+  name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 80),
+  config jsonb NOT NULL,
+  version integer NOT NULL DEFAULT 1,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS skill_view_name
+  ON hambaft_agents.skill_views(workspace_id,owner_id,lower(name));

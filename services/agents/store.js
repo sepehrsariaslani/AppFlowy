@@ -105,7 +105,10 @@ export class Store {
       return (await this.pool.query('INSERT INTO hambaft_agents.objects(id,workspace_id,owner_id,kind,data) VALUES($1,$2,$3,$4,$5) RETURNING id,version,data,created_at,updated_at', [randomUUID(),p.workspace,p.user,kind,data])).rows[0];
     }
     requireId(id);
-    const row = (await this.pool.query('UPDATE hambaft_agents.objects SET data=$1,version=version+1,updated_at=now() WHERE id=$2 AND workspace_id=$3 AND owner_id=$4 AND kind=$5 AND version=$6 RETURNING id,version,data,created_at,updated_at', [data,id,p.workspace,p.user,kind,version])).rows[0];
+    const row = (await this.pool.query(`UPDATE hambaft_agents.objects SET data=CASE
+    WHEN kind='skill' AND NOT ($1::jsonb ? 'category') AND data ? 'category'
+    THEN $1::jsonb || jsonb_build_object('category',data->'category') ELSE $1::jsonb END,
+    version=version+1,updated_at=now() WHERE id=$2 AND workspace_id=$3 AND owner_id=$4 AND kind=$5 AND version=$6 RETURNING id,version,data,created_at,updated_at`, [data,id,p.workspace,p.user,kind,version])).rows[0];
     if (!row) throw new Problem(409,'version_conflict');
     return row;
   }

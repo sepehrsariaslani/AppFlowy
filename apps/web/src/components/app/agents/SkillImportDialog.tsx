@@ -53,7 +53,7 @@ export function SkillImportDialog({ workspace, open, onOpenChange, onImported, i
         if (file.size > skillFileLimit) throw new SkillImportError('size');
         result = parseSkill(await file.text(), file.name.replace(/\.md$/i, ''));
       } else result = parseSkill(text, t('agentChatExperience.newSkillName'));
-      const skills = await agentApi<Named[]>(workspace, 'objects/skill', 'GET', undefined, abort.signal);
+      const skills = await agentApi<Named[]>(workspace, 'skill-library/lookup?name=' + encodeURIComponent(result.name), 'GET', undefined, abort.signal);
       const match = skills.filter(item => item.data.name.toLocaleLowerCase() === result.name.toLocaleLowerCase());
 
       if (current !== operation.current) return;
@@ -72,7 +72,7 @@ export function SkillImportDialog({ workspace, open, onOpenChange, onImported, i
     setBusy(true); setError('');
     try {
       // Recheck names after editing. Only the version explicitly reviewed may be updated.
-      const skills = await agentApi<Named[]>(workspace, 'objects/skill');
+      const skills = await agentApi<Named[]>(workspace, 'skill-library/lookup?name=' + encodeURIComponent(draft.name.trim()));
       const matches = skills.filter(item => item.data.name.toLocaleLowerCase() === draft.name.trim().toLocaleLowerCase());
 
       if (matches.length > 1 || (matches[0]?.id ?? '') !== (existing?.id ?? '') ||
@@ -81,7 +81,7 @@ export function SkillImportDialog({ workspace, open, onOpenChange, onImported, i
         setError('changed');
         return;
       }
-      const result = await saveItem<Named['data']>(workspace, 'skill', draft, existing);
+      const result = await saveItem<Named['data']>(workspace, 'skill', { ...draft, ...(existing?.data.category ? { category: existing.data.category } : {}) }, existing);
 
       onImported(result); onOpenChange(false);
     } catch { setError('save'); } finally { setBusy(false); }

@@ -60,7 +60,8 @@ export function validateObject(kind, data) {
       ...(data.workerBindings===undefined ? {} : {workerBindings:workerBindings(data.workerBindings,tools)}),
       memoryEnabled: data.memoryEnabled === true };
   }
-  if (kind === 'skill') return { name, description: textValue(data.description ?? '', 2000), instructions: textValue(data.instructions ?? '') };
+  if (kind === 'skill') return { name, description: textValue(data.description ?? '', 2000), instructions: textValue(data.instructions ?? ''),
+    ...(data.category === undefined ? {} : { category: textValue(data.category, 80) }) };
   if (kind === 'chat') return { name, agentId: uuid(data.agentId) ? data.agentId : null,
     workspaceAccess: data.workspaceAccess !== false, approvalMode,
     ...(uuid(data.pageBuilderId) ? {pageBuilderId:data.pageBuilderId} : {}) };

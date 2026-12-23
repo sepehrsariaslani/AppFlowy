@@ -17,6 +17,7 @@ jest.mock('../navigation', () => ({ useAgentNav: () => ({ workspace: 'workspace'
 jest.mock('../api', () => ({
   AgentError: class AgentError extends Error {},
   agentApi: (...args: unknown[]) => mockApi(...args),
+  loadSkillOptions: (workspace: string) => mockApi(workspace, 'objects/skill'),
   saveItem: jest.fn(), streamRun: jest.fn(), notifyAgentsChanged: jest.fn(),
 }));
 

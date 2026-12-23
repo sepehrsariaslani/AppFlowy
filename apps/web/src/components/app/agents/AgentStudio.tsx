@@ -18,13 +18,13 @@ import { BuilderNotificationPermission, useBuilderPresence } from '@/components/
 
 import { AgentStudioSurface } from './AgentStudioSurface';
 import { BuilderQuestions, type BuilderQuestion } from './BuilderQuestions';
-import { AgentError, agentApi, type Agent, type AgentData, type AttachmentInfo, type ChatAttachment, type Connection, type Item, type Named, type Run, type RunEvent, type Status, type Trigger, notifyAgentsChanged, saveItem, streamRun } from './api';
+import { AgentError, agentApi, type Agent, type AgentData, type AttachmentInfo, type ChatAttachment, type Connection, type Item, type Named, type Run, type RunEvent, type Status, type Trigger, loadSkillOptions, notifyAgentsChanged, saveItem, streamRun } from './api';
 import { readChatAttachment } from './attachments';
 import { ChatHistorySearch, ChatPins } from './ChatLibrary';
 import { ChatIdentity } from './ChatIdentity';
 import { ChatSkillControls } from './ChatSkillControls';
 import { SkillImportDialog } from './SkillImportDialog';
-import { serializeSkill } from './skill-import';
+import { SkillLibrary } from './SkillLibrary';
 import { ChatMoveFolder } from './ChatFolders';
 import { ChatReactions, type ReactToMessage } from './ChatReactions';
 import { ChatComposerSurface, ChatPanelHeader, ChatPanelMark, ChatSidePanel } from './ChatPanelShell';
@@ -59,7 +59,10 @@ function useLoad<T>(workspace: string, path: string, revision = 0) {
     if (previous.current !== key || !path) setValue(undefined);
     previous.current = key;
     setError(false);
-    if (path) agentApi<T>(workspace, path).then(v => { if (live) setValue(v); }).catch(() => { if (live) setError(true); });
+    if (path) {
+      const request = path === 'objects/skill' ? loadSkillOptions(workspace) as Promise<T> : agentApi<T>(workspace, path);
+      request.then(v => { if (live) setValue(v); }).catch(() => { if (live) setError(true); });
+    }
     return () => { live = false; };
   }, [workspace, path, revision]);
   return { value, error };
@@ -266,7 +269,7 @@ function ScopedAgentStudio({ userId }: { userId: string }) {
   const refresh = useCallback(() => setRevision(x => x + 1), []);
 
   return <section className={area === 'chats' ? 'flex min-h-0 w-full flex-1 flex-col' : area === 'agents'
-    ? 'mx-auto w-full max-w-[1600px] px-4 py-6 md:px-6' : 'mx-auto w-full max-w-4xl px-4 py-8 md:px-10'}>
+    ? 'mx-auto w-full max-w-[1600px] px-4 py-6 md:px-6' : area === 'skills' ? 'mx-auto w-full max-w-[1600px] px-4 py-6 md:px-6' : 'mx-auto w-full max-w-4xl px-4 py-8 md:px-10'}>
     {area !== 'chats' && <div className='mb-6 flex flex-wrap items-center justify-between gap-2'>
       <h1 className='text-2xl font-semibold text-text-primary'>{t('agentStudio.' + (area || 'agents'))}</h1>
       <div className='flex flex-wrap gap-1'>
@@ -281,7 +284,7 @@ function ScopedAgentStudio({ userId }: { userId: string }) {
           <AgentEditor workspace={workspace} id={item.slice(9)} /></>
         : <AgentStudioSurface workspace={workspace} item={item} />)}
       {area === 'chats' && <ChatPanel workspace={workspace} userId={userId} id={item && item !== 'new' ? item : undefined} />}
-      {area === 'skills' && <NamedEditor workspace={workspace} kind='skill' revision={revision} refresh={refresh} />}
+      {area === 'skills' && <SkillLibrary workspace={workspace} onChanged={refresh} />}
       {area === 'triggers' && <TriggerEditor workspace={workspace} revision={revision} refresh={refresh} />}
       {area === 'connections' && <Connections workspace={workspace} revision={revision} refresh={refresh} />}
     </div>
@@ -1766,59 +1769,6 @@ function RunView({ workspace, run, onChange, onAnswer, onFeedback, onShare, onFo
     {events.filter(e => e.type === 'error').map((e,i) => <p role='alert' key={i} className='text-sm text-text-error'>{t('agentWorkspace.errors.' + e.code,{defaultValue:t('agentStudio.error.' + e.code,{defaultValue:t('agentStudio.unavailable')})})}</p>)}
     {error && <><ErrorMessage /><Button variant='outline' onClick={() => setRevision(x => x+1)}>{t('agentStudio.retry')}</Button></>}
   </article>;
-}
-
-function NamedEditor({ workspace, kind, revision, refresh }: { workspace: string; kind: 'skill'; revision: number; refresh: () => void }) {
-  const { t } = useTranslation();
-  const { value, error } = useLoad<Named[]>(workspace,'objects/' + kind,revision);
-  const [selected,setSelected] = useState<Named>();
-  const [name,setName] = useState('');
-  const [instructions,setInstructions] = useState('');
-  const [description,setDescription] = useState('');
-  const [importOpen,setImportOpen] = useState(false);
-  const [failed,setFailed] = useState(false);
-  const canDiscard = () => {
-    const changed = name !== (selected?.data.name ?? '') || description !== (selected?.data.description ?? '') ||
-      instructions !== (selected?.data.instructions ?? '');
-
-    return !changed || window.confirm(t('agentChatExperience.discardDraft'));
-  };
-  const reset = () => { setSelected(undefined); setName(''); setInstructions(''); setDescription(''); setFailed(false); };
-
-  const save = async () => {
-    try { await saveItem(workspace,kind,{name,description,instructions},selected); reset(); refresh(); } catch { setFailed(true); }
-  };
-
-  const remove = async () => {
-    if (!selected || !window.confirm(t('agentStudio.confirmDelete'))) return;
-    try { await agentApi(workspace,'objects/skill/' + selected.id,'DELETE'); notifyAgentsChanged(workspace); reset(); refresh(); } catch { setFailed(true); }
-  };
-
-  return <div className='flex flex-col gap-3'>
-    <div className='flex flex-wrap gap-2'>{value?.map(x => <Button key={x.id} variant={selected?.id === x.id ? 'outline' : 'ghost'}
-      onClick={() => { if (!canDiscard()) return; setSelected(x); setName(x.data.name); setDescription(x.data.description ?? ''); setInstructions(x.data.instructions ?? ''); }}>{x.data.name}</Button>)}
-      <Button variant='outline' onClick={() => { if (canDiscard()) reset(); }}>{t('agentStudio.newSkill')}</Button>
-      <Button variant='outline' onClick={() => { if (canDiscard()) setImportOpen(true); }}>{t('agentChatExperience.importTitle')}</Button>
-    </div>
-    <Field label={t('agentStudio.name')}><Input size='md' maxLength={160} value={name} onChange={e => setName(e.target.value)} /></Field>
-    <Field label={t('agentStudio.description')}><Input size='md' maxLength={2000} value={description} onChange={e => setDescription(e.target.value)} /></Field>
-    <Field label={t('agentStudio.instructions')}><textarea className={fieldClass} rows={6} maxLength={20000} value={instructions} onChange={e => setInstructions(e.target.value)} /></Field>
-    <SkillImportDialog workspace={workspace} open={importOpen} onOpenChange={setImportOpen} onImported={skill => {
-      setSelected(skill); setName(skill.data.name); setDescription(skill.data.description ?? '');
-      setInstructions(skill.data.instructions ?? ''); setFailed(false); refresh();
-    }} />
-    <div className='flex flex-wrap gap-2'><Button disabled={!name.trim() || !instructions.trim()} onClick={() => void save()}>{t('agentStudio.save')}</Button>
-      <Button variant='outline' disabled={!name.trim() || !instructions.trim()} onClick={() => {
-        const blob = new Blob([serializeSkill({ name, description, instructions })], { type: 'text/markdown;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-
-        link.href = url; link.download = name.trim().replace(/[^\p{L}\p{N}_-]+/gu, '-') + '-SKILL.md';
-        link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-      }}>{t('agentChatExperience.exportSkill')}</Button>
-      {selected && <Button variant='destructive-outline' onClick={() => void remove()}>{t('agentStudio.delete')}</Button>}</div>
-    {(error || failed) && <ErrorMessage />}
-  </div>;
 }
 
 function CodexChatgptLogin({ workspace, onConnected }: { workspace: string; onConnected: () => void }) {

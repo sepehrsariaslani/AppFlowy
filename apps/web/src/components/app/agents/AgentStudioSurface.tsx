@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useAppOutline } from '@/components/app/app.hooks';
 
-import { agentApi, notifyAgentsChanged, saveItem, type Agent, type AgentData, type Status } from './api';
+import { agentApi, loadSkillOptions, notifyAgentsChanged, saveItem, type Agent, type AgentData, type Status } from './api';
 import { useAgentTranslation } from './i18n';
 import { useAgentNav } from './navigation';
 
@@ -49,7 +49,7 @@ export function AgentStudioSurface({ workspace, item }: { workspace: string; ite
       const studio = (path: string, method='GET', value?: unknown) => call('studio/' + path,method,value);
       switch (operation) {
         case 'agentList': return call('objects/agent');
-        case 'skills': return call('objects/skill');
+        case 'skills': return loadSkillOptions(workspace);
         case 'models': return call('models');
         case 'sourceList': return latest.current.sources;
         case 'databaseCatalog':

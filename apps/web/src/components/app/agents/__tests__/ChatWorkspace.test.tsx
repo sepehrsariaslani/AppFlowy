@@ -22,6 +22,7 @@ jest.mock('../navigation', () => ({
 jest.mock('../api', () => ({
   AgentError: class AgentError extends Error {},
   agentApi: (...args: unknown[]) => mockApi(...args),
+  loadSkillOptions: (workspace: string) => mockApi(workspace, 'objects/skill'),
   saveItem: (...args: unknown[]) => mockSave(...args),
   streamRun: (...args: unknown[]) => mockStream(...args),
   notifyAgentsChanged: jest.fn(),
@@ -121,24 +122,26 @@ beforeEach(() => {
   mockStream.mockResolvedValue(undefined);
 });
 
-it('shows persisted agent runs with their real status and opens the owning chat', async () => {
+it('loads persisted runs through the isolated agent studio bridge', async () => {
   mockArea = 'agents';
+  const runs = [{ id:'run-1', chat_id:'chat-1', agent_id:'agent-1', status:'approval', prompt:'بررسی قراردادها' }];
+
   mockApi.mockImplementation((_workspace: string, path: string) => {
-    if (path === 'status') return Promise.resolve(status);
-    if (path === 'objects/agent') return Promise.resolve([{ id:'agent-1', data:{ name:'پژوهشگر', description:'', skills:[], tools:[], connections:[], sources:[], maxSteps:8, memoryEnabled:false } }]);
-    if (path === 'runs') return Promise.resolve([{ id:'run-1', chat_id:'chat-1', agent_id:'agent-1', status:'approval', prompt:'بررسی قراردادها', created_at:'2026-12-16T08:30:00Z' }]);
-    if (path === 'objects/skill' || path === 'usage' || path === 'objects/settings') return Promise.resolve([]);
+    if (path === 'studio/runs') return Promise.resolve(runs);
     return Promise.resolve({});
   });
+  const { getByTitle } = render(<AgentStudio />);
+  const frame = getByTitle('agentStudio.agents') as HTMLIFrameElement;
+  const post = jest.spyOn(frame.contentWindow!, 'postMessage');
 
-  render(<AgentStudio />);
-
-  expect(await screen.findByText('بررسی قراردادها')).toBeTruthy();
-  const runButton = screen.getByRole('button', { name:/بررسی قراردادها/ });
-
-  expect(runButton.textContent).toContain('approval');
-  fireEvent.click(runButton);
-  expect(mockGo).toHaveBeenCalledWith('chats', 'chat-1');
+  expect(frame.getAttribute('src')).toBe('/agent-studio/index.html');
+  fireEvent(window, new MessageEvent('message', {
+    origin: window.location.origin, source: frame.contentWindow,
+    data: { type:'agent-studio-request', id:'11111111-1111-4111-8111-111111111111', operation:'runList' },
+  }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith({
+    type:'agent-studio-response', id:'11111111-1111-4111-8111-111111111111', result:runs,
+  }, window.location.origin));
 });
 
 it('removes the usage tab and saves a personal default model without resetting workspace limits', async () => {
@@ -393,7 +396,7 @@ it('keeps the chosen model after the first message creates and opens a chat', as
 
 it('gives a new agent workspace scope and selects the available built-in tools', async () => {
   mockArea='agents';
-  mockItem='new';
+  mockItem='advanced:new';
   const toolNames=['list_chats','read_chat','create_database','create_database_field','create_database_row','update_database_row'];
 
   mockApi.mockImplementation((_workspace: string, path: string) => {
@@ -405,15 +408,19 @@ it('gives a new agent workspace scope and selects the available built-in tools',
 
   const workspaceAccess=await screen.findByRole('checkbox',{name:'agentStudio.workspaceAccess'});
 
+  expect((workspaceAccess as HTMLInputElement).checked).toBe(true);
+  const allTools = await screen.findByRole('checkbox', { name:'agentWorkspace.allTools' });
+
+  expect((allTools as HTMLInputElement).checked).toBe(true);
+  fireEvent.click(allTools);
   await waitFor(() => {
-    expect((workspaceAccess as HTMLInputElement).checked).toBe(true);
-    expect(toolNames.filter(name => !(screen.getByLabelText('agentStudio.tool.'+name) as HTMLInputElement).checked)).toEqual([]);
+    expect(toolNames.filter(name => !(screen.getByLabelText('agentWorkspace.tools.'+name) as HTMLInputElement).checked)).toEqual([]);
   },{timeout:15000});
 });
 
 it('preserves the access scope and selected tools of an existing agent', async () => {
   mockArea='agents';
-  mockItem='agent-1';
+  mockItem='advanced:agent-1';
   const toolNames=['list_chats','read_chat','search_pages'];
   const existing={id:'agent-1',data:{name:'Existing agent',description:'',instructions:'Review pages',model:'',skills:[],
     connections:[],tools:['read_chat'],sources:[],workspaceAccess:true,autoSkills:false,memory:'',memoryEnabled:false,maxSteps:8}};
@@ -429,9 +436,9 @@ it('preserves the access scope and selected tools of an existing agent', async (
 
   await screen.findByRole('checkbox',{name:'agentStudio.workspaceAccess'});
   await waitFor(()=>expect(screen.queryByRole('spinbutton',{name:'agentStudio.maxSteps'})).toBeNull());
-  expect((screen.getByRole('checkbox',{name:'agentStudio.tool.read_chat'})).checked).toBe(true);
-  expect((screen.getByRole('checkbox',{name:'agentStudio.tool.list_chats'})).checked).toBe(false);
-  expect((screen.getByRole('checkbox',{name:'agentStudio.tool.search_pages'})).checked).toBe(false);
+  expect((screen.getByRole('checkbox',{name:'agentWorkspace.tools.read_chat'})).checked).toBe(true);
+  expect((screen.getByRole('checkbox',{name:'agentWorkspace.tools.list_chats'})).checked).toBe(false);
+  expect((screen.getByRole('checkbox',{name:'agentWorkspace.tools.search_pages'})).checked).toBe(false);
   const modelPicker = await waitForModelSelector('agentStudio.selectModel');
 
   fireEvent.click(modelPicker.shadowRoot!.querySelector('.pill') as HTMLButtonElement);
@@ -762,7 +769,7 @@ it('sends through the connected ChatGPT chat service without changing the app ro
 });
 
 it('requires explicit worker tool selection and database scope before saving an agent',async()=>{
-  mockArea='agents'; mockItem='new';
+  mockArea='agents'; mockItem='advanced:new';
   const name='worker_11111111111141118111111111111111';
   const database='22222222-2222-4222-8222-222222222222';
   mockApi.mockImplementation((_workspace:string,path:string)=>{
