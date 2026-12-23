@@ -8766,3 +8766,11 @@ doc/{notion-execution-plan.fa.md,notion-feature-parity-roadmap.fa.md}
 فایل‌های وب `apps/web/src/components/app/Main.tsx`، `apps/web/src/components/app/library/LibraryPage.tsx`، `LibraryTableActions.tsx`، آزمون‌های `LibraryPage.test.tsx` و `LibraryTableActions.test.tsx` در پوشهٔ کتابخانه و ترجمه‌های `apps/web/src/@types/translations/{fa,en}.json` تغییر کردند. سرویس در `services/agents/native-database-library.js` و آزمون آن، مسیر احراز هویت‌شده در `services/agents/server.js`، مهاجرت افزایشی در `services/agents/schema.sql` و بسته‌بندی در `services/agents/Dockerfile` افزوده شدند.
 
 ۲۱ آزمون کتابخانه در ۶ مجموعه، ۵ آزمون سرویس، بررسی نوع سه فایل وب و بررسی ESLint پنج فایل وب موفق بودند. آزمون سرویس با داده‌های شبیه‌سازی‌شده انجام شد. پذیرش ویرایش و ساخت جدول با حساب واقعی هنوز انجام نشده است. اقدام بعدی انتشار وب و Agent با مهاجرت افزایشی و بررسی سلامت عمومی است.
+
+## انتشار جدول بومی کتابخانه — ۲۰۲۶-۱۲-۲۴
+
+نسخهٔ `9ba3bea6a6b55c0326bb25fdb60b656bb73e9541` با وب `/srv/hambaft/web-main-9ba3bea6a-compact` و تصویر `hambaft/agents:main-9ba3bea6a6b5` روی `app.hambaft.ir` منتشر شد. نسخهٔ پیشین وب `/srv/hambaft/web-main-6ac7cd7d6-compact` و تصویر `hambaft/agents:skill-fix-a55b2d326` برای بازگشت حفظ شدند.
+
+پشتیبان داده و تنظیمات Agent در `/root/.local/state/hambaft/library-native-release-9ba3bea6a6b5-a0WJ7S7e` و تنظیمات انتشار وب در `/root/.local/state/hambaft/library-native-release-9ba3bea6a-ODps3Env` نگهداری می‌شوند. فهرست پشتیبان PostgreSQL بررسی شد. مهاجرت افزایشی ابتدا با بازگردانی تراکنش آزمایش شد و سپس دو جدول و مجوزهای نقش Agent اعمال شدند.
+
+ساخت وب و تصویر سرویس، ورود عمومی در Chromium، سلامت Agent و Cloud، دریافت فایل‌های عمومی وب و استودیو و تطبیق فایل جاوااسکریپت کتابخانه با انتشار موفق بودند. درخواست بدون نشست به مسیر کتابخانه با پاسخ ۴۰۱ رد شد. پیش‌نمایش زندهٔ Vite روی پورت ۸۰۰۳ پاسخ ۲۰۰ داد. ویرایش و ساخت جدول با حساب واقعی هنوز آزموده نشده است. اقدام بعدی بررسی ساخت جدول کتابخانه، ویرایش ستون و ردیف و افزودن جدول در حساب واقعی است.
