@@ -35,6 +35,8 @@ const creationLabels = [
   'conflict','loadError','denied','actionError','ownerAlways',
 ] as const;
 const pageActionLabels = {
+  databasePageTitle:'databasePages',databasePageRead:'databasePageRead',databasePageWrite:'databasePageWrite',
+  databasePageReadNotice:'databasePageReadNotice',databasePageWriteNotice:'databasePageWriteNotice',
   pageActionTitle:'title',pageActionInsert:'insert',pageActionArchive:'archive',
   pageActionInsertNotice:'insertNotice',pageActionArchiveNotice:'archiveNotice',
   pageActionMetadata:'metadata',pageActionMetadataNotice:'metadataNotice',

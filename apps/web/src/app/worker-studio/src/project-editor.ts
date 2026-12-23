@@ -12,6 +12,7 @@ export type ProjectCapability = {
   entry: string;
   placements?: string[];
   databases?: Record<string,string>;
+  databasePages?: Record<string,'read'|'write'>;
   managedDatabases?: Record<string,ManagedDatabase>;
   pages?: Record<string,string>;
   pageActions?: Record<string,PageAction[]>;
@@ -102,6 +103,9 @@ export function projectManifest(source:string): ProjectManifest | undefined {
           cap.users.email!==undefined && typeof cap.users.email!=='boolean') ||
         ['databases','pages'].some(k => cap[k] !== undefined && !stringMap(cap[k])) ||
         cap.pageActions !== undefined && !pageActionStructure(cap.pageActions,cap.pages) ||
+        cap.databasePages !== undefined && (!record(cap.databasePages) || Object.entries(cap.databasePages).some(([key,level])=>
+          !['read','write'].includes(String(level)) || !['read','write'].includes(String((cap.databases as Record<string,unknown> | undefined)?.[key])) ||
+          level==='write' && (cap.databases as Record<string,unknown> | undefined)?.[key]!=='write')) ||
         cap.rowAccess !== undefined && typeof cap.rowAccess !== 'string' ||
         cap.allowReplace !== undefined && typeof cap.allowReplace !== 'boolean' ||
         cap.tool !== undefined && (!record(cap.tool) || typeof cap.tool.title !== 'string' ||

@@ -22,6 +22,7 @@ import { makeWorkerPolicy } from './worker-policy.js';
 import { makeWorkerProjects } from './worker-projects.js';
 import { makeWorkerPageActions } from './worker-page-actions.js';
 import { makeWorkerPageReferences } from './worker-page-references.js';
+import { makeWorkerDatabasePages } from './worker-database-pages.js';
 import { pageSnapshot } from './worker-page-metadata.js';
 import { makeComponentDrafts } from './worker-component-drafts.js';
 import { makeWorkerPublishCredentials } from './worker-publish-credentials.js';
@@ -43,7 +44,7 @@ const denied = () => { throw new Problem(403,'worker_denied'); };
 const missing = () => { throw new Problem(404,'worker_missing'); };
 const conflict = () => { throw new Problem(409,'worker_conflict'); };
 const previewMethods = new Set([
-  'database.schema','database.query','database.get','page.get','page.content','row.get','navigation.open','user.get','user.list','user.avatar',
+  'database.schema','database.query','database.get','database.pageContent','page.get','page.content','row.get','navigation.open','user.get','user.list','user.avatar',
 ]);
 function packageValue(value) { try { return validatePackage(value); } catch { return invalid(); } }
 function bindingsValue(manifest,value) { try { return validateBindings(manifest,value); } catch { return invalid(); } }
@@ -86,6 +87,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
   const access = p => p.placementOnly ? auth.token(p) : auth.workspace(p);
   const pageReferences=makeWorkerPageReferences({access,cloud:auth.cloud,target});
   const pageActions=makeWorkerPageActions({pool,access,cloud:auth.cloud,target,budgets,references:pageReferences});
+  const databasePages=makeWorkerDatabasePages({auth,access,target,budgets});
   async function secretValues(p,def) {
     if (!def.manifest.secrets.length) return [];
     return Object.values(await secretStore.read(p,def));
@@ -226,6 +228,8 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
     for (const [name,id] of Object.entries(configuration.pages))
       await target(p,'page',id,checkWrite && manifest.pages[name] === 'write');
     const token = await access(p);
+    for (const [name,level] of Object.entries(manifest.databasePages ?? {}))
+      await databaseAccess(auth.cloud,token,'/api/workspace/' + p.workspace,bindings[name],checkWrite && level==='write');
     for (const [name,mapping] of Object.entries(configuration.properties)) {
       await databaseAccess(auth.cloud,token,'/api/workspace/' + p.workspace,bindings[name]);
       const fields = await auth.cloud('/api/workspace/' + p.workspace + '/database/' + bindings[name] + '/fields',token);
@@ -390,6 +394,8 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
     }
     if (placementContext && ['user.get','user.list'].includes(method))
       return workerUsers(p,auth.workspace,auth.cloud,manifest,method,args);
+    if (placementContext && ['database.pageContent','database.pageAppend','database.pageUpdateBlock'].includes(method))
+      return safeJson(await databasePages(p,manifest,bindings,method,args),1024*1024);
     if (method.startsWith('database.')) {
       const name = keyValue(args.binding), db = bindings[name], level = manifest.databases[name];
       if (!db || !level || !['database.schema','database.query','database.get','database.create','database.update'].includes(method)) denied();
@@ -1234,7 +1240,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       for (const db of Object.values(row.bindings)) await databaseAccess(auth.cloud,token,'/api/workspace/' + p.workspace,db);
       await authorizeConfiguration(p,def.manifest,row.bindings,configuration,false);
       return { approved:await granted(p,id,scope), name:def.manifest.name, databases:def.manifest.databases, bindings:row.bindings,
-        pages:def.manifest.pages ?? {}, pageActions:def.manifest.pageActions ?? {}, configuration, placement, rowAccess:def.manifest.rowAccess ?? 'read',
+        pages:def.manifest.pages ?? {}, pageActions:def.manifest.pageActions ?? {}, databasePages:def.manifest.databasePages ?? {}, configuration, placement, rowAccess:def.manifest.rowAccess ?? 'read',
         users:def.manifest.users, navigationOrigins:def.manifest.navigationOrigins ?? [],
         targetId:row.target_id, followLatest:row.follow_latest === true, version:def.version, latestVersion, updateAvailable };
     }
@@ -1261,10 +1267,10 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
     if (resource === 'instances' && id && action === 'call' && method === 'POST') {
       const { row,def,placement,configuration,scope } = await instance(p,id);
       await requireGrant(p,id,scope);
-      if (!['database.schema','database.query','database.get','database.create','database.update','page.get','page.content','page.rename','page.updateBlock',
+      if (!['database.schema','database.query','database.get','database.create','database.update','database.pageContent','database.pageAppend','database.pageUpdateBlock','page.get','page.content','page.rename','page.updateBlock',
         'page.create','page.metadata','page.archivePreview','page.archive','page.restorePreview','page.restore',
         'row.get','row.update','navigation.open','user.get','user.list','user.avatar'].includes(input.method)) denied();
-      if (['database.create','database.update','row.update','page.rename','page.updateBlock','page.create','page.metadata','page.archivePreview',
+      if (['database.create','database.update','database.pageAppend','database.pageUpdateBlock','row.update','page.rename','page.updateBlock','page.create','page.metadata','page.archivePreview',
         'page.archive','page.restorePreview','page.restore'].includes(input.method)) await target(p,row.target_type,row.target_id,true);
       return rpc(p,def,row.bindings,input.method,input.args,undefined,{
         configuration,placement,targetId:row.target_id,rowId:input.rowId,confirmed:input.confirmed===true,

@@ -32,6 +32,7 @@ COPY services/agents/workspace-capabilities.js services/agents/page-context.js .
 COPY services/agents/worker-page-actions.js ./
 COPY services/agents/worker-page-references.js ./
 COPY services/agents/worker-page-metadata.js ./
+COPY services/agents/worker-database-pages.js ./
 COPY services/agents/worker-component-drafts.js ./
 COPY services/agents/worker-view-data.js ./
 COPY services/workers/sdk/tool-schema.js services/workers/sdk/oauth-config.js services/workers/sdk/managed-schema.js services/workers/sdk/sync-metadata.js /app/services/workers/sdk/

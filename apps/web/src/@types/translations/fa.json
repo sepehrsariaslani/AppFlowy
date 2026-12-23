@@ -125,6 +125,11 @@
     "submit": "ارسال پاسخ‌ها"
   },
   "workerPageActions": {
+    "databasePages": "سندهای ردیف پایگاه",
+    "databasePageRead": "خواندن سندهای ردیف",
+    "databasePageWrite": "ویرایش سندهای ردیف",
+    "databasePageReadNotice": "این ورکر بتواند سند ردیف‌های این پایگاه را با مجوز بیننده بخواند؟",
+    "databasePageWriteNotice": "این ورکر بتواند سند ردیف‌های این پایگاه را با مجوز نوشتن بیننده ویرایش کند؟",
     "title": "عملیات صفحه",
     "insert": "ساخت صفحه‌های فرزند",
     "archive": "بایگانی و بازیابی صفحه",

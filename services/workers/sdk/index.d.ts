@@ -43,12 +43,20 @@ export interface KeyedDatabase {
   subscribe(options: Query, listener: (result: { rows: DatabaseRow[]; has_more: boolean; total: number }) => void,
     onError?: (error: Error) => void): () => void;
 }
+export interface DatabasePage {
+  get(): Promise<unknown>;
+  content(): Promise<PageContent>;
+  subscribeContent(listener:(content:PageContent)=>void,onError?:(error:Error)=>void):()=>void;
+  appendText(text:string,revision:string,requestId:string): Promise<{document_id:string;revision:string}>;
+  updateBlock(blockId:string,text:string,revision:string): Promise<{document_id:string;revision:string}>;
+}
 export const databases: {
   schema(binding: string): Promise<{ id: string; fields: { id: string; name: string; field_type: string }[]; properties: Record<string,string> }>;
   byKey(binding: string): Promise<KeyedDatabase>;
   subscribe(binding: string, options: Query, listener: (result: { rows: unknown[]; has_more: boolean; total: number }) => void, onError?: (error: Error) => void): () => void;
   query(binding: string, options?: Query): Promise<{ rows: unknown[]; has_more: boolean; total: number; next_cursor: string | null }>;
   get(binding: string, rowId: string): Promise<DatabaseRow>;
+  page(binding:string,rowId:string): DatabasePage;
   create(binding: string, cells: Cells): Promise<{ row_id: string }>;
   update(binding: string, rowId: string, cells: Cells, revision: string): Promise<unknown>;
 };

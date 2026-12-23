@@ -125,6 +125,11 @@
     "submit": "Submit answers"
   },
   "workerPageActions": {
+    "databasePages": "Database row documents",
+    "databasePageRead": "Read row documents",
+    "databasePageWrite": "Edit row documents",
+    "databasePageReadNotice": "Allow this worker to read documents for rows in this database with the viewer's permissions?",
+    "databasePageWriteNotice": "Allow this worker to edit documents for rows in this database with the viewer's write permissions?",
     "title": "Page actions",
     "insert": "Create child pages",
     "archive": "Archive and restore pages",

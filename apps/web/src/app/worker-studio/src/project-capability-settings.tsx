@@ -144,6 +144,12 @@ export function ProjectCapabilitySettings({ value, onChange, l, platform, projec
         if ((removed || removeSync) && !window.confirm(l('removeBindingNotice'))) return;
         for (const key of Object.keys(properties)) if (!Object.hasOwn(databases,key)) delete properties[key];
         const next={...value,databases,...(browser ? {properties} : {managedDatabases})};
+        const databasePages={...value.databasePages};
+        for (const [key,level] of Object.entries(databasePages)) {
+          if (!Object.hasOwn(databases,key)) delete databasePages[key];
+          else if (level==='write' && databases[key]!=='write') databasePages[key]='read';
+        }
+        if (browser) next.databasePages=databasePages;
         if (removeSync) { delete next.sync; next.allowReplace=false; }
         onChange(next);
       }} />
@@ -152,6 +158,24 @@ export function ProjectCapabilitySettings({ value, onChange, l, platform, projec
       <ManagedSettings value={value} onChange={onChange} l={l} />
     </Collapsible>}
     {browser ? <>
+      <Collapsible value='databasePages' trigger={l('databasePageTitle')}>
+        <VStack gap={2}>
+          {Object.entries(value.databases ?? {}).map(([binding,access])=><VStack key={binding} gap={1}>
+            <Text><bdi dir='auto'>{binding}</bdi></Text>
+            <CheckboxInput label={l('databasePageRead')} value={Boolean(value.databasePages?.[binding])} onChange={enabled=>{
+              if (enabled && !window.confirm(l('databasePageReadNotice'))) return;
+              const databasePages={...value.databasePages};
+              if (enabled) databasePages[binding]='read'; else delete databasePages[binding];
+              onChange({...value,databasePages});
+            }} />
+            {access==='write' && Boolean(value.databasePages?.[binding]) &&
+              <CheckboxInput label={l('databasePageWrite')} value={value.databasePages?.[binding]==='write'} onChange={enabled=>{
+                if (enabled && !window.confirm(l('databasePageWriteNotice'))) return;
+                onChange({...value,databasePages:{...value.databasePages,[binding]:enabled ? 'write' : 'read'}});
+              }} />}
+          </VStack>)}
+        </VStack>
+      </Collapsible>
       <Bindings title={l('pageBindings')} value={value.pages} l={l} onChange={pages => {
         const pageActions:Record<string,PageAction[]>={};
         for (const [key,actions] of Object.entries(value.pageActions ?? {})) {

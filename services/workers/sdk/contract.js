@@ -34,7 +34,7 @@ export function validatePackage(input) {
   if (bytes > 512 * 1024) fail();
   const databases = m.databases ?? {}, secrets = m.secrets ?? [], origins = m.origins ?? [], oauth = m.oauth ?? [];
   const pacers = m.pacers ?? {};
-  const pages = m.pages ?? {}, properties = m.properties ?? {}, pageActions=m.pageActions ?? {};
+  const pages = m.pages ?? {}, properties = m.properties ?? {}, pageActions=m.pageActions ?? {}, databasePages=m.databasePages ?? {};
   const browser = Object.hasOwn(defaultPlacement,m.kind);
   const navigationOrigins=m.navigationOrigins ?? [], users=m.users;
   if (!Array.isArray(navigationOrigins) || navigationOrigins.length>20 || navigationOrigins.some(o=>!httpsOrigin(o)) ||
@@ -42,6 +42,9 @@ export function validatePackage(input) {
       users!==undefined && (!record(users) || Object.keys(users).some(k=>!['scope','email'].includes(k)) ||
         !['viewer','workspace'].includes(users.scope) || users.email!==undefined && typeof users.email!=='boolean')) fail();
   if (!record(pages) || Object.keys(pages).length > 20 ||
+      !record(databasePages) || Object.keys(databasePages).length>20 ||
+      Object.entries(databasePages).some(([key,level])=>!['read','write'].includes(level) ||
+        !['read','write'].includes(databases[key]) || level==='write' && databases[key]!=='write') ||
       Object.entries(pages).some(([key,access]) => !isName(key) || !['read','write'].includes(access)) ||
       !record(pageActions) || Object.keys(pageActions).length>20 ||
       Object.entries(pageActions).some(([key,actions])=>!['read','write'].includes(pages[key]) || !Array.isArray(actions) ||
@@ -59,7 +62,7 @@ export function validatePackage(input) {
       m.placements.some(p => !PLACEMENTS.includes(p)) || new Set(m.placements).size !== m.placements.length)) fail();
   if (m.rowAccess !== undefined && (!browser || !['read','write'].includes(m.rowAccess) ||
       !(m.placements ?? []).includes('row'))) fail();
-  if (!browser && (Object.keys(pages).length || Object.keys(properties).length || Object.keys(pageActions).length)) fail();
+  if (!browser && (Object.keys(pages).length || Object.keys(properties).length || Object.keys(pageActions).length || Object.keys(databasePages).length)) fail();
   if (!record(databases) || Object.keys(databases).length > 20 ||
       Object.entries(databases).some(([key, value]) => !isName(key) || !['read','write'].includes(value)) ||
       !Array.isArray(secrets) || secrets.length > 20 || secrets.some(s => !isName(s)) ||
@@ -107,6 +110,7 @@ export function validatePackage(input) {
     ...(managedDatabases && Object.keys(managedDatabases).length ? {managedDatabases} : {}),
     ...(browser ? { placements:m.placements ?? [defaultPlacement[m.kind]],
       ...((m.placements ?? []).includes('row') ? { rowAccess:m.rowAccess ?? 'read' } : {}), pages, properties,
+      ...(Object.keys(databasePages).length ? {databasePages:{...databasePages}} : {}),
       ...(Object.keys(pageActions).length ? {pageActions:Object.fromEntries(Object.entries(pageActions)
         .map(([key,actions])=>[key,['insert','archive','metadata','descendants','editDescendants'].filter(a=>actions.includes(a))]))} : {}),
       ...(navigationOrigins.length ? {navigationOrigins:[...navigationOrigins]} : {}),

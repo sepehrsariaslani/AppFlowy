@@ -31,6 +31,15 @@ export const databases = {
   schema: binding => call('database.schema', { binding }),
   query: (binding, options = {}) => call('database.query', { ...options, binding }),
   get: (binding, rowId) => call('database.get', { binding, rowId }),
+  page(binding,rowId) {
+    const ref={binding,rowId};
+    const content=()=>call('database.pageContent',ref);
+    return {get:()=>databases.get(binding,rowId),content,
+      subscribeContent:(listener,onError)=>subscribeSnapshot(content,listener,onError),
+      appendText:(text,revision,requestId)=>writeDatabase('database.pageAppend',binding,{rowId,text,revision,requestId}),
+      updateBlock:(blockId,text,revision)=>writeDatabase('database.pageUpdateBlock',binding,{rowId,blockId,text,revision}),
+    };
+  },
   create: (binding, cells) => writeDatabase('database.create',binding,{cells}),
   update: (binding, rowId, cells, revision) => writeDatabase('database.update',binding,{rowId,cells,revision}),
 };
