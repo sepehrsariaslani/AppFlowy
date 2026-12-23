@@ -82,8 +82,8 @@ function fixture() {
       }
       if (name==='set_view_field_visibility') return {};
       if (name==='get_database_row') return {row_revision:'b'.repeat(64),
-        cells:Object.fromEntries(fields.filter(f=>Object.hasOwn(records.get(args.row_id),f.id))
-          .map(f=>[f.name,records.get(args.row_id)[f.id]]))};
+        cells:Object.fromEntries(fields.filter(f=>Object.hasOwn(records.get(args.row_id),f.id) || f.field_type==='DateTime')
+          .map(f=>[f.name,records.get(args.row_id)[f.id] ?? {start:null,end:null,timezone:'UTC'}]))};
       if (name==='update_database_row') {
         assert.equal(args.expected_revision,'b'.repeat(64));
         Object.assign(records.get(args.row_id),args.cells); return {};
@@ -186,6 +186,19 @@ test('upgrades an existing grid without overwriting user columns or edits',async
   assert.equal(cells[owner.id],'ویرایش کاربر');
   assert.equal(cells[status.id],'وضعیت کاربر');
   assert.equal(cells[f.fields.find(field=>field.name==='توضیحات').id],'توضیح');
+  assert.equal(cells[f.fields.find(field=>field.name==='آخرین ویرایش').id],'2026-12-20T12:00:00.000Z');
+});
+
+test('preserves a user-entered date when backfilling an existing grid',async()=>{
+  const f=fixture();
+  await f.library.open(f.p,{create:true});
+  f.legacy();
+  await f.library.open(f.p,{syncIndex:false});
+  const date=f.fields.find(field=>field.name==='آخرین ویرایش');
+  const cells=[...f.records.values()][0];
+  cells[date.id]={start:'2025-01-01T00:00:00Z',end:null};
+  await f.library.open(f.p);
+  assert.deepEqual(cells[date.id],{start:'2025-01-01T00:00:00Z',end:null});
 });
 
 test('recovers a created column after a lost response without duplicating it',async()=>{

@@ -314,7 +314,11 @@ export function makeNativeDatabaseLibrary({pool,auth,origin,dependencies={}}) {
           const values=detailCells(b,source);
           const cells=Object.fromEntries(Object.entries(values).filter(([id])=>{
             const name=names.get(id);
-            return name && (current.cells?.[name] == null || current.cells[name]==='');
+            const value=current.cells[name];
+            // Cloud returns an empty date as an object with null endpoints.
+            const emptyDate=id===b.state.detailFields?.lastEdited && value && typeof value==='object' &&
+              value.start===null && value.end==null;
+            return name && (value == null || value==='' || emptyDate);
           }));
           if (Object.keys(cells).length) {
             if (!/^[a-f0-9]{64}$/.test(current.row_revision ?? '')) fail('database_library_pending');
