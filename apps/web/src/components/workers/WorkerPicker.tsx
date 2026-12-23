@@ -154,6 +154,9 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   const [seedState,setSeedState] = useState<'loading' | 'ready' | 'error'>('ready');
   const [draftSource,setDraftSource] = useState('');
   const [publishedDraft,setPublishedDraft] = useState<{ id: string; version: number }>();
+  const [editDefinition,setEditDefinition] = useState<{ id:string; version:number }>();
+  const originalPlacement = useRef<{bindings:Record<string,string>; configuration:{pages:Record<string,string>;properties:Record<string,Record<string,string>>}}>();
+  const editingView = kind==='customView' && placement==='view' && Boolean(instanceId);
   const [pendingInstance,setPendingInstance] = useState<{ id: string; signature: string }>();
   const [previewItem,setPreviewItem] = useState<{ id: string; signature: string }>();
   const [previewing,setPreviewing] = useState(false);
@@ -268,7 +271,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     setAgents([]); setAgentModels([]); setAgentId(''); setAgentModel(''); setAgentChatId(''); setAgentPrompt(''); setAgentRuns([]); setAgentPanel(false);
     setDefinitions([]); setSelected(''); setBindings({}); setPages({}); setProperties({}); setSubmitError(null); setBusy(false);
     setBuildPrompt(''); setGenerating(false); setGenerationError(null); setDraftSource('');
-    setPublishedDraft(undefined); setPendingInstance(undefined);
+    setPublishedDraft(undefined); setPendingInstance(undefined); setEditDefinition(undefined); originalPlacement.current=undefined;
     setExcluded(''); setTurns([]); setConfirmation(null); autoPreview.current = false;
     setPreviewItem(undefined); setPreviewing(false); setPreviewError(null); setPreviewSize('desktop');
     previewRequest.current++;
@@ -287,17 +290,25 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     const controller = new AbortController();
     setSeedState('loading');
     const query = new URLSearchParams({instanceId,targetId,placement});
-    void agentApi<{package:unknown; bindings:Record<string,string>; pages:Record<string,string>;
-      properties:Record<string,Record<string,string>>}>(workspaceId,
+    void agentApi<{package:unknown; definition?:{id:string;version:number;canManage:boolean};
+      bindings:Record<string,string>; pages:Record<string,string>; properties:Record<string,Record<string,string>>}>(workspaceId,
       'component-conversations/' + ownerPageId + '/seed?' + query,'GET',undefined,controller.signal).then(seed => {
       if (controller.signal.aborted) return;
-      if (!generatedPackage(seed.package,kind,placement)) { setSeedState('error'); return; }
+      if (!generatedPackage(seed.package,kind,placement) || (editingView &&
+          (!seed.definition?.canManage || !seed.definition.id || !Number.isSafeInteger(seed.definition.version)))) {
+        setSeedState('error'); return;
+      }
+      if (editingView && seed.definition) {
+        setEditDefinition(seed.definition);
+        originalPlacement.current={bindings:seed.bindings,configuration:{pages:seed.pages,properties:seed.properties}};
+        autoPreview.current=true;
+      }
       restoredMappings.current = true;
       setBindings(seed.bindings ?? {}); setPages(seed.pages ?? {}); setProperties(seed.properties ?? {});
       setDraftSource(JSON.stringify(seed.package,null,2)); setSeedState('ready');
     },() => { if (!controller.signal.aborted) setSeedState('error'); });
     return () => controller.abort();
-  }, [open,panel,instanceId,ownerPageId,targetId,placement,workspaceId,kind]);
+  }, [open,panel,instanceId,ownerPageId,targetId,placement,workspaceId,kind,editingView]);
 
   useEffect(() => {
     if (!draft) { if (!draftSource) previousMappingSignature.current = ''; return; }
@@ -441,7 +452,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
       new Set(Object.values(properties[name] ?? {})).size === Object.keys(fields).length);
   const hasConnectedResources = Boolean(Object.keys(manifest?.databases ?? {}).length ||
     Object.keys(manifest?.pages ?? {}).length || placement === 'row');
-  const ready = seedState === 'ready' && configurationReady && (!draft || currentPreview) &&
+  const ready = seedState === 'ready' && (!editingView || Boolean(editDefinition && draft)) && configurationReady && (!draft || currentPreview) &&
     (kind !== 'customView' || !draft || Object.values(bindings).includes(targetId));
   const repairDraft = async (diagnostic: string, signature: string) => {
     if (!draft || !model || repairing.current || repairs.current >= MAX_WORKER_REPAIRS) return false;
@@ -480,13 +491,14 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   };
 
   useEffect(() => {
-    if (!panel || !autoPreview.current || !draft || !configurationReady || previewing || busy || generating) return;
+    if (!panel || !autoPreview.current || !draft || !configurationReady || previewing || busy || generating ||
+        (editingView && !model)) return;
     autoPreview.current = false;
     if (draft.manifest.users) return;
     void previewDraft();
     // Run once for each generated revision after its resources are mapped.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [panel,draft,configurationReady,previewing,busy,generating,previewSignature]);
+  }, [panel,draft,configurationReady,previewing,busy,generating,previewSignature,editingView,model]);
 
   const submit = async () => {
     if ((!draft && !activeDefinition) || !manifest || !ready || busy || generating || previewing ||
@@ -496,15 +508,18 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
 
     setBusy(true); setSubmitError(null);
     try {
-      const publishSignature = JSON.stringify(draft);
+      const publishSignature = JSON.stringify([draft,editDefinition]);
 
       if (draft && operationKeys.current.publish?.signature !== publishSignature)
         operationKeys.current.publish = { signature:publishSignature,key:uuidv4() };
       const published = draft
         ? publishedDraft ?? await retryWorkerRequest(
-          () => agentApi<{ id: string; version: number }>(workspaceId,'workers/definitions','POST',{
-            ...draft,idempotencyKey:operationKeys.current.publish!.key,
-          }), () => current === generation.current, ['worker_runner_unavailable']
+          () => agentApi<{ id: string; version: number }>(workspaceId,
+            editingView ? 'workers/definitions/' + editDefinition!.id : 'workers/definitions',
+            editingView ? 'PUT' : 'POST',{
+              ...draft,...(editingView ? {expectedVersion:editDefinition!.version} : {}),
+              idempotencyKey:operationKeys.current.publish!.key,
+            }), () => current === generation.current, ['worker_runner_unavailable']
         )
         : { id:activeDefinition!.id,version:activeDefinition!.current_version };
 
@@ -518,7 +533,10 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
       if (operationKeys.current.instance?.signature !== signature)
         operationKeys.current.instance = { signature,key:uuidv4() };
       const result = pendingInstance?.signature === signature ? pendingInstance :
-        await agentApi<{ id: string }>(workspaceId, 'workers/instances', 'POST', {
+        editingView ? await agentApi<{id:string}>(workspaceId,'workers/instances/' + instanceId,'PUT',{
+          ...instanceInput,expectedVersion:editDefinition!.version,expectedBindings:originalPlacement.current!.bindings,
+          expectedConfiguration:originalPlacement.current!.configuration,confirm:true,
+        }) : await agentApi<{ id: string }>(workspaceId, 'workers/instances', 'POST', {
           ...instanceInput,idempotencyKey:operationKeys.current.instance.key,
         });
 
@@ -893,7 +911,8 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
             onClick={() => { setConfirmation(null); void submit(); }}>{t('button.confirm')}</Button>
           <Button type='button' variant='ghost' onClick={() => setConfirmation(null)}>{t('workerPlatform.cancel')}</Button>
         </> : <Button type='button' disabled={busy || generating || previewing || invalidDraft || Boolean(buildPrompt.trim() || excluded.trim())}
-          onClick={() => setConfirmation('publish')}>{t(draft ? 'workerPlatform.publishAndAdd' : 'workerPlatform.add')}</Button>}
+          onClick={() => setConfirmation('publish')}>{t(editingView ? 'workerPlatform.publish' :
+            draft ? 'workerPlatform.publishAndAdd' : 'workerPlatform.add')}</Button>}
       </div>}
     </>;
 
@@ -920,7 +939,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
             <h2 className='truncate text-base font-medium'>{workerLabel(t,'workerPlatform.' + kind)}</h2>
           </div>
           <div className='flex items-center gap-1'>
-            {(draftSource || selected || turns.length > 0) && <Button type='button' variant='ghost' size='sm'
+            {!editingView && (draftSource || selected || turns.length > 0) && <Button type='button' variant='ghost' size='sm'
               disabled={busy || generating || previewing || Boolean(publishedDraft)} onClick={() => setConfirmation('reset')}>
               {t('workerPlatform.startOver')}
             </Button>}

@@ -29,6 +29,7 @@ async function compile(raw) {
   const { manifest, files } = validatePackage(raw);
   const sdk = await readFile(new URL('../sdk/index.js', import.meta.url), 'utf8');
   const reactSdk = await readFile(new URL('../sdk/react.js', import.meta.url), 'utf8');
+  const viewData = await readFile(new URL('../sdk/view-data.js', import.meta.url), 'utf8');
   const preferences = await readFile(new URL('../sdk/preferences.js', import.meta.url), 'utf8');
   const schemaBuilder = await readFile(new URL('../sdk/schema-builder.js', import.meta.url), 'utf8');
   const browser = ['customBlock','customView','customPage'].includes(manifest.kind);
@@ -45,7 +46,8 @@ async function compile(raw) {
         if (args.path === '@hambaft/workers/schema-builder') return { path:'schema-builder', namespace:'worker' };
         if (browser && args.path === '@hambaft/workers/react') return { path:'react-sdk', namespace:'worker' };
         if (browser && args.path === '@hambaft/workers/preferences') return { path:'preferences', namespace:'worker' };
-        if (['react-sdk','preferences'].includes(args.importer) && args.path === './index.js') return { path:'sdk', namespace:'worker' };
+        if (['react-sdk','preferences','view-data'].includes(args.importer) && args.path === './index.js') return { path:'sdk', namespace:'worker' };
+        if (args.importer === 'react-sdk' && args.path === './view-data.js') return { path:'view-data', namespace:'worker' };
         if (args.importer === 'react-sdk' && args.path === './preferences.js') return { path:'preferences', namespace:'worker' };
         if (args.kind === 'entry-point') return { path:manifest.entry, namespace:'worker' };
         if (!args.path.startsWith('./') && !args.path.startsWith('../')) return { errors:[{ text:'Unsupported import' }] };
@@ -57,6 +59,7 @@ async function compile(raw) {
         if (args.path === 'sdk') return { contents:sdk, loader:'js' };
         if (args.path === 'schema-builder') return { contents:schemaBuilder, loader:'js' };
         if (args.path === 'react-sdk') return { contents:reactSdk, loader:'js' };
+        if (args.path === 'view-data') return { contents:viewData, loader:'js' };
         if (args.path === 'preferences') return { contents:preferences, loader:'js' };
         const ext = args.path.split('.').pop();
         if (ext === 'css' && !browser) return { errors:[{ text:'Styles are only supported in browser components' }] };

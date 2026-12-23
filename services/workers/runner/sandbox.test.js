@@ -158,3 +158,10 @@ test('reports invalid browser source as a build failure',{skip:!installed},()=>{
   assert.equal(result.diagnostic.file,'index.tsx');
   assert.equal(result.diagnostic.line,1);
 });
+
+test('compiles a live custom view with the view data adapter',{skip:!installed},()=>{
+  const result=build({name:'SWOT',kind:'customView',entry:'index.tsx',databases:{source:'read'}},{
+    'index.tsx':"import {useDatabase} from '@hambaft/workers/react'; export default function View(){return useDatabase('source').data;}"});
+  assert.equal(result.type,'result');
+  assert.match(result.result.bundle,/worker_database_rows_invalid/);
+});

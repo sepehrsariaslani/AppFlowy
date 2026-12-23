@@ -7,6 +7,7 @@ import { matchesToolSchema } from '../workers/sdk/tool-schema.js';
 import { workerToolDefinition, workerToolName } from './worker-agent-tools.js';
 import { placementFor, placementConfiguration, compatiblePlacement, placementScope, sameWorkerFieldType } from './worker-placement.js';
 import { workerExamples, workerExample } from './worker-generation.js';
+import { readsLiveViewData } from './worker-view-data.js';
 import { Problem, requireId, hash, random } from './security.js';
 import { publicWorkerUrl, workerFetch, workerAvatar } from './worker-http.js';
 import { makeWorkerOAuth } from './worker-oauth.js';
@@ -653,6 +654,11 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
     if (!['customBlock','customView','customPage'].includes(pkg.manifest.kind)) denied();
     if (pkg.manifest.users && input.confirmUsers !== true) denied();
     const placement = placementValue(pkg.manifest,input.placement,input.targetType);
+    if (pkg.manifest.kind==='customView' && placement==='view' && !readsLiveViewData(pkg)) {
+      const error=new Problem(422,'worker_build_failed');
+      error.diagnostic='View must read live database rows through the worker SDK';
+      throw error;
+    }
     // Draft previews run with the viewer's read access only. Publishing and installing
     // the component are the explicit actions that can grant write capabilities.
     await target(p,input.targetType,input.targetId);
@@ -1165,6 +1171,44 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       return result;
       } catch (error) { await client.query('ROLLBACK'); throw error; }
       finally { client.release(); }
+    }
+    if (resource === 'instances' && id && !action && method === 'PUT') {
+      if (input.confirm!==true) invalid();
+      const workerId=requireId(input.workerId), version=versionValue(input.version), expectedVersion=versionValue(input.expectedVersion);
+      const row=(await pool.query('SELECT * FROM hambaft_workers.instances WHERE workspace_id=$1 AND id=$2',
+        [p.workspace,requireId(id)])).rows[0];
+      if (!row) missing();
+      if (row.worker_id!==workerId || row.target_type!=='database' || (row.placement && row.placement!=='view') ||
+          row.target_id!==input.targetId) denied();
+      const def=await manageable(p,workerId,version);
+      if (def.kind!=='customView' || def.current_version!==version || def.project_id) conflict();
+      await target(p,'database',row.target_id,true);
+      const placement=placementValue(def.manifest,'view','database');
+      const bindings=await authorizeBindings(p,def.manifest,input.bindings);
+      if (!Object.values(bindings).includes(row.target_id)) denied();
+      const configuration=await authorizeConfiguration(p,def.manifest,bindings,input.configuration);
+      const scope=placementScope(def.manifest,placement,bindings,configuration);
+      const client=await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const locked=(await client.query('SELECT * FROM hambaft_workers.instances WHERE workspace_id=$1 AND id=$2 FOR UPDATE',
+          [p.workspace,id])).rows[0];
+        if (!locked || locked.worker_id!==workerId || locked.target_id!==row.target_id) conflict();
+        const previous={pages:locked.configuration?.pages ?? {},properties:locked.configuration?.properties ?? {}};
+        if (!(locked.version===version && isDeepStrictEqual(locked.bindings,bindings) && isDeepStrictEqual(previous,configuration))) {
+          if (![expectedVersion,version].includes(locked.version) ||
+              !isDeepStrictEqual(locked.bindings,input.expectedBindings) ||
+              !isDeepStrictEqual(previous,input.expectedConfiguration)) conflict();
+          await client.query('UPDATE hambaft_workers.instances SET version=$3,bindings=$4,configuration=$5 WHERE workspace_id=$1 AND id=$2',
+            [p.workspace,id,version,bindings,configuration]);
+        }
+        await client.query(`INSERT INTO hambaft_workers.instance_grants(instance_id,user_id,scope_hash)
+          VALUES($1,$2,$3) ON CONFLICT(instance_id,user_id) DO UPDATE SET scope_hash=EXCLUDED.scope_hash,approved_at=now()`,
+          [id,p.user,scope]);
+        await client.query('COMMIT');
+        return {id};
+      } catch (error) {await client.query('ROLLBACK');throw error;}
+      finally {client.release();}
     }
     if (resource === 'instances' && id && action === 'version-policy' && method === 'POST') {
       if (input.confirm !== true || typeof input.followLatest !== 'boolean') invalid();

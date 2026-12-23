@@ -510,3 +510,47 @@ it('retries a temporarily unavailable publication with the same operation key', 
   expect(calls).toHaveLength(2);
   expect(calls[0][3]).toEqual(calls[1][3]);
 });
+
+it('publishes an edited view as a version of the same definition and keeps its instance',async()=>{
+  const pkg={manifest:{name:'SWOT',kind:'customView',entry:'index.tsx',placements:['view'],databases:{source:'read'}},
+    files:{'index.tsx':"import {useDatabase} from '@hambaft/workers/react'; export default function View(){return useDatabase('source').data;}" }};
+  const onCreated=jest.fn();
+  api.mockImplementation(async (_workspace,path,method)=>{
+    if (path==='workers/definitions' && method!=='POST') return [] as never;
+    if (path==='models') return [{id:'model'}] as never;
+    if (path.startsWith('component-conversations/')) return {package:pkg,definition:{id:'definition-id',version:3,canManage:true},
+      bindings:{source:'database-id'},pages:{},properties:{}} as never;
+    if (path.startsWith('workers/component-drafts/')) return (method==='PUT' ? {revision:1} : null) as never;
+    if (path==='workers/previews') return {id:'preview'} as never;
+    if (path==='workers/definitions/definition-id' && method==='PUT') return {id:'definition-id',version:4} as never;
+    if (path==='workers/instances/instance-id' && method==='PUT') return {id:'instance-id'} as never;
+    throw new Error(path);
+  });
+  render(<WorkerPicker open presentation='panel' ownerPageId='page-id' instanceId='instance-id' onClose={jest.fn()}
+    workspaceId='workspace' kind='customView' placement='view' targetType='database' targetId='database-id' onCreated={onCreated} />);
+  await screen.findByTestId('worker-frame');
+  fireEvent.click(await screen.findByRole('button',{name:'workerPlatform.publish'}));
+  fireEvent.click(screen.getByRole('button',{name:'button.confirm'}));
+  await waitFor(()=>expect(onCreated).toHaveBeenCalledWith('instance-id','SWOT'));
+  expect(api.mock.calls.find(call=>call[1]==='workers/definitions/definition-id')?.[3]).toMatchObject({expectedVersion:3});
+  expect(api.mock.calls.find(call=>call[1]==='workers/instances/instance-id')?.[3]).toMatchObject({
+    workerId:'definition-id',version:4,expectedVersion:3,expectedBindings:{source:'database-id'},confirm:true,
+  });
+  expect(api.mock.calls.some(call=>call[2]==='POST' && ['workers/definitions','workers/instances'].includes(String(call[1])))).toBe(false);
+},120000);
+
+it('does not create a replacement when an existing view cannot be managed',async()=>{
+  const pkg={manifest:{name:'SWOT',kind:'customView',entry:'index.tsx',placements:['view'],databases:{source:'read'}},
+    files:{'index.tsx':'export default () => null'}};
+  api.mockImplementation(async (_workspace,path)=>{
+    if (path==='workers/definitions' || path==='models') return [] as never;
+    if (path.startsWith('component-conversations/')) return {package:pkg,definition:{id:'definition-id',version:3,canManage:false},
+      bindings:{source:'database-id'},pages:{},properties:{}} as never;
+    throw new Error(path);
+  });
+  render(<WorkerPicker open presentation='panel' ownerPageId='page-id' instanceId='instance-id' onClose={jest.fn()}
+    workspaceId='workspace' kind='customView' placement='view' targetType='database' targetId='database-id' onCreated={jest.fn()} />);
+  await screen.findByText('workerPlatform.componentUnavailable');
+  expect(screen.queryByRole('button',{name:'workerPlatform.publish'})).toBeNull();
+  expect(api.mock.calls.some(call=>call[2]==='POST' && call[1]==='workers/definitions')).toBe(false);
+});

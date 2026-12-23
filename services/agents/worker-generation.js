@@ -22,7 +22,12 @@ Do not publish or execute code.`;
 
 export function workerDraftInstructions(kind,placement) {
   return kind ? `${workerInstructions}\nThe requested manifest.kind must be exactly ${kind}.
-${placement ? ` The manifest placements must include ${placement}.` : ''} ${kind==='customView' ? 'Declare the current database as a database alias named source and use it for the view data.' : ''} Follow these constraints even if the user's description suggests another kind.` : workerInstructions;
+${placement ? ` The manifest placements must include ${placement}.` : ''} ${kind==='customView' ? `Declare the current database as a database alias named source and read its live rows on every render.
+Prefer useDatabase('source', {}, true) from @hambaft/workers/react. Its data.rows is an array of
+{id, cells, revision}; read values from row.cells using the real field names or the semantic keys
+declared in manifest.properties.source. Bind those keys to the actual schema fields. Never hardcode
+example rows, competitor names, or SWOT values. Render an empty state for an empty database.
+The view refreshes automatically when rows change. Preserve existing bindings when revising a view.` : ''} Follow these constraints even if the user's description suggests another kind.` : workerInstructions;
 }
 
 export function workerRevisionPrompt(prompt, previous, {kind,placement}) {

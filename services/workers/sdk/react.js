@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { databases, getContext, getTheme, pages, rows, users } from './index.js';
 import { getTheme as themeMode, getContrastMode } from './preferences.js';
+import { subscribeViewDatabase } from './view-data.js';
 
 export const useWorkerContext = () => getContext();
 const watchTheme = listener => {
@@ -55,7 +56,9 @@ export function useDatabase(binding, options = {}, keyed = false) {
     const fail = error => { if (active) setState({ loading:false,error }); };
     void (async () => {
       try {
-        if (keyed) {
+        if (getContext()?.placement==='view') {
+          stop = subscribeViewDatabase(binding,JSON.parse(signature),accept,fail);
+        } else if (keyed) {
           const db = await databases.byKey(binding);
           if (active) stop = db.subscribe(JSON.parse(signature),accept,fail);
         } else stop = databases.subscribe(binding,JSON.parse(signature),accept,fail);

@@ -468,7 +468,8 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
           [instanceId,p.workspace,targetId])).rows[0];
         if (!row) throw new Problem(404,'worker_missing');
         const source=await workers.handle(p,['definitions',row.worker_id],'GET',{version:String(grants.version)});
-        return json(res,200,{package:{manifest:source.manifest,files:source.files},bindings:grants.bindings,
+        return json(res,200,{package:{manifest:source.manifest,files:source.files},
+          definition:{id:source.id,version:source.version,canManage:source.canManage},bindings:grants.bindings,
           pages:grants.configuration.pages,properties:grants.configuration.properties});
       }
       if (resource==='page-conversations' && id && action==='seed' && req.method==='GET') {

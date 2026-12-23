@@ -65,3 +65,16 @@ it('opens an existing editable view in the shared builder with its database and 
   }));
   mockWritable=false;
 });
+
+it('refreshes the existing frame after publishing the same instance',async()=>{
+  mockLoadViewMeta.mockResolvedValue({view_id:'view-id',extra:{hambaft_worker_view_v1:{instanceId:'instance-id'}}});
+  mockWritable=true;
+  render(<WorkerGrid viewId='view-id' />);
+  const original=await screen.findByTestId('custom-view');
+  fireEvent.click(await screen.findByRole('button',{name:'customPageChat.edit'}));
+  const options=mockOpen.mock.calls[0][0] as {onCreated:(id:string)=>Promise<void>};
+  await act(async()=>{await options.onCreated('instance-id');});
+  expect(screen.getByTestId('custom-view')).not.toBe(original);
+  expect(mockLoadViewMeta).toHaveBeenLastCalledWith('view-id',undefined,{authoritative:true});
+  mockWritable=false;
+});

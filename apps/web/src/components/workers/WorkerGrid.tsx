@@ -17,7 +17,7 @@ export function WorkerGrid({ viewId, history = false }: { viewId: string; histor
   const builder = useCustomBlockBuilder();
   const database = useDatabase();
   const databaseId = database?.get(YjsDatabaseKey.id) as string | undefined;
-  const [meta, setMeta] = useState<{ viewId: string; instanceId?: string; failed?: boolean; locked?: boolean }>();
+  const [meta, setMeta] = useState<{ viewId: string; instanceId?: string; failed?: boolean; locked?: boolean; revision?:number }>();
   const [retry,setRetry] = useState(0);
 
   useEffect(() => {
@@ -57,7 +57,10 @@ export function WorkerGrid({ viewId, history = false }: { viewId: string; histor
           (current.workspace_id && current.workspace_id !== workspaceId) ||
           (current.access_level !== undefined && current.access_level < AccessLevel.ReadAndWrite)) throw new Error('changed');
       const stored = current.extra?.hambaft_worker_view_v1?.instanceId;
-      if (stored === next) return;
+      if (stored === next) {
+        setMeta(previous => previous?.viewId === viewId ? {...previous,revision:(previous.revision ?? 0)+1} : previous);
+        return;
+      }
       if (stored !== instanceId) throw new Error('changed');
       const expected = {...(current.extra ?? {})};
       const extra = {...expected,hambaft_worker_view_v1:{instanceId:next}};
@@ -70,7 +73,7 @@ export function WorkerGrid({ viewId, history = false }: { viewId: string; histor
         try { edit(); } catch { toast.error(t('workerPlatform.unavailable')); }
       }}>{t('customPageChat.edit')}</Button>
     </div>}
-    <WorkerFrame workspaceId={workspaceId} instanceId={instanceId} kind='customView'
+    <WorkerFrame key={instanceId + ':' + (meta.revision ?? 0)} workspaceId={workspaceId} instanceId={instanceId} kind='customView'
       targetId={databaseId} placement='view' readOnly={readOnly || canWrite !== true} />
   </div>;
 }
