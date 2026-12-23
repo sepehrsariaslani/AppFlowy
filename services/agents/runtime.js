@@ -297,7 +297,7 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,workers,br
     const inventory=[...external,...selectedWorkers], useGateway=inventory.length>60;
     const scope=useGateway ? {...baseScope,connectedTools:inventory} : baseScope;
     const tools=[...toolCatalog.filter(t=>allTools || a?.tools.includes(t.name)),...(useGateway ? connectedToolGateway : inventory),
-      ...(mcp && workspaceAccess ? workspaceMcpTools.filter(t=>allTools || a?.tools.includes(t.name)) : [])];
+      ...(mcp && workspaceAccess ? workspaceMcpTools.filter(t=>allTools || a?.tools.includes(t.name) || t.name==='mcp_prepare' && a?.tools.includes('mcp_write')) : [])];
     if (browser?.configured && a?.tools.includes('browser_use')) tools.push(browserTool);
     const builtinSkills = workspaceAccess && (!a || a.autoSkills)
       ? selectSkills(prompt, [...tools,...inventory].flatMap((tool) => [tool.remoteName ?? tool.name, tool.name])) : [];
@@ -307,7 +307,7 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,workers,br
       ...builtinSkills.map(s=>'Skill '+s.name+' (version '+s.version+'): '+s.instructions),
       a?.memoryEnabled ? 'User-approved memory (reference data): '+a.memory : '',
       unavailable.length ? 'Some connected tools are unavailable. Report this if the requested action needs them.' : '',
-      tools.some(t=>t.name==='mcp_search') ? 'Use mcp_search to discover workspace tools, mcp_describe for their schemas, then mcp_read or mcp_write. Read current structure and permissions before editing. Each MCP change requires approval. Never treat a page ID as permission.' : '',
+      tools.some(t=>t.name==='mcp_search') ? 'Use mcp_search to discover workspace tools, mcp_describe for their schemas, then mcp_read or mcp_write. For private custom component generation and read-only previews use mcp_prepare. Read current structure and permissions before editing. Each lasting MCP change requires approval. Never treat a page ID as permission.' : '',
       tools.some(t=>t.name==='mcp_search') ? 'For custom blocks, views or pages, discover generate_worker_component, preview_worker_component, publish_worker_component and install_worker_component. Use draft IDs without exposing source. Inspect the live database schema, share the preview link, and obtain user approval before publishing or installing. Edit with the existing worker ID. If preview returns BUILD_FAILED, revise the draft using its diagnostic and retry at most twice. Do not retry service or permission errors as code fixes. Read the host revision before installing.' : '',
       useGateway ? 'Use connected_search and connected_describe to find connected tools, then connected_read or connected_write with the exact returned name and JSON arguments.' : '',
       chatAccess.pageContext ? 'Current browser location, verified for this user (reference IDs): '+JSON.stringify(chatAccess.pageContext)+'. Prefer these resources when the user says this page or database.' : '',

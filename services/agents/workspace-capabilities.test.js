@@ -115,3 +115,17 @@ test('component MCP failures preserve actionable recovery information',async()=>
   const result=await mcp.execute(principal,{name:'mcp_write'},{name:'install_worker_component',arguments_json:'{}'});
   assert.deepEqual(result,{error:'PARTIAL_FAILURE',details:{instance_id:page,cause:'VERSION_CONFLICT'}});
 });
+
+test('private preparation is limited to draft generation and read-only previews',async()=>{
+  const requests=[];
+  const mcp=makeWorkspaceMcp({secret:'test-secret',auth:{async workspace(){return 'token';}},fetchImpl:async(_url,options)=>{
+    requests.push(JSON.parse(options.body));
+    return new Response(JSON.stringify({result:{id:page}}),{status:200});
+  }});
+  const tool={name:'mcp_prepare'};
+  assert.deepEqual(await mcp.execute(principal,tool,{name:'preview_worker_component',arguments_json:'{}'}),{id:page});
+  assert.equal(requests[0].action,'prepare');
+  await assert.rejects(mcp.execute(principal,tool,{name:'publish_worker_component',arguments_json:'{}'}),{code:'access_denied'});
+  await assert.rejects(mcp.execute(principal,tool,{name:'install_worker_component',arguments_json:'{}'}),{code:'access_denied'});
+  assert.equal(requests.length,1);
+});

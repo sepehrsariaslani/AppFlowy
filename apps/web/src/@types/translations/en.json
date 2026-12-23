@@ -7919,6 +7919,7 @@
     "tools": {
       "mcp_search": "Search workspace tools",
       "mcp_describe": "Read tool details",
+      "mcp_prepare": "Prepare a private component preview",
       "mcp_read": "Read data with a tool",
       "mcp_write": "Request a change with a tool",
       "connected_search": "Search connected tools",

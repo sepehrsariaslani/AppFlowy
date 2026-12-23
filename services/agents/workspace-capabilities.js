@@ -10,6 +10,7 @@ const tool = (name, description, properties, write=false) => ({
 export const workspaceMcpTools = [
   tool('mcp_search','Search all built-in workspace MCP tools by name or description. Use an empty query to browse; offset is a decimal string, starting at 0.',{query:string,offset:string}),
   tool('mcp_describe','Read the input schema and safety classification of a workspace MCP tool before calling it.',{name:string}),
+  tool('mcp_prepare','Prepare a private custom-component draft or read-only preview. Only generate_worker_component and preview_worker_component are allowed. arguments_json must match the described schema.',{name:string,arguments_json:string}),
   tool('mcp_read','Call a read-only workspace MCP tool. arguments_json is a JSON object matching its described schema.',{name:string,arguments_json:string}),
   tool('mcp_write','Request a workspace MCP change. Describe the tool first and supply its exact arguments as JSON. Each change requires user approval.',{name:string,arguments_json:string},true),
 ];
@@ -37,7 +38,9 @@ export function makeWorkspaceMcp({auth,secret,url='http://appflowy_mcp:8002',fet
         let value;
         try { value=JSON.parse(args.arguments_json); } catch { throw new Problem(400,'invalid_arguments'); }
         if (!value || Array.isArray(value) || typeof value!=='object') throw new Problem(400,'invalid_arguments');
-        payload={action:tool.name==='mcp_read' ? 'read' : 'write',name:args.name,arguments:value,
+        if (tool.name==='mcp_prepare' && !['generate_worker_component','preview_worker_component'].includes(args.name))
+          throw new Problem(403,'access_denied');
+        payload={action:tool.name==='mcp_read' ? 'read' : tool.name==='mcp_prepare' ? 'prepare' : 'write',name:args.name,arguments:value,
           approved:tool.name==='mcp_write'};
       }
       const token=await auth.workspace(p);

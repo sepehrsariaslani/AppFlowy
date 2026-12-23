@@ -1027,7 +1027,7 @@ const componentToolLabels:Record<string,string> = {
 
 function componentOperation(event:RunEvent) {
   const name=event.args?.name;
-  return ['mcp_read','mcp_write'].includes(event.name ?? '') && typeof name==='string' && Object.hasOwn(componentToolLabels,name)
+  return ['mcp_read','mcp_write','mcp_prepare'].includes(event.name ?? '') && typeof name==='string' && Object.hasOwn(componentToolLabels,name)
     ? name : undefined;
 }
 
@@ -1036,7 +1036,7 @@ function toolLabel(event:RunEvent,t:ReturnType<typeof useTranslation>['t']) {
   const name=event.name ?? '', component=componentOperation(event);
   if (component) return t(componentToolLabels[component]);
   if (/^ext_(?:\d+|[a-f0-9]{32})_gmail_reply$/.test(name)) return t('agentStudio.tool.gmail_reply');
-  if (['mcp_search','mcp_describe','mcp_read','mcp_write','connected_search','connected_describe','connected_read','connected_write'].includes(name))
+  if (['mcp_search','mcp_describe','mcp_read','mcp_write','mcp_prepare','connected_search','connected_describe','connected_read','connected_write'].includes(name))
     return t('agentWorkspace.tools.'+name);
   if (name.startsWith('ext_')) return event.description || name;
   return t('agentStudio.tool.'+name,{defaultValue:name || t('agentStudio.toolCall')});
@@ -1051,7 +1051,7 @@ export function ToolActivity({ workspace, event, result, completed, compact = fa
   let failed=false;
   const componentTool=componentOperation(event);
   let preview: {id:string;rowId?:string} | undefined;
-  if (event.name==='mcp_write' && event.args?.name==='preview_worker_component' && resultText) {
+  if (['mcp_write','mcp_prepare'].includes(event.name ?? '') && event.args?.name==='preview_worker_component' && resultText) {
     try {
       const value=JSON.parse(resultText) as {id?:unknown;preview_url?:unknown};
       if (typeof value.id==='string' && typeof value.preview_url==='string') {

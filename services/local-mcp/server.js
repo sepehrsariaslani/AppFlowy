@@ -703,8 +703,9 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
             readOnly: isReadOperation(tool), destructive: Boolean(tool.destructive) });
           return;
         }
-        if (!['read', 'write'].includes(input.action) || (input.action === 'read') !== isReadOperation(tool) ||
-            input.action === 'write' && input.approved !== true) throw new HttpError(403, 'approval_required');
+        const preparation=input.action==='prepare' && ['generate_worker_component','preview_worker_component'].includes(tool.name);
+        if (!preparation && (!['read', 'write'].includes(input.action) || (input.action === 'read') !== isReadOperation(tool) ||
+            input.action === 'write' && input.approved !== true)) throw new HttpError(403, 'approval_required');
         const args = input.arguments;
         validateSchema(tool.inputSchema, args);
         const context = { cloud: cloudApi, token: input.token, workspaceId: input.workspaceId, userId: claims.sub,

@@ -63,7 +63,7 @@ it('shows a component preview inline without displaying tool arguments or source
   const workspace='12345678-1234-4234-8234-123456789abc';
   const id='12345678-1234-4234-8234-123456789aaa';
   const { container }=render(<ToolActivity workspace={workspace} completed
-    event={{type:'tool',name:'mcp_write',args:{name:'preview_worker_component',arguments_json:'private arguments'}}}
+    event={{type:'tool',name:'mcp_prepare',args:{name:'preview_worker_component',arguments_json:'private arguments'}}}
     result={{type:'tool_result',result:JSON.stringify({id,preview_url:window.location.origin + '/app/' + workspace + '?workerPreview=' + id})}} />);
   expect(await screen.findByText('ماتریس آزمایشی')).toBeTruthy();
   expect(container.textContent).not.toContain('private arguments');
