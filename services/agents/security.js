@@ -55,7 +55,8 @@ export function validateObject(kind, data) {
     const tools = Array.isArray(data.tools) ? data.tools.filter(x => typeof x === 'string' && /^[a-z0-9_]{1,64}$/.test(x)).slice(0,100) : [];
     return { name, description: textValue(data.description ?? '', 2000), instructions: textValue(data.instructions ?? ''),
       model: textValue(data.model ?? '', 100), skills: ids(data.skills), connections: ids(data.connections),
-      tools: [...new Set(tools)], sources: ids(data.sources), workspaceAccess: data.workspaceAccess === true, approvalMode, autoSkills: data.autoSkills === true, memory: textValue(data.memory ?? ''),
+      tools: [...new Set(tools)], sources: ids(data.sources), workspaceAccess: data.workspaceAccess === true,
+      allTools: data.workspaceAccess === true && data.allTools === true, approvalMode, autoSkills: data.autoSkills === true, memory: textValue(data.memory ?? ''),
       ...(data.workerBindings===undefined ? {} : {workerBindings:workerBindings(data.workerBindings,tools)}),
       memoryEnabled: data.memoryEnabled === true };
   }

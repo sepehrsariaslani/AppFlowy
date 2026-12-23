@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
+import { isReadOperation, verifyAgentRequest } from './agent-bridge.js';
 
 import { JsonStore, StoreUnavailableError, readStoreCollections, readStoreEntry, updateStoreCollections } from './store.js';
 import { cloudDiagnostics } from './cloud-diagnostics.js';
@@ -10,7 +11,7 @@ import { pollAutomationWatches, recoverAutomationWatches } from './automation-wa
 import { ToolError } from './tool-query.js';
 import { workerDefinitions, isWorkerTool, executeWorkerTool } from './worker-tools.js';
 import { COMPACT_PATH, MANAGEMENT_PATH, MANAGEMENT_TOOLS, MCP_PATH, metadataForPath, resourceForPath, validResource } from './tool-profiles.js';
-import { databaseAccess, executeExtended, extendedDefinitions, extendedSpec, runAudited, snapshotAutomationTrigger } from './workspace-tools.js';
+import { databaseAccess, executeExtended, extendedDefinitions, extendedSpec, runAudited, snapshotAutomationTrigger, validateSchema } from './workspace-tools.js';
 import { mergeNativeFieldDescriptors, readNativeDatabase } from './native-database.js';
 import {
   OAUTH_SCOPES,
@@ -671,6 +672,52 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', config.origin);
     try {
+      if (req.method === 'POST' && url.pathname === '/internal/agent-tools') {
+        const raw = await readBody(req);
+        if (!verifyAgentRequest(config.jwtSecret, req.headers['x-agent-time'], raw, req.headers['x-agent-signature']))
+          throw new HttpError(403, 'forbidden');
+        let input, claims;
+        try {
+          input = JSON.parse(raw);
+          if (!isUuid(input.workspaceId)) throw new Error();
+          claims = verifyGoTrueToken(input.token, config.jwtSecret);
+        } catch { throw new HttpError(401, 'invalid_session'); }
+        await requireWorkspace(cloudApi, input.token, input.workspaceId);
+        const session = { workspace_id: input.workspaceId, user_id: claims.sub, email: claims.email,
+          gotrue_session_id: claims.session_id, gotrue_role: claims.role, gotrue_audience: claims.aud,
+          family_id: claims.session_id, scope: 'read write delete admin' };
+        if (input.action === 'search') {
+          const query = typeof input.query === 'string' ? input.query.slice(0, 200).toLowerCase() : '';
+          const offset = Number.isSafeInteger(input.offset) && input.offset >= 0 ? input.offset : 0;
+          const matches = ALL_TOOLS.filter(t => (t.name + ' ' + t.description).toLowerCase().includes(query));
+          sendJson(res, 200, { tools: matches.slice(offset, offset + 40).map(t => ({ name: t.name,
+            description: t.description, readOnly: isReadOperation(t) })), nextOffset: offset + 40 < matches.length ? offset + 40 : null });
+          return;
+        }
+        const tool = ALL_TOOLS.find(t => t.name === input.name);
+        if (!tool) throw new HttpError(404, 'unknown_tool');
+        if (input.action === 'describe') {
+          sendJson(res, 200, { name: tool.name, description: tool.description, parameters: tool.inputSchema,
+            readOnly: isReadOperation(tool), destructive: Boolean(tool.destructive) });
+          return;
+        }
+        if (!['read', 'write'].includes(input.action) || (input.action === 'read') !== isReadOperation(tool) ||
+            input.action === 'write' && input.approved !== true) throw new HttpError(403, 'approval_required');
+        const args = input.arguments;
+        validateSchema(tool.inputSchema, args);
+        const context = { cloud: cloudApi, token: input.token, workspaceId: input.workspaceId, userId: claims.sub,
+          scope: session.scope, store, origin: config.origin, agentsUrl: config.agentsUrl, sessionId: claims.session_id,
+          toolDefinitions: ALL_TOOLS };
+        try {
+          const result = isWorkerTool(tool.name) ? { data: await executeWorkerTool(tool.name, args, session, config, input.token, fetchImpl) }
+            : extendedSpec(tool.name) ? await runAudited(tool.name, args, context, () => executeExtended(tool.name, args, context))
+            : { data: await executeTool(tool.name, validateToolArgs(tool.name, args), session, config, cloudApi) };
+          sendJson(res, 200, { result: result.data, operationId: result.operationId ?? null });
+        } catch (error) {
+          sendJson(res, 502, { error: error instanceof ToolError ? error.code : 'tool_failed' });
+        }
+        return;
+      }
       if (req.method === 'GET' && url.pathname === '/health') {
         const healthy = typeof store.checkHealth === 'function' ? await store.checkHealth() : store.healthy !== false;
         sendJson(res, healthy ? 200 : 503, {

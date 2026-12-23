@@ -26,6 +26,8 @@ import { placementsFor, validatePackage } from '../workers/sdk/contract.js';
 import { makeSkillsAnalytics } from './skills-analytics.js';
 import { makeAgentStudio } from './agent-studio.js';
 import { browserTool, makeStudioBrowser } from './agent-studio-browser.js';
+import { makeWorkspaceMcp, workspaceMcpTools } from './workspace-capabilities.js';
+import { parsePageContext } from './page-context.js';
 
 const kinds=['agent','skill','chat','connection','trigger','settings'];
 const terminal=['completed','failed','cancelled','uncertain','approval'];
@@ -114,7 +116,8 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
     return scopes;
   }
   store.authorizeChatScopes=authorizeChatScopes;
-  const runtime=makeRuntime({pool,store,auth,oauth,integrations,codex,workers,browser,fetchImpl,
+  const mcp=makeWorkspaceMcp({auth,secret:env.APPFLOWY_GOTRUE_JWT_SECRET,url:env.AGENTS_LOCAL_MCP_URL,fetchImpl});
+  const runtime=makeRuntime({pool,store,auth,oauth,integrations,codex,workers,browser,mcp,fetchImpl,
     authorizeChatScopes,
     authorizeWorkerDraft:async (principal,pageId,databaseId)=>{
       await workers.handle(principal,['page-drafts',pageId],'GET');
@@ -346,7 +349,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
         const vm=await chatgptVmAccess(pool,p,env);
         return json(res,200,{chatgptAvailable,chatgptCodexAvailable:await codex.allowed(p),chatgptImportAvailable:vm.allowed,chatgptEnrollmentAvailable:vm.enrollment,activeChatgptId,
           googleAvailable,githubAvailable,slackAvailable,connections,mcpServers:allowedMcp(env).map(([name])=>name),
-          tools:[...toolCatalog,...(browser.configured ? [browserTool] : []),...await workers.toolCatalog(p)]});
+          tools:[...toolCatalog,...workspaceMcpTools,...(browser.configured ? [browserTool] : []),...await workers.toolCatalog(p)]});
       }
       if (resource==='chatgpt' && req.method==='POST') {
         const input=await body(req);
@@ -566,6 +569,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
         const agentId=chat.data.agentId;
         const agent=agentId ? await store.get(p,'agent',agentId) : null;
         const workspaceAccess=agent ? agent.data.workspaceAccess===true : chat.data.workspaceAccess!==false;
+        const pageContext=workspaceAccess ? parsePageContext(input.pageContext) : undefined;
         const approvalMode=agent?.data.approvalMode ?? chat.data.approvalMode ?? 'ask';
         await runtime.ensureChatAccount(p);
         const model=textValue(input.model ?? '',100), effort=textValue(input.effort ?? '',30);
@@ -577,11 +581,11 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
         }
         if (action==='fork') {
           const name=textValue(input.name ?? '',160);
-          const result=await store.forkChat(p,id,requireId(input.runId),{prompt,model,effort,mode,skillIds,name,workspaceAccess,approvalMode});
+          const result=await store.forkChat(p,id,requireId(input.runId),{prompt,model,effort,mode,skillIds,name,workspaceAccess,approvalMode,pageContext});
           worker.wake();
           return json(res,201,result);
         }
-        const result=await store.createRun(p,{chatId:id,agentId,prompt,model,effort,mode,skillIds,attachments:validateAttachments(input.attachments),workspaceAccess,approvalMode});
+        const result=await store.createRun(p,{chatId:id,agentId,prompt,model,effort,mode,skillIds,attachments:validateAttachments(input.attachments),workspaceAccess,approvalMode,pageContext});
         worker.wake();
         return json(res,201,result);
       }

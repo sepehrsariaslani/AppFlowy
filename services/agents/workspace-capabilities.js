@@ -1,0 +1,59 @@
+import { signAgentRequest } from '../local-mcp/agent-bridge.js';
+import { Problem } from './security.js';
+
+const string = {type:'string'};
+const tool = (name, description, properties, write=false) => ({
+  name, description, write, forceApproval:write,
+  parameters:{type:'object',properties,required:Object.keys(properties),additionalProperties:false},
+});
+
+export const workspaceMcpTools = [
+  tool('mcp_search','Search all built-in workspace MCP tools by name or description. Use an empty query to browse; offset is a decimal string, starting at 0.',{query:string,offset:string}),
+  tool('mcp_describe','Read the input schema and safety classification of a workspace MCP tool before calling it.',{name:string}),
+  tool('mcp_read','Call a read-only workspace MCP tool. arguments_json is a JSON object matching its described schema.',{name:string,arguments_json:string}),
+  tool('mcp_write','Request a workspace MCP change. Describe the tool first and supply its exact arguments as JSON. Each change requires user approval.',{name:string,arguments_json:string},true),
+];
+
+export const connectedToolGateway = [
+  tool('connected_search','Search connected tools and published worker tools. Offset is a decimal string.',{query:string,offset:string}),
+  tool('connected_describe','Read the input schema of a connected tool.',{name:string}),
+  tool('connected_read','Call a read-only connected tool with its arguments as a JSON object.',{name:string,arguments_json:string}),
+  tool('connected_write','Request approval to call a connected tool with its arguments as a JSON object.',{name:string,arguments_json:string},true),
+];
+
+export function makeWorkspaceMcp({auth,secret,url='http://appflowy_mcp:8002',fetchImpl=fetch}) {
+  const origin=new URL(url);
+  if (origin.protocol!=='http:' || !['appflowy_mcp','localhost','127.0.0.1'].includes(origin.hostname) ||
+      origin.username || origin.password || origin.pathname!=='/' || origin.search || origin.hash)
+    throw new Error('Invalid internal MCP address');
+  return {
+    async execute(p,tool,args) {
+      let payload;
+      if (tool.name==='mcp_search') {
+        if (!/^\d{1,8}$/.test(args.offset)) throw new Problem(400,'invalid_arguments');
+        payload={action:'search',query:args.query,offset:Number(args.offset)};
+      } else if (tool.name==='mcp_describe') payload={action:'describe',name:args.name};
+      else {
+        let value;
+        try { value=JSON.parse(args.arguments_json); } catch { throw new Problem(400,'invalid_arguments'); }
+        if (!value || Array.isArray(value) || typeof value!=='object') throw new Problem(400,'invalid_arguments');
+        payload={action:tool.name==='mcp_read' ? 'read' : 'write',name:args.name,arguments:value,
+          approved:tool.name==='mcp_write'};
+      }
+      const token=await auth.workspace(p);
+      const body=JSON.stringify({...payload,workspaceId:p.workspace,token});
+      const timestamp=String(Date.now());
+      let response;
+      try {
+        response=await fetchImpl(new URL('/internal/agent-tools',origin),{method:'POST',redirect:'error',
+          signal:AbortSignal.timeout(120000),headers:{'content-type':'application/json','x-agent-time':timestamp,
+            'x-agent-signature':signAgentRequest(secret,timestamp,body)},body});
+      } catch { throw new Problem(503,'mcp_unavailable'); }
+      let result;
+      try { result=await response.json(); } catch { throw new Problem(503,'mcp_unavailable'); }
+      if (!response.ok) throw new Problem(response.status===403 ? 403 : 502,
+        response.status===403 ? 'access_denied' : 'mcp_unavailable');
+      return result.result === undefined ? result : result.result;
+    },
+  };
+}

@@ -20,6 +20,9 @@ export class Store {
   async list(p, kind) {
     return (await this.pool.query('SELECT id,version,data,created_at,updated_at FROM hambaft_agents.objects WHERE workspace_id=$1 AND owner_id=$2 AND kind=$3 ORDER BY updated_at DESC LIMIT 200', [p.workspace,p.user,kind])).rows;
   }
+  async connectionIds(p) {
+    return (await this.pool.query("SELECT id FROM hambaft_agents.objects WHERE workspace_id=$1 AND owner_id=$2 AND kind='connection' ORDER BY id", [p.workspace,p.user])).rows.map(row=>row.id);
+  }
   async chats(p,{offset=0,limit=50}={}) {
     const total=Number((await this.pool.query(`SELECT count(*) AS total FROM hambaft_agents.objects
       WHERE workspace_id=$1 AND owner_id=$2 AND kind='chat' AND NOT (data ? 'pageBuilderId')`,[p.workspace,p.user])).rows[0].total);
@@ -111,7 +114,7 @@ export class Store {
     const result = await this.pool.query('DELETE FROM hambaft_agents.objects WHERE id=$1 AND workspace_id=$2 AND owner_id=$3 AND kind=$4', [id,p.workspace,p.user,kind]);
     if (!result.rowCount) throw new Problem(404,'not_found');
   }
-  async createRun(p, { chatId, agentId, prompt, model, effort, mode='default', skillIds=[], attachments=[], triggerId, occurrence, autoTitle, workspaceAccess, approvalMode, workerDraft, workspaceTask, requestId, requestHash }, transaction) {
+  async createRun(p, { chatId, agentId, prompt, model, effort, mode='default', skillIds=[], attachments=[], triggerId, occurrence, autoTitle, workspaceAccess, approvalMode, workerDraft, workspaceTask, requestId, requestHash, pageContext }, transaction) {
     const client = transaction ?? await this.pool.connect();
     try {
       if (!transaction) await client.query('BEGIN');
@@ -125,7 +128,7 @@ export class Store {
         ...(workspaceAccess===undefined ? {} : {workspaceAccess:workspaceAccess===true}),
         ...(approvalMode ? {approvalMode:['ask','run','always'].includes(approvalMode) ? approvalMode : 'ask'} : {}),
         triggerId: triggerId ?? null, autoTitle: autoTitle ?? (!triggerId && !priorRuns.rowCount),
-        ...(workerDraft ? {workerDraft} : {}), ...(workspaceTask ? {workspaceTask} : {}),
+        ...(workerDraft ? {workerDraft} : {}), ...(workspaceTask ? {workspaceTask} : {}), ...(pageContext ? {pageContext} : {}),
         ...(chatId && !triggerId && !workspaceTask && !workerDraft ? {notifyOnCompletion:true} : {}),
         ...(requestId ? {requestHash} : {}) };
       const inserted=await client.query("INSERT INTO hambaft_agents.runs(id,workspace_id,owner_id,chat_id,agent_id,status,data) VALUES($1,$2,$3,$4,$5,'queued',$6)" +
@@ -152,7 +155,7 @@ export class Store {
     if (!r) throw new Problem(404,'not_found');
     return r;
   }
-  async forkChat(p,chatId,runId,{prompt,model,effort,mode='default',skillIds=[],name,workspaceAccess,approvalMode}) {
+  async forkChat(p,chatId,runId,{prompt,model,effort,mode='default',skillIds=[],name,workspaceAccess,approvalMode,pageContext}) {
     requireId(chatId); requireId(runId);
     const client=await this.pool.connect();
     try {
@@ -195,7 +198,7 @@ export class Store {
       const data={principal:p,prompt,model,mode,...(effort ? {effort} : {}),...(skillIds.length ? {skillIds} : {}),...(target.data?.attachments?.length ? {attachments:target.data.attachments} : {}),
         ...(workspaceAccess===undefined ? {} : {workspaceAccess:workspaceAccess===true}),
         ...(approvalMode ? {approvalMode:['ask','run','always'].includes(approvalMode) ? approvalMode : 'ask'} : {}),
-        history:[],steps:0,triggerId:null,autoTitle:false};
+        ...(pageContext ? {pageContext} : {}),history:[],steps:0,triggerId:null,autoTitle:false};
       await client.query("INSERT INTO hambaft_agents.runs(id,workspace_id,owner_id,chat_id,agent_id,status,data) VALUES($1,$2,$3,$4,$5,'queued',$6)",[run,p.workspace,p.user,chat,agentId,data]);
       await client.query('INSERT INTO hambaft_agents.events(run_id,data) VALUES($1,$2)',[run,{type:'user',text:prompt}]);
       await client.query('COMMIT');
@@ -261,7 +264,7 @@ export class Store {
       throw new Problem(409,'retry_unavailable');
     return this.createRun(p,{chatId:original.chat_id,agentId:original.agent_id,prompt:original.data.prompt,
       model,effort,mode:mode ?? original.data.mode ?? 'default',skillIds:skillIds ?? original.data.skillIds ?? [],attachments:original.data.attachments ?? [],
-      workspaceAccess,approvalMode,autoTitle:original.data.autoTitle===true,workerDraft:original.data.workerDraft});
+      workspaceAccess,approvalMode,autoTitle:original.data.autoTitle===true,workerDraft:original.data.workerDraft,pageContext:original.data.pageContext});
   }
   async eventPage(p,id,after) {
     requireId(id);

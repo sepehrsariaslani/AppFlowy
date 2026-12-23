@@ -1,10 +1,11 @@
 import { ActionBarMorePrimitive, ActionBarPrimitive, AssistantRuntimeProvider, ComposerPrimitive, ThreadPrimitive, useExternalStoreRuntime, type AssistantRuntime, type ThreadMessageLike } from '@assistant-ui/react';
 import { ArrowDown, ArrowUp, Check as CheckIcon, ChevronDown, Copy, Download, ExternalLink, Link2, Loader2, MoreHorizontal, Paperclip, Pencil, Plus, RotateCcw, Share2, Sparkles, Square, ThumbsDown, ThumbsUp, Volume2, X } from 'lucide-react';
 import { v4 as uuid } from 'uuid';
-import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 
 import { ReactComponent as AIChatMark } from '@/assets/icons/ai_chat.svg';
 import { useAppOutline } from '@/components/app/app.hooks';
+import { AppNavigationContext } from '@/components/app/contexts/AppNavigationContext';
 import { createAssistantSpeechAdapters } from '@/components/chat/assistant-ui-adapters';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
 import { transcriptInsertion } from '@/components/shared/local-dictation-utils';
@@ -33,7 +34,7 @@ import { appendRunEvents } from './utils/run-events';
 
 type Model = { id: string; name: string; hidden?: boolean; supportedEfforts?: string[]; defaultEffort?: string };
 type AgentSettings = { name: string; dailyRequests?: number; monthlyRequests?: number; defaultModel?: string; workspaceContext?: string };
-const blank: AgentData = { name: '', description: '', instructions: '', model: '', skills: [], connections: [], tools: [], sources: [], workspaceAccess: true, approvalMode: 'ask', autoSkills: false, memory: '', memoryEnabled: false };
+const blank: AgentData = { name: '', description: '', instructions: '', model: '', skills: [], connections: [], tools: [], sources: [], workspaceAccess: true, allTools: true, approvalMode: 'ask', autoSkills: false, memory: '', memoryEnabled: false };
 const fieldClass = 'min-h-10 w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-theme-thick';
 
 function useLoad<T>(workspace: string, path: string, revision = 0) {
@@ -522,7 +523,7 @@ function AgentEditor({ workspace, id }: { workspace: string; id: string }) {
   useEffect(() => {
     if (id !== 'new' || !status.value || defaultToolsInitialized.current) return;
     defaultToolsInitialized.current = true;
-    if (draft.workspaceAccess) setDraft(current => ({ ...current, tools: status.value?.tools?.filter(tool => !tool.workerId).map(tool => tool.name) ?? [] }));
+    if (draft.workspaceAccess) setDraft(current => ({ ...current, tools: status.value?.tools?.filter(tool => !tool.workerId && !tool.name.startsWith('mcp_')).map(tool => tool.name) ?? [] }));
   }, [id,status.value,draft.workspaceAccess]);
   const workerTools = (status.value?.tools ?? []).filter(tool => tool.workerId);
   const selectedWorkerTools = workerTools.filter(tool => draft.tools.includes(tool.name));
@@ -600,9 +601,13 @@ function AgentEditor({ workspace, id }: { workspace: string; id: string }) {
     <Check label={t('agentStudio.workspaceAccess')} checked={draft.workspaceAccess} onChange={() => {
       const enabled = !draft.workspaceAccess;
 
-      if (enabled) change('tools',[...new Set([...draft.tools,...(status.value?.tools ?? []).filter(tool => !tool.workerId).map(tool => tool.name)])]);
+      if (enabled) change('tools',[...new Set([...draft.tools,...(status.value?.tools ?? []).filter(tool => !tool.workerId && !tool.name.startsWith('mcp_')).map(tool => tool.name)])]);
+      if (!enabled) change('allTools',false);
       change('workspaceAccess',enabled);
     }} />
+    {draft.workspaceAccess && <Check label={t('agentWorkspace.allTools')} checked={draft.allTools === true}
+      onChange={() => change('allTools',draft.allTools !== true)} />}
+    {draft.workspaceAccess && draft.allTools && <p className='text-sm text-text-secondary'>{t('agentWorkspace.allToolsHelp')}</p>}
     <Field label={t('agentStudio.approvalMode')}><select className={fieldClass} value={draft.approvalMode} onChange={e => change('approvalMode',e.target.value as AgentData['approvalMode'])}>
       {(['ask','run','always'] as const).map(mode => <option key={mode} value={mode}>{t('agentStudio.permission.' + mode)}</option>)}
     </select></Field>
@@ -616,7 +621,8 @@ function AgentEditor({ workspace, id }: { workspace: string; id: string }) {
       }}>{t('agentStudio.addSource')}</Button>
       {draft.sources.filter(id => !sources.some(s => s.id === id)).map(id => <Button key={id} variant='ghost' onClick={() => change('sources',draft.sources.filter(x => x !== id))}>{id} ×</Button>)}
     </div>}
-    <ToggleList title={t('agentStudio.tools')} items={(status.value?.tools ?? []).map(x => ({ id:x.name, name:x.workerId ? (x.title || x.name) : t('agentStudio.tool.' + x.name) }))}
+    <ToggleList title={t('agentStudio.tools')} items={(status.value?.tools ?? []).filter(x =>
+      (!x.name.startsWith('mcp_') || draft.workspaceAccess) && (!draft.allTools || x.workerId || x.name === 'browser_use')).map(x => ({ id:x.name, name:x.workerId ? (x.title || x.name) : t('agentWorkspace.tools.' + x.name,{defaultValue:t('agentStudio.tool.' + x.name)}) }))}
       selected={draft.tools} onChange={changeTools} />
     {selectedWorkerTools.map(tool => <fieldset key={tool.name} className='flex flex-col gap-3 rounded-md border border-border-primary p-3'>
       <legend className='px-1 text-sm font-medium' dir='auto'>{tool.title || tool.name}</legend>
@@ -639,8 +645,8 @@ function AgentEditor({ workspace, id }: { workspace: string; id: string }) {
       </div>)}
     <ToggleList title={t('agentStudio.skills')} items={(skills.value ?? []).map(x => ({id:x.id,name:x.data.name}))} selected={draft.skills} onChange={v => change('skills',v)} />
     <Check label={t('agentStudio.autoSkills')} checked={draft.autoSkills === true} onChange={() => change('autoSkills',!draft.autoSkills)} />
-    <ToggleList title={t('agentStudio.connections')} items={(status.value?.connections ?? []).filter(x => x.data.provider !== 'chatgpt').map(x => ({id:x.id,name:x.data.name + ' · ' + x.data.provider}))}
-      selected={draft.connections} onChange={v => change('connections',v)} />
+    {!draft.allTools && <ToggleList title={t('agentStudio.connections')} items={(status.value?.connections ?? []).filter(x => x.data.provider !== 'chatgpt').map(x => ({id:x.id,name:x.data.name + ' · ' + x.data.provider}))}
+      selected={draft.connections} onChange={v => change('connections',v)} />}
     <Check label={t('agentStudio.memoryEnabled')} checked={draft.memoryEnabled} onChange={() => change('memoryEnabled',!draft.memoryEnabled)} />
     {draft.memoryEnabled && <Field label={t('agentStudio.memory')}><textarea className={fieldClass} rows={3} value={draft.memory} onChange={e => change('memory',e.target.value)} /></Field>}
     {(error || status.error || skills.error) && <ErrorMessage />}
@@ -971,11 +977,19 @@ function AssistantActions({ run, text, onFeedback, onShare, onFork, onRetry }: {
   </div>;
 }
 
+function toolLabel(event:RunEvent,t:ReturnType<typeof useTranslation>['t']) {
+  if (event.title) return event.title;
+  const name=event.name ?? '';
+  if (/^ext_(?:\d+|[a-f0-9]{32})_gmail_reply$/.test(name)) return t('agentStudio.tool.gmail_reply');
+  if (['mcp_search','mcp_describe','mcp_read','mcp_write','connected_search','connected_describe','connected_read','connected_write'].includes(name))
+    return t('agentWorkspace.tools.'+name);
+  if (name.startsWith('ext_')) return event.description || name;
+  return t('agentStudio.tool.'+name,{defaultValue:name || t('agentStudio.toolCall')});
+}
+
 function ToolActivity({ event, result, completed }: { event: RunEvent; result?: RunEvent; completed: boolean }) {
   const { t } = useTranslation();
-  const name=event.title || (event.name?.match(/^ext_\d+_gmail_reply$/) ? t('agentStudio.tool.gmail_reply')
-    : event.name?.startsWith('ext_') ? event.description || event.name
-    : t('agentStudio.tool.' + (event.name ?? ''),{defaultValue:event.name ?? t('agentStudio.toolCall')}));
+  const name=toolLabel(event,t);
   let resultText=result?.result ?? '';
   let failed=false;
 
@@ -1045,6 +1059,10 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
   onChatCreated?: (id: string) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const navigation = useContext(AppNavigationContext);
+  const currentPageId = navigation?.openPageModalViewId ?? navigation?.viewId;
+  const pageContext = currentPageId && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(currentPageId)
+    ? {pageId:currentPageId} : undefined;
   const { go } = useAgentNav();
   const navigate = onNavigate ?? go;
   const [revision,setRevision] = useState(0);
@@ -1191,6 +1209,7 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
         builderRuns.current.add(result.id);
       } else {
         await agentApi(workspace,'chats/' + currentChatId + '/run','POST',{prompt,model:effectiveModel,effort:selectedEffort,
+          ...(pageContext ? {pageContext} : {}),
           ...(chatMode!=='default' ? {mode:chatMode} : {}),...(selectedSkillIds.length ? {skillIds:selectedSkillIds} : {}),
           ...(attachments.length ? {attachments} : {})});
       }
@@ -1218,6 +1237,7 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
       const title = Array.from(chat.value?.data.name || t('agentStudio.newChat')).slice(0,160 - suffix.length).join('') + suffix;
       const result = await agentApi<{id:string}>(workspace,'chats/' + id + '/fork','POST',
         { runId, prompt, name:title, model:effectiveModel, effort:selectedEffort,
+          ...(pageContext ? {pageContext} : {}),
           ...(chatMode!=='default' ? {mode:chatMode} : {}),...(selectedSkillIds.length ? {skillIds:selectedSkillIds} : {}) });
 
       try {
@@ -1624,8 +1644,7 @@ function RunView({ workspace, run, onChange, onAnswer, onFeedback, onShare, onFo
     </p>}
     {approvalItems.map(({event,decision,interactive},index) => <div key={index} className='rounded-xl border border-border-primary bg-background-primary p-3'>
       <p className='font-medium text-text-primary'>{decision ? t(decision.approved ? 'agentStudio.toolApproved' : 'agentStudio.toolRejected') : t('agentStudio.approval')}</p>
-      <p className='mt-1 text-sm text-text-secondary' dir='auto'>{event.title || (event.name?.match(/^ext_\d+_gmail_reply$/) ? t('agentStudio.tool.gmail_reply')
-        : event.name?.startsWith('ext_') ? event.description : t('agentStudio.tool.' + (event.name ?? ''),{defaultValue:event.name ?? t('agentStudio.toolCall')}))}</p>
+      <p className='mt-1 text-sm text-text-secondary' dir='auto'>{toolLabel(event,t)}</p>
       <details className='mt-2'>
         <summary className='min-h-9 cursor-pointer text-sm text-text-secondary'>{t('agentStudio.toolArguments')}</summary>
         <pre dir='ltr' className='max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-fill-content p-2 text-xs text-text-primary'>{JSON.stringify(event.args,null,2)}</pre>
@@ -1641,7 +1660,7 @@ function RunView({ workspace, run, onChange, onAnswer, onFeedback, onShare, onFo
     {!answer && onRetry && <Button variant='outline' size='sm' className='self-start' onClick={onRetry}>
       <RotateCcw size={15} aria-hidden='true' />{t('agentStudio.retryRun')}
     </Button>}
-    {events.filter(e => e.type === 'error').map((e,i) => <p role='alert' key={i} className='text-sm text-text-error'>{t('agentStudio.error.' + e.code,{defaultValue:t('agentStudio.unavailable')})}</p>)}
+    {events.filter(e => e.type === 'error').map((e,i) => <p role='alert' key={i} className='text-sm text-text-error'>{t('agentWorkspace.errors.' + e.code,{defaultValue:t('agentStudio.error.' + e.code,{defaultValue:t('agentStudio.unavailable')})})}</p>)}
     {error && <><ErrorMessage /><Button variant='outline' onClick={() => setRevision(x => x+1)}>{t('agentStudio.retry')}</Button></>}
   </article>;
 }
@@ -1930,7 +1949,7 @@ function Connections({ workspace, revision, refresh, chatgptOnly = false }: { wo
     try {
       const tools = await agentApi<{name:string;description?:string}[]>(workspace,'mcp/discover','POST',{server,token});
 
-      setRemoteTools(tools); setSelected([]);
+      setRemoteTools(tools); setSelected(tools.map(tool => tool.name));
     } catch { setFailed(true); }
   };
 
@@ -1998,9 +2017,9 @@ function Connections({ workspace, revision, refresh, chatgptOnly = false }: { wo
       </div>
     </div>)}
     {!chatgptOnly && Boolean(status?.mcpServers.length) && <div className='flex flex-col gap-3 rounded-md border border-border-primary p-3'>
-      <Field label={t('agentStudio.mcpServer')}><select className={fieldClass} value={server} onChange={e => { setServer(e.target.value); setRemoteTools([]); }}>
+      <Field label={t('agentStudio.mcpServer')}><select className={fieldClass} value={server} onChange={e => { setServer(e.target.value); setRemoteTools([]); setSelected([]); }}>
         <option value=''>{t('agentStudio.select')}</option>{status?.mcpServers.map(s => <option key={s}>{s}</option>)}</select></Field>
-      <Field label={t('agentStudio.token')}><Input type='password' size='md' value={token} onChange={e => setToken(e.target.value)} /></Field>
+      <Field label={t('agentStudio.token')}><Input type='password' size='md' value={token} onChange={e => { setToken(e.target.value); setRemoteTools([]); setSelected([]); }} /></Field>
       <Button variant='outline' disabled={!server} onClick={() => void discover()}>{t('agentStudio.discover')}</Button>
       <ToggleList title={t('agentStudio.tools')} items={remoteTools.map(x => ({id:x.name,name:x.name}))} selected={selected} onChange={setSelected} />
       <Button disabled={!selected.length} onClick={() => void saveMcp()}>{t('agentStudio.connect')}</Button>

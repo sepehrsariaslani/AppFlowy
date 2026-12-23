@@ -6,7 +6,7 @@ export type AgentData = {
   name: string; description: string; instructions: string; model: string;
   skills: string[]; connections: string[]; tools: string[]; sources: string[];
   workerBindings?: Record<string, Record<string, string>>;
-  workspaceAccess: boolean; approvalMode: 'ask' | 'run' | 'always'; autoSkills: boolean; memory: string; memoryEnabled: boolean;
+  workspaceAccess: boolean; allTools?: boolean; approvalMode: 'ask' | 'run' | 'always'; autoSkills: boolean; memory: string; memoryEnabled: boolean;
 };
 export type Item<T = Record<string, unknown>> = { id: string; version: number; data: T; updated_at: string };
 export type Agent = Item<AgentData>;

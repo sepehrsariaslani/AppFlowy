@@ -32,22 +32,26 @@ export function parseTeamPlan(text, allowed) {
   });
 }
 const intersect=(left=[],right=[])=>left.filter(value=>right.includes(value));
+const shared=(a,s,key)=>a.allTools===true && a.workspaceAccess===true ? s[key] :
+  s.allTools===true && s.workspaceAccess===true ? a[key] : intersect(a[key],s[key]);
 export function restrictedAgent(agent, supervisor, task) {
   if (!task) return agent;
   if (!agent || agent.version!==task.agentVersion) throw new Problem(409,'agent_changed');
   if (task.role==='single') return agent;
   if (!supervisor || supervisor.version!==task.supervisorVersion) throw new Problem(409,'agent_changed');
   const a=agent.data, s=supervisor.data;
-  if (task.role==='plan' || task.role==='summary') return {...agent,data:{...a,workspaceAccess:false,
+  if (task.role==='plan' || task.role==='summary') return {...agent,data:{...a,workspaceAccess:false,allTools:false,
     tools:[],connections:[],sources:[],skills:[],autoSkills:false,memoryEnabled:false,workerBindings:{}}};
   if (task.role!=='member') throw new Problem(403,'tool_denied');
-  const tools=intersect(a.tools,s.tools);
+  const tools=shared(a,s,'tools');
   const workerBindings=Object.fromEntries(tools.filter(name=>
     JSON.stringify(a.workerBindings?.[name] ?? {})===JSON.stringify(s.workerBindings?.[name] ?? {}))
     .filter(name=>a.workerBindings?.[name]).map(name=>[name,a.workerBindings[name]]));
   const order=['always','run','ask'];
   const approvalMode=order[Math.max(order.indexOf(a.approvalMode ?? 'ask'),order.indexOf(s.approvalMode ?? 'ask'))];
   return {...agent,data:{...a,tools:tools.filter(name=>!a.workerBindings?.[name] || workerBindings[name]),
-    connections:intersect(a.connections,s.connections),sources:intersect(a.sources,s.sources),
-    workspaceAccess:a.workspaceAccess===true && s.workspaceAccess===true,approvalMode,workerBindings}};
+    connections:shared(a,s,'connections'),sources:a.workspaceAccess===true ? s.sources :
+      s.workspaceAccess===true ? a.sources : intersect(a.sources,s.sources),
+    workspaceAccess:a.workspaceAccess===true && s.workspaceAccess===true,
+    allTools:a.allTools===true && s.allTools===true && a.workspaceAccess===true && s.workspaceAccess===true,approvalMode,workerBindings}};
 }

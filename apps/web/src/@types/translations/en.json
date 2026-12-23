@@ -7654,5 +7654,23 @@
     "noModels": "Connect an AI account to select a model.",
     "invalidTeam": "Choose a supervisor and one to three different members.",
     "select": "Select"
+  },
+  "agentWorkspace": {
+    "allTools": "Allow all my authorized tools and connections",
+    "allToolsHelp": "The agent can discover workspace tools and your account connections. MCP changes require approval before execution.",
+    "tools": {
+      "mcp_search": "Search workspace tools",
+      "mcp_describe": "Read tool details",
+      "mcp_read": "Read data with a tool",
+      "mcp_write": "Request a change with a tool",
+      "connected_search": "Search connected tools",
+      "connected_describe": "Read connected tool details",
+      "connected_read": "Read with a connected tool",
+      "connected_write": "Request a change with a connected tool"
+    },
+    "errors": {
+      "mcp_unavailable": "Workspace tools are unavailable. Check the connection and try again.",
+      "invalid_context": "The page or database ID is invalid."
+    }
   }
 }

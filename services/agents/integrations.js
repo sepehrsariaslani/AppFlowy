@@ -60,10 +60,22 @@ async function withMcp(url,token,fn) {
   finally { await client.close().catch(()=>{}); await dispatcher.close(); }
 }
 export function makeIntegrations({pool,store,vault,oauth,env,fetchImpl=fetch}) {
+  async function listRemoteTools(client) {
+    const tools=[], cursors=new Set();
+    let cursor;
+    do {
+      const page=await client.listTools(cursor ? {cursor} : undefined);
+      tools.push(...page.tools);
+      cursor=page.nextCursor;
+      if (tools.length>1000 || cursor && cursors.has(cursor)) throw new Problem(502,'mcp_unavailable');
+      if (cursor) cursors.add(cursor);
+    } while (cursor);
+    return {tools};
+  }
   async function createMcp(p,{server,token,tools}) {
     const entry=allowedMcp(env).find(([name])=>name===server);
-    if (!entry || typeof token!=='string' || token.length>8192 || !Array.isArray(tools) || tools.length>100) throw new Problem(400,'invalid_connection');
-    const catalog=await withMcp(entry[1],token,c=>c.listTools());
+    if (!entry || typeof token!=='string' || token.length>8192 || !Array.isArray(tools) || tools.length>1000) throw new Problem(400,'invalid_connection');
+    const catalog=await withMcp(entry[1],token,listRemoteTools);
     const names=new Set(catalog.tools.map(t=>t.name));
     if (tools.some(t=>!names.has(t))) throw new Problem(400,'invalid_connection');
     const id=randomUUID(), data={name:server,provider:'mcp',server,endpoint:entry[1],tools:[...new Set(tools)],
@@ -74,7 +86,7 @@ export function makeIntegrations({pool,store,vault,oauth,env,fetchImpl=fetch}) {
   async function discoverMcp(server,token) {
     const entry=allowedMcp(env).find(([name])=>name===server);
     if (!entry || typeof token!=='string' || token.length>8192) throw new Problem(400,'invalid_connection');
-    return await withMcp(entry[1],token,async c=>(await c.listTools()).tools.map(t=>({name:t.name,description:t.description})));
+    return await withMcp(entry[1],token,async c=>(await listRemoteTools(c)).tools.map(t=>({name:t.name,description:t.description})));
   }
   async function catalog(p,ids) {
     const result=[];
@@ -84,9 +96,9 @@ export function makeIntegrations({pool,store,vault,oauth,env,fetchImpl=fetch}) {
         const entry=allowedMcp(env).find(([name])=>name===d.server);
         if (!entry || entry[1]!==d.endpoint) continue;
         const {token}=vault.open(d.secret,p.workspace+':'+p.user+':'+id);
-        const remote=await withMcp(entry[1],token,c=>c.listTools());
+        const remote=await withMcp(entry[1],token,listRemoteTools);
         for (const [j,t] of remote.tools.entries()) if (d.tools.includes(t.name)) {
-          result.push({name:'ext_'+index+'_'+j,description:t.description ?? t.name,parameters:t.inputSchema,write:true,connection:id,remoteName:t.name,endpoint:entry[1]});
+          result.push({name:'ext_'+index+'_'+j,description:t.description ?? t.name,parameters:t.inputSchema,write:true,forceApproval:true,connection:id,remoteName:t.name,endpoint:entry[1]});
         }
       } else {
         for (const [name,description,keys,write] of specs[d.provider] ?? []) result.push({name:'ext_'+index+'_'+name,description,parameters:schema(keys),write,connection:id,remoteName:name,provider:d.provider});
