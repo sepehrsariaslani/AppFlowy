@@ -15,6 +15,7 @@ import type { Labels } from './labels';
 import { rpc } from './rpc';
 import type { Agent, AgentData, Named, Run, Status, Tool } from './types';
 import { downloadAgentTemplate } from './agent-template';
+import { AgentMemory } from './agent-memory';
 
 type Source = { id: string; name: string };
 const blank: AgentData = {
@@ -113,6 +114,7 @@ export function AgentEditor({ agent, seed, l, status, skills, models, onBack, on
   const [baseline,setBaseline] = useState(() => agent ? initialData(agent) : { ...blank, ...seed });
   const [draft, setDraft] = useState<AgentData>(baseline);
   const [tab, setTab] = useState('parameters');
+  const [memoryDirty,setMemoryDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const [toolQuery, setToolQuery] = useState('');
@@ -148,7 +150,7 @@ export function AgentEditor({ agent, seed, l, status, skills, models, onBack, on
     }
     catch { setError(true); } finally { setBusy(false); }
   };
-  const leave = (action: () => void) => { if (!dirty || window.confirm(l.discardChanges)) action(); };
+  const leave = (action: () => void) => { if (!(dirty || memoryDirty) || window.confirm(l.discardChanges)) action(); };
   const act = async (operation: string, success?: () => void) => {
     if (!agent) return;
     setBusy(true); setError(false);
@@ -215,7 +217,11 @@ export function AgentEditor({ agent, seed, l, status, skills, models, onBack, on
     {!bindingsReady && <Banner title={l.requiredBinding} status="warning" />}
     <div className={'editor-workspace' + (testing ? ' with-test' : '')}>
       <section className="editor-panel">
-        <TabList role="tablist" value={tab} onChange={setTab} hasDivider>
+        <TabList role="tablist" value={tab} onChange={value=>{
+          if (value===tab) return;
+          if (tab==='knowledge' && memoryDirty && !window.confirm(l.discardChanges)) return;
+          setMemoryDirty(false); setTab(value);
+        }} hasDivider>
           {sections.map(s => <Tab key={s.id} value={s.id} label={s.label} icon={s.icon} panelId={'panel-' + s.id} />)}
         </TabList>
         <div className="editor-fields studio-stack" role="tabpanel" id={'panel-' + tab} aria-label={sections.find(s => s.id === tab)?.label}>
@@ -277,9 +283,15 @@ export function AgentEditor({ agent, seed, l, status, skills, models, onBack, on
               {!skills.length && <p className="muted">{l.empty}</p>}</div>
             <CheckboxInput label={l.autoSkills} value={draft.autoSkills} onChange={v => set('autoSkills', v)} />
             <Heading level={3}>{l.memory}</Heading>
-            <CheckboxInput label={l.memoryEnabled} value={draft.memoryEnabled} onChange={v => set('memoryEnabled', v)} />
+            <CheckboxInput label={l.memoryEnabled} value={draft.memoryEnabled} onChange={v => {
+              if (!v && memoryDirty && !window.confirm(l.discardChanges)) return;
+              setMemoryDirty(false); set('memoryEnabled', v);
+            }} />
             <p className="muted field-help">{l.memoryHelp}</p>
             {draft.memoryEnabled && <TextArea label={l.memory} dir="auto" rows={5} value={draft.memory} onChange={v => set('memory', v)} />}
+            {draft.memoryEnabled && (agent && baseline.memoryEnabled
+              ? <AgentMemory agentId={agent.id} l={l} onDirty={setMemoryDirty} />
+              : <p className="muted">{l.memorySaveFirst}</p>)}
           </>}
           {tab === 'settings' && <>
             <Heading level={3}>{l.settings}</Heading><p className="muted">{l.settingsHelp}</p>

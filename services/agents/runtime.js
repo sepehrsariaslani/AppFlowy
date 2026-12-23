@@ -1,3 +1,4 @@
+import { memoryInstructions } from './agent-memory.js';
 import { selectSkills } from '../local-mcp/skill-catalog.js';
 import { hash, Problem } from './security.js';
 import { userContent } from './attachments.js';
@@ -392,6 +393,10 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,workers,br
       const workspaceAccess=agent ? agent.data.workspaceAccess===true : d.workspaceAccess===true;
       const pageContext=workspaceAccess ? await authorizedPageContext(auth,p,d.pageContext) : undefined;
       const ctx=await context(p,agent,d.prompt,d.skillIds ?? [],{workspaceAccess,pageContext});
+      if (agent?.data.memoryEnabled && !d.workerDraft && !task) {
+        const memory=await memoryInstructions(store,p,agent.id);
+        if (memory) ctx.instructions += '\n\n'+memory;
+      }
       if (task && ['plan','summary'].includes(task.role)) {
         ctx.instructions += task.role==='plan'
           ? '\nReturn only the requested JSON plan. Do not execute actions or call tools.'

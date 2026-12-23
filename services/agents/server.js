@@ -31,6 +31,7 @@ import { makeWorkspaceMcp, workspaceMcpTools } from './workspace-capabilities.js
 import { parsePageContext } from './page-context.js';
 import { chatInbox, chatPins, readInboxItem, searchChats, setChatPin, setChatReaction } from './chat-library.js';
 import { deleteChatFolder, listChatFolders, moveChatToFolder, saveChatFolder } from './chat-folders.js';
+import { deleteMemory, listMemories, memorySources, saveMemory } from './agent-memory.js';
 
 const kinds=['agent','skill','chat','connection','trigger','settings'];
 const terminal=['completed','failed','cancelled','uncertain','approval'];
@@ -236,6 +237,13 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
       const p=placementRoute ? await auth.authenticatePlacement(req.headers.authorization,parts[2])
         : await auth.authenticate(req.headers.authorization,parts[2]);
       const [, , ,resource, id, action] = parts;
+      if (resource==='agent-memory' && id) {
+        if (action==='sources' && req.method==='GET') return json(res,200,await memorySources(store,p,id,Number(url.searchParams.get('offset') ?? 0)));
+        if (!action && req.method==='GET') return json(res,200,await listMemories(store,p,id));
+        if (!action && req.method==='POST') return json(res,201,await saveMemory(store,p,id,await body(req,8192)));
+        if (action && req.method==='PUT') return json(res,200,await saveMemory(store,p,id,await body(req,8192),action));
+        if (action && req.method==='DELETE') return json(res,200,await deleteMemory(store,p,id,action,await body(req,8192)));
+      }
       if (resource==='chat-library' && id==='search' && !action && req.method==='POST')
         return json(res,200,await searchChats(store,p,await body(req,4096)));
       if (resource==='chat-library' && id==='inbox') {

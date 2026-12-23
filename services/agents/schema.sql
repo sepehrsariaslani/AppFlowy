@@ -241,3 +241,16 @@ CREATE TABLE IF NOT EXISTS hambaft_agents.chat_folder_members (
   folder_id uuid NOT NULL REFERENCES hambaft_agents.chat_folders(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS chat_folder_members_folder ON hambaft_agents.chat_folder_members(folder_id);
+
+CREATE TABLE IF NOT EXISTS hambaft_agents.agent_memories (
+  id uuid PRIMARY KEY,
+  workspace_id uuid NOT NULL,
+  owner_id uuid NOT NULL,
+  agent_id uuid NOT NULL REFERENCES hambaft_agents.objects(id) ON DELETE CASCADE,
+  source_run_id uuid NOT NULL REFERENCES hambaft_agents.runs(id) ON DELETE CASCADE,
+  text text NOT NULL CHECK (char_length(text) BETWEEN 1 AND 2000),
+  slot smallint NOT NULL CHECK (slot BETWEEN 1 AND 20),
+  version integer NOT NULL DEFAULT 1,
+  UNIQUE(agent_id,slot),
+  UNIQUE(agent_id,source_run_id)
+);

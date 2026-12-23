@@ -66,6 +66,16 @@ export function AgentStudioSurface({ workspace, item }: { workspace: string; ite
           const existing = v.id ? {id:id(v.id),version:Number(v.version)} as Agent : undefined;
           return saveItem<AgentData>(workspace,'agent',v.data,existing);
         }
+        case 'memorySources': {
+          const offset=Number(v.offset ?? 0);
+          if (!Number.isSafeInteger(offset) || offset<0 || offset>10000) throw new Error();
+          return call('agent-memory/' + id(v.agentId) + '/sources?offset=' + offset);
+        }
+        case 'memoryList': return call('agent-memory/' + id(v.agentId));
+        case 'memorySave': return call('agent-memory/' + id(v.agentId) + (v.id ? '/' + id(v.id) : ''),
+          v.id ? 'PUT' : 'POST',{sourceRunId:v.sourceRunId,text:v.text,approved:v.approved,version:v.version});
+        case 'memoryDelete': return call('agent-memory/' + id(v.agentId) + '/' + id(v.id),'DELETE',{version:v.version});
+        case 'memoryOpen': if (live) latest.current.go('chats',id(v.chatId)); return true;
         case 'agentDelete': {
           const result = await call('objects/agent/' + id(v.id),'DELETE');
           notifyAgentsChanged(workspace); return result;
