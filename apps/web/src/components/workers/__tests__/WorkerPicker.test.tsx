@@ -554,3 +554,31 @@ it('does not create a replacement when an existing view cannot be managed',async
   expect(screen.queryByRole('button',{name:'workerPlatform.publish'})).toBeNull();
   expect(api.mock.calls.some(call=>call[2]==='POST' && call[1]==='workers/definitions')).toBe(false);
 });
+
+it('uses the selected database when repairing an existing static view',async()=>{
+  const {AgentError}=jest.requireMock('@/components/app/agents/api') as {AgentError:new(code:string)=>Error};
+  const original={manifest:{name:'SWOT',kind:'customView',entry:'index.tsx',placements:['view'],databases:{source:'read'}},
+    files:{'index.tsx':'export default () => null'}};
+  const repaired={...original,files:{'index.tsx':"import {useDatabase} from '@hambaft/workers/react'; export default function View(){return useDatabase('source').data;}"}};
+  let previews=0;
+  api.mockImplementation(async (_workspace,path,method)=>{
+    if (path==='workers/definitions' && method!=='POST') return [] as never;
+    if (path==='models') return [{id:'model'}] as never;
+    if (path.startsWith('component-conversations/')) return {package:original,definition:{id:'definition-id',version:1,canManage:true},
+      bindings:{source:'database-id'},pages:{},properties:{}} as never;
+    if (path.startsWith('workers/component-drafts/')) return null as never;
+    if (path==='workers/previews') {
+      if (++previews===1) throw new AgentError('worker_build_failed');
+      return {id:'preview'} as never;
+    }
+    if (path==='worker-generation') return repaired as never;
+    throw new Error(path);
+  });
+  render(<WorkerPicker open presentation='panel' ownerPageId='page-id' instanceId='instance-id' onClose={jest.fn()}
+    workspaceId='workspace' kind='customView' placement='view' targetType='database' targetId='database-id' onCreated={jest.fn()} />);
+  await screen.findByTestId('worker-frame');
+  expect(api.mock.calls.find(call=>call[1]==='worker-generation')?.[3]).toMatchObject({
+    databaseId:'database-id',package:original,kind:'customView',placement:'view',
+  });
+  expect(previews).toBe(2);
+},120000);

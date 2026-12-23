@@ -458,7 +458,8 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     if (!draft || !model || repairing.current || repairs.current >= MAX_WORKER_REPAIRS) return false;
     repairing.current = true; repairs.current++; setGenerating(true); setPreviewError(null);
     try {
-      const value = await repairWorker(workspaceId,model,kind,placement,draft,diagnostic);
+      const value = await repairWorker(workspaceId,model,kind,placement,draft,diagnostic,
+        kind==='customView' && placement==='view' && targetType==='database' ? targetId : undefined);
       if (signature !== currentPreviewSignature.current) return false;
       applyGeneratedDraft(value,false);
       return true;

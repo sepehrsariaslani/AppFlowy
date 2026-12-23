@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readsLiveViewData } from './worker-view-data.js';
+import { readsLiveViewData, viewSchemaInstructions } from './worker-view-data.js';
 
 test('custom views must use the live SDK and declare a database',()=>{
   const pkg={manifest:{databases:{source:'read'}},files:{'index.tsx':
@@ -20,4 +20,11 @@ test('view generation receives the selected schema and instructions to reuse it'
   assert.match(context.instructions,/نام رقیب/);
   assert.match(context.instructions,/row.cells/);
   assert.match(context.instructions,/Never replace database values/);
+});
+
+test('repairs receive the selected schema without database contents',()=>{
+  const text=viewSchemaInstructions('database',[{id:'risk',name:'تهدیدها',field_type:'RichText',value:'private'}]);
+  assert.match(text,/تهدیدها/);
+  assert.match(text,/row.cells/);
+  assert.doesNotMatch(text,/private/);
 });
