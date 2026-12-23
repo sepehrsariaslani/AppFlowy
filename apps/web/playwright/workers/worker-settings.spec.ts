@@ -89,6 +89,7 @@ async function openSettings(page: Page, language: 'fa'|'en', mode: 'light'|'dark
       return;
     }
     let body: unknown = [];
+    if (path === 'workers/catalog') body=[{id:databaseId,name:'Contacts'}];
     if (path === 'workers/definitions' && route.request().method() === 'GET') body = [
       { id:workerId, name:'Alpha', kind:'tool', current_version:workerVersion, can_manage:sharing!=='connect', shared:false, source_shared:false,
         is_owner:sharing!=='connect',can_read_source:sharing!=='connect' },
@@ -364,6 +365,9 @@ test('configures and connects a custom OAuth provider in worker settings',async 
   await expect(frame.getByRole('heading',{name:'Custom OAuth providers'})).toBeVisible({timeout:120000});
   await frame.getByRole('button',{name:'Edit',exact:true}).click();
   await frame.getByRole('textbox',{name:'HTTPS token URL'}).fill('https://identity.example.com/new-token');
+  await frame.getByRole('button',{name:'Add parameter'}).click();
+  await frame.getByRole('textbox',{name:'Name',exact:true}).last().fill('prompt');
+  await frame.getByRole('textbox',{name:'Parameter value'}).fill('consent');
   await frame.getByRole('button',{name:'Save setting'}).click();
   await frame.getByRole('link',{name:'Connections'}).click();
   await frame.getByRole('combobox',{name:'Provider name'}).click();
@@ -373,7 +377,7 @@ test('configures and connects a custom OAuth provider in worker settings',async 
   await frame.getByRole('button',{name:'Publish version'}).click();
   await expect.poll(()=>oauthRequests.length).toBe(1);
   expect(oauthRequests[0].body).toMatchObject({manifest:{oauthProviders:{example:{
-    tokenUrl:'https://identity.example.com/new-token',clientIdSecret:'CLIENT_ID',
+    tokenUrl:'https://identity.example.com/new-token',clientIdSecret:'CLIENT_ID',authorizationParams:{prompt:'consent'},
   }}}});
   await frame.getByRole('link',{name:'Connections'}).click();
   await frame.getByRole('combobox',{name:'Provider name'}).click();
@@ -427,9 +431,8 @@ test('worker editing and workspace controls stay inside settings', async ({ page
   await expect(frame.getByRole('textbox', { name:'Worker package (JSON)' })).toHaveCount(0);
   await page.screenshot({ path:testInfo.outputPath('worker-settings-desktop.png') });
   await frame.getByRole('textbox', { name:'Worker name' }).fill('Updated Alpha');
-  await frame.getByRole('button',{name:'Edit full JSON'}).click();
-  await expect(frame.getByRole('textbox', { name:'Worker package (JSON)' })).toHaveValue(/Updated Alpha/);
-  await frame.getByRole('button',{name:'Visual editor'}).click();
+  await expect(frame.getByRole('button',{name:'Edit full JSON'})).toHaveCount(0);
+  await expect(frame.getByRole('button',{name:'Show code'})).toHaveCount(0);
   await frame.getByRole('link', { name:'Execution and jobs' }).click();
   await expect(frame.getByRole('button', { name:'Run', exact:true })).toBeVisible();
   await frame.getByRole('link', { name:'Connections' }).click();
@@ -635,7 +638,8 @@ test('configures paginated sync and previews or resets from settings', async ({p
   expect(syncRequests[0].body).toMatchObject({manifest:{kind:'sync',allowReplace:true,
     sync:{binding:'source',mode:'replace',allowPageContent:true}}});
   await frame.getByRole('link',{name:'Execution and jobs'}).click();
-  await frame.getByRole('textbox',{name:'Database bindings (JSON)'}).fill(JSON.stringify({source:databaseId}));
+  await frame.getByRole('combobox',{name:'source',exact:true}).click();
+  await frame.getByRole('option',{name:'Contacts'}).click();
   await frame.getByRole('button',{name:'Sync progress'}).click();
   await expect(frame.getByText('Reading pages')).toBeVisible();
   await frame.getByRole('button',{name:'Preview next page without writing'}).click();
@@ -741,9 +745,13 @@ test('connected members can run without opening source or the editor',async ({pa
   await expect(frame.getByRole('link',{name:'اجرا و کارها'})).toHaveAttribute('aria-current','location');
   await expect(frame.getByRole('link',{name:'تنظیمات',exact:true})).toHaveCount(0);
   await expect(frame.getByRole('button',{name:'نمایش کد'})).toHaveCount(0);
+  await frame.getByRole('textbox',{name:'نام فیلد'}).last().fill('name');
+  await frame.getByRole('button',{name:'افزودن فیلد ورودی'}).last().click();
+  await frame.getByRole('textbox',{name:'متن',exact:true}).fill('مشتری');
   await frame.getByRole('button',{name:'اجرا',exact:true}).click();
   await expect.poll(()=>sharingRequests.length).toBe(1);
   expect(sharingRequests[0].path).toBe('workers/run/'+workerId);
+  expect(sharingRequests[0].body).toMatchObject({input:{name:'مشتری'}});
 });
 
 test('publishes an agent tool contract from the same worker settings',async ({page})=>{
@@ -760,15 +768,19 @@ test('publishes an agent tool contract from the same worker settings',async ({pa
   await frame.getByRole('checkbox',{name:'Read-only tool'}).check();
   await frame.getByRole('textbox',{name:'Field name'}).fill('name');
   await frame.getByRole('button',{name:'Add input field'}).click();
-  await expect(frame.getByRole('textbox',{name:'Field description'})).toBeVisible();
-  await frame.getByRole('button',{name:'Edit input schema as JSON'}).click();
-  const input=frame.getByRole('textbox',{name:'Input schema (JSON)'});
-  await input.fill('{');
-  await expect(publish).toBeDisabled();
-  const schema={type:'object',properties:{name:{type:'string'}},required:['name'],additionalProperties:false};
-  await input.fill(JSON.stringify(schema));
+  await expect(frame.getByRole('textbox',{name:'Field description'}).last()).toBeVisible();
+  await frame.getByText('Restrictions',{exact:true}).click();
+  await frame.getByRole('checkbox',{name:'Restrict to choices'}).check();
+  await frame.getByRole('textbox',{name:'Choice',exact:true}).fill('Alice');
+  await frame.getByRole('button',{name:'Add choice'}).click();
+  await frame.getByRole('textbox',{name:'Choice',exact:true}).last().fill('Bob');
+  await expect(frame.getByRole('button',{name:'Edit input schema as JSON'})).toHaveCount(0);
+  await expect(frame.getByRole('textbox',{name:'Input schema (JSON)'})).toHaveCount(0);
+  const schema={type:'object',properties:{name:{type:'string',enum:['Alice','Bob']}},required:['name'],additionalProperties:false};
   await frame.getByRole('checkbox',{name:'Validate the output schema'}).check();
-  await frame.getByRole('textbox',{name:'Output schema (JSON)'}).fill('{"type":"string"}');
+  await frame.getByRole('combobox',{name:'Field type'}).last().click();
+  page.once('dialog',dialog=>dialog.accept());
+  await frame.getByRole('option',{name:'Text',exact:true}).click();
   await expect(publish).toBeEnabled();
   await publish.click();
   await expect.poll(()=>syncRequests.length).toBe(1);

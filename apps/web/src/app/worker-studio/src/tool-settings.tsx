@@ -5,107 +5,201 @@ import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { TextArea } from '@astryxdesign/core/TextArea';
 import { TextInput } from '@astryxdesign/core/TextInput';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { type ProjectCapability, validCapabilityKey, validToolDraft } from './project-editor';
 
 type Schema=Record<string,unknown>|string;
-const emptySchema=()=>({type:'object',properties:{},required:[],additionalProperties:false});
-const parse=(text:string):Schema=>{
-  try {
-    const value:unknown=JSON.parse(text);
-    if (value && typeof value==='object' && !Array.isArray(value)) return value as Record<string,unknown>;
-  } catch {}
-  return text;
-};
-const format=(value:Schema)=>typeof value==='string' ? value : JSON.stringify(value,null,2);
-
-function SchemaInput({label,value,onChange}: {label:string;value:Schema;onChange:(value:Schema)=>void}) {
-  const [text,setText]=useState(()=>format(value));
-  useEffect(()=>{
-    if (JSON.stringify(parse(text))!==JSON.stringify(value)) setText(format(value));
-  },[text,value]);
-  return <TextArea label={label} value={text} onChange={next=>{
-    setText(next); onChange(parse(next));
-  }} rows={8} />;
-}
-
-const fieldTypes=['string','number','integer','boolean'] as const;
-type FieldType=typeof fieldTypes[number];
-type SimpleField={name:string;type:FieldType;description:string;required:boolean;nullable:boolean};
+type SchemaType='object'|'array'|'string'|'number'|'integer'|'boolean'|'null';
+type Labels=(key:string)=>string;
+const types:SchemaType[]=['object','array','string','number','integer','boolean','null'];
 const record=(value:unknown):value is Record<string,unknown>=>Boolean(value && typeof value==='object' && !Array.isArray(value));
-const only=(value:Record<string,unknown>,keys:string[])=>Object.keys(value).every(key=>keys.includes(key));
+const formats=['email','uuid','date','time','date-time','uri','hostname','ipv4','ipv6','duration'];
+const makeSchema=(type:SchemaType):Record<string,unknown>=>type==='object'
+  ? {type,properties:{},required:[],additionalProperties:false}
+  : type==='array' ? {type,items:{type:'string'}} : {type};
 
-function simpleFields(value:Schema):SimpleField[]|undefined {
-  if (!record(value) || !only(value,['type','properties','required','additionalProperties']) ||
-      value.type!=='object' || !record(value.properties) || !Array.isArray(value.required) ||
-      value.additionalProperties!==false || value.required.some(key=>typeof key!=='string' || !Object.hasOwn(value.properties as object,key)))
-    return undefined;
-  const fields:SimpleField[]=[];
-  for (const [name,node] of Object.entries(value.properties)) {
-    if (!record(node) || !only(node,['type','description','anyOf']) ||
-        node.description!==undefined && typeof node.description!=='string') return undefined;
-    const nullable=Array.isArray(node.anyOf);
-    let type=node.type;
-    if (nullable) {
-      const variants=node.anyOf as unknown[];
-      if (type!==undefined || variants.length!==2 || !record(variants[0]) || !only(variants[0],['type']) ||
-          !record(variants[1]) || variants[1].type!=='null' || !only(variants[1],['type'])) return undefined;
-      type=variants[0].type;
-    }
-    if (!fieldTypes.includes(type as FieldType)) return undefined;
-    fields.push({name,type:type as FieldType,description:typeof node.description==='string' ? node.description : '',
-      required:value.required.includes(name),nullable});
-  }
-  return fields;
-}
-
-function fieldSchema(fields:SimpleField[]):Record<string,unknown> {
-  return {type:'object',properties:Object.fromEntries(fields.map(field=>[field.name,{
-    ...(field.nullable ? {anyOf:[{type:field.type},{type:'null'}]} : {type:field.type}),
-    ...(field.description ? {description:field.description} : {}),
-  }])),required:fields.filter(field=>field.required).map(field=>field.name),additionalProperties:false};
-}
-
-function InputSchemaSettings({value,onChange,l}: {value:Schema;onChange:(value:Schema)=>void;l:(key:string)=>string}) {
-  const fields=simpleFields(value);
-  const [advanced,setAdvanced]=useState(false);
+function SchemaFields({schema,onChange,l,depth,definitions}:{
+  schema:Record<string,unknown>;onChange:(value:Record<string,unknown>)=>void;l:Labels;depth:number;definitions?:Record<string,unknown>;
+}) {
   const [name,setName]=useState('');
-  const [type,setType]=useState<FieldType>('string');
+  const properties=record(schema.properties) ? schema.properties : {};
+  const required=Array.isArray(schema.required) ? schema.required.filter((v):v is string=>typeof v==='string') : [];
   const key=name.trim();
-  const canAdd=validCapabilityKey(key) && !fields?.some(field=>field.name===key);
-  const update=(index:number,change:Partial<SimpleField>)=>{
-    if (fields) onChange(fieldSchema(fields.map((field,i)=>i===index ? {...field,...change} : field)));
-  };
+  const update=(next:Record<string,unknown>,req=required)=>onChange({...schema,properties:next,required:req,additionalProperties:false});
   return <VStack gap={2}>
-    <HStack gap={2}>
-      <Heading level={4}>{l('toolInputFields')}</Heading>
-      <Button variant='secondary' label={advanced || !fields ? l('toolVisualSchema') : l('toolJsonSchema')}
-        isDisabled={Boolean((advanced || !fields) && !fields)} onClick={()=>setAdvanced(value=>!value)} />
-    </HStack>
-    {advanced || !fields ? <SchemaInput label={l('toolInputSchema')} value={value} onChange={onChange} /> : <>
-      {fields.map((field,index)=><VStack key={field.name} gap={1}>
-        <HStack gap={2}><Text><bdi dir='auto'>{field.name}</bdi></Text>
-          <Selector label={l('toolFieldType')} value={field.type} options={fieldTypes.map(value=>({value,label:l('toolType_'+value)}))}
-            onChange={value=>{ if (fieldTypes.includes(value as FieldType)) update(index,{type:value as FieldType}); }} />
-          <Button variant='secondary' label={l('removeSetting')} onClick={()=>onChange(fieldSchema(fields.filter((_,i)=>i!==index)))} />
-        </HStack>
-        <TextInput label={l('toolFieldDescription')} value={field.description} onChange={description=>update(index,{description})} />
-        <CheckboxInput label={l('toolFieldRequired')} value={field.required} onChange={required=>update(index,{required})} />
-        <CheckboxInput label={l('toolFieldNullable')} value={field.nullable} onChange={nullable=>update(index,{nullable})} />
-      </VStack>)}
-      <TextInput label={l('toolFieldName')} value={name} onChange={setName} />
-      <Selector label={l('toolFieldType')} value={type} options={fieldTypes.map(value=>({value,label:l('toolType_'+value)}))}
-        onChange={value=>{ if (fieldTypes.includes(value as FieldType)) setType(value as FieldType); }} />
-      <Button variant='secondary' label={l('toolAddField')} isDisabled={!canAdd || fields.length>=64} onClick={()=>{
-        onChange(fieldSchema([...fields,{name:key,type,description:'',required:true,nullable:false}])); setName('');
-      }} />
+    {Object.entries(properties).map(([field,child])=><VStack key={field} gap={1}>
+      <HStack gap={2}>
+        <Text><bdi dir='auto'>{field}</bdi></Text>
+        <Button variant='secondary' label={l('removeSetting')} onClick={()=>{
+          const next={...properties}; delete next[field]; update(next,required.filter(v=>v!==field));
+        }} />
+      </HStack>
+      <CheckboxInput label={l('toolFieldRequired')} value={required.includes(field)}
+        onChange={checked=>update(properties,checked ? [...required,field] : required.filter(v=>v!==field))} />
+      <SchemaNode value={child} onChange={next=>update({...properties,[field]:next})} l={l} depth={depth+1} definitions={definitions} />
+    </VStack>)}
+    <TextInput label={l('toolFieldName')} value={name} onChange={setName} />
+    <Button variant='secondary' label={l('toolAddField')}
+      isDisabled={!validCapabilityKey(key) || Object.hasOwn(properties,key) || Object.keys(properties).length>=64}
+      onClick={()=>{update({...properties,[key]:makeSchema('string')},[...required,key]);setName('');}} />
+  </VStack>;
+}
+
+function Limit({label,value,onChange,integer=false}:{
+  label:string;value:unknown;onChange:(value:number|undefined)=>void;integer?:boolean;
+}) {
+  const [text,setText]=useState(value===undefined ? '' : String(value));
+  const valid=(s:string)=>s.trim()==='' || Number.isFinite(Number(s)) &&
+    (!integer || Number.isSafeInteger(Number(s)) && Number(s)>=0);
+  return <TextInput label={label} value={text} onChange={next=>{
+    setText(next);if (valid(next)) onChange(next.trim()==='' ? undefined : Number(next));
+  }} />;
+}
+
+function SchemaOptions({schema,type,onChange,l}:{
+  schema:Record<string,unknown>;type:SchemaType;onChange:(value:Record<string,unknown>)=>void;l:Labels;
+}) {
+  const update=(key:string,value:unknown)=>{
+    const next={...schema};if (value===undefined) delete next[key];else next[key]=value;onChange(next);
+  };
+  const bounds=type==='array' ? ['minItems','maxItems'] : type==='string' ? ['minLength','maxLength'] :
+    ['number','integer'].includes(type) ? ['minimum','maximum'] : [];
+  const choices=Array.isArray(schema.enum) ? schema.enum : undefined;
+  const initial=type==='string' ? '' : type==='boolean' ? false : 0;
+  const choice=(index:number,value:unknown)=>update('enum',choices!.map((v,i)=>i===index ? value : v));
+  return <VStack gap={2}>
+    {bounds.map((key,index)=><Limit key={key} label={l(index ? 'toolMaximum' : 'toolMinimum')}
+      value={schema[key]} integer={['array','string'].includes(type)} onChange={value=>update(key,value)} />)}
+    {type==='string' && <Selector label={l('toolFormat')} value={typeof schema.format==='string' ? schema.format : ''}
+      options={[{value:'',label:l('toolNoRestriction')},...formats.map(format=>({value:format,label:l('toolFormat_'+format)}))]}
+      onChange={format=>update('format',format || undefined)} />}
+    {!['object','array','null'].includes(type) && <>
+      <CheckboxInput label={l('toolChoices')} value={Boolean(choices)}
+        onChange={enabled=>update('enum',enabled ? [initial] : undefined)} />
+      {choices?.map((item,index)=><HStack key={index} gap={2}>
+        {type==='boolean' ? <CheckboxInput label={l('toolType_boolean')} value={Boolean(item)}
+          onChange={value=>choice(index,value)} /> :
+          <TextInput label={l('toolChoice')} value={String(item)} onChange={text=>{
+            if (type==='string') choice(index,text);
+            else if (text.trim() && Number.isFinite(Number(text)) &&
+              (type!=='integer' || Number.isSafeInteger(Number(text)))) choice(index,Number(text));
+          }} />}
+        <Button variant='secondary' label={l('removeSetting')} isDisabled={choices.length<=1}
+          onClick={()=>update('enum',choices.filter((_,i)=>i!==index))} />
+      </HStack>)}
+      {choices && <Button variant='secondary' label={l('toolAddChoice')}
+        isDisabled={choices.length>=100 || choices.includes(initial)}
+        onClick={()=>update('enum',[...choices,initial])} />}
     </>}
   </VStack>;
 }
 
+function SchemaNode({value,onChange,l,depth=0,objectRoot=false,definitions={}}:{
+  value:unknown;onChange:(value:Record<string,unknown>)=>void;l:Labels;depth?:number;objectRoot?:boolean;
+  definitions?:Record<string,unknown>;
+}) {
+  const wrapper=record(value) && Array.isArray(value.anyOf) && value.anyOf.length===2 &&
+    record(value.anyOf[0]) && record(value.anyOf[1]) && value.anyOf[1].type==='null' &&
+    types.includes(value.anyOf[0].type as SchemaType) &&
+    Object.keys(value).every(key=>['anyOf','description'].includes(key)) ? value : undefined;
+  const schema=wrapper ? (wrapper.anyOf as Record<string,unknown>[])[0] : value;
+  const type=record(schema) && types.includes(schema.type as SchemaType) ? schema.type as SchemaType : undefined;
+  const save=(next:Record<string,unknown>,nullable=Boolean(wrapper))=>onChange(nullable
+    ? {...(wrapper?.description ? {description:wrapper.description} : {}),anyOf:[next,{type:'null'}]} : next);
+  const replace=()=>{if (window.confirm(l('toolReplaceSchemaNotice'))) onChange(makeSchema(objectRoot ? 'object' : 'string'));};
+  if (!objectRoot && depth<=10 && record(value) && typeof value.$ref==='string') {
+    return <VStack gap={2}>
+      <Selector label={l('toolReference')} value={value.$ref}
+        options={Object.keys(definitions).map(name=>({value:'#/$defs/'+name,label:name}))}
+        onChange={ref=>{if (ref) onChange({...value,$ref:ref});}} />
+      <Button variant='secondary' label={l('toolReplaceSchema')} onClick={replace} />
+    </VStack>;
+  }
+  if (!objectRoot && depth<=10 && record(value) && Array.isArray(value.anyOf) && !wrapper) {
+    const alternatives=value.anyOf;
+    return <VStack gap={2}>
+      <Text>{l('toolAlternatives')}</Text>
+      {alternatives.map((item,index)=><VStack key={index} gap={1}>
+        <SchemaNode value={item} l={l} depth={depth+1} definitions={definitions}
+          onChange={next=>onChange({...value,anyOf:alternatives.map((v,i)=>i===index ? next : v)})} />
+        <Button variant='secondary' label={l('removeSetting')} isDisabled={alternatives.length<=2}
+          onClick={()=>onChange({...value,anyOf:alternatives.filter((_,i)=>i!==index)})} />
+      </VStack>)}
+      <Button variant='secondary' label={l('toolAddAlternative')} isDisabled={alternatives.length>=10}
+        onClick={()=>onChange({...value,anyOf:[...alternatives,makeSchema('string')]})} />
+      <Button variant='secondary' label={l('toolReplaceSchema')} onClick={replace} />
+    </VStack>;
+  }
+  if (!type || !record(schema) || depth>10 || objectRoot && type!=='object') {
+    return <VStack gap={1}>
+      <Text>{l('toolSchemaPreserved')}</Text>
+      <Button variant='secondary' label={l('toolReplaceSchema')} onClick={replace} />
+    </VStack>;
+  }
+  return <VStack gap={2}>
+    {!objectRoot && <Selector label={l('toolFieldType')} value={type} options={types.map(t=>({value:t,label:l('toolType_'+t)}))}
+      onChange={next=>{
+        if (next && types.includes(next as SchemaType) && next!==type && window.confirm(l('toolReplaceSchemaNotice')))
+          save(makeSchema(next as SchemaType),false);
+      }} />}
+    {!objectRoot && type!=='null' && <CheckboxInput label={l('toolFieldNullable')} value={Boolean(wrapper)}
+      onChange={nullable=>save(schema,nullable)} />}
+    {!objectRoot && <Button variant='secondary' label={l('toolAddAlternative')} onClick={()=>
+      onChange({anyOf:[...(wrapper ? wrapper.anyOf as unknown[] : [schema]),makeSchema('string')]})} />}
+    {!objectRoot && Object.keys(definitions).length>0 && <Button variant='secondary' label={l('toolUseReference')}
+      onClick={()=>{if (window.confirm(l('toolReplaceSchemaNotice')))
+        onChange({$ref:'#/$defs/'+Object.keys(definitions)[0]});}} />}
+    <TextInput label={l('toolFieldDescription')} value={typeof schema.description==='string' ? schema.description : ''}
+      onChange={description=>save({...schema,...(description ? {description} : {description:undefined})})} />
+    {type==='object' && <SchemaFields schema={schema} onChange={save} l={l} depth={depth} definitions={definitions} />}
+    {type==='array' && <VStack gap={1}>
+      <Text>{l('toolArrayItems')}</Text>
+      <SchemaNode value={schema.items} onChange={items=>save({...schema,items})} l={l} depth={depth+1} definitions={definitions} />
+    </VStack>}
+    {type!=='object' && type!=='null' && <details>
+      <summary>{l('toolRestrictions')}</summary>
+      <SchemaOptions schema={schema} type={type} onChange={save} l={l} />
+    </details>}
+  </VStack>;
+}
+
+function SchemaEditor({value,onChange,l,objectRoot=false}:{
+  value:Schema;onChange:(value:Record<string,unknown>)=>void;l:Labels;objectRoot?:boolean;
+}) {
+  const [name,setName]=useState('');
+  const definitions=record(value) && record(value.$defs) ? value.$defs : {};
+  const body=record(value) ? Object.fromEntries(Object.entries(value).filter(([key])=>key!=='$defs')) : value;
+  const update=(next:Record<string,unknown>,defs=definitions)=>onChange({
+    ...next,...(Object.keys(defs).length ? {$defs:defs} : {})
+  });
+  const key=name.trim();
+  return <VStack gap={2}>
+    <SchemaNode value={body} onChange={next=>update(next)} l={l} objectRoot={objectRoot} definitions={definitions} />
+    <details>
+      <summary>{l('toolDefinitions')}</summary>
+      <VStack gap={2}>
+        {Object.entries(definitions).map(([field,node])=><VStack key={field} gap={1}>
+          <Text><bdi dir='auto'>{field}</bdi></Text>
+          <SchemaNode value={node} l={l} definitions={definitions} onChange={next=>{
+            if (record(body)) update(body,{...definitions,[field]:next});
+          }} />
+          <Button variant='secondary' label={l('removeSetting')}
+            isDisabled={JSON.stringify([body,definitions]).includes(JSON.stringify('#/$defs/'+field))}
+            onClick={()=>{if (record(body)) {const next={...definitions};delete next[field];update(body,next);}}} />
+        </VStack>)}
+        <TextInput label={l('toolFieldName')} value={name} onChange={setName} />
+        <Button variant='secondary' label={l('toolAddDefinition')}
+          isDisabled={!/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(key) || !validCapabilityKey(key) ||
+            Object.hasOwn(definitions,key) || Object.keys(definitions).length>=64}
+          onClick={()=>{if (record(body)) {update(body,{...definitions,[key]:makeSchema('string')});setName('');}}} />
+      </VStack>
+    </details>
+  </VStack>;
+}
+
 export function ToolSettings({value,onChange,l}: {
-  value:ProjectCapability;onChange:(value:ProjectCapability)=>void;l:(key:string)=>string;
+  value:ProjectCapability;onChange:(value:ProjectCapability)=>void;l:Labels;
 }) {
   const tool=value.tool;
   const update=(next:NonNullable<ProjectCapability['tool']>)=>onChange({...value,tool:next});
@@ -121,7 +215,7 @@ export function ToolSettings({value,onChange,l}: {
   return <VStack gap={2}>
     <Heading level={3}>{l('toolSettings')}</Heading>
     <CheckboxInput label={l('toolExpose')} value={Boolean(tool)} onChange={enabled=>{
-      if (enabled) update({title:'',description:'',readOnlyHint:false,inputSchema:emptySchema()});
+      if (enabled) update({title:'',description:'',readOnlyHint:false,inputSchema:makeSchema('object')});
       else if (window.confirm(l('toolRemoveNotice'))) {
         const {tool:old,...rest}=value; onChange(rest);
       }
@@ -133,14 +227,16 @@ export function ToolSettings({value,onChange,l}: {
         onChange={readOnlyHint=>update({...tool,readOnlyHint})} />
       <Text>{l('toolReadOnlyNotice')}</Text>
       <Text>{l('toolSchemaNotice')}</Text>
-      <InputSchemaSettings l={l} value={tool.inputSchema}
-        onChange={inputSchema=>update({...tool,inputSchema})} />
+      <Heading level={4}>{l('toolInputSchema')}</Heading>
+      <SchemaEditor value={tool.inputSchema} objectRoot onChange={inputSchema=>update({...tool,inputSchema})} l={l} />
       <CheckboxInput label={l('toolOutputEnabled')} value={tool.outputSchema!==undefined} onChange={enabled=>{
-        if (enabled) update({...tool,outputSchema:emptySchema()});
+        if (enabled) update({...tool,outputSchema:makeSchema('object')});
         else { const {outputSchema:old,...rest}=tool; update(rest); }
       }} />
-      {tool.outputSchema!==undefined && <SchemaInput label={l('toolOutputSchema')} value={tool.outputSchema}
-        onChange={outputSchema=>update({...tool,outputSchema})} />}
+      {tool.outputSchema!==undefined && <>
+        <Heading level={4}>{l('toolOutputSchema')}</Heading>
+        <SchemaEditor value={tool.outputSchema} onChange={outputSchema=>update({...tool,outputSchema})} l={l} />
+      </>}
       {!validToolDraft(tool) && <Text>{l('toolSchemaInvalid')}</Text>}
     </>}
   </VStack>;

@@ -178,14 +178,56 @@ export const validProjectFile = (value:string) =>
   /^([a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.(ts|tsx|js|jsx|mjs|css)$/.test(value);
 export const browserKind = (kind:string) => ['customBlock','customView','customPage'].includes(kind);
 const schemaDraft=(value:unknown,objectRoot=false):boolean=>{
-  if (!record(value)) return false;
-  if (objectRoot && value.type!=='object') return false;
-  if (typeof value.$ref==='string' || Array.isArray(value.anyOf)) return !objectRoot;
-  if (value.type==='object') return record(value.properties) && Array.isArray(value.required) &&
-    value.required.every(key=>typeof key==='string' && Object.hasOwn(value.properties as object,key)) &&
-    value.additionalProperties===false;
-  if (value.type==='array') return schemaDraft(value.items);
-  return ['string','number','integer','boolean','null'].includes(String(value.type));
+  if (!record(value) || objectRoot && value.type!=='object') return false;
+  if (new TextEncoder().encode(JSON.stringify(value)).length>32768) return false;
+  const defs=value.$defs;
+  const safeName=(key:string)=>/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(key) && !['constructor','prototype'].includes(key);
+  if (defs!==undefined && (!record(defs) || Object.keys(defs).length>64 || !Object.keys(defs).every(safeName))) return false;
+  const formats=['email','uuid','date','time','date-time','uri','hostname','ipv4','ipv6','duration'];
+  const integer=(n:unknown,max:number)=>n===undefined || Number.isSafeInteger(n) && Number(n)>=0 && Number(n)<=max;
+  const number=(n:unknown)=>n===undefined || typeof n==='number' && Number.isFinite(n);
+  let count=0;
+  const visit=(node:unknown,depth:number,refs:Set<string>,root=false):boolean=>{
+    if (!record(node) || depth>10 || ++count>256 ||
+        node.description!==undefined && (typeof node.description!=='string' || node.description.length>1000)) return false;
+    const only=(keys:string[])=>Object.keys(node).every(key=>['description',...(root ? ['$defs'] : []),...keys].includes(key));
+    if (node.$ref!==undefined) {
+      const match=typeof node.$ref==='string' && /^#\/\$defs\/([a-zA-Z][a-zA-Z0-9_]{0,63})$/.exec(node.$ref);
+      return Boolean(only(['$ref']) && match && record(defs) && Object.hasOwn(defs,match[1]) &&
+        !refs.has(match[1]) && visit(defs[match[1]],depth+1,new Set([...refs,match[1]])));
+    }
+    if (node.anyOf!==undefined) return only(['anyOf']) && Array.isArray(node.anyOf) &&
+      node.anyOf.length>=2 && node.anyOf.length<=10 && node.anyOf.every(child=>visit(child,depth+1,refs));
+    if (node.type==='object') {
+      const props=node.properties, required=node.required;
+      return only(['type','properties','required','additionalProperties']) && record(props) &&
+        Object.keys(props).length<=64 && Array.isArray(required) && new Set(required).size===required.length &&
+        required.every(key=>typeof key==='string' && Object.hasOwn(props,key)) && node.additionalProperties===false &&
+        Object.entries(props).every(([key,child])=>Boolean(key) && key.length<=128 &&
+          !['__proto__','constructor','prototype'].includes(key) && visit(child,depth+1,refs));
+    }
+    if (node.type==='array') return only(['type','items','minItems','maxItems']) &&
+      integer(node.minItems,1000) && integer(node.maxItems,1000) &&
+      (node.minItems===undefined || node.maxItems===undefined || Number(node.minItems)<=Number(node.maxItems)) &&
+      visit(node.items,depth+1,refs);
+    const type=String(node.type);
+    if (!['string','number','integer','boolean','null'].includes(type)) return false;
+    const extra=type==='string' ? ['format','minLength','maxLength'] :
+      ['number','integer'].includes(type) ? ['minimum','maximum'] : [];
+    if (!only(['type','enum',...extra])) return false;
+    if (node.enum!==undefined && (!Array.isArray(node.enum) || !node.enum.length || node.enum.length>100 ||
+        new Set(node.enum).size!==node.enum.length || node.enum.some(v=>type==='null' ? v!==null :
+          type==='integer' ? !Number.isSafeInteger(v) : typeof v!==type ||
+          type==='number' && !Number.isFinite(v) || type==='string' && String(v).length>32768))) return false;
+    if (type==='string') return (node.format===undefined || formats.includes(String(node.format))) &&
+      integer(node.minLength,32768) && integer(node.maxLength,32768) &&
+      (node.minLength===undefined || node.maxLength===undefined || Number(node.minLength)<=Number(node.maxLength));
+    if (['number','integer'].includes(type)) return number(node.minimum) && number(node.maximum) &&
+      (node.minimum===undefined || node.maximum===undefined || Number(node.minimum)<=Number(node.maximum));
+    return true;
+  };
+  return visit(value,0,new Set(),true) && (!record(defs) ||
+    Object.entries(defs).every(([key,node])=>visit(node,1,new Set([key]))));
 };
 export const validToolDraft = (value:unknown) => value===undefined || Boolean(record(value) &&
   typeof value.title==='string' && value.title.trim() && value.title.length<=100 &&

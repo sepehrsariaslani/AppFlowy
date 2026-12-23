@@ -115,6 +115,8 @@ const projectLabels = [
   'toolInputInvalid','toolOutputInvalid',
   'toolInputFields','toolVisualSchema','toolJsonSchema','toolFieldType','toolType_string','toolType_number','toolType_integer',
   'toolType_boolean','toolFieldDescription','toolFieldRequired','toolFieldNullable','toolFieldName','toolAddField',
+  'toolMinimum','toolMaximum','toolFormat','toolNoRestriction','toolChoices','toolChoice','toolAddChoice','toolRestrictions','toolReference','toolUseReference','toolAlternatives','toolAddAlternative','toolDefinitions','toolAddDefinition','toolFormat_email','toolFormat_uuid','toolFormat_date','toolFormat_time','toolFormat_date-time','toolFormat_uri','toolFormat_hostname','toolFormat_ipv4','toolFormat_ipv6','toolFormat_duration',
+  'toolType_object','toolType_array','toolType_null','toolSchemaPreserved','toolReplaceSchema','toolReplaceSchemaNotice','toolArrayItems','valueItem','valueAddItem','valueDepthNotice','valueType_object','valueType_array','valueType_string','valueType_number','valueType_boolean','valueType_null','oauthParamValue','oauthAddParam',
   'webhookNoDeliveries','webhookDeliveryError','webhookAttempts','webhookRetry',
   'webhookStatus_pending','webhookStatus_running','webhookStatus_completed','webhookStatus_failed',
   'webhookStatus_uncertain','webhookStatus_unknown',

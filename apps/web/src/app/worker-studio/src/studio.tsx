@@ -21,6 +21,7 @@ import { WorkerPublicationHistory } from './publication-history';
 import { SyncProgressList, type SyncProgress } from './sync-settings';
 import { WebhookDeliveries } from './webhook-deliveries';
 import { ScopedSecrets, type SecretScope } from './scoped-secrets';
+import { ValueResult, ValueSettings } from './value-settings';
 
 export type StudioInit = {
   type: 'worker-studio-init'; language: 'fa' | 'en'; mode: 'light' | 'dark'; labels: Record<string,string>;
@@ -978,16 +979,18 @@ export function Studio({ init }: { init: StudioInit }) {
           onChange={value=>{ const item=definitions.find(d=>d.id===value); if (item) {
             setSelected(item.id); setVersion(item.current_version); setKind(item.kind); setBindings('{}'); setInput('{}'); setOutput('');
           } }} />
-        {definitions.find(d=>d.id===selected)?.can_read_source && <Button variant='secondary' label={pl('sourceView')}
-          onClick={()=>void show('get',{id:selected})} />}
       </VStack></Card>}
       {selected && !['customBlock','customView','customPage'].includes(kind) && <Card><VStack gap={3}>
         <Heading level={2}>{l('run')}</Heading>
         {Object.keys(executionManifest?.databases ?? {}).map(name => <CatalogSelect key={name}
           type='database' value={boundDatabases[name] ?? ''} label={name} l={l} onChange={value =>
             setBindings(pretty({...boundDatabases,[name]:value}))} />)}
-        <TextArea label={l('bindings')} value={bindings} onChange={setBindings} />
-        <TextArea label={l('input')} value={input} onChange={setInput} />
+        {!Object.keys(executionManifest?.databases ?? {}).length && <>
+          <Text>{l('bindings')}</Text>
+          <ValueSettings value={boundDatabases} onChange={value=>setBindings(pretty(value))} l={pl} />
+        </>}
+        <Text>{l('input')}</Text>
+        <ValueSettings value={JSON.parse(input)} onChange={value=>setInput(pretty(value))} l={pl} allowType />
         <Button label={l('run')} onClick={() => void run(async () => {
           setOutput(pretty(await rpc('run',{ id:selected,version,bindings:JSON.parse(bindings),input:JSON.parse(input) })));
         })} />
@@ -1038,7 +1041,8 @@ export function Studio({ init }: { init: StudioInit }) {
       {selected && ['database','sync'].includes(kind) && <Card><VStack gap={3}>
         {!hasManaged && <>
         <Heading level={2}>{l('managed')}</Heading>
-        <TextArea label={l('maintenance')} value={maintenance} onChange={setMaintenance} />
+        <Text>{l('maintenance')}</Text>
+        <ValueSettings value={JSON.parse(maintenance)} onChange={value=>setMaintenance(pretty(value))} l={pl} />
         <HStack gap={2}>
           <Button label={l('managed')} onClick={() => void show('managedStatus',{id:selected})} />
           <Button label={l('provision')} onClick={() => {
@@ -1149,7 +1153,7 @@ export function Studio({ init }: { init: StudioInit }) {
         {secretMigrationRequired && init.workspaceSettings && <Button label={l('connections')} onClick={()=>{
           goToSection('connections'); setError(false); setSecretMigrationRequired(false);
         }} />}
-        {output && <pre className='worker-result' dir='ltr' aria-live='polite'>{output}</pre>}
+        {output && <div aria-live='polite'><ValueResult value={JSON.parse(output)} /></div>}
       </VStack></Card>}
     </VStack>
     </LayoutContent>} />

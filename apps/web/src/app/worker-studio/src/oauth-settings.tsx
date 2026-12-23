@@ -3,16 +3,16 @@ import { Button } from '@astryxdesign/core/Button';
 import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { Heading, Text } from '@astryxdesign/core/Text';
-import { TextArea } from '@astryxdesign/core/TextArea';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { useState } from 'react';
 
 import { validCapabilityKey, type OAuthProviderConfig, type ProjectCapability } from './project-editor';
 
+type Parameter={name:string;value:string};
 type Draft={name:string;authorizationUrl:string;tokenUrl:string;clientIdSecret:string;clientSecret:string;
-  scopes:string;resourceOrigins:string[];params:string;expiry:string;editing:boolean};
+  scopes:string;resourceOrigins:string[];params:Parameter[];expiry:string;editing:boolean};
 const empty=():Draft=>({name:'',authorizationUrl:'',tokenUrl:'',clientIdSecret:'',clientSecret:'',
-  scopes:'',resourceOrigins:[],params:'',expiry:'',editing:false});
+  scopes:'',resourceOrigins:[],params:[],expiry:'',editing:false});
 const endpoint=(value:string)=>{
   try {
     const u=new URL(value);
@@ -30,14 +30,11 @@ function configFrom(d:Draft,origins:string[]):OAuthProviderConfig|undefined {
       !validCapabilityKey(d.clientIdSecret) || d.clientSecret && (!validCapabilityKey(d.clientSecret) || d.clientSecret===d.clientIdSecret) ||
       scopes.length>64 || scopes.some(s=>!/^[a-zA-Z0-9._:/-]{1,200}$/.test(s)) ||
       !d.resourceOrigins.length || d.resourceOrigins.some(o=>!origins.includes(o))) return;
-  let params:Record<string,string>={};
-  try {
-    const parsed:unknown=d.params.trim() ? JSON.parse(d.params) : {};
-    if (!parsed || typeof parsed!=='object' || Array.isArray(parsed) || Object.keys(parsed).length>20 ||
-        Object.entries(parsed).some(([k,v])=>!/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(k) || reserved.has(k.toLowerCase()) ||
-          typeof v!=='string' || v.length>1000 || /[\r\n\0]/.test(v))) return;
-    params=parsed as Record<string,string>;
-  } catch { return; }
+  const entries=d.params.map(({name,value})=>[name.trim(),value] as const);
+  if (entries.length>20 || new Set(entries.map(([name])=>name)).size!==entries.length ||
+      entries.some(([name,value])=>!validCapabilityKey(name) || reserved.has(name.toLowerCase()) ||
+        value.length>1000 || /[\r\n\0]/.test(value))) return;
+  const params=Object.fromEntries(entries);
   const expiry=d.expiry ? Number(d.expiry) : undefined;
   if (expiry!==undefined && (!Number.isSafeInteger(expiry) || expiry<1000 || expiry>31536000000)) return;
   return {authorizationUrl:d.authorizationUrl,tokenUrl:d.tokenUrl,clientIdSecret:d.clientIdSecret,
@@ -60,7 +57,7 @@ export function OAuthSettings({value,onChange,l}:{
     const c=providers[name];
     setDraft({...empty(),name,editing:true,authorizationUrl:c.authorizationUrl,tokenUrl:c.tokenUrl,
       clientIdSecret:c.clientIdSecret,clientSecret:c.clientSecret ?? '',scopes:c.scopes.join(' '),
-      resourceOrigins:c.resourceOrigins,params:c.authorizationParams ? JSON.stringify(c.authorizationParams,null,2) : '',
+      resourceOrigins:c.resourceOrigins,params:Object.entries(c.authorizationParams ?? {}).map(([name,value])=>({name,value})),
       expiry:c.accessTokenExpireMs?.toString() ?? ''});
   }
   return <VStack gap={3}>
@@ -83,7 +80,19 @@ export function OAuthSettings({value,onChange,l}:{
         value={draft.resourceOrigins.includes(origin)} onChange={checked=>update({resourceOrigins:checked
           ? [...draft.resourceOrigins,origin] : draft.resourceOrigins.filter(o=>o!==origin)})} />)
         : <Text>{l('oauthOriginsEmpty')}</Text>}
-      <TextArea label={l('oauthAuthorizationParams')} value={draft.params} onChange={params=>update({params})} rows={3} />
+      <Text>{l('oauthAuthorizationParams')}</Text>
+      {draft.params.map((param,index)=><VStack key={index} gap={1}>
+        <TextInput label={l('settingName')} value={param.name} onChange={name=>update({
+          params:draft.params.map((item,i)=>i===index ? {...item,name} : item)
+        })} />
+        <TextInput label={l('oauthParamValue')} value={param.value} onChange={value=>update({
+          params:draft.params.map((item,i)=>i===index ? {...item,value} : item)
+        })} />
+        <Button variant='secondary' label={l('removeSetting')}
+          onClick={()=>update({params:draft.params.filter((_,i)=>i!==index)})} />
+      </VStack>)}
+      <Button variant='secondary' label={l('oauthAddParam')} isDisabled={draft.params.length>=20}
+        onClick={()=>update({params:[...draft.params,{name:'',value:''}]})} />
       <TextInput label={l('oauthExpiry')} value={draft.expiry} onChange={expiry=>update({expiry})} />
       <HStack gap={2}>
         <Button label={l('saveSetting')} isDisabled={!config || !unique} onClick={()=>{
