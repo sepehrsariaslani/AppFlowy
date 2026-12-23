@@ -3,23 +3,46 @@ import { Problem, requireId } from './security.js';
 
 const memberRole = role => [1,2,'Owner','Member','owner','member'].includes(role);
 
-export function makeAuth({pool,secret,cloudUrl,fetchImpl=fetch}) {
+export function makeAuth({pool,secret,cloudUrl,fetchImpl=fetch,logger}) {
   async function cloud(path, token, options={}) {
-    let response;
-    try {
-      response = await fetchImpl(new URL(path,cloudUrl), {
-        method: options.method ?? 'GET', redirect:'error', signal:AbortSignal.timeout(20000),
-        headers:{authorization:'Bearer '+token,accept:'application/json',...(options.body ? {'content-type':'application/json'} : {}), ...(options.headers ?? {})},
-        ...(options.body ? {body:JSON.stringify(options.body)} : {})
-      });
-    } catch { throw new Problem(502,'cloud_unavailable'); }
-    if (response.status === 401) throw new Problem(401,'session_expired');
-    if (response.status === 404 && options.notFoundCode) throw new Problem(501,options.notFoundCode);
-    if ([403,404].includes(response.status)) throw new Problem(403,'access_denied');
-    if (!response.ok) throw new Problem(502,'cloud_unavailable');
-    const result = await response.json();
-    if (![0,'Ok','OK'].includes(result.code)) throw new Problem(502,'cloud_unavailable');
-    return result.data;
+    const method=options.method ?? 'GET', signal=AbortSignal.timeout(20000);
+    const attempts=method==='GET' ? 3 : 1;
+    let reason='network', status, code;
+    for (let attempt=0;attempt<attempts;attempt++) {
+      code=undefined;
+      if (attempt) await new Promise(resolve=>setTimeout(resolve,attempt===1 ? 150 : 450));
+      if (signal.aborted) break;
+      let response;
+      try {
+        response=await fetchImpl(new URL(path,cloudUrl), {
+          method,redirect:'error',signal,
+          headers:{authorization:'Bearer '+token,accept:'application/json',...(options.body ? {'content-type':'application/json'} : {}), ...(options.headers ?? {})},
+          ...(options.body ? {body:JSON.stringify(options.body)} : {})
+        });
+      } catch { reason='network'; status=undefined; continue; }
+      status=response.status;
+      if (!response.ok) {
+        reason='http';
+        await response.body?.cancel().catch(()=>{});
+        if (status===401) throw new Problem(401,'session_expired');
+        if (status===404 && options.notFoundCode) throw new Problem(501,options.notFoundCode);
+        if ([403,404].includes(status)) throw new Problem(403,'access_denied');
+        if ([500,502,503,504].includes(status)) continue;
+        break;
+      }
+      let result;
+      try { result=await response.json(); } catch { reason='invalid_json'; continue; }
+      if ([0,'Ok','OK'].includes(result?.code)) return result.data;
+      reason='application';
+      code=typeof result?.code==='number' ? result.code : undefined;
+      // Cloud uses -5 while a database restore is being finalized.
+      if (result?.code===-5) continue;
+      break;
+    }
+    const resource=['collab','database','folder','workspace'].find(name=>
+      path.split('?')[0].split('/').includes(name)) ?? 'other';
+    logger?.warn?.('Cloud request unavailable',{method,resource,reason,status,code});
+    throw new Problem(502,'cloud_unavailable');
   }
   async function session(p) {
     // Check the actual GoTrue session on every use, including background jobs.

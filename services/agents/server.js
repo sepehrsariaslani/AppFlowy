@@ -100,7 +100,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
   const box=vault(env.AGENTS_VAULT_KEY);
   if (!env.APPFLOWY_GOTRUE_JWT_SECRET || !env.APPFLOWY_CLOUD_BASE_URL || !env.AGENTS_PUBLIC_ORIGIN) throw new Error('Missing agent configuration');
   const origin=new URL(env.AGENTS_PUBLIC_ORIGIN).origin;
-  const store=new Store(pool), auth=makeAuth({pool,secret:env.APPFLOWY_GOTRUE_JWT_SECRET,cloudUrl:env.APPFLOWY_CLOUD_BASE_URL,fetchImpl});
+  const store=new Store(pool), auth=makeAuth({pool,secret:env.APPFLOWY_GOTRUE_JWT_SECRET,cloudUrl:env.APPFLOWY_CLOUD_BASE_URL,fetchImpl,logger});
   const oauth=makeOAuth({store,pool,vault:box,env,fetchImpl});
   const searchConsole=makeSearchConsole({pool,auth,oauth,env,fetchImpl});
   const skillsAnalytics=makeSkillsAnalytics({pool,auth});
