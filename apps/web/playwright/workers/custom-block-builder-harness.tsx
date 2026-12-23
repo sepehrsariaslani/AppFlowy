@@ -38,6 +38,7 @@ void i18n.use(initReactI18next).init({lng:language, fallbackLng:'en', initImmedi
           setPreview:preview => { if (preview) document.body.dataset.preview = preview.id; },
         }}><CustomPageBuilder target={common} onClose={() => { document.body.dataset.closed = 'true'; }} />
         </CustomPageBuilderContext.Provider> : <CustomBlockBuilder target={target}
+          chatId={params.get('existing') ? 'existing-chat' : undefined}
           onClose={() => { document.body.dataset.closed = 'true'; }} onDirtyChange={() => {}} />}
       </main>
     </AuthInternalContext.Provider></BrowserRouter>

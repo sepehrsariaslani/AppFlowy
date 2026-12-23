@@ -8,6 +8,8 @@
 
 ```text
 apps/web/playwright/workers/worker-settings.spec.ts
+apps/web/playwright/workers/custom-block-builder-harness.tsx
+apps/web/playwright/workers/custom-block-builder.spec.ts
 apps/web/src/@types/translations/en.json
 apps/web/src/@types/translations/fa.json
 apps/web/src/app/worker-studio/src/project-editor.ts
@@ -39,8 +41,8 @@ services/workers/sdk/sync-metadata.js
 - سازندهٔ نما ساختار پایگاه انتخاب‌شده را می‌خواند، فیلدهای سازگار را پیدا می‌کند و برای تغییرات واقعی تأیید می‌گیرد. فیلدهای مفقود را می‌توان از همان پنل با کنترل مجوز و قفل ساخت. دسترسی گفت‌وگوی وابسته در خواندن و اجرای دوباره بررسی می‌شود.
 - بستن پنل اجرای سرویس را لغو نمی‌کند. نتیجه یا درخواست تأیید در برنامه اعلان می‌شود. اعلان مرورگر با اجازهٔ کاربر و هنگام باز بودن برنامه قابل نمایش است. پس از بسته بودن کامل مرورگر، اعلان در بازگشایی برنامه دریافت می‌شود.
 - خواندن صفحه هنگام خطای تبدیل JSON از مسیر بومی دارای بررسی مجوز استفاده می‌کند. رد مجوز همچنان معتبر است.
-- آزمون‌های سرویس، آزمون HTTP با PostgreSQL مستقل و آزمون اعلان با PostgreSQL مستقل موفق بودند. آزمون رابط در فشار زیاد ساخت با پایان مهلت روبه‌رو شد و با مهلت بیشتر دوباره اجرا می‌شود. بررسی نوع محدود به علت فشار حافظه و پردازنده متوقف شد.
-- اقدام بعد بررسی نتیجهٔ ساخت وب و تصویر Agent، آزمون رابط و انتشار نسخهٔ ثبت‌شده است. پذیرش تولید و درج با حساب واقعی و مدل متصل همچنان باقی است.
+- ۱۳ آزمون سرویس، آزمون HTTP و آزمون اعلان با PostgreSQL مستقل و هر ۲۸ آزمون رابط موفق بودند. Jest دربارهٔ خروج اجباری یک پردازش آزمون هشدار داد. بررسی نوع محدود به علت فشار حافظه و پردازنده متوقف شد و بررسی کامل نوع وب با خطای داخلی TypeScript پایان یافت.
+- ساخت کامل وب و تصویر Agent موفق بود. وابستگی جاافتادهٔ worker-secret-access در تصویر اصلاح شد. مهاجرت روی نسخهٔ جداگانهٔ پشتیبان و بررسی مجوز نقش سرویس موفق بود. ساخت آزمایشی در محیط ایزوله و رد درخواست بدون مجوز نیز موفق شدند. آزمون Chromium پنج مورد از شش مورد را گذراند و یک مورد به‌دلیل پایان مهلت بارگیری پنل دوباره اجرا می‌شود. پذیرش تولید و درج با حساب واقعی و مدل متصل همچنان باقی است.
 
 فایل‌های این تغییر
 
@@ -61,6 +63,7 @@ apps/web/src/components/workers/WorkerPicker.tsx
 apps/web/src/components/workers/WorkerPropertyMapping.tsx
 apps/web/src/components/workers/__tests__/WorkerPicker.test.tsx
 apps/web/src/components/workers/__tests__/WorkerPropertyMapping.test.tsx
+services/agents/Dockerfile
 services/agents/component-builder.test.js
 services/agents/component-notifications.pg.test.js
 services/agents/page-conversation.integration.test.js

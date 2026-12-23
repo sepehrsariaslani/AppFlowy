@@ -3,6 +3,8 @@ import { expect, test } from '@playwright/test';
 for (const kind of ['block','view','page'] as const)
 for (const [language,mode] of [['en','light'],['fa','dark']] as const) {
   test(`builds a ${kind} in the ${language} chat panel`, async ({page}) => {
+    test.setTimeout(300000);
+    const chatId=kind==='view' && language==='fa' ? 'existing-chat' : 'chat-1';
     const pkg={manifest:{name:'Habit tracker',kind:kind==='view' ? 'customView' : kind==='page' ? 'customPage' : 'customBlock',
       entry:'index.tsx',databases:kind==='view' ? {source:'read'} : {}},
       files:{'index.tsx':'export default function Block() { return null; }'}};
@@ -16,8 +18,10 @@ for (const [language,mode] of [['en','light'],['fa','dark']] as const) {
 
     const pageErrors:Error[]=[];
     page.on('pageerror',error => pageErrors.push(error));
-    await page.addInitScript(() => localStorage.setItem('token',JSON.stringify({access_token:'test-access',
-      refresh_token:'test-refresh',expires_at:Math.floor(Date.now()/1000)+3600,user:{id:'test-user'}})));
+    await page.addInitScript(() => {
+      if (window.top === window) localStorage.setItem('token',JSON.stringify({access_token:'test-access',
+        refresh_token:'test-refresh',expires_at:Math.floor(Date.now()/1000)+3600,user:{id:'test-user'}}));
+    });
     await page.route('**/@vite/client*', route => route.fulfill({contentType:'text/javascript',body:`
       export const createHotContext=()=>({accept(){},dispose(){},prune(){},on(){},off(){},send(){},invalidate(){},decline(){},data:{}});
       export function updateStyle(id,css) { let s=document.querySelector('style[data-vite-dev-id="'+CSS.escape(id)+'"]');
@@ -43,7 +47,7 @@ for (const [language,mode] of [['en','light'],['fa','dark']] as const) {
         await route.fulfill({contentType:'text/event-stream',body:'data: '+JSON.stringify({type:'completed',text:'Draft ready'})+'\n\n'});
         return;
       }
-      if (path==='chats/chat-1/component-draft') { created=true; }
+      if (path==='chats/' + chatId + '/component-draft') { created=true; }
       if (path==='chats/chat-1/page-draft') { created=true; runId=body!.requestId!; }
       if (path==='workers/page-drafts/test-page') {
         if (method==='PUT') saved={revision:(saved?.revision ?? 0)+1,data:body!.data};
@@ -58,7 +62,7 @@ for (const [language,mode] of [['en','light'],['fa','dark']] as const) {
       const result=path==='status' ? {activeChatgptId:'account'} :
         path==='models' ? [{id:'first',name:'First',isDefault:true},{id:'second',name:'Second'}] :
         path==='objects/chat' && method==='POST' ? {id:'chat-1',data:{name:'Test'}} :
-        path==='chats/chat-1/component-draft' || path==='chats/chat-1/page-draft' ? {id:runId,status:'running'} :
+        path==='chats/' + chatId + '/component-draft' || path==='chats/chat-1/page-draft' ? {id:runId,status:'running'} :
         path==='runs' ? (created ? [{id:runId,prompt:'Track habits',status:completed ? 'completed' : 'running'}] : []) :
         path==='runs/' + runId + '/page-draft' ? {package:pkg,message:'Draft ready'} :
         path==='workers/previews' && method==='POST' ? {id:'preview'} :
@@ -71,10 +75,11 @@ for (const [language,mode] of [['en','light'],['fa','dark']] as const) {
       await route.fulfill({json:result,status:result===null ? 404 : 200});
     });
     try {
-      await page.goto(`/custom-block-test-host?lang=${language}&mode=${mode}&kind=${kind}`,{waitUntil:'commit'});
+      await page.goto(`/custom-block-test-host?lang=${language}&mode=${mode}&kind=${kind}${chatId==='existing-chat' ? '&existing=1' : ''}`,
+        {waitUntil:'commit'});
       const panel=page.getByTestId(kind==='page' ? 'custom-page-builder' : 'custom-block-builder');
 
-      await expect(panel).toHaveAttribute('dir',language==='fa' ? 'rtl' : 'ltr',{timeout:60000});
+      await expect(panel).toHaveAttribute('dir',language==='fa' ? 'rtl' : 'ltr',{timeout:180000});
       await panel.locator('chatgpt-model-selector').getByRole('button').first().click();
       await page.getByText('Second',{exact:true}).click();
       await panel.getByRole('textbox',{name:language==='fa' ? 'پیام' : 'Message'}).fill('Track habits');
@@ -90,8 +95,9 @@ for (const [language,mode] of [['en','light'],['fa','dark']] as const) {
         return;
       }
       await expect(panel.frameLocator('iframe').getByText('Preview content')).toBeVisible();
-      expect(requests.find(request => request.path==='chats/chat-1/component-draft')?.body)
+      expect(requests.find(request => request.path==='chats/' + chatId + '/component-draft')?.body)
         .toMatchObject({model:'second',prompt:'Track habits',kind:kind==='view' ? 'customView' : 'customBlock'});
+      if (chatId==='existing-chat') expect(requests.some(request => request.path==='objects/chat')).toBe(false);
       if (kind==='view') expect(requests.find(request => request.path==='workers/previews')?.body)
         .toMatchObject({bindings:{source:'test-db'},targetId:'test-db'});
       await panel.getByText(language==='fa' ? 'مرور و ویرایش کد تولیدشده' : 'Review and edit generated code').click();
