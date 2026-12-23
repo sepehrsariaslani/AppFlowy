@@ -1,4 +1,53 @@
 {
+  "agentChatExperience": {
+    "discardDraft": "Discard changes to this skill?",
+    "skillSaved": "Skill saved",
+    "saveAsSkill": "Save as a skill",
+    "exportSkill": "Export SKILL.md",
+    "agentMode": "Agent conversation",
+    "normalMode": "Regular conversation",
+    "agentPlaceholder": "Give this agent a task…",
+    "tools": "Tools",
+    "allTools": "All permitted tools",
+    "importTitle": "Import skill",
+    "importHelp": "Paste a SKILL.md, choose a Markdown file, or enter a public GitHub link. Review it before saving.",
+    "source": {
+      "paste": "Paste",
+      "file": "File",
+      "link": "GitHub link"
+    },
+    "skillText": "Skill text",
+    "skillFile": "Markdown file",
+    "skillLink": "GitHub file or folder link",
+    "preview": "Preview skill",
+    "reviewSkill": "Review skill",
+    "skillWarning": "Review all instructions before saving. Only the name, description and instructions are imported. Other files and tool permissions are not added. Actions still require the agent's existing permissions.",
+    "updateWarning": "A skill with this name exists. Updating will replace its current instructions.",
+    "currentSkill": "View current skill",
+    "updateSkill": "Update skill",
+    "addSkill": "Add skill",
+    "back": "Back",
+    "close": "Close",
+    "newSkillName": "New skill",
+    "selectSkillsHelp": "Select up to five skills for this conversation, or import a skill to the workspace.",
+    "searchSkills": "Search skills",
+    "noSkills": "No matching skills.",
+    "done": "Done",
+    "suggestion": {
+      "context": "What information do you need for this task?",
+      "steps": "Outline the steps for this task",
+      "review": "Review the result and suggest improvements"
+    },
+    "importError": {
+      "url": "Enter a public GitHub link to a SKILL.md file or its folder. Branch names containing slashes are not supported.",
+      "size": "The file exceeds the 64 KB limit.",
+      "format": "Check the skill format. A name and up to 20,000 characters of instructions are required.",
+      "fetch": "Could not read the skill or reach the workspace. Check the link or paste the file contents.",
+      "duplicate": "Several skills have this name. Rename an existing skill first.",
+      "changed": "A matching skill changed or already exists. Review the current skill before confirming again.",
+      "save": "Could not save the skill. Check your workspace access and try again."
+    }
+  },
   "workerRecovery": {
     "mainFile": "Main file",
     "ready": "Review the preview before publishing.",

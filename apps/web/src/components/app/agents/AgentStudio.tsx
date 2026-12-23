@@ -1,5 +1,5 @@
 import { ActionBarMorePrimitive, ActionBarPrimitive, AssistantRuntimeProvider, ComposerPrimitive, ThreadPrimitive, useExternalStoreRuntime, type AssistantRuntime, type ThreadMessageLike } from '@assistant-ui/react';
-import { ArrowDown, ArrowUp, Bookmark, Check as CheckIcon, ChevronDown, Copy, Download, ExternalLink, Link2, Loader2, MoreHorizontal, Paperclip, Pencil, Plus, RotateCcw, Share2, Sparkles, Square, ThumbsDown, ThumbsUp, Volume2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, BookOpen, Bookmark, Check as CheckIcon, ChevronDown, Copy, Download, ExternalLink, Link2, Loader2, MoreHorizontal, Paperclip, Pencil, Plus, RotateCcw, Share2, Sparkles, Square, ThumbsDown, ThumbsUp, Volume2, X } from 'lucide-react';
 import { v4 as uuid } from 'uuid';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 
@@ -21,6 +21,10 @@ import { BuilderQuestions, type BuilderQuestion } from './BuilderQuestions';
 import { AgentError, agentApi, type Agent, type AgentData, type AttachmentInfo, type ChatAttachment, type Connection, type Item, type Named, type Run, type RunEvent, type Status, type Trigger, notifyAgentsChanged, saveItem, streamRun } from './api';
 import { readChatAttachment } from './attachments';
 import { ChatHistorySearch, ChatPins } from './ChatLibrary';
+import { ChatIdentity } from './ChatIdentity';
+import { ChatSkillControls } from './ChatSkillControls';
+import { SkillImportDialog } from './SkillImportDialog';
+import { serializeSkill } from './skill-import';
 import { ChatMoveFolder } from './ChatFolders';
 import { ChatReactions, type ReactToMessage } from './ChatReactions';
 import { ChatComposerSurface, ChatPanelHeader, ChatPanelMark, ChatSidePanel } from './ChatPanelShell';
@@ -32,6 +36,7 @@ import {
   type ChatGPTSelectorStatus,
 } from './ChatGPTModelSelector';
 import { useAgentTranslation as useTranslation } from './i18n';
+import { imeComposing } from './ime-composing';
 import { MessageMarkdown } from './MessageMarkdown';
 import { useAgentNav, type Area } from './navigation';
 import { appendRunEvents } from './utils/run-events';
@@ -702,6 +707,8 @@ export function ChatGptControls({ workspace, connected, onChanged }: { workspace
 
 type ChatComposerProps = {
   builderMode?: boolean;
+  workspace: string;
+  onSkillImported: (skill: Named) => void;
   fileInput: RefObject<HTMLInputElement>;
   attachments: ChatAttachment[];
   fileError: boolean;
@@ -735,7 +742,7 @@ type ChatMode = 'default' | 'plan' | 'goal';
 type ComposerMenu = { kind: 'command' | 'mention'; query: string; start: number; end: number };
 type ComposerOption = { id: string; label: string; description: string; skill?: Named };
 
-function ChatComposer({ builderMode = false, fileInput, attachments, fileError, readingFiles, busy, active, stopping, connected,
+function ChatComposer({ builderMode = false, workspace, onSkillImported, fileInput, attachments, fileError, readingFiles, busy, active, stopping, connected,
   agentChat, models, modelStatus, selectedModel, effectiveModel, selectedEffort, mode, skills, selectedSkills,
   onAddFiles, onRemoveAttachment, onModelChange, onRetryModels, onEffortChange, onModeChange, onSkillsChange, onReplaceText,
   onDictationText, onStop }: ChatComposerProps) {
@@ -827,6 +834,7 @@ function ChatComposer({ builderMode = false, fileInput, attachments, fileError, 
   };
 
   const onComposerKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (imeComposing(event.nativeEvent)) return;
     if (!menu || !options.length) return;
     if (event.key === 'ArrowDown') { event.preventDefault(); setActiveOption(value => (value + 1) % options.length); }
     else if (event.key === 'ArrowUp') { event.preventDefault(); setActiveOption(value => (value + options.length - 1) % options.length); }
@@ -850,7 +858,7 @@ function ChatComposer({ builderMode = false, fileInput, attachments, fileError, 
     <ChatComposerSurface>
     <ComposerPrimitive.Input ref={inputRef} aria-label={t('agentStudio.message')} aria-haspopup='listbox'
       aria-expanded={Boolean(menu && options.length)} aria-controls={menu && options.length ? 'agent-composer-suggestions' : undefined}
-      placeholder={t('agentStudio.chatPlaceholder')}
+      placeholder={t(agentChat ? 'agentChatExperience.agentPlaceholder' : 'agentStudio.chatPlaceholder')}
       onChange={event => { setDraft(event.currentTarget.value); updateMenu(event.currentTarget.value,event.currentTarget.selectionStart); }}
       onKeyDown={onComposerKeyDown} minRows={1} maxRows={8} dir='auto'
       className='min-h-12 w-full resize-none bg-transparent px-4 pt-3 text-base text-text-primary outline-none placeholder:text-text-tertiary' />
@@ -894,6 +902,8 @@ function ChatComposer({ builderMode = false, fileInput, attachments, fileError, 
       {!builderMode && <Button type='button' variant='ghost' size='icon' className='h-10 min-h-10 w-10 min-w-10 shrink-0 rounded-full'
         disabled={readingFiles || busy} aria-label={t('agentStudio.addAttachment')} title={t('agentStudio.attachmentHelp')}
         onClick={() => fileInput.current?.click()}><Paperclip size={16} aria-hidden='true' /></Button>}
+      {!builderMode && <ChatSkillControls workspace={workspace} skills={skills} selected={selectedSkills}
+        disabled={busy || active} onChange={onSkillsChange} onImported={onSkillImported} />}
       {connected && <ChatGPTModelSelector ref={modelPickerRef}
         modelName={selectedModel?.name ?? (agentChat ? t('agentStudio.agentDefaultModel') : t('agentStudio.loadingModels'))}
         modelOptions={modelOptions} effortOptions={effortOptions} selectedModel={effectiveModel} selectedEffort={selectedEffort} modelOnly={builderMode}
@@ -919,7 +929,8 @@ function ChatComposer({ builderMode = false, fileInput, attachments, fileError, 
   </ComposerPrimitive.Root>;
 }
 
-function AssistantActions({ run, text, onFeedback, onShare, onFork, onRetry, onPin, onReact }: {
+function AssistantActions({ workspace, run, text, onFeedback, onShare, onFork, onRetry, onPin, onReact }: {
+  workspace: string;
   run: Run;
   text: string;
   onFeedback: (id: string, value: 'positive' | 'negative' | null) => Promise<boolean>;
@@ -931,6 +942,7 @@ function AssistantActions({ run, text, onFeedback, onShare, onFork, onRetry, onP
 }) {
   const { t } = useTranslation();
   const [status,setStatus] = useState('');
+  const [importOpen,setImportOpen] = useState(false);
   const vote = async (value: 'positive' | 'negative') => {
     const saved=await onFeedback(run.id,run.feedback===value ? null : value);
 
@@ -944,6 +956,8 @@ function AssistantActions({ run, text, onFeedback, onShare, onFork, onRetry, onP
   const actionClass='min-h-11 min-w-11 rounded-xl p-2 text-icon-primary';
 
   return <div className='flex flex-wrap items-center gap-1'>
+    <SkillImportDialog workspace={workspace} open={importOpen} onOpenChange={setImportOpen}
+      initialText={text} onImported={() => setStatus('agentChatExperience.skillSaved')} />
     <ActionBarPrimitive.Root hideWhenRunning className='flex flex-wrap items-center gap-0.5'>
       <CopyMessage text={text} />
       {onReact && <ChatReactions selected={run.reactions?.assistant} onReact={(reaction,active) => onReact(run.id,'assistant',reaction,active)} />}
@@ -981,6 +995,11 @@ function AssistantActions({ run, text, onFeedback, onShare, onFork, onRetry, onP
         </ActionBarMorePrimitive.Trigger>
         <ActionBarMorePrimitive.Content side='bottom' align='end' sideOffset={6}
           className='z-50 min-w-48 rounded-xl border border-border-primary bg-background-primary p-1 shadow-lg'>
+          {text.length <= 20000 && <ActionBarMorePrimitive.Item
+            className='flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-3 text-start text-sm text-text-primary outline-none hover:bg-fill-content-hover'
+            onSelect={() => setImportOpen(true)}>
+            <BookOpen size={17} aria-hidden='true' />{t('agentChatExperience.saveAsSkill')}
+          </ActionBarMorePrimitive.Item>}
           <ActionBarPrimitive.ExportMarkdown asChild>
             <ActionBarMorePrimitive.Item className='flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-3 text-start text-sm text-text-primary outline-none hover:bg-fill-content-hover'>
               <Download size={17} aria-hidden='true' />{t('agentStudio.exportMarkdown')}
@@ -1476,6 +1495,10 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
   const hasMessages=Boolean(runs.value?.length);
   const loadingHistory=Boolean(runChatId && !runs.value && !runs.error);
   const composerProps: ChatComposerProps = {
+    workspace,onSkillImported:skill => {
+      setRevision(value => value + 1);
+      if (!selectedSkillIds.includes(skill.id) && selectedSkills.length < 5) changeSelectedSkills([...selectedSkills,skill]);
+    },
     fileInput,attachments,fileError,readingFiles,busy,active,stopping,connected,agentChat,builderMode:Boolean(builder),
     mode:chatMode,skills:availableSkills,selectedSkills,
     models:models.value,modelStatus:models.error ? 'error' : models.value === undefined ? 'loading' : models.value.length ? 'ready' : 'empty',
@@ -1523,8 +1546,9 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
     {id && !compact && <div className='flex shrink-0 flex-wrap justify-end gap-1 px-4 pt-2 md:px-6'>
       <Button variant='ghost' size='sm' onClick={() => void rename()}>{t('agentStudio.rename')}</Button>
       <Button variant='ghost' size='sm' onClick={() => void remove()}>{t('agentStudio.delete')}</Button>
-      {chat.value?.data.agentId && <Button variant='ghost' size='sm' onClick={() => go('agents',chat.value?.data.agentId)}>{t('agentStudio.editAgent')}</Button>}
     </div>}
+    {!builder && chat.value && (!agentId || agent.value) && <ChatIdentity agent={agentId ? agent.value : undefined}
+      onEdit={agentId ? () => navigate('agents',agentId) : undefined} />}
     {id && !builder && <ChatPins workspace={workspace} chatId={id} revision={revision} onUnpin={runId => void pin(runId,false)} />}
     {hasMessages ? <>
       <div className='relative flex min-h-0 flex-1 flex-col'>
@@ -1576,17 +1600,22 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
           <AIChatMark className='h-8 w-8 text-text-primary' />
         </div>}
         <h2 className={`mb-2 text-center font-semibold text-text-primary ${compact ? 'text-xl md:text-2xl' : 'text-2xl md:text-3xl'}`}>
-          {builder ? t('workerPlatform.' + builder.kind) : t(compact ? 'agentStudio.assistantPanelWelcome' : 'agentStudio.chatWelcome')}
+          {builder ? t('workerPlatform.' + builder.kind) : agentChat && agent.value ? agent.value.data.name :
+            t(compact ? 'agentStudio.assistantPanelWelcome' : 'agentStudio.chatWelcome')}
         </h2>
-        <p className='max-w-md text-center text-sm leading-6 text-text-secondary'>{builder && connected ? builder.intro : t(connected ? 'agentStudio.chatReady' : 'agentStudio.chatConnectHelp')}</p>
+        <p className='max-w-md text-center text-sm leading-6 text-text-secondary'>
+          {builder && connected ? builder.intro : connected && agentChat && agent.value?.data.description
+            ? agent.value.data.description : t(connected ? 'agentStudio.chatReady' : 'agentStudio.chatConnectHelp')}
+        </p>
         {(error || runs.error || chat.error || agent.error || status.error || models.error) && <div className='mt-3 flex w-full max-w-3xl items-center justify-between gap-2'>
           <ErrorMessage code={error || (models.error ? 'model_unavailable' : undefined)} />
           <Button variant='ghost' size='sm' onClick={() => { setError(''); setRevision(x => x+1); setConnectionRevision(x => x+1); }}>{t('agentStudio.retry')}</Button>
         </div>}
         {connected && !builder && <div className='mt-4 grid w-full max-w-3xl grid-cols-1 gap-2 sm:grid-cols-3'>
-          {(['summary','draft','plan'] as const).map(key => <button key={key} type='button'
+          {(agentChat ? ['context','steps','review'] : ['summary','draft','plan']).map(key => <button key={key} type='button'
             className='min-h-11 rounded-xl border border-border-primary px-3 py-2 text-start text-sm text-text-secondary transition-colors hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-theme-thick'
-            onClick={() => suggest('agentStudio.suggestion.' + key)}>{t('agentStudio.suggestion.' + key)}</button>)}
+            onClick={() => suggest((agentChat ? 'agentChatExperience.suggestion.' : 'agentStudio.suggestion.') + key)}>
+            {t((agentChat ? 'agentChatExperience.suggestion.' : 'agentStudio.suggestion.') + key)}</button>)}
         </div>}
       </div>
       <div data-testid='chat-composer-dock' ref={composerRoot} className='mx-auto w-full max-w-3xl shrink-0 bg-background-primary px-3 pb-3 pt-2 md:px-8'>
@@ -1730,7 +1759,7 @@ function RunView({ workspace, run, onChange, onAnswer, onFeedback, onShare, onFo
         <Button variant='ghost' disabled={deciding} onClick={() => void decide(event,false)}>{t('agentStudio.reject')}</Button>
       </div>}
     </div>)}
-    {!builderMode && answer && run.status === 'completed' && <AssistantActions run={run} text={answer} onFeedback={onFeedback} onShare={onShare} onFork={onFork} onPin={onPin} onReact={onReact} />}
+    {!builderMode && answer && run.status === 'completed' && <AssistantActions workspace={workspace} run={run} text={answer} onFeedback={onFeedback} onShare={onShare} onFork={onFork} onPin={onPin} onReact={onReact} />}
     {!answer && onRetry && <Button variant='outline' size='sm' className='self-start' onClick={onRetry}>
       <RotateCcw size={15} aria-hidden='true' />{t('agentStudio.retryRun')}
     </Button>}
@@ -1745,11 +1774,19 @@ function NamedEditor({ workspace, kind, revision, refresh }: { workspace: string
   const [selected,setSelected] = useState<Named>();
   const [name,setName] = useState('');
   const [instructions,setInstructions] = useState('');
+  const [description,setDescription] = useState('');
+  const [importOpen,setImportOpen] = useState(false);
   const [failed,setFailed] = useState(false);
-  const reset = () => { setSelected(undefined); setName(''); setInstructions(''); setFailed(false); };
+  const canDiscard = () => {
+    const changed = name !== (selected?.data.name ?? '') || description !== (selected?.data.description ?? '') ||
+      instructions !== (selected?.data.instructions ?? '');
+
+    return !changed || window.confirm(t('agentChatExperience.discardDraft'));
+  };
+  const reset = () => { setSelected(undefined); setName(''); setInstructions(''); setDescription(''); setFailed(false); };
 
   const save = async () => {
-    try { await saveItem(workspace,kind,{name,instructions},selected); reset(); refresh(); } catch { setFailed(true); }
+    try { await saveItem(workspace,kind,{name,description,instructions},selected); reset(); refresh(); } catch { setFailed(true); }
   };
 
   const remove = async () => {
@@ -1759,20 +1796,26 @@ function NamedEditor({ workspace, kind, revision, refresh }: { workspace: string
 
   return <div className='flex flex-col gap-3'>
     <div className='flex flex-wrap gap-2'>{value?.map(x => <Button key={x.id} variant={selected?.id === x.id ? 'outline' : 'ghost'}
-      onClick={() => { setSelected(x); setName(x.data.name); setInstructions(x.data.instructions ?? ''); }}>{x.data.name}</Button>)}
-      <Button variant='outline' onClick={reset}>{t('agentStudio.newSkill')}</Button>
+      onClick={() => { if (!canDiscard()) return; setSelected(x); setName(x.data.name); setDescription(x.data.description ?? ''); setInstructions(x.data.instructions ?? ''); }}>{x.data.name}</Button>)}
+      <Button variant='outline' onClick={() => { if (canDiscard()) reset(); }}>{t('agentStudio.newSkill')}</Button>
+      <Button variant='outline' onClick={() => { if (canDiscard()) setImportOpen(true); }}>{t('agentChatExperience.importTitle')}</Button>
     </div>
-    <Field label={t('agentStudio.name')}><Input size='md' value={name} onChange={e => setName(e.target.value)} /></Field>
-    <Field label={t('agentStudio.instructions')}><textarea className={fieldClass} rows={6} value={instructions} onChange={e => setInstructions(e.target.value)} /></Field>
-    <Field label={t('agentStudio.importSkill')}><input type='file' accept='.md,text/markdown,text/plain' onChange={e => {
-      const file = e.target.files?.[0];
+    <Field label={t('agentStudio.name')}><Input size='md' maxLength={160} value={name} onChange={e => setName(e.target.value)} /></Field>
+    <Field label={t('agentStudio.description')}><Input size='md' maxLength={2000} value={description} onChange={e => setDescription(e.target.value)} /></Field>
+    <Field label={t('agentStudio.instructions')}><textarea className={fieldClass} rows={6} maxLength={20000} value={instructions} onChange={e => setInstructions(e.target.value)} /></Field>
+    <SkillImportDialog workspace={workspace} open={importOpen} onOpenChange={setImportOpen} onImported={skill => {
+      setSelected(skill); setName(skill.data.name); setDescription(skill.data.description ?? '');
+      setInstructions(skill.data.instructions ?? ''); setFailed(false); refresh();
+    }} />
+    <div className='flex flex-wrap gap-2'><Button disabled={!name.trim() || !instructions.trim()} onClick={() => void save()}>{t('agentStudio.save')}</Button>
+      <Button variant='outline' disabled={!name.trim() || !instructions.trim()} onClick={() => {
+        const blob = new Blob([serializeSkill({ name, description, instructions })], { type: 'text/markdown;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
 
-      if (!file) return;
-      if (file.size > 20000) { setFailed(true); return; }
-
-      void file.text().then(text => { setInstructions(text); if (!name) setName(file.name.replace(/\.md$/i,'')); }).catch(() => setFailed(true));
-    }} /></Field>
-    <div className='flex gap-2'><Button disabled={!name.trim() || !instructions.trim()} onClick={() => void save()}>{t('agentStudio.save')}</Button>
+        link.href = url; link.download = name.trim().replace(/[^\p{L}\p{N}_-]+/gu, '-') + '-SKILL.md';
+        link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }}>{t('agentChatExperience.exportSkill')}</Button>
       {selected && <Button variant='destructive-outline' onClick={() => void remove()}>{t('agentStudio.delete')}</Button>}</div>
     {(error || failed) && <ErrorMessage />}
   </div>;

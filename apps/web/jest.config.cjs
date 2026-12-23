@@ -20,6 +20,7 @@ module.exports = {
     '^lodash-es(/(.*)|$)': 'lodash$1',
     '^nanoid(/(.*)|$)': 'nanoid$1',
     '^dayjs$': '<rootDir>/node_modules/dayjs/dayjs.min.js',
+    '^yaml$': '<rootDir>/node_modules/yaml/dist/index.js',
   },
   'transform': {
     '^.+\\.(j|t)sx?$': ['ts-jest', {
