@@ -22,9 +22,11 @@ import type { YDatabase } from '@/application/types';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 import type { Template } from '@pdfme/common';
+
+import DatabasePrintPresetGallery from './DatabasePrintPresetGallery';
 
 type EditorState = {
   id: string | null;
@@ -75,6 +77,7 @@ export default function DatabasePrintTemplatesDialog({
   assetStorageKeyRef.current = storageKey ? `${storageKey}:assets` : null;
   const storage = getDatabasePrintTemplateStorage();
   const [templates, setTemplates] = useState<ReturnType<typeof readDatabasePrintTemplates>>([]);
+  const [templateTab, setTemplateTab] = useState('personal');
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [designerStatus, setDesignerStatus] = useState<DesignerStatus>('loading');
   const [designerError, setDesignerError] = useState('');
@@ -226,6 +229,7 @@ export default function DatabasePrintTemplatesDialog({
   useEffect(() => {
     if (!open) return;
     setTemplates(readDatabasePrintTemplates(storage, storageKey));
+    setTemplateTab('personal');
     setEditor(null);
     setError('');
     setDeleteConfirmId(null);
@@ -385,6 +389,14 @@ export default function DatabasePrintTemplatesDialog({
     setEditor({ id: item.id, name: item.name, template: item.template, createdAt: item.createdAt });
   };
 
+  const beginPreset = (name: string, template: Template) => {
+    if (!storage || !storageKey || templates.length >= DATABASE_PRINT_TEMPLATES_LIMIT) return;
+    setDesignerStatus('loading');
+    setDesignerError('');
+    setError('');
+    setEditor({ id: null, name, template, createdAt: Date.now() });
+  };
+
   const saveTemplate = async () => {
     if (!storage || !storageKey || !editor || designerStatus !== 'ready' || saveInFlightRef.current) return;
 
@@ -434,6 +446,7 @@ export default function DatabasePrintTemplatesDialog({
 
       setTemplates(next);
       setEditor(null);
+      setTemplateTab('personal');
       setError('');
     } catch {
       setError(t('databasePrint.saveFailed'));
@@ -498,7 +511,7 @@ export default function DatabasePrintTemplatesDialog({
                   </DialogDescription>
                 </DialogHeader>
               </div>
-              {templates.length > 0 ? (
+              {templates.length > 0 && templateTab === 'personal' ? (
                 <Button
                   className='min-h-10 shrink-0 gap-2'
                   data-testid='database-print-template-create'
@@ -510,7 +523,12 @@ export default function DatabasePrintTemplatesDialog({
                 </Button>
               ) : null}
             </div>
-            <div className='min-h-0 overflow-y-auto p-4 sm:p-6'>
+            <Tabs value={templateTab} onValueChange={setTemplateTab} className='flex min-h-0 flex-col gap-0'>
+              <TabsList aria-label={t('databasePrint.settingsTitle')} className='mx-5 mt-3 shrink-0 border-b border-line-divider'>
+                <TabsTrigger value='personal'>{t('databasePrint.presets.personalTab')}</TabsTrigger>
+                <TabsTrigger value='defaults'>{t('databasePrint.presets.defaultsTab')}</TabsTrigger>
+              </TabsList>
+            <TabsContent value='personal' className='min-h-0 overflow-y-auto p-4 sm:p-6'>
               <div className='mb-4 flex items-start gap-2 rounded-lg bg-surface-layer-01 px-3 py-2.5 text-sm text-text-secondary'>
                 <FileText aria-hidden='true' className='mt-0.5 h-4 w-4 shrink-0' />
                 <p>{t('databasePrint.supportedTypesNotice')}</p>
@@ -586,7 +604,15 @@ export default function DatabasePrintTemplatesDialog({
               {templates.length >= DATABASE_PRINT_TEMPLATES_LIMIT ? (
                 <p className='mt-4 text-sm text-text-secondary'>{t('databasePrint.templateLimitReached')}</p>
               ) : null}
-            </div>
+            </TabsContent>
+            <TabsContent value='defaults' className='min-h-0 overflow-y-auto p-4 sm:p-6'>
+              <DatabasePrintPresetGallery fields={printableFields} subtables={sourceCatalog.subtables}
+                disabled={!storage || !storageKey || templates.length >= DATABASE_PRINT_TEMPLATES_LIMIT} onUse={beginPreset} />
+              {templates.length >= DATABASE_PRINT_TEMPLATES_LIMIT && <p className='mt-3 text-sm text-text-secondary'>
+                {t('databasePrint.templateLimitReached')}
+              </p>}
+            </TabsContent>
+            </Tabs>
           </div>
         )}
       </DialogContent>

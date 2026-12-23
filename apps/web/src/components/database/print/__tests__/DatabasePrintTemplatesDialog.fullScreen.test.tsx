@@ -47,6 +47,14 @@ describe('DatabasePrintTemplatesDialog editor layout', () => {
     expect(designer.className).not.toContain('min-h-[420px]');
   });
 
+  it('opens the defaults tab, previews an invoice and opens the designer', () => {
+    render(<DatabasePrintTemplatesDialog open onOpenChange={jest.fn()} />);
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'databasePrint.presets.defaultsTab' }), { button: 0 });
+    expect(screen.getByRole('img', { name: 'databasePrint.presets.labels.salesInvoice' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'databasePrint.presets.use' }));
+    expect(screen.getByTestId('database-print-designer-frame')).toBeTruthy();
+  });
+
   it('sends Persian labels and the selected app language to the isolated editor', async () => {
     render(<DatabasePrintTemplatesDialog open onOpenChange={jest.fn()} />);
     fireEvent.click(screen.getByTestId('database-print-template-create'));
