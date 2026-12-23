@@ -1,4 +1,24 @@
 {
+  "workerRecovery": {
+    "ready": "Review the preview before publishing.",
+    "createFields": "Add missing fields",
+    "createFieldsConfirm": "Add these fields to the connected database? {{names}}",
+    "settings": "Component settings",
+    "files": "Files",
+    "fileContent": "File content",
+    "fileName": "File name",
+    "addFile": "Add file",
+    "deleteFile": "Delete file",
+    "deleteConfirm": "Delete this file?",
+    "noVersions": "No saved versions yet.",
+    "version": "Version {{revision}}",
+    "restore": "Restore",
+    "connections": "Data connections",
+    "other": "Another answer",
+    "writeAnswer": "Write your answer",
+    "next": "Next",
+    "submit": "Submit answers"
+  },
   "workerPageActions": {
     "title": "Page actions",
     "insert": "Create child pages",

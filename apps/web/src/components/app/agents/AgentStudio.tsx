@@ -17,6 +17,7 @@ import { WorkerStudioDialog } from '@/components/workers/WorkerStudioDialog';
 import { BuilderNotificationPermission, useBuilderPresence } from '@/components/workers/BuilderNotifications';
 
 import { AgentStudioSurface } from './AgentStudioSurface';
+import { BuilderQuestions, type BuilderQuestion } from './BuilderQuestions';
 import { AgentError, agentApi, type Agent, type AgentData, type AttachmentInfo, type ChatAttachment, type Connection, type Item, type Named, type Run, type RunEvent, type Status, type Trigger, notifyAgentsChanged, saveItem, streamRun } from './api';
 import { readChatAttachment } from './attachments';
 import { ChatComposerSurface, ChatPanelHeader, ChatPanelMark, ChatSidePanel } from './ChatPanelShell';
@@ -1069,6 +1070,8 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
   const [revision,setRevision] = useState(0);
   const [createdId,setCreatedId] = useState<string>();
   const builderRuns = useRef(new Set<string>());
+  const dismissedQuestions = useRef('');
+  const [questions,setQuestions] = useState<{runId:string; items:BuilderQuestion[]}>();
   const restoredChat = useRef<string>();
   const builderRef = useRef(builder);
   builderRef.current = builder;
@@ -1188,7 +1191,7 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
     try {
       if (builder?.onSend) {
         const sent = await builder.onSend(prompt,effectiveModel);
-        if (sent) setRevision(x => x+1);
+        if (sent) { dismissedQuestions.current=questions?.runId ?? '';setQuestions(undefined);setRevision(x => x+1); }
         return sent;
       }
       let currentChatId = chatId;
@@ -1209,6 +1212,7 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
           prompt,model:effectiveModel,package:builder.package,databaseId:builder.databaseId,targetKey:builder.targetKey,
         });
         builderRuns.current.add(result.id);
+        dismissedQuestions.current=questions?.runId ?? '';setQuestions(undefined);
       } else {
         await agentApi(workspace,'chats/' + currentChatId + '/run','POST',{prompt,model:effectiveModel,effort:selectedEffort,
           ...(pageContext ? {pageContext} : {}),
@@ -1297,6 +1301,20 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
         .catch(() => setError('unavailable'));
     }
   }, [builder, chatId, runs.value, workspace]);
+  const questionRun = builder && runs.value?.find(run => run.builder_page_id===builder.pageId &&
+    (run.builder_kind ?? 'customPage')===builder.kind && (!builder.targetKey || run.builder_target_key===builder.targetKey));
+  const questionRunId=questionRun?.status==='completed' ? questionRun.id : '';
+  const questionPage=builder?.pageId;
+  useEffect(() => {
+    let live=true;
+    setQuestions(undefined);
+    if (questionRunId && questionPage && dismissedQuestions.current!==questionRunId) {
+      void agentApi<{questions?:BuilderQuestion[]}>(workspace,'runs/' + questionRunId + '/page-draft?pageId=' + encodeURIComponent(questionPage))
+        .then(reply=>{if (live && dismissedQuestions.current!==questionRunId && reply.questions?.length)
+          setQuestions({runId:questionRunId,items:reply.questions});}).catch(()=>{});
+    }
+    return ()=>{live=false;};
+  },[workspace,questionRunId,questionPage]);
   const builderRefresh = builder?.refreshKey;
   const builderPending = builder?.pending;
   useEffect(() => {
@@ -1490,6 +1508,8 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
                 onFork={!builder && run.status === 'completed' && run.prompt && connected && selectedModel && !busy ? () => void fork(run.id,run.prompt!) : undefined}
                 onRetry={!builder && run.retryable && connected && selectedModel && !busy ? () => void retryRun(run) : undefined} />;
             }}</ThreadPrimitive.Messages>
+            {builder && questions && <BuilderQuestions key={questions.runId} questions={questions.items}
+              disabled={!canSend} onAnswer={send} />}
             {builder?.result}
           </div>
           <div className='pointer-events-none sticky bottom-3 z-10 h-0'>

@@ -10,6 +10,15 @@ const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
 const pending = new Map();
 let sequence = 0, started = false;
 const send = message => process.stdout.write(JSON.stringify(message) + '\n');
+function buildDiagnostic(error) {
+  const first=error?.errors?.[0], text=typeof first?.text==='string' ? first.text : '';
+  const kind=/unsupported import/i.test(text) ? 'unsupported_import' : /missing source file|could not resolve/i.test(text)
+    ? 'missing_file' : /expected|unexpected|unterminated|syntax/i.test(text) ? 'syntax' : 'build';
+  const file=String(first?.location?.file ?? '').replace(/^worker:/,'');
+  const line=first?.location?.line;
+  return {kind,...(/^(?:[\w-]+\/)*[\w-]+\.(?:tsx?|jsx?|mjs|css)$/.test(file) && file.length<=120 ? {file} : {}),
+    ...(Number.isSafeInteger(line) && line>0 && line<=100000 ? {line} : {})};
+}
 globalThis.__hambaftWorkerBridge = (method, args) => new Promise((resolve, reject) => {
   const id = ++sequence;
   pending.set(id, { resolve, reject });
@@ -86,7 +95,7 @@ lines.on('line', line => {
     if (message.mode==='verify' && message.handshake===true) send({type:'ready'});
     Promise.resolve().then(() => start(message)).then(
       result => send({ type:'result', result:result ?? null }),
-      () => send({ type:'failure' })
+      error => send({ type:'failure', ...(message.mode==='build' ? {reason:'build',diagnostic:buildDiagnostic(error)} : {}) })
     );
     return;
   }

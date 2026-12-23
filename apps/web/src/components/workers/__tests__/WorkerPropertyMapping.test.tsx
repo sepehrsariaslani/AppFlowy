@@ -43,3 +43,23 @@ it('does not create fields without a page scope and reports a failed catalog',as
   expect(await screen.findByRole('alert')).toBeTruthy();
   expect(screen.queryByRole('button',{name:'componentBuilder.createField'})).toBeNull();
 });
+
+it('creates multiple missing fields after one confirmation',async()=>{
+  const confirm=jest.spyOn(window,'confirm').mockReturnValue(true);
+  api.mockImplementation(async (_workspace,path,_method,data) => {
+    if (path==='workers/catalog/database/db') return [] as never;
+    if (path==='component-fields/db') {
+      const {name}=data as {name:string};
+      return {id:name,name,field_type:'RichText'} as never;
+    }
+    throw new Error(path);
+  });
+  const change=jest.fn();
+  render(<WorkerPropertyMapping workspaceId='workspace' databaseId='db' pageId='page'
+    properties={properties} value={{}} onChange={change} />);
+  fireEvent.click(await screen.findByRole('button',{name:'workerRecovery.createFields'}));
+  await waitFor(()=>expect(change).toHaveBeenLastCalledWith({title:'نام',weaknesses:'نقاط ضعف'}));
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(api.mock.calls.filter(call=>call[1]==='component-fields/db')).toHaveLength(2);
+  confirm.mockRestore();
+});

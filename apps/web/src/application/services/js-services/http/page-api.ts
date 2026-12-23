@@ -28,6 +28,7 @@ import {
 import { assertViewCreationOnline } from '@/application/view-online-policy';
 import { getErrorMessage, isUnsupportedRouteError } from '@/utils/errors';
 import { Log } from '@/utils/log';
+import { getConfigValue } from '@/utils/runtime-config';
 
 import { APIResponse, executeAPIRequest, executeAPIVoidRequest, getAxios } from './core';
 import { createDefaultPage, PageCreationActivation, usesDefaultPageCreation } from './page-default-creation';
@@ -194,43 +195,46 @@ export async function updatePageExtraIfUnchanged(
 ): Promise<void> {
   const url = `/api/workspace/${workspaceId}/page-view/${viewId}/update-extra-if-unchanged`;
 
-  try {
-    return await executeAPIVoidRequest(() =>
-      getAxios()?.post<APIResponse>(url, { expected_extra: expectedExtra, extra })
-    );
-  } catch (error) {
-    if (!isUnsupportedRouteError(error)) throw error;
-
-    // Older self-hosted Cloud releases do not expose the atomic route yet. Read
-    // the current folder metadata without reusing a cached response, reject a
-    // stale editor draft, then use their existing ACL-checked metadata writer.
-    // The old API cannot make the read and write one transaction; its short
-    // race window is documented in the parity roadmap until Cloud is upgraded.
-    const currentViewUrl = `/api/workspace/${workspaceId}/view/${viewId}?depth=1&_=${Date.now()}`;
-    const currentView = await executeAPIRequest<View>(() =>
-      getAxios()?.get<APIResponse<View>>(currentViewUrl, { skipResponseCache: true })
-    );
-
-    if (!currentView || currentView.view_id !== viewId) {
-      throw Object.assign(new Error('Page metadata could not be verified'), {
-        code: ERROR_CODE.RECORD_ALREADY_EXISTS,
-      });
+  if (getConfigValue('APPFLOWY_PAGE_EXTRA_UPDATE_MODE', 'auto') !== 'legacy') {
+    try {
+      return await executeAPIVoidRequest(() =>
+        getAxios()?.post<APIResponse>(url, { expected_extra: expectedExtra, extra })
+      );
+    } catch (error) {
+      if (!isUnsupportedRouteError(error)) throw error;
     }
-
-    const currentExtra = normalizePageExtra(currentView.extra);
-
-    if (stablePageExtra(currentExtra) !== stablePageExtra(expectedExtra)) {
-      throw Object.assign(new Error('Page metadata changed; reload before saving'), {
-        code: ERROR_CODE.RECORD_ALREADY_EXISTS,
-      });
-    }
-
-    Log.warn('[updatePageExtraIfUnchanged] Server lacks atomic metadata updates; using compatible metadata save');
-
-    const legacyUrl = `/api/workspace/${workspaceId}/page-view/${viewId}/update-extra`;
-
-    await executeAPIVoidRequest(() => getAxios()?.post<APIResponse>(legacyUrl, { extra: JSON.stringify(extra) }));
   }
+
+  // Older self-hosted Cloud releases do not expose the atomic route yet. Read
+  // the current folder metadata without reusing a cached response, reject a
+  // stale editor draft, then use their existing ACL-checked metadata writer.
+  // The old API cannot make the read and write one transaction; its short
+  // race window is documented in the parity roadmap until Cloud is upgraded.
+  const currentViewUrl = `/api/workspace/${workspaceId}/view/${viewId}?depth=1&_=${Date.now()}`;
+  const currentView = await executeAPIRequest<View>(() =>
+    getAxios()?.get<APIResponse<View>>(currentViewUrl, { skipResponseCache: true })
+  );
+
+  if (!currentView || currentView.view_id !== viewId || currentView.is_locked ||
+      (currentView.access_level !== undefined && currentView.access_level < AccessLevel.ReadAndWrite)) {
+    throw Object.assign(new Error('Page metadata could not be verified'), {
+      code: ERROR_CODE.RECORD_ALREADY_EXISTS,
+    });
+  }
+
+  const currentExtra = normalizePageExtra(currentView.extra);
+
+  if (stablePageExtra(currentExtra) !== stablePageExtra(expectedExtra)) {
+    throw Object.assign(new Error('Page metadata changed; reload before saving'), {
+      code: ERROR_CODE.RECORD_ALREADY_EXISTS,
+    });
+  }
+
+  Log.warn('[updatePageExtraIfUnchanged] Server lacks atomic metadata updates; using compatible metadata save');
+
+  const legacyUrl = `/api/workspace/${workspaceId}/page-view/${viewId}/update-extra`;
+
+  await executeAPIVoidRequest(() => getAxios()?.post<APIResponse>(legacyUrl, { extra: JSON.stringify(extra) }));
 }
 
 function normalizePageExtra(value: unknown): Record<string, unknown> {

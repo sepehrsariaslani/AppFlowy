@@ -1,3 +1,28 @@
+## اصلاح پیش‌نمایش و تجربهٔ ساخت مؤلفه — ۲۰۲۶-۱۲-۲۳
+
+- مسیرهای صفحه، نما، بلوک و ردیف برای ذخیرهٔ فراداده از بررسی نسخهٔ کنونی و مسیر سازگار Cloud استفاده می‌کنند. در استقرار فعلی مسیر شرطی موجود نیست؛ مسیر قدیمی پس از بررسی مجوز، قفل و تغییر فراداده استفاده می‌شود و فاصلهٔ کوتاه بین خواندن و نوشتن اتمی نیست.
+- خطای ساخت با نوع، فایل و شمارهٔ خط امن از خرابی سرویس جدا می‌شود. پیش‌نمایش خطای اجرای محدود و بدون دادهٔ دلخواه را به سازنده برمی‌گرداند؛ حداکثر دو بار اصلاح و پیش‌نمایش دوباره انجام می‌شود. انتشار به تأیید کاربر وابسته است.
+- سؤال‌های ضروری در چت با گزینه و پاسخ آزاد نمایش داده می‌شوند. فایل‌ها، اتصال‌ها و نسخه‌های پیش‌نویس در تنظیمات قرار دارند؛ ذخیرهٔ پیش‌نویس مؤلفه و صفحه، نسخه‌های قابل بازیابی می‌سازد. فیلدهای گمشده را می‌توان با یک تأیید افزود؛ اتصال و ایجاد ویژگی همچنان مجوزهای واقعی را بررسی می‌کند.
+
+فایل‌های این تغییر:
+
+```text
+apps/web/docker/entrypoint.sh
+apps/web/src/@types/translations/{en.json,fa.json}
+apps/web/src/application/services/js-services/http/{page-api.ts,__tests__/page-api.conditional-extra.test.ts}
+apps/web/src/components/app/agents/{AgentStudio.tsx,api.ts,BuilderQuestions.tsx,BuilderQuestions.test.tsx}
+apps/web/src/components/database/components/database-row/RowPageSections.tsx
+apps/web/src/components/workers/{CustomPageBuilder.tsx,WorkerFrame.tsx,WorkerGrid.tsx,WorkerPageSurface.tsx,WorkerPicker.tsx,WorkerPropertyMapping.tsx,WorkerDraftSettings.tsx,worker-frame.ts,worker-recovery.ts}
+apps/web/src/components/workers/__tests__/{CustomPageBuilder.test.tsx,WorkerPicker.test.tsx,WorkerPropertyMapping.test.tsx,worker-runtime-recovery.test.ts}
+apps/web/src/utils/runtime-config-value.ts
+services/agents/{Dockerfile,server.js,page-conversation.js,page-conversation.test.js,worker-generation.js,workers-schema.sql,workers.js,worker-component-drafts.js,worker-component-drafts.test.js,worker-component-drafts.pg.test.js,worker-build-diagnostic.test.js}
+services/workers/runner/{sandbox.js,sandbox.test.js,server.js}
+doc/{notion-execution-plan.fa.md,notion-feature-parity-roadmap.fa.md}
+```
+
+- آزمون سرویس و محیط ایزوله: ۲۲۴ موفق، ۲۱ ردشده به‌علت نبود پیش‌نیاز؛ آزمون مستقل PostgreSQL برای هم‌زمانی و جداسازی نسخه‌ها موفق بود. آزمون‌های متمرکز رابط، نگاشت فیلد، ذخیرهٔ فراداده و بازیابی خطای ساخت موفق بودند. خطای واقعی `rows.map` در Chromium ثبت و به سازنده گزارش شد.
+- بررسی TypeScript میزبان پس از مصرف بیش از ۴ گیگابایت حافظه متوقف شد؛ نتیجهٔ کامل ندارد. ساخت تولید و بررسی سرویس‌های منتشرشده گام بعد است. ساخت و ویرایش با حساب واقعی، مدل متصل و پایگاه مجاز هنوز نیازمند پذیرش است.
+
 ## انتشار رابط تنظیم ایجنت — ۲۰۲۶-۱۲-۲۳
 
 - نسخهٔ وب `c606e24b606000b794c560adf2a7fcdc62bb06f6` روی https://app.hambaft.ir منتشر شد. کتابخانه، زبانه‌های تنظیمات و پنل آزمایش از سایت قابل دریافت‌اند. ۲۳ فایل ورودی و رابط با خروجی ساخته‌شده تطبیق داده شدند؛ سلامت Agent و MCP و پاسخ ۴۰۱ درخواست بدون نشست تأیید شد.

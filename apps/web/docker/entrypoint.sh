@@ -61,7 +61,8 @@ fi
 # static Nginx deployments safely re-run this entrypoint on container restart.
 # APPFLOWY_MCP_BASE_URL is the same-host MCP service origin for self-hosted deployments.
 APPFLOWY_LOCAL_ONLY_MODE="${APPFLOWY_LOCAL_ONLY_MODE:-false}"
-CONFIG_SCRIPT="<script id=\"appflowy-runtime-config\">window.__APP_CONFIG__={APPFLOWY_BASE_URL:'${APPFLOWY_BASE_URL}',APPFLOWY_GOTRUE_BASE_URL:'${APPFLOWY_GOTRUE_BASE_URL}',APPFLOWY_WS_BASE_URL:'${APPFLOWY_WS_BASE_URL}',APPFLOWY_MCP_BASE_URL:'${APPFLOWY_MCP_BASE_URL}',APPFLOWY_LOCAL_ONLY_MODE:'${APPFLOWY_LOCAL_ONLY_MODE}'};</script>"
+APPFLOWY_PAGE_EXTRA_UPDATE_MODE="${APPFLOWY_PAGE_EXTRA_UPDATE_MODE:-auto}"
+CONFIG_SCRIPT="<script id=\"appflowy-runtime-config\">window.__APP_CONFIG__={APPFLOWY_BASE_URL:'${APPFLOWY_BASE_URL}',APPFLOWY_GOTRUE_BASE_URL:'${APPFLOWY_GOTRUE_BASE_URL}',APPFLOWY_WS_BASE_URL:'${APPFLOWY_WS_BASE_URL}',APPFLOWY_MCP_BASE_URL:'${APPFLOWY_MCP_BASE_URL}',APPFLOWY_LOCAL_ONLY_MODE:'${APPFLOWY_LOCAL_ONLY_MODE}',APPFLOWY_PAGE_EXTRA_UPDATE_MODE:'${APPFLOWY_PAGE_EXTRA_UPDATE_MODE}'};</script>"
 # Escape sed replacement metacharacters in URLs (notably '&') so query strings
 # are preserved both on first injection and when updating an existing script.
 CONFIG_SCRIPT_ESCAPED=$(printf '%s' "${CONFIG_SCRIPT}" | sed 's/[\\&]/\\&/g')

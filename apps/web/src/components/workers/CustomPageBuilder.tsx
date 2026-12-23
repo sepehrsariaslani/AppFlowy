@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { v4 as uuid } from 'uuid';
 
-import { executeAPIVoidRequest, getAxios, type APIResponse } from '@/application/services/js-services/http/core';
+import { updatePageExtraIfUnchanged } from '@/application/services/js-services/http/page-api';
 import { AgentError, agentApi, type Named, type Run } from '@/components/app/agents/api';
 import { ChatPanelHeader, ChatPanelMark, ChatSidePanel } from '@/components/app/agents/ChatPanelShell';
 import { ComponentBuilderChat } from '@/components/app/agents/AgentStudio';
@@ -20,6 +20,9 @@ import { WorkerFrame } from './WorkerFrame';
 import { WorkerPropertyMapping, type WorkerProperty } from './WorkerPropertyMapping';
 import { WorkerResourcePicker } from './WorkerResourcePicker';
 import { confirmWorkerProfilePreview, workerLabel } from './worker-frame';
+import { isWorkerBuildError, MAX_WORKER_REPAIRS, repairWorker, workerBuildDiagnostic } from './worker-recovery';
+import { WorkerFiles } from './WorkerDraftSettings';
+import { retryWorkerRequest } from './worker-request';
 
 type Package = {
   manifest: { name: string; kind: 'customPage'; entry: string; placements?: string[];
@@ -48,7 +51,7 @@ function packageFrom(source: string): Package | undefined {
   try {
     const value = JSON.parse(source) as Package;
 
-    if (value?.manifest?.kind !== 'customPage' || !value.files?.[value.manifest.entry] || !value.manifest.databases)
+    if (value?.manifest?.kind !== 'customPage' || typeof value.files?.[value.manifest.entry]!=='string' || !value.manifest.databases)
       return undefined;
     return value;
   } catch { return undefined; }
@@ -99,6 +102,10 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
   const revision = useRef(0);
   const locked = useRef(false);
   const alive = useRef(true);
+  const repairs = useRef(0);
+  const repairing = useRef(false);
+  const autoPreview = useRef(false);
+  const autoSaveFailed = useRef(false);
   const [loading,setLoading] = useState(true);
   const [saving,setSaving] = useState(false);
   const [working,setWorking] = useState(false);
@@ -114,6 +121,7 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
   const [versions,setVersions] = useState<Version[]>([]);
   const [selectedVersion,setSelectedVersion] = useState('');
   const [versionConfirm,setVersionConfirm] = useState(false);
+  const [filesOpen,setFilesOpen] = useState(false);
   const pkg = useMemo(() => packageFrom(draft.source), [draft.source]);
   const previewReady = readyForPreview(pkg,draft);
   const activePreview = preview?.signature === signature(draft);
@@ -143,6 +151,17 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
     replace({...next,publication:undefined}); setDirty(true); invalidatePreview();
   };
 
+  useEffect(() => {
+    if (!dirty || saving || building || working || publishing || blocked || autoSaveFailed.current) return;
+    const timer=window.setTimeout(()=>{
+      void persist(current.current).catch(error=>{
+        autoSaveFailed.current=true;
+        setError(error instanceof AgentError && error.code==='worker_conflict' ? 'workerPlatform.draftConflict' : 'customPageChat.recoveryError');
+      });
+    },800);
+    return ()=>window.clearTimeout(timer);
+  },[draft,dirty,saving,building,working,publishing,blocked,persist]);
+
   const loadTurns = useCallback(async (chatId?: string, signal?: AbortSignal) => {
     if (!chatId) { if (alive.current) setTurns([]); return; }
 
@@ -167,7 +186,7 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
     alive.current = true;
     const controller = new AbortController();
     const load = async () => {
-      setLoading(true); setError(''); setBlocked(false);
+      setLoading(true); setError(''); setBlocked(false); autoSaveFailed.current=false;
       try {
         const saved = await agentApi<Saved | null>(workspaceId,'workers/page-drafts/' + pageId,'GET',undefined,controller.signal);
         let next = saved?.data ?? blankDraft(instanceId);
@@ -262,6 +281,7 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
 
         if (reply.package) {
           next = revisedDraft(snapshot,reply.package,pending.prompt);
+          autoPreview.current = true;
           const pageKeys = Object.keys(reply.package.manifest.pages ?? {});
 
           if (pageKeys.length === 1 && !next.pages[pageKeys[0]]) next.pages[pageKeys[0]] = pageId;
@@ -283,6 +303,7 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
   const send = async (input: string, model: string): Promise<boolean> => {
     const text = input.trim();
     if (!text || !model || locked.current || draft.pending || blocked) return false;
+    repairs.current = 0;
     setError(''); setWorking(true);
     try {
       let chatId = current.current.chatId;
@@ -301,6 +322,22 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
     } finally { setWorking(false); }
   };
 
+  const repairDraft = async (diagnostic: string) => {
+    const snapshot = current.current, source = packageFrom(snapshot.source);
+    if (!source || !snapshot.model || repairing.current || repairs.current >= MAX_WORKER_REPAIRS) return false;
+    repairing.current = true; repairs.current++;
+    try {
+      const value = await repairWorker(workspaceId,snapshot.model,'customPage','page',source,diagnostic);
+      const next = packageFrom(JSON.stringify(value));
+      if (!alive.current || !next || signature(current.current) !== signature(snapshot)) return false;
+      autoPreview.current = true;
+      await persist(revisedDraft(snapshot,next,snapshot.prompt));
+      invalidatePreview();
+      return true;
+    } catch { return false; }
+    finally { repairing.current = false; }
+  };
+
   const buildPreview = async () => {
     if (!pkg || !previewReady || locked.current || draft.pending) return;
     if (!confirmWorkerProfilePreview(pkg.manifest.users,key=>workerLabel(t,key))) return;
@@ -308,16 +345,28 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
     try {
       if (dirty) await persist(current.current);
       const next = current.current;
-      const result = await agentApi<{ id: string }>(workspaceId,'workers/previews','POST',{
+      const result = await retryWorkerRequest(() => agentApi<{ id: string }>(workspaceId,'workers/previews','POST',{
         package:pkg,targetType:'page',targetId:pageId,placement:'page',bindings:next.bindings,
         configuration:{pages:next.pages,properties:next.properties},confirmUsers:!!pkg.manifest.users,
-      });
+      }), () => alive.current && signature(current.current)===signature(next), ['cloud_unavailable','worker_runner_unavailable']);
 
       setPreview({id:result.id,signature:signature(next),size:'desktop'});
       builder?.setPreview({workspaceId,pageId,id:result.id,size:'desktop'});
-    } catch { setError('customPageChat.previewError'); }
+    } catch (error) {
+      if (!(isWorkerBuildError(error) && await repairDraft(workerBuildDiagnostic(error))))
+        setError('customPageChat.previewError');
+    }
     finally { setBuilding(false); }
   };
+
+  useEffect(() => {
+    if (!autoPreview.current || !previewReady || loading || saving || working || building || draft.pending) return;
+    autoPreview.current = false;
+    if (pkg?.manifest.users) return;
+    void buildPreview();
+    // Preview the next generated revision after its bindings are ready.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft,previewReady,loading,saving,working,building]);
 
   const publish = async () => {
     if (!pkg || !activePreview || !operations?.loadViewMeta || locked.current) return;
@@ -359,9 +408,7 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
         if (previous !== instanceId) throw new Error('page_changed');
         const expected = {...(view.extra ?? {})};
         const extra = {...expected,hambaft_worker_page_v1:{instanceId:instance.id}};
-        const url = '/api/workspace/' + workspaceId + '/page-view/' + pageId + '/update-extra-if-unchanged';
-
-        await executeAPIVoidRequest(() => getAxios()?.post<APIResponse>(url,{expected_extra:expected,extra}));
+        await updatePageExtraIfUnchanged(workspaceId,pageId,expected,extra);
       }
 
       builder?.markInstalled({workspaceId,pageId,instanceId:instance.id});
@@ -416,9 +463,17 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
           <p role='alert' className='text-sm text-text-error'>{t('customPageChat.seedUnavailable')}</p>
           <Button variant='outline' disabled={saving} onClick={() => void startFresh()}>{t('workerPlatform.startOver')}</Button>
         </div>}
-        {!loading && !blocked && <details className='mt-3 text-sm' onToggle={event => {
+        {!loading && !blocked && <details className='mt-3 text-sm'>
+          <summary className='cursor-pointer text-text-secondary'>{t('workerRecovery.settings')}</summary>
+          <div className='mt-3 flex flex-col gap-3'>
+          {pkg && <details onToggle={event=>setFilesOpen(event.currentTarget.open)}><summary className='cursor-pointer'>{t('workerRecovery.files')}</summary>
+            {filesOpen && <WorkerFiles files={pkg.files} entry={pkg.manifest.entry} disabled={disabled} onChange={files => {
+              if (!disabled) change({...draft,source:JSON.stringify({...pkg,files})});
+            }} />}
+          </details>}
+          <details onToggle={event => {
           if (event.currentTarget.open) void loadVersions();
-        }}>
+          }}>
           <summary className='cursor-pointer text-text-action'>{t('workerPlatform.draftVersions')}</summary>
           <div className='mt-2 flex flex-col gap-2'>
             <select value={selectedVersion} aria-label={t('workerPlatform.draftVersions')} disabled={disabled}
@@ -431,9 +486,13 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
               {t('customPageChat.restoreVersion')}
             </Button>
           </div>
+          </details>
+          </div>
         </details>}
         {pkg && <section className='mt-4 flex flex-col gap-3 rounded-lg border border-border-primary p-3'>
           <h3 className='font-medium'>{t('workerPlatform.generatedDraftReady',{name:pkg.manifest.name})}</h3>
+          {(Object.keys(pkg.manifest.databases).length > 0 || Object.keys(pkg.manifest.pages ?? {}).length > 0) &&
+            <details open={!previewReady}><summary className='cursor-pointer text-sm text-text-secondary'>{t('workerRecovery.connections')}</summary>
           {Object.entries(pkg.manifest.databases).map(([key,access]) => <div key={key} className='flex flex-col gap-1 text-sm'>
             <span>{key} · {workerLabel(t,'workerPlatform.' + access)}</span>
             <WorkerResourcePicker workspaceId={workspaceId} type='database' value={draft.bindings[key] ?? ''} disabled={disabled}
@@ -450,12 +509,16 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
             <WorkerResourcePicker workspaceId={workspaceId} type='page' value={draft.pages[key] ?? ''} disabled={disabled}
               onChange={value => change({...draft,pages:{...draft.pages,[key]:value}})} />
           </div>)}
+            </details>}
           <p className='text-xs text-text-secondary'>{t('workerPlatform.previewNotice')}</p>
           <Button type='button' variant='outline' disabled={disabled || !previewReady} onClick={() => void buildPreview()}>
             {t(building ? 'workerPlatform.previewingDraft' : 'workerPlatform.previewDraft')}
           </Button>
           {activePreview && preview && <WorkerFrame workspaceId={workspaceId} instanceId={preview.id} kind='customPage'
-            targetId={pageId} placement='page' preview />}
+            targetId={pageId} placement='page' preview onRuntimeError={diagnostic => {
+              invalidatePreview();
+              void repairDraft(diagnostic).then(ok => { if (!ok) setError('customPageChat.previewError'); });
+            }} />}
           {activePreview && <div className='flex flex-wrap gap-2'>
             {(['desktop','mobile'] as const).map(size => <Button key={size} size='sm'
               variant={preview?.size === size ? 'outline' : 'ghost'} aria-pressed={preview?.size === size} onClick={() => {
@@ -467,8 +530,11 @@ export function CustomPageBuilder({ target, onClose }: { target: CustomPageTarge
         </section>}
         {error && <div role='alert' className='mt-3 flex flex-col gap-2 text-sm text-text-error'>
           <span>{workerLabel(t,error)}</span>
-          {(draft.pending || error === 'customPageChat.loadError' || error === 'workerPlatform.draftConflict') &&
-            <Button variant='outline' onClick={() => { setBlocked(false); setDirty(false); setRetry(value => value + 1); }}>
+          {(draft.pending || error === 'customPageChat.loadError' || error === 'workerPlatform.draftConflict' || autoSaveFailed.current) &&
+            <Button variant='outline' onClick={() => {
+              if (dirty && !window.confirm(t('workerPlatform.restoreDraftNotice'))) return;
+              setBlocked(false); setDirty(false); setRetry(value => value + 1);
+            }}>
               {t('workerPlatform.retry')}
             </Button>}
         </div>}

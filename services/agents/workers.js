@@ -19,6 +19,7 @@ import { makeWorkerPacer } from './worker-pacer.js';
 import { makeWorkerAdmin } from './worker-admin.js';
 import { makeWorkerPolicy } from './worker-policy.js';
 import { makeWorkerProjects } from './worker-projects.js';
+import { makeComponentDrafts } from './worker-component-drafts.js';
 import { makeWorkerPageActions } from './worker-page-actions.js';
 import { makeWorkerPublishCredentials } from './worker-publish-credentials.js';
 import { PUBLICATION_PAGE_SIZE, publicationCursor, publicationPage } from './worker-publication-page.js';
@@ -96,11 +97,23 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
         body:JSON.stringify(data), signal:AbortSignal.timeout(path==='/verify' ? 4500 : 55000) });
       if (path==='/verify' && response.status===422) throw new Problem(400,'webhook_verification_failed');
       if (path==='/verify' && !response.ok) throw new Problem(503,'webhook_verification_unavailable');
+      if (path==='/build' && response.status===422) {
+        const detail=await response.json().catch(()=>({})), d=detail?.diagnostic;
+        const labels={syntax:'Syntax error',unsupported_import:'Unsupported import',missing_file:'Missing source file',build:'Compilation failed'};
+        const error=new Problem(422,'worker_build_failed');
+        if (d && Object.hasOwn(labels,d.kind)) {
+          const file=typeof d.file==='string' && /^(?:[\w-]+\/)*[\w-]+\.(?:tsx?|jsx?|mjs|css)$/.test(d.file) && d.file.length<=120 ? d.file : '';
+          const line=Number.isSafeInteger(d.line) && d.line>0 && d.line<=100000 ? d.line : 0;
+          error.diagnostic=labels[d.kind]+(file ? ' at '+file+(line ? ':'+line : '') : '');
+        }
+        throw error;
+      }
       if (!response.ok) throw new Error();
       const raw = await response.text();
       if (Buffer.byteLength(raw) > 3 * 1024 * 1024) throw new Error();
       return JSON.parse(raw);
     } catch (error) {
+      if (error instanceof Problem && error.code==='worker_build_failed') throw error;
       if (path==='/verify') {
         if (error instanceof Problem && error.code.startsWith('webhook_verification_')) throw error;
         throw new Problem(503,'webhook_verification_unavailable');
@@ -839,6 +852,8 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       resource === 'definitions' && action === 'share-source' && method === 'POST' && input.shared===false ||
       resource === 'jobs' && id && !action && method === 'POST' && input.enabled === false;
     if (!readOnly && !revoke) await policy.requireEnabled(p);
+    if (resource==='component-drafts' && id && action)
+      return makeComponentDrafts({pool,authorizePage:(p,id)=>target(p,'page',id,true)})(p,route.slice(1),method,input);
     if (resource === 'creation-access' && route.length === 1 && method === 'GET') return policy.creationAccess(p);
     if (resource === 'projects' && id === 'build' && route.length === 2 && method === 'POST') return projects.build(p,input);
     if (resource === 'projects' && route.length === 1 && method === 'GET') return projects.list(p);

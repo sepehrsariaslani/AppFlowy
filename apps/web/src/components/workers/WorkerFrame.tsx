@@ -40,9 +40,9 @@ function currentTheme(frame:HTMLIFrameElement) {
     contrast:high ? 'high' : 'standard'};
 }
 
-export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement, rowId, preview = false, readOnly = false }: {
+export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement, rowId, preview = false, readOnly = false, onRuntimeError }: {
   workspaceId: string; instanceId: string; kind: WorkerKind; targetId: string; placement: WorkerPlacement;
-  rowId?: string; preview?: boolean; readOnly?: boolean;
+  rowId?: string; preview?: boolean; readOnly?: boolean; onRuntimeError?: (diagnostic: string) => void;
 }) {
   const { t, i18n } = useTranslation();
   const iframe = useRef<HTMLIFrameElement>(null);
@@ -166,6 +166,11 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
       }
 
       if (message.type === 'error') { reportError(); return; }
+      if (message.type === 'runtimeError') {
+        if (preview && onRuntimeError && typeof message.diagnostic === 'string') onRuntimeError(message.diagnostic.slice(0,200));
+        else reportError();
+        return;
+      }
 
       if (!validWorkerCall(message)) return;
       const now = Date.now();

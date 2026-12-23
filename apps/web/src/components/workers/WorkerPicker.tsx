@@ -15,6 +15,8 @@ import { WorkerFrame } from './WorkerFrame';
 import { WorkerPropertyMapping, type WorkerProperty } from './WorkerPropertyMapping';
 import { WorkerResourcePicker } from './WorkerResourcePicker';
 import { retryWorkerRequest } from './worker-request';
+import { isWorkerBuildError, MAX_WORKER_REPAIRS, repairWorker, workerBuildDiagnostic } from './worker-recovery';
+import { ComponentDraftSettings, type ComponentSnapshot } from './WorkerDraftSettings';
 import { confirmWorkerProfilePreview, workerLabel } from './worker-frame';
 
 import type { WorkerKind, WorkerPlacement } from './WorkerFrame';
@@ -151,7 +153,6 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   const [chatSession,setChatSession] = useState(0);
   const [seedState,setSeedState] = useState<'loading' | 'ready' | 'error'>('ready');
   const [draftSource,setDraftSource] = useState('');
-  const [selectedFile,setSelectedFile] = useState('');
   const [publishedDraft,setPublishedDraft] = useState<{ id: string; version: number }>();
   const [pendingInstance,setPendingInstance] = useState<{ id: string; signature: string }>();
   const [previewItem,setPreviewItem] = useState<{ id: string; signature: string }>();
@@ -177,10 +178,11 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   const operationKeys = useRef<{ publish?: { signature: string; key: string }; instance?: { signature: string; key: string } }>({});
   const previewRequest = useRef(0);
   const editedCode = useRef(false);
+  const repairs = useRef(0);
+  const repairing = useRef(false);
   const item = definitions.find(d => d.id === selected);
   const draft = useMemo(() => generatedPackage(draftSource ? safeJsonParse(draftSource) : undefined,kind,placement),
     [draftSource,kind,placement]);
-  const codeFile = draft && Object.hasOwn(draft.files,selectedFile) ? selectedFile : draft?.manifest.entry ?? '';
   const manifest = draft?.manifest ?? (draftSource ? undefined : item?.manifest);
   const bindingNames = Object.keys(manifest?.databases ?? {}).sort().join('|');
   const pageNames = Object.keys(manifest?.pages ?? {}).sort().join('|');
@@ -266,7 +268,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     setDraftVersions([]); setReviewedVersion(undefined);
     setAgents([]); setAgentModels([]); setAgentId(''); setAgentModel(''); setAgentChatId(''); setAgentPrompt(''); setAgentRuns([]); setAgentPanel(false);
     setDefinitions([]); setSelected(''); setBindings({}); setPages({}); setProperties({}); setSubmitError(null); setBusy(false);
-    setBuildPrompt(''); setGenerating(false); setGenerationError(null); setDraftSource(''); setSelectedFile('');
+    setBuildPrompt(''); setGenerating(false); setGenerationError(null); setDraftSource('');
     setPublishedDraft(undefined); setPendingInstance(undefined);
     setExcluded(''); setTurns([]); setConfirmation(null); autoPreview.current = false;
     setPreviewItem(undefined); setPreviewing(false); setPreviewError(null); setPreviewSize('desktop');
@@ -338,7 +340,8 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     };
   }, [loadDefinitions, open]);
 
-  const applyGeneratedDraft = (value: unknown) => {
+  const applyGeneratedDraft = (value: unknown, resetRepairs = true) => {
+    if (resetRepairs) repairs.current = 0;
     const nextDraft = generatedPackage(value,kind,placement);
     if (!nextDraft) { setGenerationError('workerPlatform.generatedCodeInvalid'); return; }
     setSelected('');
@@ -352,13 +355,14 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
       restoredMappings.current = true;
     } else { setBindings({}); setPages({}); setProperties({}); }
     setPublishedDraft(undefined); setPreviewItem(undefined); setPreviewError(null);
-    previousMappingSignature.current = ''; setSelectedFile('');
+    previousMappingSignature.current = '';
     setDraftSource(JSON.stringify(nextDraft,null,2));
     setGenerationError(null); setSubmitError(null); autoPreview.current = true;
   };
 
   const generateDraft = async () => {
     if (!buildPrompt.trim() || generating || busy || (panel && (!model || publishedDraft || (draftSource && !draft)))) return;
+    repairs.current = 0;
     const current = generation.current;
     const requestText = buildPrompt.trim();
     const avoid = excluded.trim();
@@ -399,7 +403,6 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
       setPublishedDraft(undefined);
       setPreviewItem(undefined); setPreviewError(null);
       previousMappingSignature.current = '';
-      setSelectedFile('');
       setDraftSource(source);
       if (panel) {
         setTurns(previous => [...previous,{prompt:requestText,excluded:avoid}]);
@@ -413,7 +416,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   };
 
   const startOver = () => {
-    setDraftSource(''); setSelectedFile(''); setPublishedDraft(undefined); setGenerationError(null); setSubmitError(null);
+    setDraftSource(''); setPublishedDraft(undefined); setGenerationError(null); setSubmitError(null);
     setPreviewItem(undefined); setPreviewError(null);
     setSelected(''); setBindings({}); setPages({}); setProperties({}); previousMappingSignature.current = '';
     if (panel) { setTurns([]); setBuildPrompt(''); setExcluded(''); setChatSession(value => value+1); autoPreview.current = false; }
@@ -441,6 +444,17 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     Object.keys(manifest?.pages ?? {}).length || placement === 'row');
   const ready = seedState === 'ready' && configurationReady && (!draft || currentPreview) &&
     (kind !== 'customView' || !draft || Object.values(bindings).includes(targetId));
+  const repairDraft = async (diagnostic: string, signature: string) => {
+    if (!draft || !model || repairing.current || repairs.current >= MAX_WORKER_REPAIRS) return false;
+    repairing.current = true; repairs.current++; setGenerating(true); setPreviewError(null);
+    try {
+      const value = await repairWorker(workspaceId,model,kind,placement,draft,diagnostic);
+      if (signature !== currentPreviewSignature.current) return false;
+      applyGeneratedDraft(value,false);
+      return true;
+    } catch { setPreviewError('workerPlatform.generatedBuildFailed'); return false; }
+    finally { repairing.current = false; setGenerating(false); }
+  };
   const previewDraft = async () => {
     if (!draft || !configurationReady || previewing || busy) return;
     if (!confirmWorkerProfilePreview(draft.manifest.users,key=>workerLabel(t,key))) return;
@@ -449,15 +463,18 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
 
     setPreviewing(true); setPreviewError(null); setSubmitError(null);
     try {
-      const result = await withTimeout(120000,signal => agentApi<{ id: string }>(workspaceId,'workers/previews','POST',{
+      const result = await retryWorkerRequest(() => withTimeout(120000,signal => agentApi<{ id: string }>(workspaceId,'workers/previews','POST',{
         package:draft,targetType,targetId,placement,bindings,configuration:{ pages,properties },confirmUsers:!!draft.manifest.users,
-      },signal));
+      },signal)), () => current===previewRequest.current && signature===currentPreviewSignature.current,
+      ['cloud_unavailable','worker_runner_unavailable']);
 
       if (current === previewRequest.current && signature === currentPreviewSignature.current)
         setPreviewItem({ id:result.id,signature });
     } catch (error) {
-      if (current === previewRequest.current && signature === currentPreviewSignature.current)
-        setPreviewError(pickerErrorKey(error));
+      if (current === previewRequest.current && signature === currentPreviewSignature.current) {
+        if (!(panel && isWorkerBuildError(error) && await repairDraft(workerBuildDiagnostic(error),signature)))
+          setPreviewError(pickerErrorKey(error));
+      }
     } finally {
       if (current === previewRequest.current) setPreviewing(false);
     }
@@ -789,38 +806,14 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
         {generationError && <p role='alert' className='text-sm text-text-error'>{workerLabel(t,generationError)}</p>}
         {draftSource && <div className='flex flex-col gap-2 rounded-md border border-border-primary bg-fill-content p-3'>
           {draft && <p className='text-sm font-medium text-text-primary'>{t('workerPlatform.generatedDraftReady', { name:draft.manifest.name })}</p>}
-          <p className='text-xs text-text-secondary'>{t('workerPlatform.generationNotice')}</p>
-          <details>
-            <summary className='cursor-pointer text-sm text-text-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-theme-thick'>
-              {t('workerPlatform.reviewGeneratedCode')}
-            </summary>
-            {panel && draft && <div className='mt-2 flex flex-col gap-2'>
-              <label className='flex flex-col gap-1 text-sm'>{t('workerPlatform.blockBuilderFile')}
-                <select value={codeFile} dir='ltr' disabled={busy || generating || previewing || Boolean(publishedDraft)}
-                  onChange={event => setSelectedFile(event.target.value)}
-                  className='min-h-10 rounded-md border border-border-primary bg-surface-primary px-2 text-text-primary'>
-                  {Object.keys(draft.files).map(file => <option key={file} value={file}>{file}</option>)}
-                </select>
-              </label>
-              <TextareaAutosize value={draft.files[codeFile] ?? ''} onChange={event => {
-                editedCode.current = true;
-                setDraftSource(JSON.stringify({...draft,files:{...draft.files,[codeFile]:event.target.value}},null,2));
-              }} aria-label={t('workerPlatform.reviewGeneratedCode')} minRows={8} maxRows={24}
-                disabled={busy || generating || previewing || Boolean(publishedDraft)} dir='ltr' spellCheck={false}
-                className='w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 font-mono text-xs text-text-primary' />
-            </div>}
-            {panel ? <details className='mt-2'>
-              <summary className='cursor-pointer text-sm text-text-action'>{t('workerPlatform.blockBuilderPackage')}</summary>
-              <TextareaAutosize value={draftSource} onChange={event => { editedCode.current = true; setDraftSource(event.target.value); }}
-                aria-label={t('workerPlatform.blockBuilderPackage')} minRows={8} maxRows={24}
-                disabled={busy || generating || previewing || Boolean(publishedDraft)} dir='ltr' spellCheck={false}
-                className='mt-2 w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 font-mono text-xs text-text-primary' />
-            </details> : <TextareaAutosize value={draftSource} onChange={event => setDraftSource(event.target.value)}
-              aria-label={t('workerPlatform.reviewGeneratedCode')} minRows={8} maxRows={24} disabled={busy || generating || previewing || Boolean(publishedDraft)}
-              dir='ltr' spellCheck={false}
-              className='mt-2 w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 font-mono text-xs text-text-primary focus-visible:border-border-theme-thick focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-border-theme-thick' />}
-            {publishedDraft && <p className='mt-1 text-xs text-text-secondary'>{t('workerPlatform.publishedRetryNotice')}</p>}
-          </details>
+          <p className='text-xs text-text-secondary'>{t(panel ? 'workerRecovery.ready' : 'workerPlatform.generationNotice')}</p>
+          {!panel && <details>
+            <summary className='cursor-pointer text-sm text-text-action'>{t('workerPlatform.reviewGeneratedCode')}</summary>
+            <TextareaAutosize value={draftSource} onChange={event => setDraftSource(event.target.value)}
+              aria-label={t('workerPlatform.reviewGeneratedCode')} minRows={8} maxRows={24}
+              disabled={busy || generating || previewing || Boolean(publishedDraft)} dir='ltr' spellCheck={false}
+              className='mt-2 w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 font-mono text-xs text-text-primary' />
+          </details>}
         </div>}
         {invalidDraft && <p role='alert' className='text-sm text-text-error'>{t('workerPlatform.generatedCodeInvalid')}</p>}
       </section>}
@@ -840,6 +833,10 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
           {definitions.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
         </select>
       </label>}
+      {manifest && (Object.keys(manifest.databases ?? {}).length > 0 || Object.keys(manifest.pages ?? {}).length > 0) &&
+        <details open={!configurationReady}>
+          <summary className='cursor-pointer text-sm text-text-secondary'>{t('workerRecovery.connections')}</summary>
+          <div className='mt-2 flex flex-col gap-2'>
       {manifest && Object.entries(manifest.databases ?? {}).map(([name, access]) => <div key={name} className='flex flex-col gap-1 text-sm'>
         <span>{name} · {workerLabel(t,'workerPlatform.' + access)}</span>
           <WorkerResourcePicker workspaceId={workspaceId} type='database' value={bindings[name] ?? ''} disabled={busy || generating || previewing}
@@ -862,6 +859,8 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
         <WorkerResourcePicker workspaceId={workspaceId} type='page' value={pages[name] ?? ''} disabled={busy || generating || previewing}
           onChange={value => setPages(previous => ({ ...previous,[name]:value }))} />
       </div>)}
+          </div>
+        </details>}
       {draft && configurationReady && <section className='flex flex-col gap-2 rounded-md border border-border-primary bg-background-primary p-3'>
         <div className='flex flex-wrap items-center justify-between gap-2'>
           <div>
@@ -887,7 +886,10 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
           </div>
           <div className={`mx-auto min-h-40 w-full overflow-hidden rounded-md border border-border-primary bg-background-primary ${previewSize === 'mobile' ? 'max-w-[390px]' : ''}`}>
             <WorkerFrame workspaceId={workspaceId} instanceId={previewItem.id} kind={kind} targetId={targetId}
-              placement={placement} rowId={rowId} preview readOnly />
+              placement={placement} rowId={rowId} preview readOnly onRuntimeError={diagnostic => {
+                setPreviewItem(undefined);
+                void repairDraft(diagnostic,previewSignature).then(ok => { if (!ok) setPreviewError('workerPlatform.generatedBuildFailed'); });
+              }} />
           </div>
         </div>}
       </section>}
@@ -901,7 +903,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
       </div>}
       {panel && ready && <div className='flex flex-wrap gap-2'>
         {confirmation === 'publish' ? <>
-          <p className='w-full text-sm text-text-secondary'>{t(hasConnectedResources ? 'workerPlatform.consent' : 'workerPlatform.generationNotice')}</p>
+          <p className='w-full text-sm text-text-secondary'>{t(hasConnectedResources ? 'workerPlatform.consent' : panel ? 'workerRecovery.ready' : 'workerPlatform.generationNotice')}</p>
           <Button type='button' disabled={busy || generating || previewing || Boolean(buildPrompt.trim() || excluded.trim())}
             onClick={() => { setConfirmation(null); void submit(); }}>{t('button.confirm')}</Button>
           <Button type='button' variant='ghost' onClick={() => setConfirmation(null)}>{t('workerPlatform.cancel')}</Button>
@@ -958,9 +960,20 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
               placement:placement === 'row' ? 'row' : kind === 'customView' ? 'view' : 'block',
               databaseId:kind === 'customView' ? targetId : undefined, targetKey:builderKey ?? targetId,
               result:draftSource ? content : undefined,
-              package:draft, onPackage:applyGeneratedDraft, restoreLatest:true, intro:t(kind === 'customView' ? 'workerPlatform.viewBuilderIntro' : 'workerPlatform.blockBuilderIntro')}} />
+              package:draft, onPackage:applyGeneratedDraft,onModelChange:setModel,restoreLatest:true, intro:t(kind === 'customView' ? 'workerPlatform.viewBuilderIntro' : 'workerPlatform.blockBuilderIntro')}} />
           </Suspense>
         </div>}
+        {seedState === 'ready' && ownerPageId && (kind === 'customBlock' || kind === 'customView') && <ComponentDraftSettings
+          key={ownerPageId + ':' + (builderKey ?? targetId)} workspace={workspaceId} pageId={ownerPageId} targetKey={builderKey ?? targetId}
+          snapshot={draft ? {source:draftSource,bindings,pages,properties,model} : undefined}
+          files={draft?.files} entry={draft?.manifest.entry} disabled={busy || generating || previewing || Boolean(publishedDraft)}
+          onFilesChange={files => { if (draft) { editedCode.current=true;setDraftSource(JSON.stringify({...draft,files},null,2)); } }}
+          onRestore={(saved:ComponentSnapshot) => {
+            if (!generatedPackage(safeJsonParse(saved.source),kind,placement)) return;
+            restoredMappings.current=true;previousMappingSignature.current='';
+            setDraftSource(saved.source);setBindings(saved.bindings ?? {});setPages(saved.pages ?? {});
+            setProperties(saved.properties ?? {});setPreviewItem(undefined);setPublishedDraft(undefined);
+          }} />}
         {!draftSource && <div ref={panelContent} className='min-h-0 max-h-[45%] shrink-0 overflow-y-auto border-t border-border-primary p-3'>
           {selected ? content : <details>
             <summary className='cursor-pointer text-sm text-text-action'>{t('customPageChat.chooseExisting')}</summary>

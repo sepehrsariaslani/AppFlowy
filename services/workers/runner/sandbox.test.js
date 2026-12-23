@@ -148,3 +148,13 @@ test('bundles schema builders for tool source without granting external package 
     email:{anyOf:[{type:'string',format:'email'},{type:'null'}]},status:{type:'string',enum:['open','closed']},
   },required:['email','status'],additionalProperties:false});
 });
+
+test('reports invalid browser source as a build failure',{skip:!installed},()=>{
+  const result=build({name:'Example',kind:'customView',entry:'index.tsx'},
+    {'index.tsx':'export default function Broken( {'});
+  assert.equal(result.type,'failure');
+  assert.equal(result.reason,'build');
+  assert.equal(result.diagnostic.kind,'syntax');
+  assert.equal(result.diagnostic.file,'index.tsx');
+  assert.equal(result.diagnostic.line,1);
+});

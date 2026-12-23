@@ -25,6 +25,19 @@ addEventListener('message',function init(event){
   if(event.source!==parent || event.data?.type!=='hambaft:init' || !event.ports[0]) return;
   removeEventListener('message',init);
   const port=event.ports[0], pending=new Map();let seq=0;
+  let reported=false;
+  const report=error=>{
+    if(reported)return;
+    reported=true;
+    const name=typeof error?.name==='string' && /^(TypeError|ReferenceError|SyntaxError|RangeError|Error)$/.test(error.name) ? error.name : 'Error';
+    const message=typeof error?.message==='string' ? error.message.split('\\n')[0] : '';
+    const safe=/^[A-Za-z_$][A-Za-z0-9_$.]{0,80} is not a function$/.test(message) ? message :
+      message.startsWith('Cannot read properties of undefined') ? 'Cannot read properties of undefined' :
+      message.startsWith('Cannot read properties of null') ? 'Cannot read properties of null' : 'Component failed';
+    port.postMessage({type:'runtimeError',diagnostic:name+': '+safe});
+  };
+  addEventListener('error',event=>report(event.error));
+  addEventListener('unhandledrejection',event=>report(event.reason));
   document.documentElement.dir=event.data.dir==='rtl'?'rtl':'ltr';
   document.documentElement.lang=event.data.lang==='fa'?'fa':'en';
   document.documentElement.style.colorScheme=event.data.dark?'dark':'light';
@@ -62,8 +75,8 @@ addEventListener('message',function init(event){
   try {
     const mount=globalThis.HambaftExtension?.default;
     if(typeof mount!=='function') throw new Error();
-    Promise.resolve(mount(document.getElementById('root'),{kind:event.data.kind,...event.data.context})).catch(()=>port.postMessage({type:'error'}));
-  } catch { port.postMessage({type:'error'}); }
+    Promise.resolve(mount(document.getElementById('root'),{kind:event.data.kind,...event.data.context})).catch(report);
+  } catch (error) { report(error); }
   new ResizeObserver(()=>port.postMessage({type:'resize',height:document.getElementById('root').getBoundingClientRect().height}))
     .observe(document.getElementById('root'));
 });

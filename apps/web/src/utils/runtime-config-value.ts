@@ -8,6 +8,8 @@ export interface RuntimeConfig {
   APPFLOWY_GOOGLE_DRIVE_PICKER_API_KEY?: string;
   /** Disable third-party browser requests for deployments that must stay on their own servers. */
   APPFLOWY_LOCAL_ONLY_MODE?: string;
+  /** Set to legacy when Cloud does not support conditional page metadata updates. */
+  APPFLOWY_PAGE_EXTRA_UPDATE_MODE?: string;
   /**
    * Public origin of the AppFlowy MCP service, without `/mcp`: an explicit override. Unset, the
    * Web uses the `mcp_url` AppFlowy Cloud advertises in server-info.

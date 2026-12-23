@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
 import { useDatabase, useDatabaseContext } from '@/application/database-yjs';
-import { executeAPIVoidRequest, getAxios, type APIResponse } from '@/application/services/js-services/http/core';
+import { updatePageExtraIfUnchanged } from '@/application/services/js-services/http/page-api';
 import { AccessLevel, YjsDatabaseKey } from '@/application/types';
 import { Grid } from '@/components/database/grid';
 import { Button } from '@/components/ui/button';
@@ -61,9 +61,7 @@ export function WorkerGrid({ viewId, history = false }: { viewId: string; histor
       if (stored !== instanceId) throw new Error('changed');
       const expected = {...(current.extra ?? {})};
       const extra = {...expected,hambaft_worker_view_v1:{instanceId:next}};
-      await executeAPIVoidRequest(() => getAxios()?.post<APIResponse>(
-        '/api/workspace/' + workspaceId + '/page-view/' + viewId + '/update-extra-if-unchanged',
-        {expected_extra:expected,extra}));
+      await updatePageExtraIfUnchanged(workspaceId,viewId,expected,extra);
       setMeta(previous => previous?.viewId === viewId ? {...previous,instanceId:next} : previous);
     }});
   return <div className='flex w-full flex-col'>

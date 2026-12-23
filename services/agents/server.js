@@ -711,6 +711,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
         VERSION_CONFLICT:[409,'version_conflict'],VALIDATION_ERROR:[400,'invalid_mapping'],PARTIAL_FAILURE:[409,'search_console_provision']};
       const mapped=toolErrors[e?.code];
       json(res,e instanceof Problem ? e.status : mapped?.[0] ?? 500,{error:e instanceof Problem ? e.code : mapped?.[1] ?? 'internal_error',
+        ...(e instanceof Problem && e.code==='worker_build_failed' && e.diagnostic ? {diagnostic:e.diagnostic} : {}),
         ...(e instanceof Problem && e.retryAfterSeconds ? {retryAfterSeconds:e.retryAfterSeconds} : {})},
         e instanceof Problem && e.code==='body_too_large' ? {connection:'close'} :
           e instanceof Problem && e.status===429 ? {'retry-after':String(e.retryAfterSeconds ?? 60)} :

@@ -24,6 +24,11 @@ CREATE TABLE IF NOT EXISTS hambaft_workers.page_draft_versions (
   FOREIGN KEY(workspace_id,owner_id,page_id)
     REFERENCES hambaft_workers.page_drafts(workspace_id,owner_id,page_id) ON DELETE CASCADE
 );
+CREATE TABLE IF NOT EXISTS hambaft_workers.component_draft_versions (
+  workspace_id uuid NOT NULL, owner_id uuid NOT NULL, page_id uuid NOT NULL, target_key text NOT NULL,
+  revision integer NOT NULL, data jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(workspace_id,owner_id,page_id,target_key,revision)
+);
 INSERT INTO hambaft_workers.page_draft_versions(workspace_id,owner_id,page_id,revision,data,created_at)
   SELECT workspace_id,owner_id,page_id,revision,data,updated_at FROM hambaft_workers.page_drafts
   ON CONFLICT DO NOTHING;

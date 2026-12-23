@@ -113,3 +113,16 @@ test('component conversations validate the requested view and row placement',()=
     {kind:'customView',placement:'view'}),{code:'invalid_output'});
   assert.deepEqual(parsePageConversation('{"message":"کدام پایگاه؟"}',expected),{message:'کدام پایگاه؟'});
 });
+
+test('clarification choices are bounded and cannot include a package or code',()=>{
+  const expected={message:'یک گزینه را انتخاب کنید',questions:[{question:'نوع نمایش؟',options:['جدول','کارت']}]};
+  assert.deepEqual(parsePageConversation(JSON.stringify(expected)),expected);
+  assert.match(pageConversationInstructions(),/questions/);
+  for (const value of [
+    {...expected,package:pkg},
+    {...expected,questions:[{question:'نوع؟',options:['جدول','جدول']}]},
+    {...expected,questions:[{question:'```code',options:['A','B']}]},
+    {...expected,questions:[]},
+    {...expected,questions:[{question:'نوع؟',options:['A']}]},
+  ]) assert.throws(()=>parsePageConversation(JSON.stringify(value)),{code:'invalid_output'});
+});

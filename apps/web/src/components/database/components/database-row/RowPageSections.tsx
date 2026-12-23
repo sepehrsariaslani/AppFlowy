@@ -710,9 +710,7 @@ export function RowPageSections({
 
     if (instanceId) extra.hambaft_worker_row_v1 = { instanceId };
     else delete extra.hambaft_worker_row_v1;
-    await executeAPIVoidRequest(() => getAxios()?.post<APIResponse>(
-      '/api/workspace/' + workspaceId + '/page-view/' + ownerViewId + '/update-extra-if-unchanged',
-      { expected_extra:expected,extra }));
+    await updateExtraIfUnchanged(workspaceId,ownerViewId,expected,extra);
     setRowWorker(instanceId);
   };
 

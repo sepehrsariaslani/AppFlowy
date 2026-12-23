@@ -1,5 +1,8 @@
 import { getAxios, executeAPIRequest, executeAPIVoidRequest } from '../core';
 import { updatePageExtraIfUnchanged } from '../page-api';
+import { getConfigValue } from '@/utils/runtime-config';
+
+jest.mock('@/utils/runtime-config', () => ({ getConfigValue:jest.fn(()=>'auto') }));
 
 jest.mock('../core', () => ({
   getAxios: jest.fn(),
@@ -11,6 +14,19 @@ jest.mock('../core', () => ({
 }));
 
 describe('updatePageExtraIfUnchanged', () => {
+  beforeEach(() => jest.clearAllMocks());
+  afterEach(() => jest.mocked(getConfigValue).mockReturnValue('auto'));
+
+  it('uses the verified legacy writer directly when the deployment declares it', async () => {
+    jest.mocked(getConfigValue).mockReturnValue('legacy');
+    const post=jest.fn().mockResolvedValue({data:{code:0}});
+    const get=jest.fn().mockResolvedValue({data:{code:0,data:{view_id:'view-id',is_locked:false,extra:{keep:true}}}});
+    jest.mocked(getAxios).mockReturnValue({get,post} as never);
+    await updatePageExtraIfUnchanged('workspace-id','view-id',{keep:true},{keep:true,added:true});
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledWith('/api/workspace/workspace-id/page-view/view-id/update-extra',
+      {extra:JSON.stringify({keep:true,added:true})});
+  });
   it('posts the expected and next metadata to the guarded route', async () => {
     const post = jest.fn().mockResolvedValue({ data: { code: 0 } });
     jest.mocked(getAxios).mockReturnValue({ post } as never);

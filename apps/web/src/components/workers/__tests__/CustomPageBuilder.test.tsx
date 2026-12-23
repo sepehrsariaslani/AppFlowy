@@ -1,6 +1,6 @@
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-import { executeAPIVoidRequest } from '@/application/services/js-services/http/core';
+import { updatePageExtraIfUnchanged } from '@/application/services/js-services/http/page-api';
 import { agentApi } from '@/components/app/agents/api';
 import { AppOperationsContext, type AppOperationsContextType } from '@/components/app/contexts/AppOperationsContext';
 
@@ -13,6 +13,7 @@ jest.mock('sonner', () => ({ toast:{success:jest.fn(),warning:jest.fn()} }));
 jest.mock('@/application/services/js-services/http/core', () => ({
   executeAPIVoidRequest:jest.fn(), getAxios:jest.fn(),
 }));
+jest.mock('@/application/services/js-services/http/page-api', () => ({updatePageExtraIfUnchanged:jest.fn()}));
 jest.mock('@/components/app/agents/api', () => ({
   agentApi:jest.fn(), AgentError:class AgentError extends Error { constructor(public code: string) { super(code); } },
 }));
@@ -113,7 +114,7 @@ it('builds through chat, previews and publishes only after confirmation',async (
   expect(api.mock.calls.some(call => call[1] === 'workers/definitions')).toBe(false);
   fireEvent.click(screen.getByRole('button',{name:'button.confirm'}));
   await waitFor(() => expect(markInstalled).toHaveBeenCalledWith({...target,instanceId:'instance'}));
-  expect(executeAPIVoidRequest).toHaveBeenCalled();
+  expect(updatePageExtraIfUnchanged).toHaveBeenCalled();
   expect(onClose).toHaveBeenCalled();
 },30000);
 

@@ -1,4 +1,24 @@
 {
+  "workerRecovery": {
+    "ready": "پیش‌نمایش را پیش از انتشار بررسی کنید.",
+    "createFields": "افزودن فیلدهای لازم",
+    "createFieldsConfirm": "این فیلدها به پایگاه دادهٔ متصل افزوده شوند؟ {{names}}",
+    "settings": "تنظیمات مؤلفه",
+    "files": "فایل‌ها",
+    "fileContent": "محتوای فایل",
+    "fileName": "نام فایل",
+    "addFile": "افزودن فایل",
+    "deleteFile": "حذف فایل",
+    "deleteConfirm": "این فایل حذف شود؟",
+    "noVersions": "هنوز نسخه‌ای ذخیره نشده است.",
+    "version": "نسخه {{revision}}",
+    "restore": "بازیابی",
+    "connections": "اتصال‌های داده",
+    "other": "پاسخ دیگر",
+    "writeAnswer": "پاسخ خود را بنویسید",
+    "next": "بعدی",
+    "submit": "ارسال پاسخ‌ها"
+  },
   "workerPageActions": {
     "title": "عملیات صفحه",
     "insert": "ساخت صفحه‌های فرزند",

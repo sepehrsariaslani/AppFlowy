@@ -11,7 +11,9 @@ mount(root, context) function or React component wrapper using createRoot from r
 Imports may use react, react-dom/client, @hambaft/workers, @hambaft/workers/react and relative files.
 The SDK provides databases.byKey, databases.query/get/create/update/subscribe, pages.get/content/rename/updateBlock, rows.current/update,
 navigation.openPage/openDatabase/openRow and getContext/getTheme. React hooks include useDatabase, useCurrentRow,
-useWorkerContext and useWorkerTheme. Use only declared data and permissions. Never use network requests,
+useWorkerContext and useWorkerTheme. useDatabase returns {loading, error, data}; data is undefined until loaded,
+then data.rows is an array. Render loading and error states first, and use Array.isArray(data?.rows) ? data.rows : [] before mapping.
+databases.query returns an object with a rows array, not an array. Use only declared data and permissions. Never use network requests,
 external scripts, secrets or credentials. Include Persian and English labels based on document.documentElement.lang,
 respect direction, theme and accessibility. Use type="button" and explicit click handlers for interactive
 actions. Avoid native form submission because the component is displayed in an embedded frame.

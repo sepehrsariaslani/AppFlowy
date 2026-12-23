@@ -2,7 +2,7 @@ import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
-import { executeAPIVoidRequest, getAxios, type APIResponse } from '@/application/services/js-services/http/core';
+import { updatePageExtraIfUnchanged } from '@/application/services/js-services/http/page-api';
 import type { LoadViewMeta } from '@/application/types';
 import { AppNavigationContext } from '@/components/app/contexts/AppNavigationContext';
 import { AppOperationsContext } from '@/components/app/contexts/AppOperationsContext';
@@ -58,9 +58,7 @@ export function WorkerPageSurface({ workspaceId, viewId, initialInstanceId, read
 
       if (next) extra.hambaft_worker_page_v1 = { instanceId:next };
       else delete extra.hambaft_worker_page_v1;
-      const url = '/api/workspace/' + workspaceId + '/page-view/' + viewId + '/update-extra-if-unchanged';
-
-      await executeAPIVoidRequest(() => getAxios()?.post<APIResponse>(url,{expected_extra:expected,extra}));
+      await updatePageExtraIfUnchanged(workspaceId,viewId,expected,extra);
       setInstanceId(next);
     } finally { setSaving(false); }
   };

@@ -44,7 +44,7 @@ async function sandbox(message, brokerToken, timeout=45000) {
     const finish = (error,result) => {
       if (done) return;
       done = true; clearTimeout(timer); child.stdin.destroy(); child.kill('SIGKILL'); remove(name);
-      error ? reject(new Error(typeof error==='string' ? error : 'sandbox_failed')) : resolve(result);
+      error ? reject(error instanceof Error ? error : new Error(typeof error==='string' ? error : 'sandbox_failed')) : resolve(result);
     };
     const timer = setTimeout(() => finish(verificationStarted ? 'worker_timeout' : 'sandbox_timeout'), timeout);
     child.on('error', () => finish('sandbox_unavailable'));
@@ -59,7 +59,10 @@ async function sandbox(message, brokerToken, timeout=45000) {
         verificationStarted=true; return;
       }
       if (frame.type === 'result') return finish(false,frame.result);
-      if (frame.type === 'failure') return finish('worker_failure');
+      if (frame.type === 'failure') {
+        if (frame.reason!=='build') return finish('worker_failure');
+        return finish(Object.assign(new Error('worker_build_failed'),{diagnostic:frame.diagnostic}));
+      }
       if (frame.type !== 'call' || !brokerToken || ++calls > 200 || ++inFlight > 8 ||
           !Number.isSafeInteger(frame.id) || typeof frame.method !== 'string') return finish(true);
       let reply;
@@ -107,7 +110,11 @@ createServer(async (req,res) => {
     const data = await readJson(req);
     if (req.url === '/build') {
       const pkg = validatePackage(data);
-      return reply(200,await sandbox({ mode:'build', package:pkg }));
+      try { return reply(200,await sandbox({ mode:'build', package:pkg })); }
+      catch (error) {
+        if (error.message==='worker_build_failed') return reply(422,{error:'worker_build_failed',diagnostic:error.diagnostic});
+        throw error;
+      }
     }
     if (req.url==='/verify') {
       const request=data.request, secrets=data.secrets;

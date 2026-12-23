@@ -25,6 +25,7 @@ COPY services/agents/worker-policy.js services/agents/worker-agent-tools.js \
      services/agents/worker-webhooks.js services/agents/worker-secrets.js services/agents/worker-secret-access.js services/agents/worker-budgets.js ./
 COPY services/workers/sdk/contract.js /app/services/workers/sdk/contract.js
 COPY services/agents/workspace-capabilities.js services/agents/page-context.js ./
+COPY services/agents/worker-component-drafts.js ./
 COPY services/agents/worker-page-actions.js ./
 COPY services/workers/sdk/tool-schema.js services/workers/sdk/oauth-config.js services/workers/sdk/managed-schema.js services/workers/sdk/sync-metadata.js /app/services/workers/sdk/
 COPY services/workers/examples/movie-carousel /app/services/workers/examples/movie-carousel

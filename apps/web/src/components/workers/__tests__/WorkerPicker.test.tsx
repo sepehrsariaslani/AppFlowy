@@ -20,7 +20,9 @@ jest.mock('@/components/app/agents/ChatGPTModelSelector', () => ({
     {modelOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
   </select>,
 }));
-jest.mock('@/components/app/agents/api', () => ({ agentApi: jest.fn(), streamRun: jest.fn() }));
+jest.mock('@/components/app/agents/api', () => ({ agentApi: jest.fn(), streamRun: jest.fn(),
+  AgentError:class AgentError extends Error { constructor(public code:string, _retry?:number, public diagnostic?:string) { super(code); } },
+}));
 jest.mock('../WorkerResourcePicker', () => ({ WorkerResourcePicker: () => null }));
 jest.mock('../WorkerFrame', () => {
   const React = jest.requireActual('react') as typeof import('react');
@@ -47,6 +49,7 @@ it('closes the panel while a preview is pending without cancelling the chat',asy
     files:{'index.tsx':'export default function Block() { return null; }'}};
   api.mockImplementation(async (_workspace,path) => {
     if (path==='workers/definitions' || path==='models') return [] as never;
+    if (path.startsWith('workers/component-drafts/')) return null as never;
     if (path==='workers/previews') return await new Promise<never>(() => {});
     throw new Error(path);
   });
@@ -65,6 +68,7 @@ it('uses the shared chat to revise a block and requires preview and confirmation
   const onCreated=jest.fn();
   mockGeneratedPackage=pkg;
   api.mockImplementation(async (_workspace,path,method) => {
+    if (path.startsWith('workers/component-drafts/')) return (method==='PUT' ? {revision:1} : null) as never;
     if (path==='workers/definitions' && method!=='POST') return [] as never;
     if (path==='workers/previews') return {id:'preview'} as never;
     if (path==='workers/definitions' && method==='POST') return {id:'definition',version:1} as never;
@@ -75,8 +79,11 @@ it('uses the shared chat to revise a block and requires preview and confirmation
     kind='customBlock' targetType='page' targetId='page' onCreated={onCreated} />);
   fireEvent.click(await screen.findByRole('button',{name:'Generate in chat'}));
   await screen.findByTestId('worker-frame');
-  fireEvent.change(screen.getByLabelText('workerPlatform.blockBuilderFile'),{target:{value:'style.css'}});
-  fireEvent.change(screen.getByLabelText('workerPlatform.reviewGeneratedCode'),{target:{value:'p { color: blue; }'}});
+  expect(screen.queryByLabelText('workerRecovery.fileContent')).toBeNull();
+  fireEvent.click(screen.getByText('workerRecovery.settings'));
+  fireEvent.click(screen.getByText('workerRecovery.files'));
+  fireEvent.change(await screen.findByLabelText('workerRecovery.files'),{target:{value:'style.css'}});
+  fireEvent.change(screen.getByLabelText('workerRecovery.fileContent'),{target:{value:'p { color: blue; }'}});
   expect(screen.queryByTestId('worker-frame')).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'workerPlatform.refreshPreview'}));
   await screen.findByTestId('worker-frame');
@@ -87,6 +94,33 @@ it('uses the shared chat to revise a block and requires preview and confirmation
   expect(api.mock.calls.some(call => call[1]==='workers/definitions' && call[2]==='POST')).toBe(false);
   fireEvent.click(screen.getByRole('button',{name:'button.confirm'}));
   await waitFor(() => expect(onCreated).toHaveBeenCalledWith('instance','Habit tracker'));
+},120000);
+
+it('repairs a compilation failure and previews the repaired block before publishing',async()=>{
+  const {AgentError}=jest.requireMock('@/components/app/agents/api') as {AgentError:new(code:string,retry?:number,diagnostic?:string)=>Error};
+  const original={manifest:{name:'Block',kind:'customBlock',entry:'index.tsx',databases:{}},files:{'index.tsx':'broken'}};
+  const repaired={...original,files:{'index.tsx':'export default function Block() {}'}};
+  mockGeneratedPackage=original;
+  let previews=0;
+  api.mockImplementation(async (_workspace,path,method)=>{
+    if (path==='workers/definitions') return [] as never;
+    if (path==='models') return [{id:'model'}] as never;
+    if (path.startsWith('workers/component-drafts/')) return (method==='PUT' ? {revision:1} : null) as never;
+    if (path==='workers/previews') {
+      if (++previews===1) throw new AgentError('worker_build_failed',undefined,'Syntax error at index.tsx:4');
+      return {id:'preview'} as never;
+    }
+    if (path==='worker-generation') return repaired as never;
+    throw new Error(path);
+  });
+  render(<WorkerPicker open presentation='panel' ownerPageId='page' onClose={jest.fn()} workspaceId='workspace'
+    kind='customBlock' targetType='page' targetId='page' onCreated={jest.fn()} />);
+  fireEvent.click(await screen.findByRole('button',{name:'Generate in chat'}));
+  await screen.findByTestId('worker-frame');
+  expect(previews).toBe(2);
+  expect(api.mock.calls.find(call=>call[1]==='worker-generation')?.[3]).toMatchObject({model:'model',package:original});
+  expect(api.mock.calls.find(call=>call[1]==='worker-generation')?.[3]).toMatchObject({prompt:expect.stringContaining('index.tsx:4')});
+  expect(api.mock.calls.some(call=>call[1]==='workers/definitions' && call[2]==='POST')).toBe(false);
 },120000);
 
 it.each([
