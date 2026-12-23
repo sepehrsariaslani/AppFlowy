@@ -1,0 +1,135 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { libraryCatalogEntries, makeNativeDatabaseLibrary } from './native-database-library.js';
+
+function fixture() {
+  const p={workspace:randomUUID(),user:randomUUID()}, space=randomUUID(), database=randomUUID(), view=randomUUID();
+  const source=randomUUID(), sourceView=randomUUID(), records=new Map(), seen=new Set(), calls=[];
+  let binding, createdSpace, createdDatabase, privateSpace=true, shared=false, interrupted=false, embeddedView;
+  const denied=new Set();
+  const fields=[
+    {id:'name',name:'نام',field_type:'RichText',is_primary:true},
+    {id:'link',name:'پیوند',field_type:'URL'},
+    {id:'marker',name:'شناسهٔ دیتابیس',field_type:'RichText'},
+  ];
+  const pool={connect:async()=>({
+    release() {},
+    async query(sql,args) {
+      if (sql.includes('pg_try_advisory_lock')) return {rows:[{locked:true}]};
+      if (sql.includes('pg_advisory_unlock')) return {rows:[]};
+      if (sql.includes('SELECT * FROM')) return {rows:binding ? [structuredClone(binding)] : []};
+      if (sql.includes('INSERT INTO hambaft_agents.native_database_libraries')) {
+        binding={space_id:args[2],database_id:null,view_id:null,fields:null,state:structuredClone(args[3])};
+      } else if (sql.includes('UPDATE hambaft_agents.native_database_libraries')) {
+        Object.assign(binding,{database_id:args[2],view_id:args[3],fields:structuredClone(args[4]),state:structuredClone(args[5])});
+      } else if (sql.includes('INSERT INTO hambaft_agents.native_database_library_entries')) {
+        seen.add(args[2]);
+      } else if (sql.includes('SELECT database_id FROM')) return {rows:[...seen].map(database_id=>({database_id}))};
+      else throw new Error('unexpected SQL '+sql);
+      return {rows:[]};
+    },
+  })};
+  const sourceDb={id:source,views:[{view_id:sourceView,name:'صفحات سایت'}]};
+  const auth={workspace:async()=> 'token',session:async()=> 'owner@example.test',
+    cloud:async(path,_token,options={})=>{
+      const url=new URL(path,'http://cloud'), id=url.searchParams.get('root_view_id');
+      if (url.pathname.endsWith('/space') && options.method==='POST') { createdSpace=options.body.view_id; return {}; }
+      if (url.pathname.endsWith('/folder')) {
+        if (!id) return {children:createdSpace ? [{view_id:createdSpace}] : []};
+        if (id===createdSpace) return {view_id:id,is_space:true,parent_view_id:p.workspace,is_private:privateSpace,is_published:false,
+          children:createdDatabase ? [{view_id:database,parent_view_id:id,name:'کتابخانه',extra:{is_database_container:true,database_id:database},
+            children:[{view_id:view,parent_view_id:database}]}] : []};
+        if (id===view) return {view_id:id,parent_view_id:database,is_published:false};
+        if (id===database) return {view_id:id,parent_view_id:createdSpace,is_published:false};
+      }
+      if (url.pathname.includes('/spaces/') && url.pathname.endsWith('/permission'))
+        return {space_id:createdSpace,permission:{visibility:privateSpace ? 'private':'public',invite_link_enabled:false},
+          can_manage_space:true,current_user_access_level:50,explicit_member_count:0};
+      if (url.pathname.endsWith('/access-details/v2'))
+        return {view_id:url.searchParams.get('page_id'),shared_with:shared ? [{email:'other@example.test'}] : [],groups:[]};
+      if (embeddedView && url.pathname.endsWith('/view/'+embeddedView))
+        return {view_id:embeddedView,name:'نمای جاسازی‌شده',extra:{database_id:source,embedded:true}};
+      if (url.pathname.endsWith('/view/'+sourceView))
+        return {view_id:sourceView,name:'نمای جدول',parent_view_id:source,extra:{database_id:source}};
+      if (url.pathname.endsWith('/view/'+source))
+        return {view_id:source,name:'صفحات سایت',extra:{database_id:source,is_database_container:true}};
+      if (url.pathname.endsWith('/fields')) return fields;
+      throw new Error('unexpected cloud '+path);
+    }};
+  const dependencies={
+    listDatabases:async()=>[sourceDb,...(createdDatabase ? [{id:database,views:[{view_id:view,name:'کتابخانه'}]}] : [])],
+    access:async(_cloud,_token,_base,id)=>{ if (denied.has(id)) throw Object.assign(new Error('denied'),{code:'PERMISSION_DENIED'}); },
+    query:async()=>({total:records.size,has_more:false,next_cursor:null,rows:[...records].map(([id,cells])=>({id,cells:{
+      نام:cells.name,پیوند:cells.link,'شناسهٔ دیتابیس':cells.marker,
+    }}))}),
+    execute:async(name,args)=>{
+      calls.push(name);
+      if (name==='create_database') { createdDatabase=true; return {database_id:database,view_id:view}; }
+      if (name==='get_database_schema') return {revision:'a'.repeat(64)};
+      if (name==='set_view_field_visibility') return {};
+      if (name==='create_database_row') {
+        const id=randomUUID(); records.set(id,args.cells);
+        if (interrupted) { interrupted=false; throw new Error('interrupted'); }
+        return {row_id:id};
+      }
+      throw new Error('unexpected operation '+name);
+    },
+  };
+  return {p,records,seen,calls,sourceDb,library:makeNativeDatabaseLibrary({pool,auth,origin:'https://app.hambaft.ir',dependencies}),
+    setPrivate:v=>{privateSpace=v;},setShared:v=>{shared=v;},interrupt:()=>{interrupted=true;},
+    deny:id=>denied.add(id),embed:id=>{embeddedView=id;},space,database,view,source,sourceView};
+}
+
+test('catalog selects a usable view, deduplicates and omits the library',()=>{
+  const f=fixture(), container=randomUUID();
+  const rows=libraryCatalogEntries([{id:f.source,views:[{view_id:container,is_container:true,name:'عنوان'},
+    {view_id:f.sourceView,name:'نمای جدول'}]},{id:f.source,views:[]},{id:f.database,views:[]}],f.database,f.p.workspace,'https://app.hambaft.ir');
+  assert.deepEqual(rows,[{id:f.source,viewId:f.sourceView,name:'عنوان',url:'https://app.hambaft.ir/app/'+f.p.workspace+'/'+f.sourceView}]);
+});
+
+test('explicit setup creates a private native grid and preserves edits and deletions',async()=>{
+  const f=fixture();
+  assert.deepEqual(await f.library.open(f.p),{viewId:null,more:false});
+  assert.deepEqual(await f.library.open(f.p,{syncIndex:false}),{viewId:null,more:false});
+  assert.deepEqual(f.calls,[]);
+  assert.deepEqual(await f.library.open(f.p,{create:true}),{viewId:f.view,more:false});
+  assert.equal(f.records.size,1);
+  assert.ok(f.seen.has(f.source));
+  const [id,cells]=[...f.records][0];
+  cells.name='نام دلخواه';
+  await f.library.open(f.p);
+  assert.equal(f.records.get(id).name,'نام دلخواه');
+  f.records.delete(id);
+  await f.library.open(f.p);
+  assert.equal(f.records.size,0);
+  assert.equal(f.calls.filter(c=>c==='create_database').length,1);
+});
+
+test('selects a usable view when another view is embedded',async()=>{
+  const f=fixture(), embedded=randomUUID();
+  f.embed(embedded);
+  f.sourceDb.views.unshift({view_id:embedded,name:'نمای جاسازی‌شده'});
+  await f.library.open(f.p,{create:true});
+  assert.equal([...f.records.values()][0].link,'https://app.hambaft.ir/app/'+f.p.workspace+'/'+f.sourceView);
+});
+
+test('recovers a committed row after a lost response without creating a duplicate',async()=>{
+  const f=fixture(); f.interrupt();
+  await assert.rejects(f.library.open(f.p,{create:true}),/interrupted/);
+  assert.equal(f.records.size,1);
+  await f.library.open(f.p);
+  assert.equal(f.records.size,1);
+  assert.ok(f.seen.has(f.source));
+});
+
+test('does not copy inaccessible databases or write into a shared library',async()=>{
+  const f=fixture(); f.deny(f.source);
+  await f.library.open(f.p,{create:true});
+  assert.equal(f.records.size,0);
+  f.setShared(true);
+  await assert.rejects(f.library.open(f.p),{code:'database_library_private'});
+  assert.equal(f.records.size,0);
+  f.setShared(false); f.setPrivate(false);
+  await assert.rejects(f.library.open(f.p),{code:'database_library_private'});
+});

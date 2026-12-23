@@ -1,10 +1,11 @@
 import { memo } from 'react';
-import { Outlet, useSearchParams } from 'react-router-dom';
+import { Outlet, useParams, useSearchParams } from 'react-router-dom';
 
 import { AgentStudio } from '@/components/app/agents/AgentStudio';
 import { WorkspaceCalendar } from '@/components/app/calendar/WorkspaceCalendar';
 import { FileExplorerPage } from '@/components/app/file-explorer/FileExplorerPage';
 import { LibraryPage } from '@/components/app/library/LibraryPage';
+import { LibraryTableActions } from '@/components/app/library/LibraryTableActions';
 import { MailWorkspace } from '@/components/app/mail/MailWorkspace';
 import { MeetingsPage } from '@/components/app/meetings/MeetingsPage';
 import WorkspaceChatPage from '@/components/app/workspace-chat/WorkspaceChatPage';
@@ -12,6 +13,14 @@ import { WorkerPreviewPage } from '@/components/workers/WorkerPreviewPage';
 
 function Main() {
   const [search] = useSearchParams();
+  const { viewId } = useParams();
+
+  if (search.get('library') === '1' && search.get('nativeLibrary') === '1' && viewId) {
+    return <main className='flex min-w-0 flex-1 flex-col'>
+      <div className='px-6 pt-4'><LibraryTableActions native /></div>
+      <Outlet />
+    </main>;
+  }
 
   return (
     <main className={'flex-1'}>

@@ -7347,6 +7347,16 @@
     "switchFailed": "Could not switch workspace. Please try again."
   },
   "databaseLibrary": {
+    "newTable": "New table",
+    "space": "Destination space",
+    "chooseSpace": "Choose a space",
+    "noCreateAccess": "You cannot create a table in this space.",
+    "createTableFailed": "Could not create the table. Check access and try again.",
+    "indexRefreshFailed": "Could not update the library index. Try again.",
+    "nativeTable": "Library table",
+    "nativeContinue": "Open table",
+    "nativeHelp": "The library table is created in a private space. Accessible databases are added to it, and you can edit its rows and columns.",
+    "nativeError": "Could not open the library table. Check access and the privacy of its space.",
     "viewMode": "View layout",
     "gridView": "Grid view",
     "listView": "List view",

@@ -287,3 +287,23 @@ CREATE TABLE IF NOT EXISTS hambaft_agents.native_skill_rows (
   PRIMARY KEY(workspace_id,owner_id,skill_id),
   UNIQUE(workspace_id,owner_id,row_id)
 );
+
+-- The editable database index belongs to one workspace member.
+CREATE TABLE IF NOT EXISTS hambaft_agents.native_database_libraries (
+  workspace_id uuid NOT NULL,
+  owner_id uuid NOT NULL,
+  space_id uuid NOT NULL,
+  database_id uuid,
+  view_id uuid,
+  fields jsonb,
+  state jsonb NOT NULL,
+  PRIMARY KEY(workspace_id,owner_id)
+);
+CREATE TABLE IF NOT EXISTS hambaft_agents.native_database_library_entries (
+  workspace_id uuid NOT NULL,
+  owner_id uuid NOT NULL,
+  database_id uuid NOT NULL,
+  PRIMARY KEY(workspace_id,owner_id,database_id),
+  FOREIGN KEY(workspace_id,owner_id)
+    REFERENCES hambaft_agents.native_database_libraries(workspace_id,owner_id)
+);

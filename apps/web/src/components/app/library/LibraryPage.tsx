@@ -1,6 +1,7 @@
 import { Database, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import {
   databaseCatalogViewToView,
@@ -15,19 +16,25 @@ import { getCachedWorkspaceViewMetadata } from '@/application/services/js-servic
 import { getTokenParsed } from '@/application/session/token';
 import { useAppFavorites, useAppRecent, useCurrentWorkspaceId, useToView } from '@/components/app/app.hooks';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 import { DatabaseDetails } from './DatabaseDetails';
 import { libraryDatabaseEntries } from './databaseLibrary';
 import { isLibraryViewMetadata, loadLibraryViewMetadata } from './library-view-metadata';
 import { LibraryCatalog, type LibraryItem } from './LibraryCatalog';
+import { LibraryTableActions, libraryRoute, openNativeLibrary } from './LibraryTableActions';
 
 type Tab = 'all' | 'recent' | 'favorites';
-type PageLabel = Tab | 'title' | 'intro' | 'refresh' | 'partialError' | 'loadError';
+type PageLabel = Tab | 'title' | 'intro' | 'refresh' | 'partialError' | 'loadError' |
+  'nativeTable' | 'nativeHelp' | 'nativeContinue' | 'nativeError';
 
 export function LibraryPage() {
-  const { t: translate } = useTranslation();
-  const t = translate as unknown as (key: `databaseLibrary.${PageLabel}` | 'loading') => string;
+  const { t: translate, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const [search] = useSearchParams();
+  const catalogOnly = search.get('catalog') === '1';
+  const t = translate as unknown as (key: `databaseLibrary.${PageLabel}` | 'loading' | 'button.cancel') => string;
   const workspaceId = useCurrentWorkspaceId();
   const toView = useToView();
   const { favoriteViews, loadFavoriteViews } = useAppFavorites();
@@ -49,6 +56,39 @@ export function LibraryPage() {
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [metadataRevision, setMetadataRevision] = useState(0);
   const appliedRefresh = useRef(0);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [nativeBusy, setNativeBusy] = useState(false);
+  const [nativeError, setNativeError] = useState('');
+  const locale = i18n.resolvedLanguage?.startsWith('fa') || i18n.language?.startsWith('fa') ? 'fa' : 'en';
+
+  useEffect(() => {
+    if (!workspaceId || !userId || catalogOnly) return;
+    const controller = new AbortController();
+
+    void openNativeLibrary(workspaceId, false, locale, controller.signal, false).then((id) => {
+      if (!controller.signal.aborted && id) navigate(libraryRoute(workspaceId, id), { replace: true });
+    }).catch(() => {
+      if (!controller.signal.aborted) setNativeError(scope);
+    });
+    return () => controller.abort();
+  }, [workspaceId, userId, catalogOnly, locale, navigate, scope]);
+
+  const createNative = async () => {
+    if (!workspaceId || nativeBusy) return;
+    setNativeBusy(true);
+    setNativeError('');
+    try {
+      const id = await openNativeLibrary(workspaceId, true, locale, undefined, false);
+
+      if (scopeRef.current !== scope || getTokenParsed()?.user.id !== userId) return;
+      if (!id) throw new Error('Library unavailable');
+      navigate(libraryRoute(workspaceId, id), { replace: true });
+    } catch {
+      if (scopeRef.current === scope) setNativeError(scope);
+    } finally {
+      if (scopeRef.current === scope) { setNativeBusy(false); setSetupOpen(false); }
+    }
+  };
 
   const refresh = useCallback(() => {
     if (!workspaceId || !userId) return;
@@ -148,10 +188,30 @@ export function LibraryPage() {
           <p className='mt-1 text-sm text-text-secondary'>{t('databaseLibrary.intro')}</p>
         </div>
       </div>
-      <Button type='button' variant='outline' onClick={refresh} disabled={loading || refreshingScope === scope}>
-        <RefreshCw aria-hidden className='size-4' />{t('databaseLibrary.refresh')}
-      </Button>
+      <div className='flex flex-wrap items-center gap-2'>
+        <Button type='button' variant='outline' onClick={refresh} disabled={loading || refreshingScope === scope}>
+          <RefreshCw aria-hidden className='size-4' />{t('databaseLibrary.refresh')}
+        </Button>
+        <Button type='button' variant='outline' disabled={nativeBusy || !workspaceId} onClick={() => setSetupOpen(true)}>
+          {t('databaseLibrary.nativeTable')}
+        </Button>
+        <LibraryTableActions onCreated={refresh} />
+      </div>
     </div>
+
+    {nativeError === scope && <p role='alert' className='mt-3 text-sm text-text-error'>{t('databaseLibrary.nativeError')}</p>}
+    <Dialog open={setupOpen} onOpenChange={(value) => { if (!nativeBusy) setSetupOpen(value); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t('databaseLibrary.nativeTable')}</DialogTitle>
+          <DialogDescription>{t('databaseLibrary.nativeHelp')}</DialogDescription>
+        </DialogHeader>
+        <div className='flex justify-end gap-2'>
+          <Button type='button' variant='ghost' disabled={nativeBusy} onClick={() => setSetupOpen(false)}>{t('button.cancel')}</Button>
+          <Button type='button' loading={nativeBusy} onClick={() => void createNative()}>{t('databaseLibrary.nativeContinue')}</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
 
     <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)} className='mt-8 gap-5'>
       <TabsList aria-label={t('databaseLibrary.title')} className='w-full justify-start border-b border-border-primary'>

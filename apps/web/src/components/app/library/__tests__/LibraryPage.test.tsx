@@ -9,10 +9,21 @@ const mockCatalog = jest.fn();
 const mockGetViews = jest.fn();
 const mockOpen = jest.fn();
 const mockLoad = jest.fn();
+const mockNavigate = jest.fn();
+const mockNative = jest.fn();
 let mockWorkspace = 'workspace';
 let mockUser: string | undefined;
 let userSequence = 0;
 
+jest.mock('react-router-dom', () => ({
+  useNavigate: () => mockNavigate,
+  useSearchParams: () => [new URLSearchParams()],
+}));
+jest.mock('../LibraryTableActions', () => ({
+  LibraryTableActions: () => null,
+  libraryRoute: (workspace: string, view: string) => `/app/${workspace}/${view}?library=1&nativeLibrary=1`,
+  openNativeLibrary: (...args: unknown[]) => mockNative(...args),
+}));
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: mockTranslate, i18n: { language: 'fa' } }),
 }));
@@ -54,6 +65,7 @@ const databases = [
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockNative.mockResolvedValue(null);
   mockWorkspace = 'workspace';
   mockUser = `user-${++userSequence}`;
   mockCatalog.mockResolvedValue(databases);
@@ -114,4 +126,24 @@ it('does not request data without a signed-in user', () => {
   render(<LibraryPage />);
   expect(mockCatalog).not.toHaveBeenCalled();
   expect(screen.queryByRole('status')).not.toBeTruthy();
+});
+
+
+it('opens an existing native library and requires confirmation to create one', async () => {
+  mockNative.mockResolvedValueOnce('native-view');
+  const first = render(<LibraryPage />);
+
+  await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith(
+    '/app/workspace/native-view?library=1&nativeLibrary=1', { replace: true }
+  ));
+  first.unmount();
+  mockNavigate.mockClear();
+  mockNative.mockResolvedValueOnce(null).mockResolvedValueOnce('created-view');
+  render(<LibraryPage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'databaseLibrary.nativeTable' }));
+  expect(mockNative.mock.calls.some((call) => call[1] === true)).toBe(false);
+  fireEvent.click(await screen.findByRole('button', { name: 'databaseLibrary.nativeContinue' }));
+  await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith(
+    '/app/workspace/created-view?library=1&nativeLibrary=1', { replace: true }
+  ));
 });

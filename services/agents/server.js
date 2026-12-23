@@ -34,6 +34,7 @@ import { deleteChatFolder, listChatFolders, moveChatToFolder, saveChatFolder } f
 import { deleteMemory, listMemories, memorySources, saveMemory } from './agent-memory.js';
 import { listSkills, listSkillViews, saveSkillView, deleteSkillView, skillOptions, findSkillNames } from './skill-library.js';
 import { makeNativeSkillLibrary } from './native-skill-library.js';
+import { makeNativeDatabaseLibrary } from './native-database-library.js';
 
 const kinds=['agent','skill','chat','connection','trigger','settings'];
 const terminal=['completed','failed','cancelled','uncertain','approval'];
@@ -104,6 +105,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
   const origin=new URL(env.AGENTS_PUBLIC_ORIGIN).origin;
   const store=new Store(pool), auth=makeAuth({pool,secret:env.APPFLOWY_GOTRUE_JWT_SECRET,cloudUrl:env.APPFLOWY_CLOUD_BASE_URL,fetchImpl,logger});
   const nativeSkills=makeNativeSkillLibrary({pool,auth});
+  const nativeDatabases=makeNativeDatabaseLibrary({pool,auth,origin});
   // All skill consumers, including background runs and chat imports, see the
   // current native rows before they read the execution cache.
   for (const method of ['list','get','getMany']) {
@@ -251,6 +253,9 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
       const p=placementRoute ? await auth.authenticatePlacement(req.headers.authorization,parts[2])
         : await auth.authenticate(req.headers.authorization,parts[2]);
       const [, , ,resource, id, action] = parts;
+      if (resource==='database-library' && id==='native' && !action && req.method==='POST') {
+        return json(res,200,await nativeDatabases.open(p,await body(req,4096)));
+      }
       if (resource==='skill-library' && !action) {
         if (id==='native' && req.method==='POST') return json(res,200,await nativeSkills.open(p,(await body(req,4096)).locale));
         if (['options','lookup','items'].includes(id) && req.method==='GET') await nativeSkills.sync(p);
