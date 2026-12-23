@@ -13,11 +13,16 @@ type Preview = { name: string; kind: WorkerKind; context: {
 } };
 
 export function WorkerPreviewPage() {
-  const { t } = useTranslation();
   const { workspaceId } = useParams();
   const [search] = useSearchParams();
-  const previewId = search.get('workerPreview') ?? '';
-  const rowId = search.get('rowId') ?? undefined;
+  return <WorkerPreviewContent workspaceId={workspaceId} previewId={search.get('workerPreview') ?? ''}
+    rowId={search.get('rowId') ?? undefined} />;
+}
+
+export function WorkerPreviewContent({ workspaceId, previewId, rowId }: {
+  workspaceId?: string; previewId: string; rowId?: string;
+}) {
+  const { t } = useTranslation();
   const [result, setResult] = useState<{ key: string; preview?: Preview; expired?: boolean }>();
   const [mobile, setMobile] = useState(false);
   const key = `${workspaceId}/${previewId}/${rowId ?? ''}`;

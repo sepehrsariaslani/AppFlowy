@@ -10,6 +10,7 @@ let mockAgentId: string | null = 'agent-1';
 jest.mock('@/components/app/app.hooks', () => ({ useAppOutline: () => [] }));
 jest.mock('@/components/main/app.hooks', () => ({ useCurrentUserOptional: () => ({ id: 'user' }) }));
 jest.mock('@/components/workers/WorkerStudioDialog', () => ({ WorkerStudioDialog: () => null }));
+jest.mock('@/components/workers/WorkerPreviewPage', () => ({ WorkerPreviewContent: () => <div>ماتریس آزمایشی</div> }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({
   t: (key: string) => key, i18n: { language: 'fa', dir: () => 'rtl', getResource: () => undefined },
 }) }));
@@ -55,4 +56,15 @@ it('keeps the regular conversation and its composer separate', async () => {
   expect((await screen.findAllByText('agentChatExperience.normalMode')).length).toBeGreaterThan(0);
   expect(screen.getByPlaceholderText('agentStudio.chatPlaceholder')).toBeTruthy();
   expect(screen.queryByText('agentChatExperience.agentMode')).toBeNull();
+});
+
+it('shows a component preview inline without displaying tool arguments or source', async () => {
+  const { ToolActivity } = await import('../AgentStudio');
+  const workspace='12345678-1234-4234-8234-123456789abc';
+  const id='12345678-1234-4234-8234-123456789aaa';
+  const { container }=render(<ToolActivity workspace={workspace} completed
+    event={{type:'tool',name:'mcp_write',args:{name:'preview_worker_component',arguments_json:'private arguments'}}}
+    result={{type:'tool_result',result:JSON.stringify({id,preview_url:window.location.origin + '/app/' + workspace + '?workerPreview=' + id})}} />);
+  expect(await screen.findByText('ماتریس آزمایشی')).toBeTruthy();
+  expect(container.textContent).not.toContain('private arguments');
 });

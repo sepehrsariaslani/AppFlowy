@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { WorkerStudioDialog } from '@/components/workers/WorkerStudioDialog';
+import { WorkerPreviewContent } from '@/components/workers/WorkerPreviewPage';
 import { BuilderNotificationPermission, useBuilderPresence } from '@/components/workers/BuilderNotifications';
 
 import { AgentStudioSurface } from './AgentStudioSurface';
@@ -1015,9 +1016,25 @@ function AssistantActions({ workspace, run, text, onFeedback, onShare, onFork, o
   </div>;
 }
 
+const componentToolLabels:Record<string,string> = {
+  generate_worker_component:'workerPlatform.generate',get_worker_draft:'workerPlatform.preview',
+  preview_worker_component:'workerPlatform.preview',get_worker_preview:'workerPlatform.preview',
+  publish_worker_component:'workerPlatform.publish',install_worker_component:'workerPlatform.publishAndAdd',
+  get_worker_component_location:'workerPlatform.preview',remove_worker_component:'button.remove',
+  get_worker_instance:'workerPlatform.preview',read_worker_instance:'workerPlatform.preview',
+  call_worker_instance:'button.edit',call_worker_preview:'workerPlatform.preview',
+};
+
+function componentOperation(event:RunEvent) {
+  const name=event.args?.name;
+  return ['mcp_read','mcp_write'].includes(event.name ?? '') && typeof name==='string' && Object.hasOwn(componentToolLabels,name)
+    ? name : undefined;
+}
+
 function toolLabel(event:RunEvent,t:ReturnType<typeof useTranslation>['t']) {
   if (event.title) return event.title;
-  const name=event.name ?? '';
+  const name=event.name ?? '', component=componentOperation(event);
+  if (component) return t(componentToolLabels[component]);
   if (/^ext_(?:\d+|[a-f0-9]{32})_gmail_reply$/.test(name)) return t('agentStudio.tool.gmail_reply');
   if (['mcp_search','mcp_describe','mcp_read','mcp_write','connected_search','connected_describe','connected_read','connected_write'].includes(name))
     return t('agentWorkspace.tools.'+name);
@@ -1025,11 +1042,25 @@ function toolLabel(event:RunEvent,t:ReturnType<typeof useTranslation>['t']) {
   return t('agentStudio.tool.'+name,{defaultValue:name || t('agentStudio.toolCall')});
 }
 
-function ToolActivity({ event, result, completed, compact = false }: { event: RunEvent; result?: RunEvent; completed: boolean; compact?: boolean }) {
+export function ToolActivity({ workspace, event, result, completed, compact = false }: {
+  workspace: string; event: RunEvent; result?: RunEvent; completed: boolean; compact?: boolean;
+}) {
   const { t } = useTranslation();
   const name=toolLabel(event,t);
   let resultText=result?.result ?? '';
   let failed=false;
+  const componentTool=componentOperation(event);
+  let preview: {id:string;rowId?:string} | undefined;
+  if (event.name==='mcp_write' && event.args?.name==='preview_worker_component' && resultText) {
+    try {
+      const value=JSON.parse(resultText) as {id?:unknown;preview_url?:unknown};
+      if (typeof value.id==='string' && typeof value.preview_url==='string') {
+        const url=new URL(value.preview_url);
+        if (url.origin===window.location.origin && url.pathname==='/app/' + workspace && url.searchParams.get('workerPreview')===value.id)
+          preview={id:value.id,rowId:url.searchParams.get('rowId') ?? undefined};
+      }
+    } catch {}
+  }
 
   if (resultText) {
     try {
@@ -1040,9 +1071,12 @@ function ToolActivity({ event, result, completed, compact = false }: { event: Ru
     } catch {}
   }
 
-  if (compact) return <p className='text-sm text-text-secondary' role='status'>
-    {name} · {t(failed ? 'agentStudio.toolFailed' : completed ? 'agentStudio.toolCompleted' : 'agentStudio.toolRunning')}
-  </p>;
+  if (componentTool || compact) return <div className='flex min-w-0 flex-col gap-2'>
+    <p className='text-sm text-text-secondary' role='status'>
+      {name} · {t(failed ? 'agentStudio.toolFailed' : completed ? 'agentStudio.toolCompleted' : 'agentStudio.toolRunning')}
+    </p>
+    {preview && <WorkerPreviewContent workspaceId={workspace} previewId={preview.id} rowId={preview.rowId} />}
+  </div>;
 
   return <details className='overflow-hidden rounded-xl border border-border-primary bg-fill-content'>
     <summary className='flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 text-sm text-text-primary'>
@@ -1742,7 +1776,7 @@ function RunView({ workspace, run, onChange, onAnswer, onFeedback, onShare, onFo
 
   return <article className='flex flex-col gap-4'>
     {!run.prompt && events.filter(e => e.type === 'user').map((event,index) => <p key={index} dir='auto' className='max-w-[85%] self-end rounded-[22px] bg-fill-theme-thick px-4 py-2.5 leading-6 text-text-on-fill whitespace-pre-wrap sm:max-w-[70%]'>{event.text}</p>)}
-    {toolEvents.map(({event,result},index) => <ToolActivity key={index} event={event} result={result} compact={builderMode} completed={Boolean(result) || run.status==='completed'} />)}
+    {toolEvents.map(({event,result},index) => <ToolActivity key={index} workspace={workspace} event={event} result={result} compact={builderMode} completed={Boolean(result) || run.status==='completed'} />)}
     {!builderMode && tokensUsed > 0 && <p className='text-xs text-text-tertiary'>{t('agentStudio.tokens')}: {tokensUsed.toLocaleString(i18n.language)}</p>}
     {answer && <div className='min-w-0 text-text-primary'><MessageMarkdown text={answer} /></div>}
     {!answer && ['queued','running'].includes(run.status) && !pendingApproval && <p role='status' className='flex items-center gap-2 text-sm text-text-secondary'>
@@ -1751,7 +1785,7 @@ function RunView({ workspace, run, onChange, onAnswer, onFeedback, onShare, onFo
     {approvalItems.map(({event,decision,interactive},index) => <div key={index} className='rounded-xl border border-border-primary bg-background-primary p-3'>
       <p className='font-medium text-text-primary'>{decision ? t(decision.approved ? 'agentStudio.toolApproved' : 'agentStudio.toolRejected') : t('agentStudio.approval')}</p>
       <p className='mt-1 text-sm text-text-secondary' dir='auto'>{toolLabel(event,t)}</p>
-      {!builderMode && <details className='mt-2'>
+      {!builderMode && !(event.name==='mcp_write' && componentOperation(event)) && <details className='mt-2'>
         <summary className='min-h-9 cursor-pointer text-sm text-text-secondary'>{t('agentStudio.toolArguments')}</summary>
         <pre dir='ltr' className='max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-fill-content p-2 text-xs text-text-primary'>{JSON.stringify(event.args,null,2)}</pre>
       </details>}
