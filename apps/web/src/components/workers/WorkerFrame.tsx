@@ -15,7 +15,7 @@ let fontData: Promise<string | undefined> | undefined;
 
 type Grant = { approved: boolean; name: string; databases: Record<string,'read' | 'write'>; bindings: Record<string,string>;
   pages: Record<string,'read' | 'write'>; configuration: { pages: Record<string,string> };
-  pageActions?: Record<string,('insert'|'archive')[]>;
+  pageActions?: Record<string,('insert'|'archive'|'descendants'|'editDescendants')[]>;
   users?:{scope:'viewer'|'workspace';email?:boolean}; navigationOrigins?:string[];
   rowAccess: 'read' | 'write'; followLatest: boolean; updateAvailable: boolean; version: number; targetId: string; placement: WorkerPlacement };
 function peydaFont() {
@@ -271,7 +271,7 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
     {Object.entries(grant.databases).map(([name,access]) => <p key={name}>{name} · {workerLabel(t,'workerPlatform.' + access)} · <bdi>{grant.bindings[name]}</bdi></p>)}
     {Object.entries(grant.pages ?? {}).map(([name,access]) => <p key={name}>{name} · {workerLabel(t,'workerPlatform.' + access)} · <bdi>{grant.configuration.pages[name]}</bdi></p>)}
     {Object.entries(grant.pageActions ?? {}).map(([name,actions])=><p key={name}>{name} ·
-      {' '}{actions.map(action=>t(action==='insert' ? 'workerPageActions.insert' : 'workerPageActions.archive')).join(' · ')}</p>)}
+      {' '}{actions.map(action=>workerLabel(t,'workerPageActions.'+action)).join(' · ')}</p>)}
     {grant.users && <p>{workerLabel(t,'workerPlatform.users_' + grant.users.scope)}{grant.users.email && ' · ' + t('workerPlatform.userEmail')}</p>}
     {grant.navigationOrigins?.map(origin=><p key={origin}>{t('workerPlatform.externalOrigin')} · <bdi dir='ltr'>{origin}</bdi></p>)}
     {grant.placement === 'row' && <p>{t('workerPlatform.currentRow')} · {workerLabel(t,'workerPlatform.' + grant.rowAccess)}</p>}

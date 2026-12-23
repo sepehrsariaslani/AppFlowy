@@ -37,6 +37,8 @@ const creationLabels = [
 const pageActionLabels = {
   pageActionTitle:'title',pageActionInsert:'insert',pageActionArchive:'archive',
   pageActionInsertNotice:'insertNotice',pageActionArchiveNotice:'archiveNotice',
+  pageActionDescendants:'descendants',pageActionEditDescendants:'editDescendants',
+  pageActionDescendantsNotice:'descendantsNotice',pageActionEditDescendantsNotice:'editDescendantsNotice',
 } as const;
 const projectLabels = [
   "managedSettings","managedSettingsNotice","managedOperationNotice","managedMode","managedMode_managed",

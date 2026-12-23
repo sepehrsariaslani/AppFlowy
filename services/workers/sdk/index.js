@@ -69,6 +69,17 @@ export const pages = {
   content: binding => call('page.content',{ binding }),
   subscribe: (binding, listener, onError) => subscribeSnapshot(() => pages.get(binding), listener, onError),
   subscribeContent: (binding, listener, onError) => subscribeSnapshot(() => pages.content(binding), listener, onError),
+  byId(binding,pageId) {
+    const ref={binding,pageId};
+    const get=()=>call('page.get',ref), content=()=>call('page.content',ref);
+    return {get,content,
+      subscribe:(listener,onError)=>subscribeSnapshot(get,listener,onError),
+      subscribeContent:(listener,onError)=>subscribeSnapshot(content,listener,onError),
+      rename:title=>call('page.rename',{...ref,title}),
+      updateBlock:(blockId,text,revision)=>call('page.updateBlock',{...ref,blockId,text,revision}),
+      createChild:(title,requestId)=>call('page.create',{...ref,title,requestId}),
+    };
+  },
   createChild: (binding,title,requestId) => call('page.create',{binding,title,requestId}),
   archive: binding => call('page.archive',{binding}),
   restore: binding => call('page.restore',{binding}),

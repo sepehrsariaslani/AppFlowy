@@ -44,8 +44,10 @@ export function validatePackage(input) {
   if (!record(pages) || Object.keys(pages).length > 20 ||
       Object.entries(pages).some(([key,access]) => !isName(key) || !['read','write'].includes(access)) ||
       !record(pageActions) || Object.keys(pageActions).length>20 ||
-      Object.entries(pageActions).some(([key,actions])=>pages[key]!=='write' || !Array.isArray(actions) ||
-        !actions.length || actions.length>2 || actions.some(a=>!['insert','archive'].includes(a)) ||
+      Object.entries(pageActions).some(([key,actions])=>!['read','write'].includes(pages[key]) || !Array.isArray(actions) ||
+        !actions.length || actions.length>4 || actions.some(a=>!['insert','archive','descendants','editDescendants'].includes(a)) ||
+        pages[key]!=='write' && actions.some(a=>a!=='descendants') ||
+        actions.includes('editDescendants') && !actions.includes('descendants') ||
         new Set(actions).size!==actions.length) ||
       !record(properties) || Object.keys(properties).length > 20 ||
       Object.entries(properties).some(([binding,fields]) => !Object.hasOwn(databases,binding) ||
@@ -106,7 +108,7 @@ export function validatePackage(input) {
     ...(browser ? { placements:m.placements ?? [defaultPlacement[m.kind]],
       ...((m.placements ?? []).includes('row') ? { rowAccess:m.rowAccess ?? 'read' } : {}), pages, properties,
       ...(Object.keys(pageActions).length ? {pageActions:Object.fromEntries(Object.entries(pageActions)
-        .map(([key,actions])=>[key,['insert','archive'].filter(a=>actions.includes(a))]))} : {}),
+        .map(([key,actions])=>[key,['insert','archive','descendants','editDescendants'].filter(a=>actions.includes(a))]))} : {}),
       ...(navigationOrigins.length ? {navigationOrigins:[...navigationOrigins]} : {}),
       ...(users ? {users:{scope:users.scope,...(users.email ? {email:true} : {})}} : {}) } : {}),
     secrets:[...new Set(secrets)], origins:[...new Set(origins)], oauth:[...new Set(oauth)], pacers,

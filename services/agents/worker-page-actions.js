@@ -10,17 +10,18 @@ const writableView = (view,id) => view?.view_id===id && view.is_locked!==true &&
   (view.access_level===undefined || [30,50].includes(view.access_level));
 
 // Actions are scoped to a declared page binding. Cloud remains the authority for access and locks.
-export function makeWorkerPageActions({pool,access,cloud,target,budgets}) {
+export function makeWorkerPageActions({pool,access,cloud,target,budgets,references}) {
   return async function run(p,manifest,configuration,method,args,confirmed=false) {
     const action = method === 'page.create' ? 'insert' :
       ['page.archivePreview','page.archive','page.restorePreview','page.restore'].includes(method) ? 'archive' : null;
     if (!action || !record(args) || typeof args.binding !== 'string') denied();
-    const binding=args.binding, id=configuration.pages?.[binding];
-    if (!uuid(id) || !Object.hasOwn(manifest.pages ?? {},binding) || manifest.pages[binding] !== 'write' ||
+    const binding=args.binding, root=configuration.pages?.[binding];
+    if (!uuid(root) || !Object.hasOwn(manifest.pages ?? {},binding) || manifest.pages[binding] !== 'write' ||
         !Array.isArray(manifest.pageActions?.[binding]) || !manifest.pageActions[binding].includes(action)) denied();
-    const allowed = method === 'page.create' ? ['binding','title','requestId'] :
+    const allowed = method === 'page.create' ? ['binding','title','requestId','pageId'] :
       method.endsWith('Preview') ? ['binding'] : ['binding','revision'];
     if (Object.keys(args).some(key=>!allowed.includes(key))) invalid();
+    const id=Object.hasOwn(args,'pageId') ? await references(p,manifest,configuration,binding,args.pageId,true) : root;
     const token=await access(p), base='/api/workspace/'+p.workspace;
     const writable = async () => {
       await target(p,'page',id,true);

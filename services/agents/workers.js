@@ -20,8 +20,9 @@ import { makeWorkerPacer } from './worker-pacer.js';
 import { makeWorkerAdmin } from './worker-admin.js';
 import { makeWorkerPolicy } from './worker-policy.js';
 import { makeWorkerProjects } from './worker-projects.js';
-import { makeComponentDrafts } from './worker-component-drafts.js';
 import { makeWorkerPageActions } from './worker-page-actions.js';
+import { makeWorkerPageReferences } from './worker-page-references.js';
+import { makeComponentDrafts } from './worker-component-drafts.js';
 import { makeWorkerPublishCredentials } from './worker-publish-credentials.js';
 import { PUBLICATION_PAGE_SIZE, publicationCursor, publicationPage } from './worker-publication-page.js';
 import { makeWorkerSharing } from './worker-sharing.js';
@@ -82,7 +83,8 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
     verify:async(bundle,request,secrets)=>(await runner('/verify',{bundle,request,secrets})).result});
   // Placement routes verify the host and each bound resource through Cloud permissions.
   const access = p => p.placementOnly ? auth.token(p) : auth.workspace(p);
-  const pageActions=makeWorkerPageActions({pool,access,cloud:auth.cloud,target,budgets});
+  const pageReferences=makeWorkerPageReferences({access,cloud:auth.cloud,target});
+  const pageActions=makeWorkerPageActions({pool,access,cloud:auth.cloud,target,budgets,references:pageReferences});
   async function secretValues(p,def) {
     if (!def.manifest.secrets.length) return [];
     return Object.values(await secretStore.read(p,def));
@@ -441,11 +443,13 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
     if (placementContext && method.startsWith('page.')) {
       if (['page.create','page.archivePreview','page.archive','page.restorePreview','page.restore'].includes(method))
         return pageActions(p,manifest,placementContext.configuration,method,args,placementContext.confirmed===true);
-      const name = keyValue(args.binding), id = placementContext.configuration.pages[name];
-      if (!id || !manifest.pages?.[name] || !['page.get','page.content','page.rename','page.updateBlock'].includes(method)) denied();
+      const name = keyValue(args.binding), bound = placementContext.configuration.pages[name];
+      if (!bound || !manifest.pages?.[name] || !['page.get','page.content','page.rename','page.updateBlock'].includes(method)) denied();
       const write = ['page.rename','page.updateBlock'].includes(method);
       if (write && manifest.pages[name] !== 'write') denied();
-      await target(p,'page',id,write);
+      const id=Object.hasOwn(args,'pageId')
+        ? await pageReferences(p,manifest,placementContext.configuration,name,args.pageId,write) : bound;
+      if (!Object.hasOwn(args,'pageId')) await target(p,'page',id,write);
       const token = await access(p);
       const context = { cloud:auth.cloud, token, workspaceId:p.workspace, userId:p.user, scope:write ? 'write' : 'read',
         workerPlacement:p.placementOnly === true };

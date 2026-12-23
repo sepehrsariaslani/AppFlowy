@@ -8,7 +8,7 @@ import { Heading, Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { useState } from 'react';
 
-import { browserKind, validCapabilityKey, type ProjectCapability } from './project-editor';
+import { browserKind, validCapabilityKey, type PageAction, type ProjectCapability } from './project-editor';
 import { SyncSettings } from './sync-settings';
 import { ToolSettings } from './tool-settings';
 import { WebhookSettings } from './webhook-settings';
@@ -153,19 +153,29 @@ export function ProjectCapabilitySettings({ value, onChange, l, platform, projec
     </Collapsible>}
     {browser ? <>
       <Bindings title={l('pageBindings')} value={value.pages} l={l} onChange={pages => {
-        const pageActions=Object.fromEntries(Object.entries(value.pageActions ?? {}).filter(([key])=>pages[key]==='write'));
+        const pageActions:Record<string,PageAction[]>={};
+        for (const [key,actions] of Object.entries(value.pageActions ?? {})) {
+          const retained=pages[key]==='write' ? actions : pages[key]==='read' ? actions.filter(a=>a==='descendants') : [];
+          if (retained.length) pageActions[key]=retained;
+        }
         onChange({...value,pages,pageActions});
       }} />
       <Collapsible value='pageActions' trigger={l('pageActionTitle')}>
         <VStack gap={2}>
-          {Object.entries(value.pages ?? {}).filter(([,access])=>access==='write').map(([binding])=><VStack key={binding} gap={1}>
+          {Object.entries(value.pages ?? {}).map(([binding,access])=><VStack key={binding} gap={1}>
             <Text><bdi dir='auto'>{binding}</bdi></Text>
-            {(['insert','archive'] as const).map(action=><CheckboxInput key={action}
-              label={l(action==='insert' ? 'pageActionInsert' : 'pageActionArchive')}
+            {(['insert','archive','descendants','editDescendants'] as const).filter(action=>access==='write' || action==='descendants').map(action=><CheckboxInput key={action}
+              label={l({insert:'pageActionInsert',archive:'pageActionArchive',descendants:'pageActionDescendants',editDescendants:'pageActionEditDescendants'}[action])}
               value={value.pageActions?.[binding]?.includes(action) ?? false} onChange={enabled=>{
-                if (enabled && !window.confirm(l(action==='insert' ? 'pageActionInsertNotice' : 'pageActionArchiveNotice'))) return;
+                const notice={insert:'pageActionInsertNotice',archive:'pageActionArchiveNotice',descendants:'pageActionDescendantsNotice',
+                  editDescendants:'pageActionEditDescendantsNotice'}[action];
+                if (enabled && !window.confirm(l(notice))) return;
                 const pageActions={...value.pageActions};
-                const actions=(['insert','archive'] as const).filter(a=>a===action ? enabled : pageActions[binding]?.includes(a));
+                const selected=new Set(pageActions[binding] ?? []);
+                if (enabled) selected.add(action); else selected.delete(action);
+                if (enabled && action==='editDescendants') selected.add('descendants');
+                if (!enabled && action==='descendants') selected.delete('editDescendants');
+                const actions=(['insert','archive','descendants','editDescendants'] as const).filter(a=>selected.has(a));
                 if (actions.length) pageActions[binding]=actions; else delete pageActions[binding];
                 onChange({...value,pageActions});
               }} />)}

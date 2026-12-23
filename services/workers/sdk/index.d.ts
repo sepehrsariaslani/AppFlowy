@@ -54,7 +54,17 @@ export const databases: {
 export type PageSnapshot = { id: string; name: string; icon: Json };
 export type PageContent = { blocks: { id: string; parent_id: string; type: string; text: string; data: Json }[];
   revision: string; truncated: boolean };
+export interface PageReference {
+  get(): Promise<PageSnapshot>;
+  content(): Promise<PageContent>;
+  subscribe(listener: (page: PageSnapshot) => void, onError?: (error: Error) => void): () => void;
+  subscribeContent(listener: (content: PageContent) => void, onError?: (error: Error) => void): () => void;
+  rename(title: string): Promise<unknown>;
+  updateBlock(blockId: string, text: string, revision: string): Promise<unknown>;
+  createChild(title: string, requestId: string): Promise<PageSnapshot>;
+}
 export const pages: {
+  byId(binding: string, pageId: string): PageReference;
   get(binding: string): Promise<PageSnapshot>;
   content(binding: string): Promise<PageContent>;
   subscribe(binding: string, listener: (page: PageSnapshot) => void, onError?: (error: Error) => void): () => void;

@@ -26,9 +26,10 @@ COPY services/agents/worker-policy.js services/agents/worker-agent-tools.js \
 COPY services/workers/sdk/contract.js /app/services/workers/sdk/contract.js
 COPY services/agents/chat-library.js services/agents/chat-folders.js ./
 COPY services/agents/workspace-capabilities.js services/agents/page-context.js ./
+COPY services/agents/worker-page-actions.js ./
+COPY services/agents/worker-page-references.js ./
 COPY services/agents/worker-component-drafts.js ./
 COPY services/agents/worker-view-data.js ./
-COPY services/agents/worker-page-actions.js ./
 COPY services/workers/sdk/tool-schema.js services/workers/sdk/oauth-config.js services/workers/sdk/managed-schema.js services/workers/sdk/sync-metadata.js /app/services/workers/sdk/
 COPY services/workers/examples/movie-carousel /app/services/workers/examples/movie-carousel
 COPY services/workers/examples/diary-book /app/services/workers/examples/diary-book

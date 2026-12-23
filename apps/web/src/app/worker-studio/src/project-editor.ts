@@ -14,7 +14,7 @@ export type ProjectCapability = {
   databases?: Record<string,string>;
   managedDatabases?: Record<string,ManagedDatabase>;
   pages?: Record<string,string>;
-  pageActions?: Record<string,('insert'|'archive')[]>;
+  pageActions?: Record<string,PageAction[]>;
   properties?: Record<string,Record<string,{ name:string; type:string }>>;
   secrets?: string[];
   origins?: string[];
@@ -78,9 +78,12 @@ const managedStructure = (value:unknown) => record(value) && Object.values(value
     (field.relatedPropertyName===undefined || typeof field.relatedPropertyName==='string') &&
     (field.singlePerson===undefined || typeof field.singlePerson==='boolean')));
 
+export type PageAction = 'insert'|'archive'|'descendants'|'editDescendants';
 const pageActionStructure = (value:unknown,pages:unknown) => record(value) && record(pages) &&
-  Object.entries(value).every(([key,actions])=>pages[key]==='write' && Array.isArray(actions) && actions.length>0 &&
-    actions.length<=2 && actions.every(action=>['insert','archive'].includes(action)) && new Set(actions).size===actions.length);
+  Object.entries(value).every(([key,actions])=>['read','write'].includes(String(pages[key])) && Array.isArray(actions) && actions.length>0 &&
+    actions.length<=4 && actions.every(action=>['insert','archive','descendants','editDescendants'].includes(action) &&
+      (pages[key]==='write' || action==='descendants')) && new Set(actions).size===actions.length &&
+    (!actions.includes('editDescendants') || actions.includes('descendants')));
 
 export function projectManifest(source:string): ProjectManifest | undefined {
   try {
