@@ -522,7 +522,7 @@ test('records a Cloud folder denial before row writes and permits the same reque
   let denied = true;
   const cloudFailure = createCloudApi({ cloudBaseUrl: 'http://cloud' }, async () =>
     Response.json({ code: 1012, message: 'Not enough permissions' }));
-  ctx.cloud = (path, token, options) => denied && path.includes('/folder?')
+  ctx.cloud = (path, token, options) => denied && (path.includes('/folder?') || path.includes('/page-view/'))
     ? cloudFailure(path, token, options) : f.cloud(path, token, options);
   const args = { database_id: db, rows: [{ cells: { name: 'اول' } }], idempotency_key: 'bulk-denied-1' };
   let operationId;
@@ -555,17 +555,16 @@ test('records a Cloud folder denial before row writes and permits the same reque
     () => executeExtended('bulk_create_database_rows', args, ctx)), (error) => error.code === 'PERMISSION_DENIED');
 });
 
-test('previews a board row using the visible workspace view after a subtree denial', async (t) => {
+test('previews a board row through its page view after a folder denial', async (t) => {
   const f = fixture();
   const ctx = await makeContext(t, f);
   const denied = createCloudApi({ cloudBaseUrl: 'http://cloud' }, async () =>
     Response.json({ code: 1012, message: 'Not enough permissions' }));
   ctx.cloud = (path, token, options) => {
     const url = new URL(path, 'http://cloud');
-    if (url.pathname.endsWith('/folder')) {
-      if (url.searchParams.has('root_view_id')) return denied(path, token, options);
-      return Promise.resolve({ view_id: ws, children: [{ view_id: page, is_locked: false }] });
-    }
+    if (url.pathname.endsWith('/folder')) return denied(path, token, options);
+    if (url.pathname.endsWith('/page-view/' + page))
+      return Promise.resolve({ view: { view_id: page, layout: 2, is_locked: false } });
     return f.cloud(path, token, options);
   };
   const result = await executeExtended('preview_create_database_row', { database_id: db, cells: { name: 'مقاله' } }, ctx);

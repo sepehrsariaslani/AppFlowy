@@ -1253,24 +1253,43 @@ export async function databaseAccess(cloud, token, base, id, write = false) {
     try {
       view = await cloud(base + '/folder?' + new URLSearchParams({ root_view_id: permission.governing_view_id, depth: '1' }), token);
     } catch (error) {
-      // Some Cloud installations reject a subtree request for a database tab
-      // while returning that same tab in the authorized workspace tree. Only
-      // accept the exact visible view from Cloud's filtered tree, with an
-      // explicit lock state. The database write permission above is required.
       if (error.diagnostics?.cloud_code !== 1012 || error.diagnostics?.stage !== 'folder_read') throw error;
-      const tree = await cloud(base + '/folder?' + new URLSearchParams({ depth: '10' }), token);
-      if (tree?.view_id !== base.split('/').at(-1)) throw error;
-      const pending = [tree];
-      const matches = [];
-      let visited = 0;
-      while (pending.length && visited++ < 20000) {
-        const entry = pending.pop();
-        if (entry?.view_id === permission.governing_view_id) matches.push(entry);
-        if (Array.isArray(entry?.children)) pending.push(...entry.children);
+      // Folder reads can trigger a legacy folder migration requiring write
+      // access. The page endpoint reads the specific view and its lock state.
+      try {
+        const page = await cloud(safePagePath(base, permission.governing_view_id), token);
+        view = page?.view;
+        const extra = viewExtra(view);
+        if (view?.view_id !== permission.governing_view_id ||
+            !Object.hasOwn(view, 'is_locked') || ![false, null, true].includes(view.is_locked) ||
+            !([1, 2, 3].includes(view.layout) ||
+              view.layout === 0 && extra.is_database_container === true && extra.database_id === id)) {
+          throw new ToolError('PERMISSION_DENIED', 'نمای پایگاه داده تأیید نشد.', false, { stage: 'database_view_lookup', cause: 'invalid_page_view' });
+        }
+      } catch (pageError) {
+        if (pageError.diagnostics?.cloud_code !== 1012 || pageError.diagnostics?.stage !== 'page_read') throw pageError;
+        // Older installations may expose the view only through the filtered tree.
+        let tree;
+        try {
+          tree = await cloud(base + '/folder?' + new URLSearchParams({ depth: '10' }), token);
+        } catch (treeError) {
+          if (treeError.diagnostics) treeError.diagnostics = { ...treeError.diagnostics, lookup: 'workspace_tree_after_page_denial' };
+          throw treeError;
+        }
+        const pending = tree?.view_id === base.split('/').at(-1) ? [tree] : [];
+        const matches = [];
+        let visited = 0;
+        while (pending.length && visited++ < 20000) {
+          const entry = pending.pop();
+          if (entry?.view_id === permission.governing_view_id) matches.push(entry);
+          if (Array.isArray(entry?.children)) pending.push(...entry.children);
+        }
+        if (pending.length || matches.length !== 1 || !Object.hasOwn(matches[0], 'is_locked') ||
+            ![false, null, true].includes(matches[0].is_locked)) {
+          throw new ToolError('PERMISSION_DENIED', 'نمای پایگاه داده تأیید نشد.', false, { stage: 'database_view_lookup', cause: 'view_not_visible' });
+        }
+        view = matches[0];
       }
-      if (pending.length || matches.length !== 1 || !Object.hasOwn(matches[0], 'is_locked') ||
-          ![false, null, true].includes(matches[0].is_locked)) throw error;
-      view = matches[0];
     }
     if (view?.view_id !== permission.governing_view_id || view.is_locked === true)
       throw new ToolError('PERMISSION_DENIED', 'پایگاه داده قفل است یا نمای آن تأیید نشد.');
