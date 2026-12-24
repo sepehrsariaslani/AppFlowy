@@ -7406,6 +7406,8 @@
     "title": "Library",
     "intro": "Explore databases in this workspace and manage their details.",
     "details": "Database details",
+    "yes": "Yes",
+    "no": "No",
     "name": "Name",
     "owner": "Owner",
     "status": "Status",

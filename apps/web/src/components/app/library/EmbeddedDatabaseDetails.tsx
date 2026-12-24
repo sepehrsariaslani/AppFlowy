@@ -1,44 +1,83 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ViewService } from '@/application/services/domains';
-import { getView } from '@/application/services/js-services/http/view-api';
-import { getTokenParsed } from '@/application/session/token';
-import type { View } from '@/application/types';
 import { useCurrentWorkspaceId } from '@/components/app/app.hooks';
-import { libraryDatabaseEntries, readLibraryDetails } from './databaseLibrary';
+import { getNativeLibraryDatabaseDetails, type NativeLibraryProperty } from './native-database-library';
 
-/** Resolve all views of a database to the same folder view used by Library. */
-export function EmbeddedDatabaseDetails({ databaseId, viewId }: { databaseId: string; viewId: string }) {
-  const { t } = useTranslation();
+function displayDate(value: unknown, locale: string): string | undefined {
+  if (typeof value !== 'string' || !value) return undefined;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return undefined;
+  return new Intl.DateTimeFormat(locale === 'fa' ? 'fa-IR-u-ca-persian' : 'en-US', { dateStyle: 'medium' }).format(date);
+}
+
+function displayValue(value: unknown, fieldType: string, locale: string, yes: string, no: string): string {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'boolean') return value ? yes : no;
+  if (/date|time/i.test(fieldType)) {
+    if (typeof value === 'string') return displayDate(value, locale) ?? value;
+    if (typeof value === 'object') {
+      const dateValue = value as { start?: unknown; end?: unknown };
+      const start = displayDate(dateValue.start, locale);
+      const end = displayDate(dateValue.end, locale);
+      if (start && end && start !== end) return `${start} – ${end}`;
+      if (start || end) return start ?? end ?? '—';
+    }
+  }
+  if (Array.isArray(value)) return value.map(item => displayValue(item, fieldType, locale, yes, no)).filter(item => item !== '—').join('، ') || '—';
+  if (typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    for (const key of ['name', 'text', 'value', 'url']) {
+      if (typeof record[key] === 'string') return record[key] as string;
+    }
+    return JSON.stringify(value);
+  }
+  return String(value);
+}
+
+/** Display the properties from the matching row in the user's native Library database. */
+export function EmbeddedDatabaseDetails({ databaseId }: { databaseId: string }) {
+  const { t, i18n } = useTranslation();
   const workspaceId = useCurrentWorkspaceId();
-  const [target, setTarget] = useState<{ workspaceId: string; databaseId: string; view: View }>();
-  useEffect(() => {
-    let active = true;
-    const userId = getTokenParsed()?.user.id;
-    setTarget(undefined);
-    if (!workspaceId || !userId || !databaseId) return;
-    void ViewService.getWorkspaceDatabaseCatalog(workspaceId).then(async (catalog) => {
-      const entry = libraryDatabaseEntries(catalog).find((item) => item.databaseId === databaseId && item.viewIds.includes(viewId));
-      if (!entry) return;
-      const view = await getView(workspaceId, entry.viewId, 0);
-      if (active && getTokenParsed()?.user.id === userId && view.view_id === entry.viewId) setTarget({ workspaceId, databaseId, view });
-    }).catch(() => undefined);
-    return () => { active = false; };
-  }, [workspaceId, databaseId, viewId]);
-  if (!target || target.workspaceId !== workspaceId || target.databaseId !== databaseId) return null;
+  const locale = i18n.language.startsWith('fa') ? 'fa' : 'en';
+  const [result, setResult] = useState<{ key: string; properties: NativeLibraryProperty[] }>();
 
-  const details = readLibraryDetails(target.view);
+  useEffect(() => {
+    if (!workspaceId || !databaseId) {
+      setResult(undefined);
+      return;
+    }
+    let active = true;
+    let controller: AbortController | undefined;
+    const load = () => {
+      controller?.abort();
+      controller = new AbortController();
+      void getNativeLibraryDatabaseDetails(workspaceId, databaseId, controller.signal).then(properties => {
+        if (active) setResult({ key: `${workspaceId}:${databaseId}`, properties });
+      }).catch(() => undefined);
+    };
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') load();
+    };
+    load();
+    window.addEventListener('focus', load);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      active = false;
+      controller?.abort();
+      window.removeEventListener('focus', load);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
+  }, [workspaceId, databaseId]);
+
+  const key = `${workspaceId}:${databaseId}`;
+  if (!result || result.key !== key || !result.properties.length) return null;
+
   return <div className='flex flex-wrap items-start gap-x-6 gap-y-3 text-sm' data-testid='database-details-summary'>
-    {details && (['owner', 'status', 'description'] as const).map((field) => (
-      <div key={field} className='flex min-w-24 flex-col gap-1'>
-        <span className='text-text-secondary'>{t(`databaseLibrary.${field}`)}</span>
-        <span className='text-text-primary'>{details[field] || '—'}</span>
-      </div>
-    ))}
-    {details?.properties.filter((item) => item.name).map((item) => (
-      <div key={item.id} className='flex min-w-24 flex-col gap-1'>
-        <span className='text-text-secondary'>{item.name}</span>
-        <span className='text-text-primary'>{item.value || '—'}</span>
+    {result.properties.map(property => (
+      <div key={property.id} className='flex min-w-24 flex-col gap-1'>
+        <span className='text-text-secondary'>{property.name}</span>
+        <span className='text-text-primary'>{displayValue(property.value, property.fieldType, locale,
+          t('databaseLibrary.yes'), t('databaseLibrary.no'))}</span>
       </div>
     ))}
   </div>;

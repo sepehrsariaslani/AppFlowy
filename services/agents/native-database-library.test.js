@@ -28,6 +28,8 @@ function fixture() {
         seen.add(args[2]); if (args[3] && !rowBindings.has(args[2])) rowBindings.set(args[2],args[3]);
       } else if (sql.includes('SELECT database_id,row_id') && sql.includes('ANY'))
         return {rows:[...rowBindings].filter(([,row_id])=>args[2].includes(row_id)).map(([database_id,row_id])=>({database_id,row_id}))};
+      else if (sql.includes('SELECT row_id FROM hambaft_agents.native_database_library_entries'))
+        return {rows:rowBindings.has(args[2]) ? [{row_id:rowBindings.get(args[2])}] : []};
       else if (sql.includes('SELECT database_id,row_id FROM'))
         return {rows:[...seen].map(database_id=>({database_id,row_id:rowBindings.get(database_id) ?? null}))};
       else if (sql.includes('UPDATE hambaft_agents.native_database_library_entries SET row_id')) {
@@ -185,6 +187,31 @@ test('creates native metadata columns and copies only verified source details',a
   assert.equal(value('توضیحات'),'توضیح');
   assert.equal(value('آخرین ویرایش'),'2026-12-20T12:00:00.000Z');
   assert.deepEqual(f.fields.map(field=>field.name),['نام','مالک','وضعیت','توضیحات','آخرین ویرایش','پیوند','شناسهٔ دیتابیس']);
+});
+
+test('reads the live Library row schema and values, including columns added after indexing',async()=>{
+  const f=fixture();
+  f.setDetails({version:1,owner:'مریم',status:'فعال',description:'توضیح'});
+  await f.library.open(f.p,{create:true});
+  const rowId=f.rowBindings.get(f.source);
+  const extra={id:randomUUID(),name:'اولویت',field_type:'Number'};
+  f.fields.push(extra);
+  f.records.get(rowId)[extra.id]=3;
+
+  const result=await f.library.details(f.p,{databaseId:f.source});
+
+  assert.deepEqual(result.properties.map(({name})=>name),['مالک','وضعیت','توضیحات','آخرین ویرایش','اولویت']);
+  assert.equal(result.properties.find(property=>property.name==='اولویت').value,3);
+  assert.equal(result.properties.find(property=>property.name==='مالک').value,'مریم');
+  assert.equal(result.properties.some(property=>['نام','پیوند','شناسهٔ دیتابیس'].includes(property.name)),false);
+});
+
+test('does not expose Library properties without the verified row binding',async()=>{
+  const f=fixture();
+  await f.library.open(f.p,{create:true});
+  f.rowBindings.delete(f.source);
+
+  assert.deepEqual(await f.library.details(f.p,{databaseId:f.source}),{properties:[]});
 });
 
 test('upgrades an existing grid without overwriting user columns or edits',async()=>{

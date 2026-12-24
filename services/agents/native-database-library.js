@@ -402,6 +402,37 @@ export function makeNativeDatabaseLibrary({pool,auth,origin,dependencies={}}) {
     });
   }
 
+  // Read the current Library schema and the bound row for one database. The
+  // private Library grid remains the source of truth for these properties.
+  async function details(p,{databaseId}={}) {
+    if (!uuid(databaseId)) fail('invalid_data',400);
+    return locked(p,async(client,b)=>{
+      if (!b || b.state.stage!=='ready' || !b.fields) return {properties:[]};
+      if (databaseId===b.database_id) return {properties:[]};
+      const token=await auth.workspace(p), email=await auth.session(p);
+      await privateDatabase(p,b,token,email);
+      await access(auth.cloud,token,base(p),databaseId,false);
+      const databases=await list(auth.cloud,token,base(p));
+      const entry=libraryCatalogEntries(databases,b.database_id,p.workspace,origin).find(item=>item.id===databaseId);
+      if (!entry) return {properties:[]};
+      const fields=await auth.cloud(base(p)+'/database/'+b.database_id+'/fields',token);
+      if (!Array.isArray(fields)) fail('database_library_schema');
+      const names=cellKeys(fields);
+      if (['name','link','marker'].some(key=>!names.has(b.fields[key]))) fail('database_library_schema');
+      const bindingRow=(await client.query(`SELECT row_id FROM hambaft_agents.native_database_library_entries
+        WHERE workspace_id=$1 AND owner_id=$2 AND database_id=$3`,[p.workspace,p.user,databaseId])).rows[0];
+      if (!uuid(bindingRow?.row_id)) return {properties:[]};
+      const row=await execute('get_database_row',{database_id:b.database_id,row_id:bindingRow.row_id},ctx(p,token));
+      if (!row || typeof row.cells!=='object' || Array.isArray(row.cells) ||
+          row.cells[names.get(b.fields.marker)]!==databaseId ||
+          row.cells[names.get(b.fields.link)]!==entry.url) return {properties:[]};
+      return {properties:fields.filter(field=>field.id!==b.fields.name && field.id!==b.fields.link &&
+        field.id!==b.fields.marker && typeof field.name==='string' && field.name.trim()).map(field=>({
+          id:field.id,name:field.name,fieldType:field.field_type ?? 'text',value:row.cells[names.get(field.id)] ?? null,
+        }))};
+    });
+  }
+
   async function trashRows(p,{rowIds}={}) {
     if (!Array.isArray(rowIds) || rowIds.length<1 || rowIds.length>50 || rowIds.some(id=>!uuid(id)) ||
         new Set(rowIds).size!==rowIds.length) fail('invalid_data',400);
@@ -458,5 +489,5 @@ export function makeNativeDatabaseLibrary({pool,auth,origin,dependencies={}}) {
       return {trashedRowIds,failedRowIds};
     });
   }
-  return {open,trashRows};
+  return {open,details,trashRows};
 }

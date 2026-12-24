@@ -98,7 +98,7 @@ export const DatabaseContent = ({
         }}
       >
         {context.variant === UIVariant.App && typeof databaseId === 'string' && (
-          <EmbeddedDatabaseDetails databaseId={databaseId} viewId={baseViewId} />
+          <EmbeddedDatabaseDetails databaseId={databaseId} />
         )}
         <Database
           {...context}

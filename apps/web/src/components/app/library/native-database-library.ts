@@ -20,6 +20,21 @@ export async function openNativeLibrary(workspace: string, create: boolean, loca
   }
 }
 
+export type NativeLibraryProperty = { id: string; name: string; fieldType: string; value: unknown };
+
+export async function getNativeLibraryDatabaseDetails(workspace: string, databaseId: string, signal?: AbortSignal) {
+  const user = getTokenParsed()?.user.id;
+
+  if (!user) throw new Error('Session unavailable');
+  const result = await agentApi<{ properties: NativeLibraryProperty[] }>(
+    workspace, 'database-library/native/details', 'POST', { databaseId }, signal
+  );
+
+  if (getTokenParsed()?.user.id !== user) throw new Error('Session changed');
+  if (!Array.isArray(result?.properties)) throw new Error('Library details unavailable');
+  return result.properties;
+}
+
 export function libraryRoute(workspace: string, viewId: string) {
   return `/app/${workspace}/${viewId}?library=1&nativeLibrary=1`;
 }

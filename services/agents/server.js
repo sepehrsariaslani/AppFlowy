@@ -256,6 +256,9 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
       if (resource==='database-library' && id==='native' && !action && req.method==='POST') {
         return json(res,200,await nativeDatabases.open(p,await body(req,4096)));
       }
+      if (resource==='database-library' && id==='native' && action==='details' && req.method==='POST') {
+        return json(res,200,await nativeDatabases.details(p,await body(req,4096)));
+      }
       if (resource==='database-library' && id==='native' && action==='delete' && req.method==='POST') {
         return json(res,200,await nativeDatabases.trashRows(p,await body(req,8192)));
       }

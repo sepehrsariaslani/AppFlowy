@@ -565,7 +565,7 @@ function DatabaseView(props: DatabaseViewProps) {
             uploadFile={uploadFile}
           />
           {workspaceId && typeof database?.get(YjsDatabaseKey.id) === 'string' && databasePageId && (
-            <div className='mx-24 mb-3 max-md:mx-4'><EmbeddedDatabaseDetails databaseId={database.get(YjsDatabaseKey.id) as string} viewId={databasePageId} /></div>
+            <div className='mx-24 mb-3 max-md:mx-4'><EmbeddedDatabaseDetails databaseId={database.get(YjsDatabaseKey.id) as string} /></div>
           )}
           {isLegacyDatabase && !props.readOnly && props.canWrite !== false ? (
             <div
