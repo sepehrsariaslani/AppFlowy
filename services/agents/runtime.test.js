@@ -52,9 +52,48 @@ test('rejected model-list credentials ask the user to reconnect',async()=>{
   await assert.rejects(api.models(principal),{code:'provider_reconnect',status:401});
 });
 
-test('model-list rate limits use the usage-limit message',async()=>{
+test('model-list rate limits are distinguished from provider quota exhaustion',async()=>{
   const api=runtime(async()=>new Response('',{status:429}));
-  await assert.rejects(api.models(principal),{code:'budget_exhausted',status:429});
+  await assert.rejects(api.models(principal),{code:'provider_rate_limited',status:429});
+});
+
+test('provider quota errors identify the connected model account',async()=>{
+  const api=runtime(async()=>Response.json({error:{code:'insufficient_quota'}},{status:429}));
+  await assert.rejects(api.models(principal),{code:'provider_quota_exhausted',status:429});
+});
+
+test('model context errors explain the provider context limit',async()=>{
+  const api=makeRuntime({
+    pool:{async query(){return {rowCount:1,rows:[]};}},
+    store:{async activeChatgpt(){return 'connection-id';}},
+    oauth:{async credentials(){return {token:'private-access-token'};}},
+    auth:{async workspace(){}},
+    fetchImpl:async url=>url.endsWith('/models') ? Response.json({data:[{id:'gpt-4.1'}]})
+      : Response.json({error:{code:'context_length_exceeded'}},{status:400}),
+  });
+  await assert.rejects(api.generateContent(principal,{model:'gpt-4.1',prompt:'hello',signal:new AbortController().signal}),
+    {code:'context_too_large',status:413});
+});
+
+test('agent usage is recorded without daily or monthly request caps',async()=>{
+  const statements=[];
+  let recorded=0;
+  const api=makeRuntime({
+    pool:{async query(sql,args){statements.push(sql); if(sql.includes('INSERT INTO hambaft_agents.usage_days')) recorded++;
+      return {rowCount:1,rows:[]};}},
+    store:{async activeChatgpt(){return 'connection-id';},async list(){return [{data:{dailyRequests:1,monthlyRequests:1}}];}},
+    oauth:{async credentials(){return {token:'private-access-token'};}},
+    auth:{async workspace(){return 'authorized-workspace';}},
+    fetchImpl:async url=>{
+      if(url.endsWith('/models')) return Response.json({data:[{id:'gpt-4.1'}]});
+      return Response.json({status:'completed',output_text:'ok',usage:{total_tokens:3,input_tokens:2,output_tokens:1}});
+    },
+  });
+  for(let i=0;i<2;i++) await api.generateContent(principal,{model:'gpt-4.1',prompt:'hello',
+    signal:new AbortController().signal});
+  assert.equal(recorded,2);
+  assert.equal(statements.some(sql=>sql.includes('sum(requests)')),false);
+  assert.equal(statements.some(sql=>sql.includes('WHERE hambaft_agents.usage_days.requests<')),false);
 });
 
 test('worker draft generation uses the active AI account and sends its model and instructions',async()=>{

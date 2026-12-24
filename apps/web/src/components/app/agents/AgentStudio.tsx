@@ -43,7 +43,7 @@ import { useAgentNav, type Area } from './navigation';
 import { appendRunEvents } from './utils/run-events';
 
 type Model = { id: string; name: string; hidden?: boolean; supportedEfforts?: string[]; defaultEffort?: string };
-type AgentSettings = { name: string; dailyRequests?: number; monthlyRequests?: number; defaultModel?: string; workspaceContext?: string };
+type AgentSettings = { name: string; defaultModel?: string; workspaceContext?: string };
 const blank: AgentData = { name: '', description: '', instructions: '', model: '', skills: [], connections: [], tools: [], sources: [], workspaceAccess: true, allTools: true, approvalMode: 'ask', autoSkills: false, memory: '', memoryEnabled: false };
 const fieldClass = 'min-h-10 w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-theme-thick';
 
@@ -309,7 +309,6 @@ function AgentDashboard({ workspace, revision }: { workspace: string; revision: 
   const status = useLoad<Status>(workspace, 'status', revision);
   const skills = useLoad<Named[]>(workspace, 'objects/skill', revision);
   const usage = useLoad<UsageRow[]>(workspace, 'usage', revision);
-  const settings = useLoad<Item<{ dailyRequests?: number; monthlyRequests?: number }>[]>(workspace, 'objects/settings', revision);
   const [runError, setRunError] = useState(false);
   const [startingAgentId, setStartingAgentId] = useState<string>();
   const connected = Boolean(status.value?.activeChatgptId);
@@ -325,10 +324,7 @@ function AgentDashboard({ workspace, revision }: { workspace: string; revision: 
   const month = today.slice(0, 7);
   const todayUsage = usage.value?.find(row => String(row.day).slice(0, 10) === today);
   const monthUsage = usage.value?.filter(row => String(row.day).slice(0, 7) === month) ?? [];
-  const monthlyRequests = monthUsage.reduce((total, row) => total + Number(row.requests || 0), 0);
   const monthlyTokens = monthUsage.reduce((total, row) => total + Number(row.tokens || 0), 0);
-  const dailyLimit = settings.value?.[0]?.data.dailyRequests ?? 100;
-  const monthlyLimit = settings.value?.[0]?.data.monthlyRequests ?? 1000;
   const normalize = (value: string) => value.toLocaleLowerCase(i18n.language).trim();
   const filteredAgents = (agents.value ?? []).filter(agent => normalize(agent.data.name + ' ' + agent.data.description).includes(normalize(query)));
   const recentRuns = (runs.value ?? []).filter(run => Boolean(run.agent_id)).slice(0, 5);
@@ -366,8 +362,8 @@ function AgentDashboard({ workspace, revision }: { workspace: string; revision: 
     <div className='grid grid-cols-2 gap-3 lg:grid-cols-4'>
       <DashboardMetric label={t('agentStudio.dashboard.agents')} value={agents.value?.length ?? '—'} />
       <DashboardMetric label={t('agentStudio.dashboard.connections')} value={status.value?.connections?.length ?? '—'} />
-      <DashboardMetric label={t('agentStudio.dashboard.requestsToday')} value={usage.value ? `${todayUsage?.requests ?? 0} / ${dailyLimit}` : `— / ${dailyLimit}`} />
-      <DashboardMetric label={t('agentStudio.dashboard.tokensThisMonth')} value={usage.value ? `${monthlyTokens.toLocaleString(i18n.language)} · ${monthlyRequests}/${monthlyLimit}` : `— · —/${monthlyLimit}`} />
+      <DashboardMetric label={t('agentStudio.dashboard.requestsToday')} value={usage.value ? (todayUsage?.requests ?? 0).toLocaleString(i18n.language) : '—'} />
+      <DashboardMetric label={t('agentStudio.dashboard.tokensThisMonth')} value={usage.value ? monthlyTokens.toLocaleString(i18n.language) : '—'} />
     </div>
 
     {status.value && !connected && <div className='flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-primary bg-background-primary p-4'>
@@ -381,7 +377,7 @@ function AgentDashboard({ workspace, revision }: { workspace: string; revision: 
         placeholder={t('agentStudio.dashboard.search')} value={query} onChange={event => setQuery(event.target.value)} />
     </div>
 
-    {(agents.error || runs.error || status.error || skills.error || usage.error || settings.error || models.error || runError) && <ErrorMessage />}
+    {(agents.error || runs.error || status.error || skills.error || usage.error || models.error || runError) && <ErrorMessage />}
     {agents.value === undefined && !agents.error && <p role='status' className='flex items-center gap-2 text-sm text-text-secondary'>
       <Loader2 className='animate-spin motion-reduce:animate-none' size={16} aria-hidden='true' />{t('agentStudio.dashboard.loading')}
     </p>}
@@ -1768,6 +1764,7 @@ function RunView({ workspace, run, onChange, onAnswer, onFeedback, onShare, onFo
   const rawAnswer = events.filter(e => e.type === 'delta').map(e => e.text).join('') || events.find(e => e.type === 'completed')?.text || '';
   const answer = builderMode ? builderMessage(rawAnswer) : rawAnswer;
   const tokensUsed = events.reduce((total, event) => total + (event.type === 'usage' ? Number(event.tokens) || 0 : 0), 0);
+  const contextUsage = events.slice().reverse().find(event => event.type === 'usage' && Number.isSafeInteger(event.inputTokens));
   const toolEvents=events.flatMap((event,index) => event.type==='tool' ? [{
     event,
     result:events.slice(index+1).find(next=>next.type==='tool_result' && next.name===event.name),
@@ -1777,7 +1774,16 @@ function RunView({ workspace, run, onChange, onAnswer, onFeedback, onShare, onFo
   return <article className='flex flex-col gap-4'>
     {!run.prompt && events.filter(e => e.type === 'user').map((event,index) => <p key={index} dir='auto' className='max-w-[85%] self-end rounded-[22px] bg-fill-theme-thick px-4 py-2.5 leading-6 text-text-on-fill whitespace-pre-wrap sm:max-w-[70%]'>{event.text}</p>)}
     {toolEvents.map(({event,result},index) => <ToolActivity key={index} workspace={workspace} event={event} result={result} compact={builderMode} completed={Boolean(result) || run.status==='completed'} />)}
-    {!builderMode && tokensUsed > 0 && <p className='text-xs text-text-tertiary'>{t('agentStudio.tokens')}: {tokensUsed.toLocaleString(i18n.language)}</p>}
+    {!builderMode && tokensUsed > 0 && <details className='text-xs text-text-tertiary'>
+      <summary className='min-h-8 cursor-pointer'>{t('agentStudio.usageDetails')}: {tokensUsed.toLocaleString(i18n.language)} {t('agentStudio.tokens')}</summary>
+      <p className='mb-2 max-w-xl'>{t('agentStudio.contextUsageHelp')}</p>
+      <dl className='grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3'>
+        <div><dt>{t('agentStudio.contextInputTokens')}</dt><dd className='text-text-secondary'>{contextUsage ? Number(contextUsage.inputTokens).toLocaleString(i18n.language) : t('agentStudio.usageNotReported')}</dd></div>
+        <div><dt>{t('agentStudio.outputTokens')}</dt><dd className='text-text-secondary'>{contextUsage && Number.isSafeInteger(contextUsage.outputTokens) ? Number(contextUsage.outputTokens).toLocaleString(i18n.language) : t('agentStudio.usageNotReported')}</dd></div>
+        {contextUsage && Number.isSafeInteger(contextUsage.cachedInputTokens) && <div><dt>{t('agentStudio.cachedInputTokens')}</dt><dd className='text-text-secondary'>{Number(contextUsage.cachedInputTokens).toLocaleString(i18n.language)}</dd></div>}
+        {contextUsage && Number.isSafeInteger(contextUsage.reasoningTokens) && <div><dt>{t('agentStudio.reasoningTokens')}</dt><dd className='text-text-secondary'>{Number(contextUsage.reasoningTokens).toLocaleString(i18n.language)}</dd></div>}
+      </dl>
+    </details>}
     {answer && <div className='min-w-0 text-text-primary'><MessageMarkdown text={answer} /></div>}
     {!answer && ['queued','running'].includes(run.status) && !pendingApproval && <p role='status' className='flex items-center gap-2 text-sm text-text-secondary'>
       <Loader2 className='animate-spin' size={17} aria-hidden='true' />{t('agentStudio.thinking')}
@@ -1887,8 +1893,6 @@ function DefaultModelPreference({ workspace, revision, refresh }: { workspace: s
     try {
       await saveItem(workspace,'settings',{
         name:current?.data.name || t('agentStudio.preferences'),
-        dailyRequests:current?.data.dailyRequests ?? 100,
-        monthlyRequests:current?.data.monthlyRequests ?? 1000,
         defaultModel:selected,
         workspaceContext:current?.data.workspaceContext ?? '',
       },current);
@@ -1957,8 +1961,6 @@ function WorkspaceContextPreference({ workspace, revision, refresh }: { workspac
     try {
       await saveItem(workspace,'settings',{
         name:current?.data.name || t('agentStudio.preferences'),
-        dailyRequests:current?.data.dailyRequests ?? 100,
-        monthlyRequests:current?.data.monthlyRequests ?? 1000,
         defaultModel:current?.data.defaultModel ?? '',
         workspaceContext:context,
       },current);

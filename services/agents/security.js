@@ -74,8 +74,6 @@ export function validateObject(kind, data) {
   }
   if (kind === 'settings') return {
     name,
-    dailyRequests: Math.min(10000, Math.max(1, Number.isInteger(data.dailyRequests) ? data.dailyRequests : 100)),
-    monthlyRequests: Math.min(300000, Math.max(1, Number.isInteger(data.monthlyRequests) ? data.monthlyRequests : 1000)),
     defaultModel: textValue(data.defaultModel ?? '', 100),
     workspaceContext: textValue(data.workspaceContext ?? '', 8000),
   };

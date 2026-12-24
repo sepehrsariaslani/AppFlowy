@@ -37,12 +37,12 @@ test('automatic chat titles are clean, bounded, and keep the model language',()=
   assert.equal(Array.from(normalizeChatTitle('عنوان: '+'الف'.repeat(100))).length,72);
   assert.equal(normalizeChatTitle({}), '');
 });
-test('agent settings preserve bounded model and shared workspace context preferences',()=>{
+test('agent settings preserve model and shared context without request caps',()=>{
   const settings=validateObject('settings',{name:'Agent preferences',dailyRequests:12,monthlyRequests:340,defaultModel:'gpt-model',workspaceContext:'Team task workflow'});
   assert.equal(settings.defaultModel,'gpt-model');
   assert.equal(settings.workspaceContext,'Team task workflow');
-  assert.equal(settings.dailyRequests,12);
-  assert.equal(settings.monthlyRequests,340);
+  assert.equal(Object.hasOwn(settings,'dailyRequests'),false);
+  assert.equal(Object.hasOwn(settings,'monthlyRequests'),false);
   assert.equal(validateObject('settings',{name:'Agent preferences'}).defaultModel,'');
   assert.equal(validateObject('settings',{name:'Agent preferences'}).workspaceContext,'');
   assert.throws(()=>validateObject('settings',{name:'Agent preferences',defaultModel:'m'.repeat(101)}),Problem);

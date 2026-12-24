@@ -17,7 +17,7 @@ export type Status = { chatgptAvailable: boolean; chatgptCodexAvailable: boolean
 export type AttachmentInfo = { name: string; mediaType: string };
 export type ChatAttachment = AttachmentInfo & { text?: string; data?: string };
 export type Run = { id: string; chat_id: string; agent_id?: string | null; status: string; prompt?: string; created_at?: string; updated_at?: string; attachments?: AttachmentInfo[]; feedback?: 'positive' | 'negative' | null; pinned?: boolean; reactions?: {user?:string[];assistant?:string[]}; retryable?: boolean; builder_page_id?: string | null; builder_target_key?: string | null; builder_kind?: string | null };
-export type RunEvent = { type: string; text?: string; name?: string; title?: string; args?: Record<string, unknown>; result?: string; tokens?: number; truncated?: boolean; digest?: string; description?: string; code?: string; approved?: boolean; approvalMode?: 'ask' | 'run' | 'always' };
+export type RunEvent = { type: string; text?: string; name?: string; title?: string; args?: Record<string, unknown>; result?: string; tokens?: number; inputTokens?: number; outputTokens?: number; cachedInputTokens?: number; reasoningTokens?: number; truncated?: boolean; digest?: string; description?: string; code?: string; approved?: boolean; approvalMode?: 'ask' | 'run' | 'always' };
 export class AgentError extends Error {
   constructor(public code: string, public retryAfterSeconds?: number, public diagnostic?: string) { super(code); }
 }

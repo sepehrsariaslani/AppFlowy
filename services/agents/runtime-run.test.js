@@ -11,7 +11,8 @@ const title='سفر سه‌روزه به شیراز';
 function streamedAnswer() {
   const events=[
     {type:'response.output_text.delta',delta:answer},
-    {type:'response.completed',response:{status:'completed',output:[],usage:{total_tokens:12}}},
+    {type:'response.completed',response:{status:'completed',output:[],usage:{total_tokens:12,input_tokens:8,output_tokens:4,
+      input_tokens_details:{cached_tokens:2},output_tokens_details:{reasoning_tokens:1}}}},
   ];
   return new Response(events.map(event=>'data: '+JSON.stringify(event)+'\n\n').join(''));
 }
@@ -72,11 +73,40 @@ test('completes the answer and saves a model-generated title for a new chat',asy
   assert.match(requests[0].instructions,/تیم ما وظایف محصول/);
   assert.equal(requests[1].input[0].content[0].text,prompt);
   assert.deepEqual(savedTitles,[{title,candidates:[prompt]}]);
-  assert.deepEqual(events.filter(event=>event.type==='usage').map(event=>event.tokens),[12,7]);
+  assert.deepEqual(events.filter(event=>event.type==='usage'),[
+    {type:'usage',tokens:12,inputTokens:8,outputTokens:4,cachedInputTokens:2,reasoningTokens:1},
+    {type:'usage',tokens:7},
+  ]);
   assert.deepEqual(events.filter(event=>['title','completed','transition'].includes(event.type)).map(event=>event.type),[
     'title','transition','completed',
   ]);
   assert.ok(pool.sql.some(statement=>statement.includes('tokens=tokens+$3')));
+});
+
+test('agent runs continue past legacy daily and monthly request caps',async()=>{
+  const pool=makePool(),events=[];
+  let requests=0;
+  const store={
+    async activeChatgpt(){return 'connection-id';},
+    async list(_principal,kind){return kind==='settings' ? [{data:{dailyRequests:1,monthlyRequests:1}}] : [];},
+    async active(){return true;},
+    async event(_id,event){events.push(event);},
+    async transition(){return true;},
+  };
+  const runtime=makeRuntime({
+    pool,store,auth:{async workspace(){}},oauth:{async credentials(){return {token:'access-token'};}},
+    codex:{async isActive(){return false;}},integrations:{},
+    fetchImpl:async()=>{requests++;return streamedAnswer();},
+  });
+
+  for (const id of ['run-one','run-two']) await runtime.run({id,chat_id:'chat-id',agent_id:null,created_at:'2026-12-17T10:00:00Z',data:{
+    principal,prompt,model:'selected-model',history:[],steps:0,
+  }});
+
+  assert.equal(requests,2);
+  assert.equal(pool.sql.filter(statement=>statement.startsWith('INSERT INTO hambaft_agents.usage_days')).length,2);
+  assert.equal(pool.sql.some(statement=>statement.includes('sum(requests)')),false);
+  assert.equal(pool.sql.some(statement=>statement.includes('usage_days.requests<')),false);
 });
 
 test('OAuth Responses requests expose workspace tools as callable functions and execute read calls',async()=>{

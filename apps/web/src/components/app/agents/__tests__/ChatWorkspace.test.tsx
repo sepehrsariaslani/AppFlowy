@@ -144,7 +144,7 @@ it('loads persisted runs through the isolated agent studio bridge', async () => 
   }, window.location.origin));
 });
 
-it('removes the usage tab and saves a personal default model without resetting workspace limits', async () => {
+it('removes the usage tab and saves a personal default model without request caps', async () => {
   mockArea = 'connections';
   const settings = { id:'settings-1', version:4, data:{ name:'Agent preferences', dailyRequests:25, monthlyRequests:500, defaultModel:'model-1' } };
 
@@ -170,7 +170,7 @@ it('removes the usage tab and saves a personal default model without resetting w
     .getByRole('button',{name:'agentStudio.save'}));
 
   await waitFor(() => expect(mockSave).toHaveBeenCalledWith('workspace','settings',{
-    name:'Agent preferences', dailyRequests:25, monthlyRequests:500, defaultModel:'model-2', workspaceContext:'',
+    name:'Agent preferences', defaultModel:'model-2', workspaceContext:'',
   },settings));
 });
 
@@ -192,7 +192,7 @@ it('saves one shared workspace description for every model, chat, and agent', as
   fireEvent.click(screen.getByRole('button',{name:'agentStudio.save'}));
 
   await waitFor(()=>expect(mockSave).toHaveBeenCalledWith('workspace','settings',{
-    name:'Agent preferences',dailyRequests:30,monthlyRequests:600,defaultModel:'model-1',
+    name:'Agent preferences',defaultModel:'model-1',
     workspaceContext:'تسک‌های تیم طراحی در جدول کارها هستند.',
   },settings));
 });
@@ -211,9 +211,35 @@ it('creates the first shared workspace context before any preference record exis
   fireEvent.click(screen.getByRole('button',{name:'agentStudio.save'}));
 
   await waitFor(()=>expect(mockSave).toHaveBeenCalledWith('workspace','settings',{
-    name:'agentStudio.preferences',dailyRequests:100,monthlyRequests:1000,defaultModel:'',
+    name:'agentStudio.preferences',defaultModel:'',
     workspaceContext:'این workspace برای مدیریت تسک‌های روزانه است.',
   },undefined));
+});
+
+it('shows reported input context and token details for a completed response', async () => {
+  mockItem='chat-1';
+  const run={id:'run-1',chat_id:'chat-1',status:'completed',prompt:'سلام',created_at:'2026-12-24T10:00:00Z'};
+
+  mockApi.mockImplementation((_workspace: string,path: string) => {
+    if (path==='objects/chat/chat-1') return Promise.resolve({id:'chat-1',data:{name:'Chat',agentId:null}});
+    if (path==='runs?chatId=chat-1') return Promise.resolve([run]);
+    if (path==='status') return Promise.resolve(status);
+    return Promise.resolve([]);
+  });
+  mockStream.mockImplementation((_workspace: string,_id: string,_signal: AbortSignal,receive: (event: unknown)=>void) => {
+    receive({type:'usage',tokens:27,inputTokens:19,outputTokens:8,cachedInputTokens:4,reasoningTokens:2});
+    receive({type:'completed',text:'پاسخ'});
+    return Promise.resolve();
+  });
+
+  render(<AgentStudio />);
+
+  expect(await screen.findByText('agentStudio.contextInputTokens')).toBeTruthy();
+  expect(screen.getByText('agentStudio.outputTokens')).toBeTruthy();
+  expect(screen.getByText('agentStudio.cachedInputTokens')).toBeTruthy();
+  expect(screen.getByText('agentStudio.reasoningTokens')).toBeTruthy();
+  expect(screen.getByText('agentStudio.contextInputTokens').parentElement?.textContent).toContain((19).toLocaleString('fa'));
+  expect(screen.getByText('agentStudio.outputTokens').parentElement?.textContent).toContain((8).toLocaleString('fa'));
 });
 
 it('uses the saved personal default model for a new chat', async () => {
