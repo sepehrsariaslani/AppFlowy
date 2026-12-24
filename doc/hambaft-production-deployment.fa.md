@@ -1,3 +1,9 @@
+## انتشار اصلاح چیدمان مشخصات دیتابیس — ۲۰۲۶-۱۲-۲۴
+
+کامیت `636331c338399ce3d6e8283b4d6fff5d595b3fc0` از سورس تمیز ساخته و در https://app.hambaft.ir منتشر شد. وب در `/srv/hambaft/web-main-636331c33-compact` و فهرست دارایی‌ها در `/root/.local/state/hambaft/web-inventories/636331c33-compact.json` فعال است. صفحهٔ عمومی پاسخ ۲۰۰ داد؛ فایل `static/js/useOpenDatabaseAsPage-CE57W4_w.js` با هش `786b55cb64da988aedbe0410ff87491a2ca64740ca7c61c9895cf95091b7ee68` با خروجی محلی یکسان است. پیش‌نمایش Vite پورت ۸۰۰۳ هم پاسخ ۲۰۰ داد.
+
+فقط کانتینر `appflowy_web` بازسازی شد. Agent، MCP، Cloud و داده‌ها تغییر نکردند و مهاجرتی اجرا نشد. مسیر قبلی `/srv/hambaft/web-main-0c4f8cd02` حفظ شده است. پشتیبان تنظیم مرحله در `/root/.local/state/hambaft/row-layout-release-636331c33-TuD8bX3m/hambaft.stage.yml` است. برای بازگشت، زیر قفل انتشار مسیر قبلی را در تنظیم مرحله برگردانید و فقط سرویس وب را بازسازی کنید.
+
 ## انتشار منوی صفحه و چیدمان تب‌های ردیف — ۲۰۲۶-۱۲-۲۴
 
 کامیت `2388ecb3f` از سورس تمیز ساخته و روی https://app.hambaft.ir منتشر شد. وب در `/srv/hambaft/web-main-2388ecb3f-compact` فعال است و manifest دارایی‌ها `/root/.local/state/hambaft/web-inventories/2388ecb3f-compact.json` است. فقط کانتینر `appflowy_web` بازسازی شد؛ Agent، MCP، Cloud و داده‌های پایگاه تغییر نکردند و مهاجرتی اجرا نشد.
