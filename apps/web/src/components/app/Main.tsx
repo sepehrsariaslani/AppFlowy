@@ -17,8 +17,7 @@ function Main() {
 
   if (search.get('library') === '1' && search.get('nativeLibrary') === '1' && viewId) {
     return <main className='flex min-w-0 flex-1 flex-col'>
-      <div className='px-6 pt-4'><LibraryTableActions native /></div>
-      <Outlet />
+      <LibraryTableActions native viewId={viewId}><Outlet /></LibraryTableActions>
     </main>;
   }
 

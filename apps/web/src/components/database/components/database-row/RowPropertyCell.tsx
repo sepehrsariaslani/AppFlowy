@@ -17,11 +17,13 @@ function RowPropertyCell({
   rowId,
   onCellUpdated,
   templateStyle = false,
+  horizontal = false,
 }: {
   fieldId: string;
   rowId: string;
   onCellUpdated?: (cell: CellType) => void;
   templateStyle?: boolean;
+  horizontal?: boolean;
 }) {
   const cell = useCellSelector({
     fieldId,
@@ -94,7 +96,8 @@ function RowPropertyCell({
         'relative flex h-fit min-h-[36px] flex-1 flex-wrap items-center overflow-x-hidden rounded-300 px-2 py-2 pr-1 text-sm',
         !isReadOnlyCell && !isChecklist && 'cursor-pointer hover:bg-fill-content-hover',
         hasKeyboardAIActions && 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px]',
-        templateStyle && 'min-h-[30px] py-1.5'
+        templateStyle && 'min-h-[30px] py-1.5',
+        horizontal && 'w-full min-w-0 flex-none px-1 py-1'
       )}
     >
       <CellComponent

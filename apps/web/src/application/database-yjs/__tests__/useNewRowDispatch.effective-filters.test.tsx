@@ -9,6 +9,8 @@ import {
   DatabaseViewOverlayContext,
 } from '@/application/database-yjs/context';
 import { DashboardExtraFilter } from '@/application/database-yjs/dashboard.type';
+import { NativeDatabaseLibraryContext } from '@/components/app/library/NativeDatabaseLibraryContext';
+import type { NativeDatabaseLibraryActions } from '@/components/app/library/NativeDatabaseLibraryContext';
 import { createCloudRow } from '@/application/database-yjs/creation/create-row';
 import { FieldType, FilterType } from '@/application/database-yjs/database.type';
 import { useNewRowDispatch } from '@/application/database-yjs/dispatch/row';
@@ -105,7 +107,8 @@ const STAGE_IS_DOING: DashboardExtraFilter = {
   content: 'o-doing',
 };
 
-function render(doc: YDoc, overlayView: YDatabaseView | undefined, extra: DashboardExtraFilter[] | undefined) {
+function render(doc: YDoc, overlayView: YDatabaseView | undefined, extra: DashboardExtraFilter[] | undefined,
+  nativeLibrary?: NativeDatabaseLibraryActions) {
   const rowDocs: Record<string, YDoc> = {};
   const navigateToRow = jest.fn();
   const context: DatabaseContextState = {
@@ -125,11 +128,13 @@ function render(doc: YDoc, overlayView: YDatabaseView | undefined, extra: Dashbo
     },
   };
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <DatabaseContext.Provider value={context}>
+    <NativeDatabaseLibraryContext.Provider value={nativeLibrary ?? null}>
+      <DatabaseContext.Provider value={context}>
       <DatabaseViewOverlayContext.Provider value={overlayView}>
         <DatabaseExtraFiltersContext.Provider value={extra}>{children}</DatabaseExtraFiltersContext.Provider>
       </DatabaseViewOverlayContext.Provider>
-    </DatabaseContext.Provider>
+      </DatabaseContext.Provider>
+    </NativeDatabaseLibraryContext.Provider>
   );
   const { result } = renderHook(() => useNewRowDispatch(), { wrapper });
 
@@ -187,5 +192,28 @@ describe('useNewRowDispatch prefills from the effective filters (WP07 P0-5)', ()
 
     expect(cellData(rowDoc, 'stage')).toBeUndefined();
     expect(navigateToRow).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('useNewRowDispatch in the native database library', () => {
+  it('opens the real database creation flow instead of creating an index row', async () => {
+    const { doc } = createDatabase();
+    const openDatabaseDialog = jest.fn();
+    const library: NativeDatabaseLibraryActions = {
+      viewId: 'v1',
+      createDatabase: openDatabaseDialog,
+      trashDatabases: async (rowIds) => rowIds,
+    };
+    const { result, rowDocs } = render(doc, undefined, undefined, library);
+    let rowId: string | null = 'unexpected';
+
+    await act(async () => {
+      rowId = await result.current({});
+    });
+
+    expect(rowId).toBeNull();
+    expect(openDatabaseDialog).toHaveBeenCalledTimes(1);
+    expect(rowDocs).toEqual({});
   });
 });

@@ -5,8 +5,9 @@ import { libraryCatalogEntries, makeNativeDatabaseLibrary } from './native-datab
 
 function fixture() {
   const p={workspace:randomUUID(),user:randomUUID()}, space=randomUUID(), database=randomUUID(), view=randomUUID();
-  const source=randomUUID(), sourceView=randomUUID(), records=new Map(), seen=new Set(), calls=[];
+  const source=randomUUID(), sourceView=randomUUID(), records=new Map(), seen=new Set(), rowBindings=new Map(), calls=[];
   let binding, createdSpace, createdDatabase, privateSpace=true, shared=false, interrupted=false, embeddedView, sourceDetails, fieldInterrupted=false;
+  const trashed=[];
   const denied=new Set();
   const fields=[
     {id:'name',name:'نام',field_type:'RichText',is_primary:true},
@@ -24,7 +25,13 @@ function fixture() {
       } else if (sql.includes('UPDATE hambaft_agents.native_database_libraries')) {
         Object.assign(binding,{database_id:args[2],view_id:args[3],fields:structuredClone(args[4]),state:structuredClone(args[5])});
       } else if (sql.includes('INSERT INTO hambaft_agents.native_database_library_entries')) {
-        seen.add(args[2]);
+        seen.add(args[2]); if (args[3] && !rowBindings.has(args[2])) rowBindings.set(args[2],args[3]);
+      } else if (sql.includes('SELECT database_id,row_id') && sql.includes('ANY'))
+        return {rows:[...rowBindings].filter(([,row_id])=>args[2].includes(row_id)).map(([database_id,row_id])=>({database_id,row_id}))};
+      else if (sql.includes('SELECT database_id,row_id FROM'))
+        return {rows:[...seen].map(database_id=>({database_id,row_id:rowBindings.get(database_id) ?? null}))};
+      else if (sql.includes('UPDATE hambaft_agents.native_database_library_entries SET row_id')) {
+        if (!rowBindings.has(args[2])) rowBindings.set(args[2],args[3]);
       } else if (sql.includes('SELECT database_id FROM')) return {rows:[...seen].map(database_id=>({database_id}))};
       else throw new Error('unexpected SQL '+sql);
       return {rows:[]};
@@ -52,6 +59,8 @@ function fixture() {
         return {view_id:embeddedView,name:'نمای جاسازی‌شده',extra:{database_id:source,embedded:true}};
       if (url.pathname.endsWith('/view/'+sourceView))
         return {view_id:sourceView,name:'نمای جدول',parent_view_id:source,extra:{database_id:source}};
+      if (url.pathname.endsWith('/collab/'+source+'/permission')) return {governing_view_id:sourceView};
+      if (url.pathname.endsWith('/page-view/'+sourceView+'/move-to-trash') && options.method==='POST') { trashed.push(sourceView); return {}; }
       if (url.pathname.endsWith('/view/'+source))
         return {view_id:source,name:'صفحات سایت',last_edited_time:'2026-12-20T12:00:00Z',
           extra:{database_id:source,is_database_container:true,...(sourceDetails ? {hambaft_library:sourceDetails} : {})}};
@@ -74,6 +83,7 @@ function fixture() {
         return {field_id:id};
       }
       if (name==='get_database_schema') return {revision:'a'.repeat(64)};
+      if (name==='move_database_row') { assert.equal(args.after_row_id,undefined); return {view_id:args.view_id,row_id:args.row_id}; }
       if (name==='reorder_database_fields') {
         assert.equal(args.expected_revision,'a'.repeat(64));
         assert.equal(args.field_ids.length,fields.length);
@@ -96,13 +106,14 @@ function fixture() {
       throw new Error('unexpected operation '+name);
     },
   };
-  return {p,records,seen,calls,sourceDb,library:makeNativeDatabaseLibrary({pool,auth,origin:'https://app.hambaft.ir',dependencies}),
+  return {p,records,seen,rowBindings,calls,sourceDb,library:makeNativeDatabaseLibrary({pool,auth,origin:'https://app.hambaft.ir',dependencies}),
     setPrivate:v=>{privateSpace=v;},setShared:v=>{shared=v;},interrupt:()=>{interrupted=true;},
     deny:id=>denied.add(id),embed:id=>{embeddedView=id;},
     setDetails:v=>{sourceDetails=v;},interruptField:()=>{fieldInterrupted=true;},
     legacy:()=>{delete binding.state.detailsVersion; delete binding.state.detailFields; delete binding.state.detailsBackfill;
       fields.splice(0,fields.length,...fields.filter(field=>['name','link','marker'].includes(field.id)));},
     addField:(name,type='RichText')=>fields.push({id:randomUUID(),name,field_type:type}),
+    trashed,
     fields,space,database,view,source,sourceView};
 }
 
@@ -122,6 +133,10 @@ test('explicit setup creates a private native grid and preserves edits and delet
   assert.equal(f.records.size,1);
   assert.ok(f.seen.has(f.source));
   const [id,cells]=[...f.records][0];
+  assert.equal(f.rowBindings.get(f.source),id);
+  f.rowBindings.delete(f.source);
+  await f.library.open(f.p);
+  assert.equal(f.rowBindings.get(f.source),id);
   cells.name='نام دلخواه';
   await f.library.open(f.p);
   assert.equal(f.records.get(id).name,'نام دلخواه');
@@ -206,4 +221,33 @@ test('recovers a created column after a lost response without duplicating it',as
   await assert.rejects(f.library.open(f.p,{create:true}),/field response lost/);
   await f.library.open(f.p,{create:true});
   assert.equal(f.fields.filter(field=>field.name==='مالک').length,1);
+});
+
+
+test('removing a native library row trashes its verified source database before removing the row',async()=>{
+  const f=fixture();
+  await f.library.open(f.p,{create:true});
+  const rowId=[...f.records.keys()][0];
+  assert.deepEqual(await f.library.trashRows(f.p,{rowIds:[rowId]}),{trashedRowIds:[rowId],failedRowIds:[]});
+  assert.deepEqual(f.trashed,[f.sourceView]);
+});
+
+test('native library deletion fails closed when the source database is not writable',async()=>{
+  const f=fixture();
+  await f.library.open(f.p,{create:true});
+  const rowId=[...f.records.keys()][0];
+  f.deny(f.source);
+  assert.deepEqual(await f.library.trashRows(f.p,{rowIds:[rowId]}),{trashedRowIds:[],failedRowIds:[rowId]});
+  assert.deepEqual(f.trashed,[]);
+});
+
+
+test('a copied library row cannot trash a source database unless it has the persisted row binding',async()=>{
+  const f=fixture();
+  await f.library.open(f.p,{create:true});
+  const [originalId,cells]=[...f.records][0], duplicateId=randomUUID();
+  f.records.set(duplicateId,structuredClone(cells));
+  assert.deepEqual(await f.library.trashRows(f.p,{rowIds:[duplicateId]}),{trashedRowIds:[],failedRowIds:[duplicateId]});
+  assert.deepEqual(f.trashed,[]);
+  assert.deepEqual(await f.library.trashRows(f.p,{rowIds:[originalId]}),{trashedRowIds:[originalId],failedRowIds:[]});
 });

@@ -3565,7 +3565,9 @@
       "textTooLong": "This text is too long to save",
       "textSaveFailed": "Your changes couldn't be saved. Please try again.",
       "richTextRequiresNewerVersion": "This text was formatted in a newer version of Hambaft. Update Hambaft (refresh this page) to edit it.",
-      "richTextReadOnlyBadge": "Read-only"
+      "richTextReadOnlyBadge": "Read-only",
+      "moreProperties": "More properties",
+      "noHiddenProperties": "There are no hidden properties."
     },
     "rowTemplate": {
       "openTemplates": "Open database templates",
@@ -7347,6 +7349,10 @@
     "switchFailed": "Could not switch workspace. Please try again."
   },
   "databaseLibrary": {
+    "deleteDatabasePrompt_one": "This database will be moved to trash and its library row will be removed. Continue?",
+    "deleteDatabasePrompt_many": "These databases will be moved to trash and their library rows will be removed. Continue?",
+    "moveToTrash": "Move database to trash",
+    "deleteSomeFailed": "Some databases could not be moved to trash. Check access and status.",
     "indexing": "Adding databases to the library…",
     "newTable": "New table",
     "space": "Destination space",

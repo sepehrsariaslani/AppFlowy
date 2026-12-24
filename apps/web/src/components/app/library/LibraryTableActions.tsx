@@ -1,4 +1,5 @@
 import { Plus, RefreshCw } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -12,9 +13,10 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 
-import { syncNativeLibrary } from './native-database-library';
+import { NativeDatabaseLibraryContext } from './NativeDatabaseLibraryContext';
+import { syncNativeLibrary, trashNativeLibraryDatabases } from './native-database-library';
 
-export function LibraryTableActions({ native = false, onCreated }: { native?: boolean; onCreated?: () => void }) {
+export function LibraryTableActions({ native = false, viewId, children, onCreated }: { native?: boolean; viewId?: string; children?: ReactNode; onCreated?: () => void }) {
   const { t } = useTranslation();
   const translateRef = useRef(t);
 
@@ -110,8 +112,25 @@ export function LibraryTableActions({ native = false, onCreated }: { native?: bo
     }
   };
 
-  return <>
-    <div className='flex flex-wrap items-center gap-2'>
+  const openNewDatabase = () => {
+    setSpaceId('');
+    setName('');
+    setOpen(true);
+  };
+
+  const trashDatabases = async (rowIds: string[]) => {
+    if (!native || !workspace) throw new Error('Library unavailable');
+    const result = await trashNativeLibraryDatabases(workspace, rowIds);
+
+    if (result.failedRowIds.length) toast.error(t('databaseLibrary.deleteSomeFailed'));
+    return result.trashedRowIds;
+  };
+
+  return <NativeDatabaseLibraryContext.Provider value={native && viewId ? {
+    viewId, createDatabase: openNewDatabase, trashDatabases,
+  } : null}>
+    <div className='flex min-w-0 flex-1 flex-col'>
+      <div className='flex flex-wrap items-center gap-2 px-6 pt-4'>
       {native && workspace && <>
         <Button type='button' variant='ghost' size='sm' disabled={refreshing} onClick={() => void refresh()}>
           <RefreshCw aria-hidden className='size-4' />{t('databaseLibrary.refresh')}
@@ -119,9 +138,11 @@ export function LibraryTableActions({ native = false, onCreated }: { native?: bo
         {refreshing && <span role='status' className='text-sm text-text-secondary'>{t('databaseLibrary.indexing')}</span>}
       </>}
       <Button type='button' variant={native ? 'outline' : 'default'} size='sm' disabled={!workspace || !addPage}
-        onClick={() => setOpen(true)}>
+        onClick={openNewDatabase}>
         <Plus aria-hidden className='size-4' />{t('databaseLibrary.newTable')}
       </Button>
+      </div>
+      {children}
     </div>
     <Dialog open={open} onOpenChange={(value) => { if (!pending.current) setOpen(value); }}>
       <DialogContent>
@@ -148,5 +169,5 @@ export function LibraryTableActions({ native = false, onCreated }: { native?: bo
         </form>
       </DialogContent>
     </Dialog>
-  </>;
+  </NativeDatabaseLibraryContext.Provider>;
 }

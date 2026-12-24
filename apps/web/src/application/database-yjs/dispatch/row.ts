@@ -92,6 +92,7 @@ import {
   YSharedRoot,
 } from '@/application/types';
 import { isRecordNotFoundError } from '@/application/utils/error-utils';
+import { useNativeDatabaseLibraryActions } from '@/components/app/library/NativeDatabaseLibraryContext';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
 import { Log } from '@/utils/log';
 
@@ -460,6 +461,7 @@ export function useTrashAwareDeleteRowsDispatch() {
   const database = useDatabase();
   const sharedRoot = useSharedRoot();
   const context = useDatabaseContext();
+  const nativeLibrary = useNativeDatabaseLibraryActions();
   const { rowMap, ensureRow, workspaceId, activeViewId, databasePageId, databaseDoc, relatedSubtableRowActions, rowIdScope } = context;
   const currentContext = useRef(context);
 
@@ -467,10 +469,20 @@ export function useTrashAwareDeleteRowsDispatch() {
 
   return useCallback(
     async (rowIds: string[]) => {
+      let targetRowIds = rowIds;
+
+      if (nativeLibrary && !rowIdScope && !relatedSubtableRowActions &&
+          (activeViewId === nativeLibrary.viewId || databasePageId === nativeLibrary.viewId)) {
+        if (currentContext.current.readOnly || currentContext.current.canWrite !== true)
+          throw new Error('Library is no longer writable');
+        targetRowIds = await nativeLibrary.trashDatabases(targetRowIds);
+        if (!targetRowIds.length) return;
+      }
+
       if (rowIdScope && !relatedSubtableRowActions) throw new Error('Related table is unavailable');
       if (relatedSubtableRowActions) {
         if (relatedSubtableRowActions.mode !== 'owned') throw new Error('Shared rows can only be unlinked');
-        await relatedSubtableRowActions.validate(rowIds);
+        await relatedSubtableRowActions.validate(targetRowIds);
       }
 
       const databaseId = (database?.get(YjsDatabaseKey.id) as string | undefined) || databaseDoc.guid;
@@ -478,7 +490,7 @@ export function useTrashAwareDeleteRowsDispatch() {
       const softTargets: { rowId: string; documentId: string; title: string }[] = [];
       const hardCandidates: { rowId: string; documentId: string; rowDoc?: Y.Doc }[] = [];
 
-      for (const rowId of rowIds) {
+      for (const rowId of targetRowIds) {
         let rowDoc = rowMap?.[rowId];
 
         if (!rowDoc && ensureRow) {
@@ -537,7 +549,7 @@ export function useTrashAwareDeleteRowsDispatch() {
           throw new Error('Related table is no longer writable');
         }
 
-        await relatedSubtableRowActions.validate(rowIds);
+        await relatedSubtableRowActions.validate(targetRowIds);
         if (currentContext.current.databaseDoc !== databaseDoc ||
             currentContext.current.relatedSubtableRowActions !== relatedSubtableRowActions ||
             currentContext.current.readOnly || currentContext.current.canWrite !== true) {
@@ -590,12 +602,13 @@ export function useTrashAwareDeleteRowsDispatch() {
         removeRowsFromDatabase(sharedRoot, database, hardTargets);
       }
     },
-    [activeViewId, database, databaseDoc, databasePageId, ensureRow, relatedSubtableRowActions, rowIdScope, rowMap, sharedRoot, workspaceId]
+    [activeViewId, database, databaseDoc, databasePageId, ensureRow, nativeLibrary, relatedSubtableRowActions, rowIdScope, rowMap, sharedRoot, workspaceId]
   );
 }
 
 export function useNewRowDispatch() {
   const database = useDatabase();
+  const nativeLibrary = useNativeDatabaseLibraryActions();
   const createRow = useCreateRow();
   const guid = useDocGuid();
   const viewId = useDatabaseViewId();
@@ -661,6 +674,13 @@ export function useNewRowDispatch() {
       /** Open the new row after it and any template document have been materialized. */
       openAfterCreate?: boolean;
     }) => {
+      if (nativeLibrary && !childRowOwner &&
+          (viewId === nativeLibrary.viewId || ownerRef.current.viewId === nativeLibrary.viewId)) {
+        if (ownerRef.current.readOnly || ownerRef.current.canWrite === false) throw new Error('Library is no longer writable');
+        nativeLibrary.createDatabase();
+        return null;
+      }
+
       if (isDatabaseHistoryDocumentImmutable(databaseDoc)) return null;
       const version = databaseDoc.version;
       const restoreId = databaseDoc.databaseRestoreId;
@@ -941,6 +961,7 @@ export function useNewRowDispatch() {
     },
     [
       bindViewSync,
+      nativeLibrary,
       calendarSetting,
       actorUid,
       createRow,

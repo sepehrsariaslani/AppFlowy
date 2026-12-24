@@ -15,6 +15,7 @@ function RowProperty(props: {
   isActive: boolean;
   setActivePropertyId: (id: string | null) => void;
   templateStyle?: boolean;
+  displayMode?: 'list' | 'cards' | 'horizontal';
 }) {
   const { t } = useTranslation();
   const readOnly = useReadOnly();
@@ -32,7 +33,7 @@ function RowProperty(props: {
     <DragItem
       dragHandleVisibility={'hover'}
       id={fieldId}
-      className={props.templateStyle ? 'items-start pb-2 pr-0' : 'row-property-draggable items-start pb-4 pr-5'}
+      className={props.templateStyle ? 'items-start pb-2 pr-0' : props.displayMode === 'horizontal' ? 'row-property-draggable min-w-[120px] max-w-[240px] flex-1 items-start p-0' : 'row-property-draggable items-start pb-4 pr-5'}
       dragIcon={
         <Tooltip>
           <TooltipTrigger

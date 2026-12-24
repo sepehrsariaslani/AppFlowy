@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 
 import { useDatabaseViewLayout } from '@/application/database-yjs';
 import { useDatabaseContextOptional } from '@/application/database-yjs/context';
+import { useNativeDatabaseLibraryActions } from '@/components/app/library/NativeDatabaseLibraryContext';
 import { useTrashAwareDeleteRowsDispatch } from '@/application/database-yjs/dispatch';
 import { DatabaseViewLayout } from '@/application/types';
 import { ConfirmModal } from '@/components/_shared/modal/ConfirmModal';
@@ -40,14 +42,26 @@ export function DeleteRowConfirm(props: DeleteRowConfirmProps) {
 function DeleteRowConfirmModal({ open, onClose, rowIds, onDeleted }: DeleteRowConfirmProps) {
   const { t } = useTranslation();
   const deleteRowsDispatch = useTrashAwareDeleteRowsDispatch();
+  const [loading, setLoading] = useState(false);
+  const nativeLibrary = useNativeDatabaseLibraryActions();
+  const context = useDatabaseContextOptional();
+  const isLibrary = Boolean(nativeLibrary && !context?.rowIdScope && !context?.relatedSubtableRowActions &&
+    (context?.activeViewId === nativeLibrary.viewId || context?.databasePageId === nativeLibrary.viewId));
 
   const layout = useDatabaseViewLayout();
-  const handleDelete = () => {
-    void deleteRowsDispatch(rowIds).catch((e) => {
+  const handleDelete = async () => {
+    if (loading) return;
+    setLoading(true);
+    try {
+      await deleteRowsDispatch(rowIds);
+      onDeleted?.();
+      onClose();
+    } catch (e) {
       Log.error('[DeleteRowConfirm] delete rows failed', e);
-    });
-    onDeleted?.();
-    onClose();
+      toast.error(t(isLibrary ? 'databaseLibrary.deleteSomeFailed' : 'grid.rowSelection.deleteFailed'));
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -56,11 +70,12 @@ function DeleteRowConfirmModal({ open, onClose, rowIds, onDeleted }: DeleteRowCo
       onClose={onClose}
       title={t('grid.row.delete')}
       description={t(
-        layout === DatabaseViewLayout.Calendar ? 'calendar.deleteEventPrompt' : 'grid.row.deleteRowPrompt',
+        isLibrary ? 'databaseLibrary.deleteDatabasePrompt' : layout === DatabaseViewLayout.Calendar ? 'calendar.deleteEventPrompt' : 'grid.row.deleteRowPrompt',
         { count: rowIds.length }
       )}
+      confirmText={isLibrary ? t('databaseLibrary.moveToTrash') : t('button.delete')}
+      loading={loading}
       cancelText={t('button.cancel')}
-      confirmText={t('button.delete')}
       onConfirm={handleDelete}
       confirmTestId='delete-row-confirm-button'
     />

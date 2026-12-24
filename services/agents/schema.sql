@@ -303,7 +303,13 @@ CREATE TABLE IF NOT EXISTS hambaft_agents.native_database_library_entries (
   workspace_id uuid NOT NULL,
   owner_id uuid NOT NULL,
   database_id uuid NOT NULL,
+  row_id uuid,
   PRIMARY KEY(workspace_id,owner_id,database_id),
   FOREIGN KEY(workspace_id,owner_id)
     REFERENCES hambaft_agents.native_database_libraries(workspace_id,owner_id)
 );
+SET lock_timeout = '2s';
+ALTER TABLE hambaft_agents.native_database_library_entries ADD COLUMN IF NOT EXISTS row_id uuid;
+CREATE UNIQUE INDEX IF NOT EXISTS native_database_library_entries_row_idx
+  ON hambaft_agents.native_database_library_entries(workspace_id,owner_id,row_id) WHERE row_id IS NOT NULL;
+RESET lock_timeout;

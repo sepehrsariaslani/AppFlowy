@@ -252,18 +252,33 @@ export function makeNativeDatabaseLibrary({pool,auth,origin,dependencies={}}) {
       total=page.total; rows.push(...page.rows); cursor=page.next_cursor;
     } while (cursor);
     if (rows.length!==total) fail();
+    const moveToLibraryTop=async rowId=>{
+      const schema=await execute('get_database_schema',{database_id:b.database_id,include_revision:true},ctx(p,token));
+      if (!/^[a-f0-9]{64}$/.test(schema.revision ?? '')) fail('database_library_pending');
+      try {
+        await execute('move_database_row',{database_id:b.database_id,view_id:b.view_id,row_id:rowId,
+          expected_revision:schema.revision},ctx(p,token));
+      } catch (error) {
+        if (error?.code!=='UNSUPPORTED_CAPABILITY') throw error;
+      }
+    };
     if (b.state.pending) {
       const found=rows.filter(r=>r.cells?.[names.get(b.fields.marker)]===b.state.pending);
       if (found.length!==1) fail('database_library_pending');
-      await client.query(`INSERT INTO hambaft_agents.native_database_library_entries(workspace_id,owner_id,database_id)
-        VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,[p.workspace,p.user,b.state.pending]);
+      await moveToLibraryTop(found[0].id);
+      await client.query(`INSERT INTO hambaft_agents.native_database_library_entries(workspace_id,owner_id,database_id,row_id)
+        VALUES($1,$2,$3,$4) ON CONFLICT(workspace_id,owner_id,database_id) DO UPDATE SET row_id=COALESCE(
+          hambaft_agents.native_database_library_entries.row_id,EXCLUDED.row_id)`,[p.workspace,p.user,b.state.pending,found[0].id]);
       b.state={...b.state,pending:null}; await save(client,p,b);
     }
-    const seen=new Set((await client.query(`SELECT database_id FROM hambaft_agents.native_database_library_entries
-      WHERE workspace_id=$1 AND owner_id=$2`,[p.workspace,p.user])).rows.map(r=>r.database_id));
     const databases=await list(auth.cloud,token,base(p));
     const sources=new Map(databases.map(db=>[db.id,db]));
     const entries=libraryCatalogEntries(databases,b.database_id,p.workspace,origin);
+    const entryById=new Map(entries.map(entry=>[entry.id,entry]));
+    const bindings=(await client.query(`SELECT database_id,row_id FROM hambaft_agents.native_database_library_entries
+      WHERE workspace_id=$1 AND owner_id=$2`,[p.workspace,p.user])).rows;
+    const boundIds=new Set(bindings.map(item=>item.database_id));
+    const boundDatabaseIds=new Set(bindings.filter(item=>item.row_id).map(item=>item.database_id));
     const denied=error=>error.code==='PERMISSION_DENIED' || error.code==='access_denied';
     async function sourceView(entry) {
       // The catalog may contain stale or inaccessible entries. Never copy
@@ -300,6 +315,23 @@ export function makeNativeDatabaseLibrary({pool,auth,origin,dependencies={}}) {
       } catch (error) { if (denied(error)) return null; throw error; }
     }
     let count=0;
+    const byMarker=new Map();
+    for (const row of rows) {
+      const marker=row.cells?.[names.get(b.fields.marker)];
+      if (!uuid(row.id) || !uuid(marker)) continue;
+      const matched=byMarker.get(marker) ?? []; matched.push(row); byMarker.set(marker,matched);
+    }
+    for (const [databaseId,matched] of byMarker) {
+      const entry=entryById.get(databaseId);
+      if (!entry || matched.length!==1 || boundDatabaseIds.has(databaseId)) continue;
+      if (count===20) return true;
+      const row=matched[0], source=await sourceView(entry);
+      if (!source || row.cells?.[names.get(b.fields.link)]!==entry.url) continue;
+      await client.query(`UPDATE hambaft_agents.native_database_library_entries SET row_id=$4
+        WHERE workspace_id=$1 AND owner_id=$2 AND database_id=$3 AND row_id IS NULL`,[p.workspace,p.user,databaseId,row.id]);
+      boundDatabaseIds.add(databaseId); count++;
+    }
+    const seen=new Set(boundIds);
     if (b.state.detailsBackfill) {
       const byId=new Map(entries.map(entry=>[entry.id,entry]));
       const remaining=rows.filter(row=>uuid(row.id) && (!b.state.detailsAfter || row.id>b.state.detailsAfter))
@@ -336,11 +368,14 @@ export function makeNativeDatabaseLibrary({pool,auth,origin,dependencies={}}) {
       const source=await sourceView(entry);
       if (!source || typeof entry.name!=='string') continue;
       b.state={...b.state,pending:entry.id}; await save(client,p,b);
-      await execute('create_database_row',{database_id:b.database_id,
+      const created=await execute('create_database_row',{database_id:b.database_id,
         cells:{[b.fields.name]:entry.name,[b.fields.link]:entry.url,[b.fields.marker]:entry.id,...detailCells(b,source)},
         idempotency_key:randomUUID()},ctx(p,token));
-      await client.query(`INSERT INTO hambaft_agents.native_database_library_entries(workspace_id,owner_id,database_id)
-        VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,[p.workspace,p.user,entry.id]);
+      if (!uuid(created?.row_id)) fail('database_library_pending');
+      await moveToLibraryTop(created.row_id);
+      await client.query(`INSERT INTO hambaft_agents.native_database_library_entries(workspace_id,owner_id,database_id,row_id)
+        VALUES($1,$2,$3,$4) ON CONFLICT(workspace_id,owner_id,database_id) DO UPDATE SET row_id=COALESCE(
+          hambaft_agents.native_database_library_entries.row_id,EXCLUDED.row_id)`,[p.workspace,p.user,entry.id,created.row_id]);
       b.state={...b.state,pending:null}; await save(client,p,b);
       seen.add(entry.id); count++;
     }
@@ -366,5 +401,62 @@ export function makeNativeDatabaseLibrary({pool,auth,origin,dependencies={}}) {
       return {viewId:b.view_id,more};
     });
   }
-  return {open};
+
+  async function trashRows(p,{rowIds}={}) {
+    if (!Array.isArray(rowIds) || rowIds.length<1 || rowIds.length>50 || rowIds.some(id=>!uuid(id)) ||
+        new Set(rowIds).size!==rowIds.length) fail('invalid_data',400);
+    return locked(p,async(client,b)=>{
+      if (!b || b.state.stage!=='ready' || !b.fields) fail('database_library_unavailable',404);
+      const token=await auth.workspace(p), email=await auth.session(p);
+      await privateDatabase(p,b,token,email);
+      const fields=await auth.cloud(base(p)+'/database/'+b.database_id+'/fields',token);
+      if (!Array.isArray(fields)) fail('database_library_schema');
+      const names=cellKeys(fields);
+      if (!names.has(b.fields.marker) || !names.has(b.fields.link)) fail('database_library_schema');
+      const records=[]; let cursor,total;
+      do {
+        const page=await query({cloud:auth.cloud,base:base(p),token,args:{database_id:b.database_id,limit:100,...(cursor ? {cursor} : {})}});
+        if (!Array.isArray(page.rows) || !Number.isSafeInteger(page.total) ||
+            total!==undefined && total!==page.total || page.has_more && (!page.next_cursor || page.next_cursor===cursor)) fail();
+        total=page.total; records.push(...page.rows); cursor=page.next_cursor;
+        if (records.length>10000) fail('database_library_limit');
+      } while (cursor);
+      if (records.length!==total) fail();
+      const databases=await list(auth.cloud,token,base(p));
+      const rowBindings=(await client.query(`SELECT database_id,row_id FROM hambaft_agents.native_database_library_entries
+        WHERE workspace_id=$1 AND owner_id=$2 AND row_id=ANY($3::uuid[])`,[p.workspace,p.user,rowIds])).rows;
+      const bindingByRow=new Map(rowBindings.map(item=>[item.row_id,item.database_id]));
+      const trashedRowIds=[], failedRowIds=[];
+      for (const rowId of rowIds) {
+        const matches=records.filter(row=>row.id===rowId);
+        if (matches.length!==1) { failedRowIds.push(rowId); continue; }
+        const row=matches[0], databaseId=bindingByRow.get(rowId);
+        const link=row.cells?.[names.get(b.fields.link)];
+        if (!uuid(databaseId) || databaseId===b.database_id || row.cells?.[names.get(b.fields.marker)]!==databaseId || typeof link!=='string') { failedRowIds.push(rowId); continue; }
+        try {
+          await access(auth.cloud,token,base(p),databaseId,true);
+          const database=databases.find(item=>item.id===databaseId);
+          const permission=await auth.cloud(base(p)+'/collab/'+databaseId+'/permission?collab_type=1',token);
+          const pageId=permission?.governing_view_id;
+          if (!database || !uuid(pageId) || !Array.isArray(database.views) || database.views.length!==1 ||
+              database.views[0].view_id!==pageId) { failedRowIds.push(rowId); continue; }
+          const page=await auth.cloud(base(p)+'/view/'+pageId+'?depth=0',token);
+          const metadata=extra(page);
+          if (link!==new URL('/app/'+p.workspace+'/'+pageId,origin).href || page?.view_id!==pageId ||
+              metadata.database_id!==databaseId || metadata.is_database_container || metadata.dashboard_owner || metadata.embedded ||
+              page.is_locked || page.has_children || page.children?.length || page.deleted_at) {
+            failedRowIds.push(rowId); continue;
+          }
+          const sourceView=database.views[0];
+          if (extra(sourceView).dashboard_owner || extra(sourceView).embedded) { failedRowIds.push(rowId); continue; }
+          await auth.cloud(base(p)+'/page-view/'+pageId+'/move-to-trash',token,{method:'POST'});
+          trashedRowIds.push(rowId);
+        } catch {
+          failedRowIds.push(rowId);
+        }
+      }
+      return {trashedRowIds,failedRowIds};
+    });
+  }
+  return {open,trashRows};
 }

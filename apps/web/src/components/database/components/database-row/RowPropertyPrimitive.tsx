@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import * as Y from 'yjs';
 
 import { FieldType, useFieldSelector, useReadOnly } from '@/application/database-yjs';
 import { Cell } from '@/application/database-yjs/cell.type';
@@ -20,6 +21,7 @@ function RowPropertyPrimitive({
   showPropertyName = true,
   templateStyle = false,
   disableFieldEditing = false,
+  displayMode = 'list',
 }: {
   fieldId: string;
   rowId: string;
@@ -29,6 +31,7 @@ function RowPropertyPrimitive({
   showPropertyName?: boolean;
   templateStyle?: boolean;
   disableFieldEditing?: boolean;
+  displayMode?: 'list' | 'cards' | 'horizontal';
 }) {
   const readOnly = useReadOnly();
   const { t } = useTranslation();
@@ -36,7 +39,7 @@ function RowPropertyPrimitive({
   const fieldType = Number(field?.get(YjsDatabaseKey.type)) as FieldType;
   const isAIField = [FieldType.Summary, FieldType.Translate].includes(fieldType);
   const fieldName = field?.get(YjsDatabaseKey.name) || '';
-  const rawDescription = field?.get(YjsDatabaseKey.description);
+  const rawDescription = (field as unknown as Y.Map<unknown> | undefined)?.get(YjsDatabaseKey.description);
   const fieldDescription = typeof rawDescription === 'string' ? rawDescription.trim() : '';
   const isEditingDisabled = isFieldEditingDisabled(fieldType);
   const fallbackFieldName =
@@ -51,7 +54,7 @@ function RowPropertyPrimitive({
       : fieldName;
 
   return (
-    <div className={cn('row-property flex min-h-[36px] w-full items-start gap-2', templateStyle && 'min-h-[30px]')}>
+    <div className={cn('row-property flex min-h-[36px] w-full items-start gap-2', displayMode === 'horizontal' && 'min-w-0 flex-col gap-0', templateStyle && 'min-h-[30px]')}>
       <PropertyMenu
         open={isActive}
         onOpenChange={(status) => {
@@ -70,6 +73,7 @@ function RowPropertyPrimitive({
         <div
           className={cn(
             'property-label flex h-auto w-[30%] max-w-[240px] items-center gap-2 overflow-hidden rounded-300 px-1 py-2',
+            displayMode === 'horizontal' && 'w-full max-w-none py-1',
             !readOnly && 'cursor-pointer hover:bg-fill-content-hover',
             !showPropertyName && 'w-auto gap-0 p-2',
             templateStyle && 'h-[30px] w-40 max-w-none py-1.5'
@@ -97,7 +101,7 @@ function RowPropertyPrimitive({
           {isAIField && <AIIndicatorSvg className={'h-5 w-5 min-w-5 text-text-featured'} />}
         </div>
       </PropertyMenu>
-      <RowPropertyCell fieldId={fieldId} rowId={rowId} onCellUpdated={onCellUpdated} templateStyle={templateStyle} />
+      <RowPropertyCell fieldId={fieldId} rowId={rowId} onCellUpdated={onCellUpdated} templateStyle={templateStyle} horizontal={displayMode === 'horizontal'} />
     </div>
   );
 }

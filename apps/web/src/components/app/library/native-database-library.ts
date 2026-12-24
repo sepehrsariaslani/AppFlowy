@@ -54,3 +54,15 @@ export function syncNativeLibrary(workspace: string): Promise<string | null> {
   pendingSyncs.set(key, entry);
   return entry.promise;
 }
+
+export async function trashNativeLibraryDatabases(workspace: string, rowIds: string[]) {
+  const user = getTokenParsed()?.user.id;
+
+  if (!user || !rowIds.length) throw new Error('Session unavailable');
+  const result = await agentApi<{ trashedRowIds: string[]; failedRowIds: string[] }>(
+    workspace, 'database-library/native/delete', 'POST', { rowIds }
+  );
+
+  if (getTokenParsed()?.user.id !== user) throw new Error('Session changed');
+  return result;
+}

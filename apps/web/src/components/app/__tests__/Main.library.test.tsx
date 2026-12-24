@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 
 import Main from '../Main';
 
@@ -11,7 +12,9 @@ jest.mock('react-router-dom', () => ({
   Outlet: () => <div data-testid='native-page' />,
 }));
 jest.mock('@/components/app/library/LibraryPage', () => ({ LibraryPage: () => <div data-testid='library-entry' /> }));
-jest.mock('@/components/app/library/LibraryTableActions', () => ({ LibraryTableActions: () => <div data-testid='library-actions' /> }));
+jest.mock('@/components/app/library/LibraryTableActions', () => ({
+  LibraryTableActions: ({ children }: { children: ReactNode }) => <div data-testid='library-actions'>{children}</div>,
+}));
 jest.mock('@/components/app/agents/AgentStudio', () => ({ AgentStudio: () => null }));
 jest.mock('@/components/app/calendar/WorkspaceCalendar', () => ({ WorkspaceCalendar: () => null }));
 jest.mock('@/components/app/file-explorer/FileExplorerPage', () => ({ FileExplorerPage: () => null }));
