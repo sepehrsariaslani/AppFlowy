@@ -1,3 +1,9 @@
+## انتشار منوی صفحه و چیدمان تب‌های ردیف — ۲۰۲۶-۱۲-۲۴
+
+کامیت `2388ecb3f` از سورس تمیز ساخته و روی https://app.hambaft.ir منتشر شد. وب در `/srv/hambaft/web-main-2388ecb3f-compact` فعال است و manifest دارایی‌ها `/root/.local/state/hambaft/web-inventories/2388ecb3f-compact.json` است. فقط کانتینر `appflowy_web` بازسازی شد؛ Agent، MCP، Cloud و داده‌های پایگاه تغییر نکردند و مهاجرتی اجرا نشد.
+
+صفحه و دارایی اصلی با پاسخ ۲۰۰ بررسی شدند. SHA-256 دارایی عمومی `/static/js/index-C9C_JTx2.js` با فایل نسخهٔ منتشرشده برابر `0d74aa1d94a57e4a55cc949f27aa4c6f15fadb8c62ca8bb9840bb1e668f5eed3` است. تنظیم مرحله و manifest نسخهٔ پیشین در `/root/.local/state/hambaft/page-actions-release-2388ecb3f` پشتیبان‌گیری شدند؛ وب قبلی `/srv/hambaft/web-main-0997b6191-compact` برای بازگشت حفظ شده است. برای rollback زیر قفل انتشار mount وب را به مسیر قبلی برگردانید و فقط `appflowy_web` را بازسازی کنید.
+
 ## انتشار کم‌حجم و بایگانی نسخه‌ها — ۲۰۲۶-۱۲-۲۳
 
 وب `c885af2a3` از `/srv/hambaft/web-main-c885af2a3-compact` سرو می‌شود. فهرست آن `/root/.local/state/hambaft/web-inventories/c885-compact.json` است. در انتشار بعد همین مسیرها را به گزینهٔ `--previous` بدهید. از کپی کامل خروجی یا سورس نسل قبل خودداری کنید و پوشهٔ موقت ساخت را پس از بررسی انتشار پاک کنید.
