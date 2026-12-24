@@ -1,3 +1,14 @@
+## انتشار ستون‌های پویای کتابخانه — ۲۰۲۶-۱۲-۲۴
+
+کامیت `e702086364abae891a4a5d71f141aa1b3e9517f6` روی `main` فرستاده و منتشر شد. ساخت کامل وب از این کامیت موفق است و تصویر `hambaft/agents:main-e70208636` از همان سورس ساخته شد؛ ورود ماژول‌های `server.js` در تصویر موفق بود. فهرست ۳۰۱۷ دارایی در `/root/.local/state/hambaft/web-inventories/e70208636-compact.json` ثبت شده و وب در `/srv/hambaft/web-main-e70208636-compact` فعال است. فایل `/static/js/useOpenDatabaseAsPage-BAvcNz4n.js` با SHA-256 برابر `58fe4effc3c1fc38d0353e11e875b92ad4d9b914e4fdb9851bc2110c292f130a` با نسخهٔ عمومی یکسان است.
+
+صفحهٔ اصلی، Worker Studio، مرورگر فایل، ویرایشگر چاپ و پیش‌نمایش زندهٔ پورت ۸۰۰۳ پاسخ ۲۰۰ دادند. Agent داخلی `/health` پاسخ ۲۰۰ و مسیر جزئیات بدون نشست پاسخ ۴۰۱ داد. Agent و وب سالم‌اند؛ Cloud و MCP سالم ماندند. فقط `appflowy_web` و `hambaft_agents` بازسازی شدند؛ مهاجرت یا تغییر داده انجام نشد. هیچ اجرای Agent، جریان استودیو، تیم یا ورکرِ فعال پیش از بازسازی نبود.
+
+پشتیبان محدود به مالک در `/root/.local/state/hambaft/library-dynamic-details-e70208636.EnEcyd` شامل `hambaft.stage.yml`، فایل محیط Agent و خروجی schema-only برای `hambaft_agents` و `hambaft_workers` است. برای بازگشت، زیر قفل انتشار مسیر وب را به `/srv/hambaft/web-main-636331c33-compact` برگردانید و تصویر Agent را به `hambaft/agents:main-0c4f8cd02` تنظیم کنید؛ فقط همان دو سرویس را بازسازی کنید. نسخه‌ها و پشتیبان نگه داشته شوند.
+
+۱۴ آزمون سرویس کتابخانه و پنج آزمون رابط موفق شدند. بررسی نوع کامل با حافظهٔ پیش‌فرض به OOM خورد و اجرای ۴ گیگابایتی با خطای داخلی TypeScript 5.0.4 (`RangeError: Map maximum size exceeded`) پایان یافت. ESLint متمرکز پس از حدود یک دقیقه بدون خروجی قطع شد. پذیرش تعاملی با نشست واقعی کاربر باقی است.
+
+
 ## انتشار اصلاح چیدمان مشخصات دیتابیس — ۲۰۲۶-۱۲-۲۴
 
 کامیت `636331c338399ce3d6e8283b4d6fff5d595b3fc0` از سورس تمیز ساخته و در https://app.hambaft.ir منتشر شد. وب در `/srv/hambaft/web-main-636331c33-compact` و فهرست دارایی‌ها در `/root/.local/state/hambaft/web-inventories/636331c33-compact.json` فعال است. صفحهٔ عمومی پاسخ ۲۰۰ داد؛ فایل `static/js/useOpenDatabaseAsPage-CE57W4_w.js` با هش `786b55cb64da988aedbe0410ff87491a2ca64740ca7c61c9895cf95091b7ee68` با خروجی محلی یکسان است. پیش‌نمایش Vite پورت ۸۰۰۳ هم پاسخ ۲۰۰ داد.
