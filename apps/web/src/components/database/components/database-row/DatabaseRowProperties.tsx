@@ -25,7 +25,7 @@ export function DatabaseRowProperties({
   excludedFieldIds,
   showAuxiliary = true,
   relatedSubtableFieldIds,
-  displayMode = 'horizontal',
+  displayMode = 'list',
 }: {
   rowId: string;
   templateStyle?: boolean;

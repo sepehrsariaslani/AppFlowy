@@ -5,7 +5,6 @@ import { getView } from '@/application/services/js-services/http/view-api';
 import { getTokenParsed } from '@/application/session/token';
 import type { View } from '@/application/types';
 import { useCurrentWorkspaceId } from '@/components/app/app.hooks';
-import { DatabaseDetails } from './DatabaseDetails';
 import { libraryDatabaseEntries, readLibraryDetails } from './databaseLibrary';
 
 /** Resolve all views of a database to the same folder view used by Library. */
@@ -13,7 +12,6 @@ export function EmbeddedDatabaseDetails({ databaseId, viewId }: { databaseId: st
   const { t } = useTranslation();
   const workspaceId = useCurrentWorkspaceId();
   const [target, setTarget] = useState<{ workspaceId: string; databaseId: string; view: View }>();
-  const [revision, setRevision] = useState(0);
   useEffect(() => {
     let active = true;
     const userId = getTokenParsed()?.user.id;
@@ -26,12 +24,22 @@ export function EmbeddedDatabaseDetails({ databaseId, viewId }: { databaseId: st
       if (active && getTokenParsed()?.user.id === userId && view.view_id === entry.viewId) setTarget({ workspaceId, databaseId, view });
     }).catch(() => undefined);
     return () => { active = false; };
-  }, [workspaceId, databaseId, viewId, revision]);
+  }, [workspaceId, databaseId, viewId]);
   if (!target || target.workspaceId !== workspaceId || target.databaseId !== databaseId) return null;
+
   const details = readLibraryDetails(target.view);
-  return <div className='flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-text-secondary' data-testid='database-details-summary'>
-    {details && (['owner', 'status', 'description'] as const).map((field) => details[field] && <span key={field}><span className='me-1'>{t(`databaseLibrary.${field}`)}:</span><span className='text-text-primary'>{details[field]}</span></span>)}
-    {details?.properties.filter((item) => item.name && item.value).map((item) => <span key={item.id}><span className='me-1'>{item.name}:</span><span className='text-text-primary'>{item.value}</span></span>)}
-    <DatabaseDetails databaseId={databaseId} viewId={target.view.view_id} inline onSaved={() => setRevision((n) => n + 1)} />
+  return <div className='flex flex-wrap items-start gap-x-6 gap-y-3 text-sm' data-testid='database-details-summary'>
+    {details && (['owner', 'status', 'description'] as const).map((field) => (
+      <div key={field} className='flex min-w-24 flex-col gap-1'>
+        <span className='text-text-secondary'>{t(`databaseLibrary.${field}`)}</span>
+        <span className='text-text-primary'>{details[field] || '—'}</span>
+      </div>
+    ))}
+    {details?.properties.filter((item) => item.name).map((item) => (
+      <div key={item.id} className='flex min-w-24 flex-col gap-1'>
+        <span className='text-text-secondary'>{item.name}</span>
+        <span className='text-text-primary'>{item.value || '—'}</span>
+      </div>
+    ))}
   </div>;
 }

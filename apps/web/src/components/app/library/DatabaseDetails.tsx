@@ -16,8 +16,8 @@ import { Input } from '@/components/ui/input';
 import { emptyLibraryDetails, readLibraryDetails, type LibraryDetails } from './databaseLibrary';
 
 /** A database's details live on its canonical folder view, not on individual rows. */
-export function DatabaseDetails({ databaseId, viewId, onSaved, inline = false }: {
-  databaseId: string; viewId: string; onSaved?: () => void; inline?: boolean;
+export function DatabaseDetails({ databaseId, viewId, onSaved }: {
+  databaseId: string; viewId: string; onSaved?: () => void;
 }) {
   const { t } = useTranslation();
   const workspaceId = useCurrentWorkspaceId();
@@ -85,7 +85,7 @@ export function DatabaseDetails({ databaseId, viewId, onSaved, inline = false }:
   };
 
   return <>
-    <Button type='button' variant='ghost' size='sm' data-testid={inline ? 'database-details-page' : 'database-details-library'} onClick={(event) => { event.stopPropagation(); setOpen(true); }}>
+    <Button type='button' variant='ghost' size='sm' data-testid='database-details-library' onClick={(event) => { event.stopPropagation(); setOpen(true); }}>
       {t('databaseLibrary.details')}
     </Button>
     <Dialog open={open} onClose={() => { if (!saving) setOpen(false); }} aria-labelledby='database-library-details-title' fullWidth maxWidth='sm'>

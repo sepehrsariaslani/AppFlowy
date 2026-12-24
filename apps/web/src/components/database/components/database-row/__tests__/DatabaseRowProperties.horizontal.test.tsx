@@ -35,12 +35,21 @@ jest.mock('@/components/database/components/drag-and-drop/useDragContext', () =>
 jest.mock('@/components/global-comment/utils', () => ({ getScrollParent: () => null }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
-it('uses the horizontal property layout and exposes hidden properties and add-property in the menu', () => {
-  const { container } = render(<DatabaseRowProperties rowId='row-one' />);
+it('uses the explicit horizontal layout and exposes hidden properties and add-property in the menu', () => {
+  const { container } = render(<DatabaseRowProperties rowId='row-one' displayMode='horizontal' />);
 
   expect(container.querySelector('.row-properties')?.className).toContain('flex-wrap');
   expect(screen.getByTestId('property-owner')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'grid.row.moreProperties' }));
   expect(screen.getByTestId('property-status')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Add property' })).toBeTruthy();
+});
+
+it('keeps ordinary database row details in the vertical layout by default', () => {
+  const { container } = render(<DatabaseRowProperties rowId='row-one' />);
+
+  expect(container.querySelector('.row-properties')?.className).toContain('flex-col');
+  expect(screen.getByTestId('property-owner')).toBeTruthy();
+  expect(screen.queryByTestId('property-status')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'grid.row.moreProperties' })).toBeNull();
 });
