@@ -92,4 +92,7 @@ export const APP_EVENTS = {
 
   // Editor events
   FIND_AND_REPLACE: 'find-and-replace', // Open the in-document find & replace panel for a view
+  ROW_PAGE_CUSTOMIZE_LAYOUT: 'row-page-customize-layout', // Open the shared row-page layout editor for the active row
+  ROW_PAGE_DUPLICATE: 'row-page-duplicate', // Duplicate a database row from its full-page actions menu
+  ROW_PAGE_DELETE: 'row-page-delete', // Open the database row trash confirmation from its full-page actions menu
 };

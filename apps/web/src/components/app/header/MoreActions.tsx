@@ -64,6 +64,7 @@ function PermissionedMoreActionsContent({
   showHistory,
   view,
   viewId,
+  rowId,
 }: {
   chatOptions: ReactNode;
   databaseId?: string;
@@ -77,6 +78,7 @@ function PermissionedMoreActionsContent({
   showHistory: boolean;
   view: ReturnType<typeof useAppView>;
   viewId: string;
+  rowId?: string | null;
 }) {
   const {
     canCreateViewActions,
@@ -95,6 +97,8 @@ function PermissionedMoreActionsContent({
         itemClicked={handleClose}
         onDeleted={onDeleted}
         viewId={viewId}
+        rowId={rowId}
+        appearanceView={activeView || view || undefined}
         canDuplicateActions={canCreateViewActions}
         canEditActions={canCreateViewActions}
         canManageActions={canManageViewActions}
@@ -271,6 +275,7 @@ function MoreActions({
               showHistory={showHistory}
               view={view}
               viewId={viewId}
+              rowId={rowId}
             />
           )}
         </DropdownMenuContent>

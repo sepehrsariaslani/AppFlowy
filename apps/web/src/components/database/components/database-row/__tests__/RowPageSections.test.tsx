@@ -45,6 +45,8 @@ jest.mock('react-i18next', () => ({
         'grid.rowPage.detailPropertyOption',
         'grid.rowPage.moveFieldUp',
         'grid.rowPage.moveFieldDown',
+        'grid.rowPage.removeTab',
+        'grid.rowPage.tabPropertyOption',
       ].includes(key)
         ? `${key}:${values?.name}`
         : key,
@@ -117,8 +119,8 @@ it('offers layout editing when the database has no resolved default view', async
 
   fireEvent.click(await screen.findByRole('button', { name: 'grid.rowPage.customizeLayout' }));
   expect(await screen.findByRole('dialog')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'grid.rowPage.addGroup' }));
-  fireEvent.change(screen.getByRole('textbox', { name: 'grid.rowPage.groupName' }), { target: { value: 'کالاها' } });
+  fireEvent.click(screen.getByRole('button', { name: 'grid.rowPage.addTab' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'grid.rowPage.tabName' }), { target: { value: 'کالاها' } });
   fireEvent.click(screen.getByRole('button', { name: 'button.save' }));
   expect(await screen.findByRole('tab', { name: 'کالاها' })).toBeTruthy();
   expect(pageService.updateExtraIfUnchanged).toHaveBeenCalledWith('workspace', 'page-view', {}, expect.any(Object));
@@ -186,7 +188,7 @@ it('does not switch tabs when an editor refuses row navigation', async () => {
   expect(navigation.prepare).toHaveBeenCalledTimes(1);
 });
 
-it('enables tabs and saves named property groups from a simple row layout', async () => {
+it('enables tabs and saves mixed property tabs from a simple row layout', async () => {
   const simpleExtra = { ...mockView.extra, appflowy_row_page_layout_v1: { ...mockView.extra.appflowy_row_page_layout_v1, structure: 'simple' } };
   let persistedExtra: Record<string, unknown> = simpleExtra;
   const loadViewMeta = jest.fn().mockImplementation(async () => ({ ...mockView, extra: persistedExtra }));
@@ -199,15 +201,15 @@ it('enables tabs and saves named property groups from a simple row layout', asyn
   render(<RowPageSections rowId='row-one' properties='properties' discussion='discussion' content='content' />);
 
   fireEvent.click(await screen.findByRole('button', { name: 'grid.rowPage.customizeLayout' }));
-  fireEvent.click(screen.getByRole('button', { name: 'grid.rowPage.addGroup' }));
+  fireEvent.click(screen.getByRole('button', { name: 'grid.rowPage.addTab' }));
 
-  const groupNameInputs = screen.getAllByRole('textbox', { name: 'grid.rowPage.groupName' });
+  const groupNameInputs = screen.getAllByRole('textbox', { name: 'grid.rowPage.tabName' });
 
   fireEvent.change(groupNameInputs[1], { target: { value: 'پیگیری' } });
 
-  const groups = screen.getAllByRole('group', { name: 'grid.rowPage.groupNumber' });
+  const groups = screen.getAllByRole('group', { name: 'grid.rowPage.tabNumber' });
 
-  fireEvent.click(within(groups[1]).getByLabelText('موعد'));
+  fireEvent.click(within(groups[1]).getByLabelText('grid.rowPage.tabPropertyOption:موعد'));
   fireEvent.click(screen.getByRole('button', { name: 'button.save' }));
 
   expect(await screen.findByRole('tab', { name: 'پیگیری' })).toBeTruthy();
@@ -218,7 +220,7 @@ it('enables tabs and saves named property groups from a simple row layout', asyn
     expect.objectContaining({
       appflowy_row_page_layout_v1: expect.objectContaining({
         structure: 'tabbed',
-        groups: expect.arrayContaining([expect.objectContaining({ name: 'پیگیری', fields: ['field-two'] })]),
+        tabs: expect.arrayContaining([expect.objectContaining({ name: 'پیگیری', fields: ['field-two'] })]),
       }),
     })
   );
@@ -238,18 +240,18 @@ it('saves the chosen field order within a tab without changing database column o
   render(<RowPageSections rowId='row-one' properties='properties' discussion='discussion' content='content' />);
 
   fireEvent.click(await screen.findByRole('button', { name: 'grid.rowPage.customizeLayout' }));
-  fireEvent.click(screen.getByRole('button', { name: 'grid.rowPage.addGroup' }));
-  const group = screen.getByRole('group', { name: 'grid.rowPage.groupNumber' });
+  fireEvent.click(screen.getByRole('button', { name: 'grid.rowPage.addTab' }));
+  const group = screen.getByRole('group', { name: 'grid.rowPage.tabNumber' });
 
-  fireEvent.change(screen.getByRole('textbox', { name: 'grid.rowPage.groupName' }), { target: { value: 'ترتیب دلخواه' } });
-  fireEvent.click(within(group).getByLabelText('وضعیت'));
-  fireEvent.click(within(group).getByLabelText('موعد'));
+  fireEvent.change(screen.getByRole('textbox', { name: 'grid.rowPage.tabName' }), { target: { value: 'ترتیب دلخواه' } });
+  fireEvent.click(within(group).getByLabelText('grid.rowPage.tabPropertyOption:وضعیت'));
+  fireEvent.click(within(group).getByLabelText('grid.rowPage.tabPropertyOption:موعد'));
   fireEvent.click(within(group).getByRole('button', { name: 'grid.rowPage.moveFieldUp:موعد' }));
   fireEvent.click(screen.getByRole('button', { name: 'button.save' }));
 
   await waitFor(() =>
     expect(persistedExtra.appflowy_row_page_layout_v1).toMatchObject({
-      groups: [expect.objectContaining({ name: 'ترتیب دلخواه', fields: ['field-two', 'field-one'] })],
+      tabs: [expect.objectContaining({ name: 'ترتیب دلخواه', fields: ['field-two', 'field-one'] })],
     })
   );
   expect(loadViewMeta).toHaveBeenCalledTimes(3);
@@ -269,7 +271,8 @@ it('adds an authenticated related subtable as a persistent row page tab', async 
   render(<RowPageSections rowId='row-one' properties='properties' discussion='discussion' content='content' />);
 
   fireEvent.click(await screen.findByRole('button', { name: 'grid.rowPage.customizeLayout' }));
-  fireEvent.click(screen.getByRole('checkbox', { name: 'grid.rowPage.linkedDatabaseTabOption:مشتری' }));
+  fireEvent.click(screen.getByRole('button', { name: 'grid.rowPage.addTab' }));
+  fireEvent.click(screen.getAllByRole('checkbox', { name: 'grid.rowPage.linkedDatabaseTabOption:مشتری' })[0]);
   fireEvent.click(screen.getByRole('button', { name: 'button.save' }));
 
   const relatedTab = await screen.findByRole('tab', { name: 'مشتری' });
@@ -281,7 +284,7 @@ it('adds an authenticated related subtable as a persistent row page tab', async 
     expect.objectContaining({
       appflowy_row_page_layout_v1: expect.objectContaining({
         structure: 'tabbed',
-        linked_databases: ['related-field'],
+        tabs: [expect.objectContaining({ linked_databases: ['related-field'] })],
       }),
     })
   );

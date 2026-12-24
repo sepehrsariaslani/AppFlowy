@@ -8,6 +8,7 @@ import {
   useDispatchUserAwareness,
 } from '@/application/awareness';
 import { documentMaxWidth, parseDocumentWidth } from '@/application/document-width';
+import { parsePageAppearance } from '@/application/page-appearance';
 import { CollabService } from '@/application/services/domains';
 import { YjsEditor } from '@/application/slate-yjs';
 import { appendFirstEmptyParagraph } from '@/application/slate-yjs/utils/yjs';
@@ -42,6 +43,8 @@ export const Document = (props: DocumentProps) => {
   const blockId = search.get('blockId') || undefined;
   const width = parseDocumentWidth(viewMeta.extra?.document_width);
   const maxWidth = documentMaxWidth(width);
+  const appearance = parsePageAppearance(viewMeta.extra);
+  const fontClass = appearance.font === 'serif' ? 'font-serif' : appearance.font === 'mono' ? 'font-mono' : '';
 
   const awareness = useAppAwareness(viewMeta.viewId);
   const currentUser = useCurrentUser();
@@ -157,7 +160,12 @@ export const Document = (props: DocumentProps) => {
   if (!document || !viewMeta.viewId) return null;
 
   return (
-    <div ref={ref} className={'flex h-full w-full flex-col items-center'}>
+    <div
+      ref={ref}
+      data-document-view-id={viewMeta.viewId}
+      data-page-small-text={appearance.small_text}
+      className={`flex h-full w-full flex-col items-center ${fontClass}`}
+    >
       <ViewMetaPreview
         {...viewMeta}
         readOnly={readOnly}
@@ -177,7 +185,7 @@ export const Document = (props: DocumentProps) => {
         <div className={'relative flex w-full justify-center'} style={{ maxWidth: width ? maxWidth : undefined }}>
           <Editor
             viewId={viewMeta.viewId}
-            dockableOutline={!isTemplateThumb}
+            dockableOutline={!isTemplateThumb && appearance.table_of_contents}
             readSummary={isTemplateThumb}
             jumpBlockId={blockId}
             onJumpedBlockId={onJumpedBlockId}

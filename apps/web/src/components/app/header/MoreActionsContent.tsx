@@ -2,10 +2,12 @@ import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
+import { APP_EVENTS } from '@/application/constants';
 import { ViewLayout } from '@/application/types';
-import { canBeMoved } from '@/application/view-utils';
+import { canBeMoved, getViewUrl } from '@/application/view-utils';
 import { ReactComponent as DeleteIcon } from '@/assets/icons/delete.svg';
 import { ReactComponent as DuplicateIcon } from '@/assets/icons/duplicate.svg';
+import { ReactComponent as LinkIcon } from '@/assets/icons/link.svg';
 import { ReactComponent as LockIcon } from '@/assets/icons/lock.svg';
 import { ReactComponent as MoveToIcon } from '@/assets/icons/move_to.svg';
 import { ReactComponent as SearchIcon } from '@/assets/icons/search.svg';
@@ -13,14 +15,19 @@ import { ReactComponent as TimeIcon } from '@/assets/icons/time.svg';
 import { ViewService, PageService } from '@/application/services/domains';
 import { findView } from '@/components/_shared/outline/utils';
 import { useAppOverlayContext } from '@/components/app/app-overlay/AppOverlayContext';
+import { PageAIAction } from '@/components/app/view-actions/PageAIAction';
+import { PageAppearanceMenu } from '@/components/app/view-actions/PageAppearanceMenu';
+import { copyPageContents } from '@/components/app/view-actions/page-clipboard';
 import {
   useRefreshOutline,
   useAppOutline,
   useAppView,
   useCurrentWorkspaceId,
   useLoadViewChildren,
+  useEventEmitter,
 } from '@/components/app/app.hooks';
 import { useSyncInternal } from '@/components/app/contexts/SyncInternalContext';
+import { copyTextToClipboard } from '@/utils/copy';
 import {
   assertGenericDeepDuplicateIsSafe,
   FORM_DEEP_DUPLICATE_UNAVAILABLE_MESSAGE,
@@ -28,7 +35,14 @@ import {
 } from '@/components/app/view-actions/formDuplicateSafety';
 import MovePagePopover from '@/components/app/view-actions/MovePagePopover';
 import { DocumentWidthMenu } from '@/components/app/view-actions/DocumentWidthMenu';
-import { DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
+import {
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Progress } from '@/components/ui/progress';
 import { Switch } from '@/components/ui/switch';
 
@@ -37,6 +51,8 @@ const DUPLICATE_PRE_SYNC_TIMEOUT_MS = 8000;
 function MoreActionsContent({
   itemClicked,
   viewId,
+  rowId,
+  appearanceView,
   onOpenHistory,
   onFindAndReplace,
   canDuplicateActions = true,
@@ -48,6 +64,8 @@ function MoreActionsContent({
   itemClicked?: () => void;
   onDeleted?: () => void;
   viewId: string;
+  rowId?: string | null;
+  appearanceView?: ReturnType<typeof useAppView>;
   onOpenHistory?: () => void;
   onFindAndReplace?: () => void;
   canDuplicateActions?: boolean;
@@ -59,7 +77,9 @@ function MoreActionsContent({
   const { t } = useTranslation();
   const { openDeleteModal, showBlockingLoader, hideBlockingLoader } = useAppOverlayContext();
   const workspaceId = useCurrentWorkspaceId();
+  const eventEmitter = useEventEmitter();
   const view = useAppView(viewId);
+  const pageView = appearanceView || view;
   const layout = view?.layout;
   const outline = useAppOutline();
   const parentViewId = view?.parent_view_id;
@@ -76,6 +96,12 @@ function MoreActionsContent({
   const duplicateCopySuffix = useMemo(() => ` (${t('menuAppHeader.pageNameSuffix')})`, [t]);
   const formDuplicateUnavailable = isUnsafeFormDeepDuplicate(view);
   const handleDuplicateClick = useCallback(async () => {
+    if (rowId) {
+      eventEmitter?.emit(APP_EVENTS.ROW_PAGE_DUPLICATE, { rowId });
+      itemClicked?.();
+      return;
+    }
+
     if (!workspaceId) return;
     itemClicked?.();
     // Show blocking loader to prevent user from interacting with the UI
@@ -119,6 +145,8 @@ function MoreActionsContent({
     }
   }, [
     workspaceId,
+    rowId,
+    eventEmitter,
     viewId,
     refreshOutline,
     loadViewChildren,
@@ -139,6 +167,48 @@ function MoreActionsContent({
 
   const isDocument = layout === ViewLayout.Document;
   const isLocked = !!view?.is_locked;
+  const isPage = isDocument || Boolean(rowId);
+  const canEditPage = canEditActions && !isLocked && !isLoadingActions;
+
+  const handleCopyLink = useCallback(async () => {
+    try {
+      const link = rowId ? window.location.href : (pageView && getViewUrl(pageView, workspaceId)) || window.location.href;
+
+      await copyTextToClipboard(link);
+      toast.success(t('shareAction.copyLinkSuccess'));
+      itemClicked?.();
+    } catch {
+      toast.error(t('shareAction.copyLinkFailed'));
+    }
+  }, [itemClicked, pageView, rowId, t, workspaceId]);
+
+  const handleCopyContents = useCallback(async () => {
+    try {
+      await copyPageContents(viewId, rowId);
+      toast.success(t('pageActions.copyContentSuccess'));
+      itemClicked?.();
+    } catch {
+      toast.error(t('pageActions.copyContentError'));
+    }
+  }, [itemClicked, rowId, t, viewId]);
+
+  const handleOpenInNewTab = useCallback(() => {
+    const url = rowId ? window.location.href : (pageView && getViewUrl(pageView, workspaceId));
+
+    if (!url) return;
+    window.open(url, '_blank', 'noopener,noreferrer');
+    itemClicked?.();
+  }, [itemClicked, pageView, rowId, workspaceId]);
+
+  const handleDelete = useCallback(() => {
+    if (rowId) {
+      eventEmitter?.emit(APP_EVENTS.ROW_PAGE_DELETE, { rowId });
+      itemClicked?.();
+      return;
+    }
+
+    openDeleteModal(viewId);
+  }, [eventEmitter, itemClicked, openDeleteModal, rowId, viewId]);
 
   const handleToggleLock = useCallback(async () => {
     if (!workspaceId || !view) return;
@@ -161,19 +231,58 @@ function MoreActionsContent({
   return (
     <DropdownMenuGroup>
       <div ref={containerRef} />
+      <DropdownMenuItem data-testid='more-page-copy-link' onSelect={(event) => {
+        event.preventDefault();
+        void handleCopyLink();
+      }}>
+        <LinkIcon />
+        {t('shareAction.copyLink')}
+      </DropdownMenuItem>
+      {isPage && (
+        <DropdownMenuItem data-testid='more-page-copy-content' disabled={isLoadingActions} onSelect={(event) => {
+          event.preventDefault();
+          void handleCopyContents();
+        }}>
+          <span aria-hidden='true' className='w-5 text-center'>▣</span>
+          {t('pageActions.copyContent')}
+        </DropdownMenuItem>
+      )}
+      {isPage && pageView && (
+        <PageAppearanceMenu
+          view={pageView}
+          workspaceId={workspaceId}
+          rowId={rowId}
+          disabled={!canEditPage}
+          onSaved={() => {
+            void refreshOutline?.();
+            itemClicked?.();
+          }}
+        />
+      )}
+      <PageAIAction view={pageView} disabled={!canEditActions || isLoadingActions} onClose={itemClicked} />
+      <DropdownMenuItem data-testid='more-page-analytics-disabled' disabled title={t('pageActions.cloudFeatureUnavailable')}>
+        <TimeIcon />
+        <span className='flex flex-1 flex-col items-start'>
+          <span>{t('pageActions.updatesAnalytics')}</span>
+          <span className='text-xs text-text-tertiary'>{t('pageActions.cloudFeatureUnavailable')}</span>
+        </span>
+      </DropdownMenuItem>
+      <DropdownMenuItem data-testid='more-page-suggest-edits-disabled' disabled title={t('pageActions.suggestEditsUnavailable')}>
+        <span aria-hidden='true' className='w-5 text-center'>✎</span>
+        <span className='flex flex-1 flex-col items-start'>
+          <span>{t('pageActions.suggestEdits')}</span>
+          <span className='text-xs text-text-tertiary'>{t('pageActions.suggestEditsUnavailable')}</span>
+        </span>
+      </DropdownMenuItem>
+      <DropdownMenuItem data-testid='more-page-notify-disabled' disabled title={t('pageActions.notificationsUnavailable')}>
+        <span aria-hidden='true' className='w-5 text-center'>♧</span>
+        <span className='flex flex-1 flex-col items-start'>
+          <span>{t('pageActions.notifyMe')}</span>
+          <span className='text-xs text-text-tertiary'>{t('pageActions.notificationsUnavailable')}</span>
+        </span>
+      </DropdownMenuItem>
       {canEditActions && isDocument && (
         <>
-          {view && workspaceId && (
-            <DocumentWidthMenu
-              view={view}
-              workspaceId={workspaceId}
-              disabled={isLocked || isLoadingActions}
-              onSaved={() => {
-                void refreshOutline?.();
-                itemClicked?.();
-              }}
-            />
-          )}
           <DropdownMenuItem
             data-testid={'more-page-lock'}
             onSelect={(event) => {
@@ -187,6 +296,15 @@ function MoreActionsContent({
           </DropdownMenuItem>
           <DropdownMenuSeparator />
         </>
+      )}
+      {canEditActions && rowId && (
+        <DropdownMenuItem data-testid='more-page-lock-disabled' disabled title={t('pageActions.rowLockUnavailable')}>
+          <LockIcon />
+          <span className='flex flex-1 flex-col items-start'>
+            <span>{t('disclosureAction.lockPage')}</span>
+            <span className='text-xs text-text-tertiary'>{t('pageActions.rowLockUnavailable')}</span>
+          </span>
+        </DropdownMenuItem>
       )}
       {canDuplicateActions && (
         <DropdownMenuItem
@@ -209,7 +327,7 @@ function MoreActionsContent({
           {t('loading')}
         </DropdownMenuItem>
       )}
-      {canManageActions && container && (
+      {canManageActions && container && !rowId && (
         <MovePagePopover
           viewId={viewId}
           onMoved={itemClicked}
@@ -231,30 +349,54 @@ function MoreActionsContent({
           </DropdownMenuItem>
         </MovePagePopover>
       )}
-
-      {isDocument && onFindAndReplace && (
-        <DropdownMenuItem
-          data-testid={'more-page-find-and-replace'}
-          onSelect={(event) => {
-            event.preventDefault();
-            onFindAndReplace();
-          }}
-        >
-          <SearchIcon />
-          {t('shareAction.findAndReplace')}
+      {canManageActions && rowId && (
+        <DropdownMenuItem data-testid='more-page-move-to-disabled' disabled title={t('pageActions.rowMoveUnavailable')}>
+          <MoveToIcon />
+          <span className='flex flex-1 flex-col items-start'>
+            <span>{t('disclosureAction.moveTo')}</span>
+            <span className='text-xs text-text-tertiary'>{t('pageActions.rowMoveUnavailable')}</span>
+          </span>
         </DropdownMenuItem>
+      )}
+
+      {isPage && (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger data-testid='more-page-more'>
+            <span aria-hidden='true' className='w-5 text-center'>···</span>
+            {t('pageActions.more')}
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            {isDocument && onFindAndReplace && (
+              <DropdownMenuItem data-testid='more-page-find-and-replace' onSelect={(event) => {
+                event.preventDefault();
+                onFindAndReplace();
+              }}>
+                <SearchIcon />
+                {t('shareAction.findAndReplace')}
+              </DropdownMenuItem>
+            )}
+            {isDocument && pageView && workspaceId && (
+              <DocumentWidthMenu view={pageView} workspaceId={workspaceId} disabled={!canEditPage} onSaved={itemClicked} />
+            )}
+            <DropdownMenuItem data-testid='more-page-open-new-tab' onSelect={(event) => {
+              event.preventDefault();
+              handleOpenInNewTab();
+            }}>
+              <span aria-hidden='true' className='w-5 text-center'>↗</span>
+              {t('pageActions.openNewTab')}
+            </DropdownMenuItem>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
       )}
 
       {canManageActions && (
         <DropdownMenuItem
           data-testid='view-action-delete'
           variant={'destructive'}
-          onSelect={() => {
-            openDeleteModal(viewId);
-          }}
+          onSelect={handleDelete}
         >
           <DeleteIcon />
-          {t('button.delete')}
+          {rowId ? t('pageActions.moveToTrash') : t('button.delete')}
         </DropdownMenuItem>
       )}
 
@@ -269,6 +411,15 @@ function MoreActionsContent({
         >
           <TimeIcon />
           {t('versionHistory.versionHistory')}
+        </DropdownMenuItem>
+      )}
+      {canUsePageHistory && rowId && (
+        <DropdownMenuItem data-testid='more-page-row-history-disabled' disabled title={t('pageActions.rowHistoryUnavailable')}>
+          <TimeIcon />
+          <span className='flex flex-1 flex-col items-start'>
+            <span>{t('versionHistory.versionHistory')}</span>
+            <span className='text-xs text-text-tertiary'>{t('pageActions.rowHistoryUnavailable')}</span>
+          </span>
         </DropdownMenuItem>
       )}
     </DropdownMenuGroup>

@@ -14,13 +14,14 @@ import { getRelatedSubtableSnapshot } from '@/application/database-yjs/related-s
 import {
   DEFAULT_ROW_PAGE_LAYOUT,
   MAX_PINNED_ROW_PAGE_PROPERTIES,
+  MAX_ROW_PAGE_TABS,
   mergeRowPageLayout,
   parseRowPageLayout,
+  type RowPageTab,
   type RowPageLayout,
-  type RowPagePropertyGroup,
 } from '@/application/database-yjs/row-page-layout';
 import { updateExtraIfUnchanged } from '@/application/services/domains/page';
-import { executeAPIVoidRequest, getAxios, type APIResponse } from '@/application/services/js-services/http/core';
+import { DEFAULT_PAGE_APPEARANCE, parsePageAppearance, type PageAppearance } from '@/application/page-appearance';
 import { AccessLevel, YjsDatabaseKey } from '@/application/types';
 import type { View } from '@/application/types';
 import RowRelatedSubtables, { RowRelatedSubtableTab } from '@/components/database/components/database-row/RowRelatedSubtables';
@@ -60,12 +61,8 @@ function renderPropertySlot(properties: PropertySlot, options?: PropertyRenderOp
   return typeof properties === 'function' ? properties(options) : properties;
 }
 
-function newGroup(): RowPagePropertyGroup {
-  return { id: uuidv4(), name: '', fields: [] };
-}
-
-function relatedDatabaseTabId(fieldId: string): string {
-  return `related:${fieldId}`;
+function newTab(name: string): RowPageTab {
+  return { id: uuidv4(), name, fields: [], linked_databases: [] };
 }
 
 function LayoutEditor({
@@ -87,23 +84,23 @@ function LayoutEditor({
 }) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState(initial);
-  const updateGroup = (groupId: string, update: (group: RowPagePropertyGroup) => RowPagePropertyGroup) => {
+  const updateTab = (tabId: string, update: (tab: RowPageTab) => RowPageTab) => {
     setDraft((current) => ({
       ...current,
-      groups: current.groups.map((group) => (group.id === groupId ? update(group) : group)),
+      tabs: current.tabs.map((tab) => (tab.id === tabId ? update(tab) : tab)),
     }));
   };
 
-  const toggleField = (groupId: string, fieldId: string, checked: boolean) => {
+  const toggleField = (tabId: string, fieldId: string, checked: boolean) => {
     setDraft((current) => ({
       ...current,
       pinned: checked ? current.pinned.filter((id) => id !== fieldId) : current.pinned,
       details: checked ? current.details.filter((id) => id !== fieldId) : current.details,
-      groups: current.groups.map((group) => {
-        const fields = group.fields.filter((id) => id !== fieldId);
+      tabs: current.tabs.map((tab) => {
+        const fields = tab.fields.filter((id) => id !== fieldId);
 
-        if (group.id === groupId && checked) fields.push(fieldId);
-        return { ...group, fields };
+        if (tab.id === tabId && checked) fields.push(fieldId);
+        return { ...tab, fields };
       }),
     }));
   };
@@ -115,9 +112,9 @@ function LayoutEditor({
         ? [...current.pinned.filter((id) => id !== fieldId), fieldId].slice(0, MAX_PINNED_ROW_PAGE_PROPERTIES)
         : current.pinned.filter((id) => id !== fieldId),
       details: checked ? current.details.filter((id) => id !== fieldId) : current.details,
-      groups: checked
-        ? current.groups.map((group) => ({ ...group, fields: group.fields.filter((id) => id !== fieldId) }))
-        : current.groups,
+      tabs: checked
+        ? current.tabs.map((tab) => ({ ...tab, fields: tab.fields.filter((id) => id !== fieldId) }))
+        : current.tabs,
     }));
   };
 
@@ -128,50 +125,48 @@ function LayoutEditor({
         ? [...current.details.filter((id) => id !== fieldId), fieldId]
         : current.details.filter((id) => id !== fieldId),
       pinned: checked ? current.pinned.filter((id) => id !== fieldId) : current.pinned,
-      groups: checked
-        ? current.groups.map((group) => ({ ...group, fields: group.fields.filter((id) => id !== fieldId) }))
-        : current.groups,
+      tabs: checked
+        ? current.tabs.map((tab) => ({ ...tab, fields: tab.fields.filter((id) => id !== fieldId) }))
+        : current.tabs,
     }));
   };
 
-  const moveGroup = (groupIndex: number, direction: -1 | 1) => {
+  const moveTab = (tabIndex: number, direction: -1 | 1) => {
     setDraft((current) => {
-      const target = groupIndex + direction;
+      const target = tabIndex + direction;
 
-      if (target < 0 || target >= current.groups.length) return current;
-      const groups = [...current.groups];
+      if (target < 0 || target >= current.tabs.length) return current;
+      const tabs = [...current.tabs];
 
-      [groups[groupIndex], groups[target]] = [groups[target], groups[groupIndex]];
-      return { ...current, groups };
+      [tabs[tabIndex], tabs[target]] = [tabs[target], tabs[tabIndex]];
+      return { ...current, tabs };
     });
   };
 
-  const moveField = (groupId: string, fieldId: string, direction: -1 | 1) => {
-    setDraft((current) => ({
-      ...current,
-      groups: current.groups.map((group) => {
-        if (group.id !== groupId) return group;
+  const moveField = (tabId: string, fieldId: string, direction: -1 | 1) => {
+    updateTab(tabId, (tab) => {
+      const fieldIndex = tab.fields.indexOf(fieldId);
+      const targetIndex = fieldIndex + direction;
 
-        const fieldIndex = group.fields.indexOf(fieldId);
-        const targetIndex = fieldIndex + direction;
+      if (fieldIndex < 0 || targetIndex < 0 || targetIndex >= tab.fields.length) return tab;
+      const nextFields = [...tab.fields];
 
-        if (fieldIndex < 0 || targetIndex < 0 || targetIndex >= group.fields.length) return group;
-
-        const fields = [...group.fields];
-
-        [fields[fieldIndex], fields[targetIndex]] = [fields[targetIndex], fields[fieldIndex]];
-        return { ...group, fields };
-      }),
-    }));
+      [nextFields[fieldIndex], nextFields[targetIndex]] = [nextFields[targetIndex], nextFields[fieldIndex]];
+      return { ...tab, fields: nextFields };
+    });
   };
 
-  const toggleLinkedDatabase = (fieldId: string, checked: boolean) => {
+  const toggleLinkedDatabase = (tabId: string, fieldId: string, checked: boolean) => {
     setDraft((current) => ({
       ...current,
       structure: checked ? 'tabbed' : current.structure,
-      linked_databases: checked
-        ? [...current.linked_databases.filter((id) => id !== fieldId), fieldId]
-        : current.linked_databases.filter((id) => id !== fieldId),
+      tabs: current.tabs.map((tab) => ({
+        ...tab,
+        linked_databases:
+          tab.id === tabId && checked
+            ? [...tab.linked_databases.filter((id) => id !== fieldId), fieldId]
+            : tab.linked_databases.filter((id) => id !== fieldId),
+      })),
     }));
   };
 
@@ -219,10 +214,7 @@ function LayoutEditor({
                 const selected = draft.pinned.includes(field.id);
 
                 return (
-                  <label
-                    key={field.id}
-                    className="flex min-h-9 items-center gap-2 rounded-300 px-2 text-sm text-text-secondary hover:bg-fill-content-hover"
-                  >
+                  <label key={field.id} className="flex min-h-9 items-center gap-2 rounded-300 px-2 text-sm text-text-secondary hover:bg-fill-content-hover">
                     <input
                       type="checkbox"
                       aria-label={t('grid.rowPage.pinPropertyOption', { name: field.name })}
@@ -235,9 +227,7 @@ function LayoutEditor({
                   </label>
                 );
               })}
-              {fields.length === 0 && (
-                <p className="col-span-full px-2 text-sm text-text-tertiary">{t('grid.rowPage.noProperties')}</p>
-              )}
+              {fields.length === 0 && <p className="col-span-full px-2 text-sm text-text-tertiary">{t('grid.rowPage.noProperties')}</p>}
             </div>
           </section>
 
@@ -247,217 +237,130 @@ function LayoutEditor({
               <p className="text-xs text-text-tertiary">{t('grid.rowPage.detailsPanelDescription')}</p>
             </div>
             <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
-              {fields.map((field) => {
-                const selected = draft.details.includes(field.id);
-
-                return (
-                  <label
-                    key={field.id}
-                    className="flex min-h-9 items-center gap-2 rounded-300 px-2 text-sm text-text-secondary hover:bg-fill-content-hover"
-                  >
-                    <input
-                      type="checkbox"
-                      aria-label={t('grid.rowPage.detailPropertyOption', { name: field.name })}
-                      checked={selected}
-                      onChange={(event) => toggleDetailProperty(field.id, event.target.checked)}
-                      className="accent-fill-theme-thick"
-                    />
-                    <span className="truncate"><bdi>{field.name}</bdi></span>
-                  </label>
-                );
-              })}
-              {fields.length === 0 && (
-                <p className="col-span-full px-2 text-sm text-text-tertiary">{t('grid.rowPage.noProperties')}</p>
-              )}
+              {fields.map((field) => (
+                <label key={field.id} className="flex min-h-9 items-center gap-2 rounded-300 px-2 text-sm text-text-secondary hover:bg-fill-content-hover">
+                  <input
+                    type="checkbox"
+                    aria-label={t('grid.rowPage.detailPropertyOption', { name: field.name })}
+                    checked={draft.details.includes(field.id)}
+                    onChange={(event) => toggleDetailProperty(field.id, event.target.checked)}
+                    className="accent-fill-theme-thick"
+                  />
+                  <span className="truncate"><bdi>{field.name}</bdi></span>
+                </label>
+              ))}
+              {fields.length === 0 && <p className="col-span-full px-2 text-sm text-text-tertiary">{t('grid.rowPage.noProperties')}</p>}
             </div>
           </section>
 
-          <section className="flex flex-col gap-3" aria-label={t('grid.rowPage.propertyGroups')}>
+          <section className="flex flex-col gap-3" aria-label={t('grid.rowPage.tabs')}>
             <div className="flex items-center justify-between gap-3">
-              <h3 className="text-sm font-medium text-text-primary">{t('grid.rowPage.propertyGroups')}</h3>
+              <h3 className="text-sm font-medium text-text-primary">{t('grid.rowPage.tabs')}</h3>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={draft.groups.length >= 20}
-                onClick={() => setDraft((current) => ({ ...current, structure: 'tabbed', groups: [...current.groups, newGroup()] }))}
+                disabled={draft.tabs.length >= MAX_ROW_PAGE_TABS}
+                onClick={() => setDraft((current) => ({
+                  ...current,
+                  structure: 'tabbed',
+                  tabs: [...current.tabs, newTab('')],
+                }))}
               >
-                {t('grid.rowPage.addGroup')}
+                {t('grid.rowPage.addTab')}
               </Button>
             </div>
-            {draft.groups.map((group, index) => (
-              <fieldset key={group.id} className="flex flex-col gap-3 rounded-400 border border-border-primary p-3">
-                <legend className="sr-only">{t('grid.rowPage.groupNumber', { count: index + 1 })}</legend>
+            {draft.tabs.map((tab, index) => (
+              <fieldset key={tab.id} className="flex flex-col gap-3 rounded-400 border border-border-primary p-3">
+                <legend className="sr-only">{t('grid.rowPage.tabNumber', { count: index + 1 })}</legend>
                 <div className="flex items-center gap-2">
                   <Input
-                    aria-label={t('grid.rowPage.groupName')}
-                    value={group.name}
+                    aria-label={t('grid.rowPage.tabName')}
+                    value={tab.name}
                     maxLength={64}
-                    placeholder={t('grid.rowPage.groupNamePlaceholder')}
-                    onChange={(event) => updateGroup(group.id, (current) => ({ ...current, name: event.target.value }))}
+                    placeholder={t('grid.rowPage.tabNamePlaceholder')}
+                    onChange={(event) => updateTab(tab.id, (current) => ({ ...current, name: event.target.value }))}
                   />
+                  <Button type="button" variant="ghost" size="icon-sm" aria-label={t('grid.rowPage.moveTabUp')} disabled={index === 0} onClick={() => moveTab(index, -1)}>↑</Button>
+                  <Button type="button" variant="ghost" size="icon-sm" aria-label={t('grid.rowPage.moveTabDown')} disabled={index === draft.tabs.length - 1} onClick={() => moveTab(index, 1)}>↓</Button>
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon-sm"
-                    aria-label={t('grid.rowPage.moveGroupUp')}
-                    disabled={index === 0}
-                    onClick={() => moveGroup(index, -1)}
-                  >
-                    ↑
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={t('grid.rowPage.moveGroupDown')}
-                    disabled={index === draft.groups.length - 1}
-                    onClick={() => moveGroup(index, 1)}
-                  >
-                    ↓
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={t('grid.rowPage.removeGroup', { name: group.name || index + 1 })}
-                    onClick={() =>
-                      setDraft((current) => ({
-                        ...current,
-                        groups: current.groups.filter((item) => item.id !== group.id),
-                      }))
-                    }
-                  >
-                    ×
-                  </Button>
+                    aria-label={t('grid.rowPage.removeTab', { name: tab.name || index + 1 })}
+                    onClick={() => setDraft((current) => ({ ...current, tabs: current.tabs.filter((item) => item.id !== tab.id) }))}
+                  >×</Button>
                 </div>
-                <div className="grid max-h-44 grid-cols-1 gap-1 overflow-y-auto sm:grid-cols-2">
-                  {fields.map((field) => {
-                    const selected = group.fields.includes(field.id);
 
-                    return (
-                      <label
-                        key={field.id}
-                        className="flex min-h-9 items-center gap-2 rounded-300 px-2 text-sm text-text-secondary hover:bg-fill-content-hover"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={selected}
-                          onChange={(event) => toggleField(group.id, field.id, event.target.checked)}
-                          className="accent-fill-theme-thick"
-                        />
-                        <span className="truncate">{field.name}</span>
-                      </label>
-                    );
-                  })}
-                  {fields.length === 0 && (
-                    <span className="col-span-full px-2 text-sm text-text-tertiary">
-                      {t('grid.rowPage.noProperties')}
-                    </span>
-                  )}
+                <div className="grid max-h-44 grid-cols-1 gap-1 overflow-y-auto sm:grid-cols-2" aria-label={t('grid.rowPage.tabProperties')}>
+                  {fields.map((field) => (
+                    <label key={field.id} className="flex min-h-9 items-center gap-2 rounded-300 px-2 text-sm text-text-secondary hover:bg-fill-content-hover">
+                      <input
+                        type="checkbox"
+                        aria-label={t('grid.rowPage.tabPropertyOption', { name: field.name, tab: tab.name })}
+                        checked={tab.fields.includes(field.id)}
+                        onChange={(event) => toggleField(tab.id, field.id, event.target.checked)}
+                        className="accent-fill-theme-thick"
+                      />
+                      <span className="truncate"><bdi>{field.name}</bdi></span>
+                    </label>
+                  ))}
+                  {fields.length === 0 && <span className="col-span-full px-2 text-sm text-text-tertiary">{t('grid.rowPage.noProperties')}</span>}
                 </div>
-                {group.fields.length > 0 && (
-                  <div className="flex flex-col gap-1" aria-label={t('grid.rowPage.selectedGroupFields')}>
-                    <h4 className="text-xs font-medium text-text-secondary">{t('grid.rowPage.selectedGroupFields')}</h4>
-                    {group.fields.map((fieldId, fieldIndex) => {
+
+                {tab.fields.length > 0 && (
+                  <div className="flex flex-col gap-1" aria-label={t('grid.rowPage.selectedTabFields')}>
+                    <h4 className="text-xs font-medium text-text-secondary">{t('grid.rowPage.selectedTabFields')}</h4>
+                    {tab.fields.map((fieldId, fieldIndex) => {
                       const field = fields.find((item) => item.id === fieldId);
 
                       if (!field) return null;
-
                       return (
                         <div key={fieldId} className="flex min-h-11 items-center gap-2 rounded-300 px-2 text-sm text-text-secondary">
                           <span className="min-w-0 flex-1 truncate"><bdi>{field.name}</bdi></span>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="min-h-11 min-w-11"
-                            aria-label={t('grid.rowPage.moveFieldUp', { name: field.name })}
-                            disabled={fieldIndex === 0}
-                            onClick={() => moveField(group.id, fieldId, -1)}
-                          >
-                            ↑
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="min-h-11 min-w-11"
-                            aria-label={t('grid.rowPage.moveFieldDown', { name: field.name })}
-                            disabled={fieldIndex === group.fields.length - 1}
-                            onClick={() => moveField(group.id, fieldId, 1)}
-                          >
-                            ↓
-                          </Button>
+                          <Button type="button" variant="ghost" size="icon" className="min-h-11 min-w-11" aria-label={t('grid.rowPage.moveFieldUp', { name: field.name })} disabled={fieldIndex === 0} onClick={() => moveField(tab.id, fieldId, -1)}>↑</Button>
+                          <Button type="button" variant="ghost" size="icon" className="min-h-11 min-w-11" aria-label={t('grid.rowPage.moveFieldDown', { name: field.name })} disabled={fieldIndex === tab.fields.length - 1} onClick={() => moveField(tab.id, fieldId, 1)}>↓</Button>
                         </div>
                       );
                     })}
                   </div>
                 )}
+
+                <div className="flex flex-col gap-1" aria-label={t('grid.rowPage.linkedDatabaseTabs')}>
+                  <h4 className="text-xs font-medium text-text-secondary">{t('grid.rowPage.linkedDatabaseTabs')}</h4>
+                  {linkedDatabases.map((database) => (
+                    <label key={database.id} className="flex min-h-9 items-center gap-2 rounded-300 px-2 text-sm text-text-secondary hover:bg-fill-content-hover">
+                      <input
+                        type="checkbox"
+                        aria-label={t('grid.rowPage.linkedDatabaseTabOption', { name: database.name })}
+                        checked={tab.linked_databases.includes(database.id)}
+                        onChange={(event) => toggleLinkedDatabase(tab.id, database.id, event.target.checked)}
+                        className="accent-fill-theme-thick"
+                      />
+                      <span className="truncate"><bdi>{database.name}</bdi></span>
+                    </label>
+                  ))}
+                  {linkedDatabases.length === 0 && <p className="px-2 text-sm text-text-tertiary">{t('grid.rowPage.noLinkedDatabaseTabs')}</p>}
+                </div>
               </fieldset>
             ))}
-            {draft.groups.length === 0 && <p className="text-sm text-text-tertiary">{t('grid.rowPage.noGroups')}</p>}
-          </section>
-
-          <section className="flex flex-col gap-3" aria-label={t('grid.rowPage.linkedDatabaseTabs')}>
-            <div className="flex flex-col gap-1">
-              <h3 className="text-sm font-medium text-text-primary">{t('grid.rowPage.linkedDatabaseTabs')}</h3>
-              <p className="text-xs text-text-tertiary">{t('grid.rowPage.linkedDatabaseTabsDescription')}</p>
-            </div>
-            <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
-              {linkedDatabases.map((database) => (
-                <label
-                  key={database.id}
-                  className="flex min-h-9 items-center gap-2 rounded-300 px-2 text-sm text-text-secondary hover:bg-fill-content-hover"
-                >
-                  <input
-                    type="checkbox"
-                    aria-label={t('grid.rowPage.linkedDatabaseTabOption', { name: database.name })}
-                    checked={draft.linked_databases.includes(database.id)}
-                    onChange={(event) => toggleLinkedDatabase(database.id, event.target.checked)}
-                    className="accent-fill-theme-thick"
-                  />
-                  <span className="truncate"><bdi>{database.name}</bdi></span>
-                </label>
-              ))}
-              {linkedDatabases.length === 0 && (
-                <p className="col-span-full px-2 text-sm text-text-tertiary">{t('grid.rowPage.noLinkedDatabaseTabs')}</p>
-              )}
-            </div>
+            {draft.tabs.length === 0 && <p className="text-sm text-text-tertiary">{t('grid.rowPage.noTabs')}</p>}
           </section>
 
           <label className="flex min-h-10 items-center gap-2 text-sm text-text-secondary">
-            <input
-              type="checkbox"
-              checked={draft.discussions}
-              onChange={(event) => setDraft((current) => ({ ...current, discussions: event.target.checked }))}
-              className="accent-fill-theme-thick"
-            />
+            <input type="checkbox" checked={draft.discussions} onChange={(event) => setDraft((current) => ({ ...current, discussions: event.target.checked }))} className="accent-fill-theme-thick" />
             {t('grid.rowPage.showComments')}
           </label>
           <label className="flex min-h-10 items-center gap-2 text-sm text-text-secondary">
-            <input
-              type="checkbox"
-              checked={draft.full_width}
-              onChange={(event) => setDraft((current) => ({ ...current, full_width: event.target.checked }))}
-              className="accent-fill-theme-thick"
-            />
+            <input type="checkbox" checked={draft.full_width} onChange={(event) => setDraft((current) => ({ ...current, full_width: event.target.checked }))} className="accent-fill-theme-thick" />
             {t('grid.rowPage.fullWidth')}
           </label>
-          {error && (
-            <p role="alert" className="text-sm text-text-error">
-              {error}
-            </p>
-          )}
+          {error && <p role="alert" className="text-sm text-text-error">{error}</p>}
         </div>
 
         <DialogFooter>
-          <Button type="button" variant="outline" disabled={saving} onClick={onCancel}>
-            {t('button.cancel')}
-          </Button>
-          <Button type="button" loading={saving} onClick={() => onSave(draft)}>
-            {t('button.save')}
-          </Button>
+          <Button type="button" variant="outline" disabled={saving} onClick={onCancel}>{t('button.cancel')}</Button>
+          <Button type="button" loading={saving} onClick={() => onSave(draft)}>{t('button.save')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -500,6 +403,7 @@ export function RowPageSections({
   const root = useRef<HTMLDivElement>(null);
   const id = useId();
   const [layout, setLayout] = useState<RowPageLayout>(DEFAULT_ROW_PAGE_LAYOUT);
+  const [appearance, setAppearance] = useState<PageAppearance>(DEFAULT_PAGE_APPEARANCE);
   const [ownerViewId, setOwnerViewId] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [loadingError, setLoadingError] = useState(false);
@@ -529,7 +433,7 @@ export function RowPageSections({
       return [];
     }
   }, [relatedSubtableSnapshot]);
-  const assignedFields = useMemo(() => layout.groups.flatMap((group) => group.fields), [layout.groups]);
+  const assignedFields = useMemo(() => layout.tabs.flatMap((tab) => tab.fields), [layout.tabs]);
   const fields = useMemo(() => {
     const allFields = [...visibleProperties, ...hiddenProperties];
     const unique = new Map<string, { id: string; name: string }>();
@@ -563,18 +467,15 @@ export function RowPageSections({
         }))
       : [];
   }, [canRenderRelatedSubtables, fields, relatedSubtableIds, t]);
-  const activeLinkedDatabases = useMemo(() => {
+  const activeLinkedDatabaseIds = useMemo(() => {
     const available = new Set(linkedDatabases.map(({ id }) => id));
 
-    return layout.linked_databases.filter((fieldId) => available.has(fieldId));
-  }, [layout.linked_databases, linkedDatabases]);
+    return layout.tabs.flatMap((tab) => tab.linked_databases.filter((fieldId) => available.has(fieldId)));
+  }, [layout.tabs, linkedDatabases]);
   const linkedDatabaseIdsRef = useRef(new Set<string>());
 
   linkedDatabaseIdsRef.current = new Set(linkedDatabases.map(({ id }) => id));
-  const tabIds = useMemo(
-    () => ['content', 'properties', ...layout.groups.map((group) => group.id), ...activeLinkedDatabases.map(relatedDatabaseTabId)],
-    [activeLinkedDatabases, layout.groups]
-  );
+  const tabIds = useMemo(() => ['content', 'properties', ...layout.tabs.map((tab) => tab.id)], [layout.tabs]);
 
   const loadLayout = useCallback(async () => {
     const revision = ++loadRevision.current;
@@ -589,6 +490,7 @@ export function RowPageSections({
       setLoaded(true);
       setLoadingError(false);
       setLayout(DEFAULT_ROW_PAGE_LAYOUT);
+      setAppearance(DEFAULT_PAGE_APPEARANCE);
       setRowWorker(undefined);
       return;
     }
@@ -602,6 +504,7 @@ export function RowPageSections({
 
     setOwnerViewId(viewId);
     setLayout(parseRowPageLayout(view.extra));
+    setAppearance(parsePageAppearance(view.extra));
     setRowWorker(view.extra?.hambaft_worker_row_v1?.instanceId);
     setLoaded(true);
     setLoadingError(false);
@@ -620,6 +523,7 @@ export function RowPageSections({
       setLoaded(true);
       setOwnerViewId(null);
       setLayout(DEFAULT_ROW_PAGE_LAYOUT);
+      setAppearance(DEFAULT_PAGE_APPEARANCE);
       setRowWorker(undefined);
       return;
     }
@@ -653,6 +557,28 @@ export function RowPageSections({
       eventEmitter?.off(APP_EVENTS.VIEW_ACCESS_RESTORED, onChanged);
     };
   }, [eventEmitter, loadLayout, ownerViewId]);
+
+  useEffect(() => {
+    const openFromPageMenu = (payload?: { rowId?: string }) => {
+      if (
+        payload?.rowId !== rowId ||
+        !loaded ||
+        loadingError ||
+        saving ||
+        readOnly ||
+        canWrite !== true ||
+        dataSource?.type === 'history'
+      ) {
+        return;
+      }
+
+      setSaveError(null);
+      setEditing(true);
+    };
+
+    eventEmitter?.on(APP_EVENTS.ROW_PAGE_CUSTOMIZE_LAYOUT, openFromPageMenu);
+    return () => eventEmitter?.off(APP_EVENTS.ROW_PAGE_CUSTOMIZE_LAYOUT, openFromPageMenu);
+  }, [canWrite, dataSource?.type, eventEmitter, loaded, loadingError, readOnly, rowId, saving]);
 
   useEffect(() => {
     onFullWidthChange?.(layout.full_width);
@@ -741,17 +667,32 @@ export function RowPageSections({
       usedFieldIds.add(fieldId);
       return true;
     });
-    const groups = draft.groups
-      .map((group) => ({
-        ...group,
-        name: group.name.trim().slice(0, 64),
-        fields: group.fields.filter((fieldId) => {
+    const usedDatabaseIds = new Set<string>();
+    const tabs = draft.tabs
+      .map((tab, index) => {
+        const fields = tab.fields.filter((fieldId) => {
           if (!validFieldIds.has(fieldId) || usedFieldIds.has(fieldId)) return false;
           usedFieldIds.add(fieldId);
           return true;
-        }),
-      }))
-      .filter((group) => group.name.length > 0);
+        });
+        const linked_databases = tab.linked_databases.filter((fieldId) => {
+          if (!linkedDatabaseIdsRef.current.has(fieldId) || usedDatabaseIds.has(fieldId)) return false;
+          usedDatabaseIds.add(fieldId);
+          return true;
+        });
+        const name = tab.name.trim().slice(0, 64);
+
+        return {
+          ...tab,
+          name: name || (fields.length > 0 || linked_databases.length > 1
+            ? t('grid.rowPage.defaultTabName', { count: index + 1 })
+            : ''),
+          fields,
+          linked_databases,
+        };
+      })
+      .filter((tab) => tab.name.length > 0 || tab.fields.length > 0 || tab.linked_databases.length > 0)
+      .slice(0, MAX_ROW_PAGE_TABS);
 
     setSaving(true);
     setSaveError(null);
@@ -777,8 +718,7 @@ export function RowPageSections({
         ...draft,
         pinned,
         details,
-        groups,
-        linked_databases: draft.linked_databases.filter((fieldId) => linkedDatabaseIdsRef.current.has(fieldId)),
+        tabs,
       };
       const nextExtra = mergeRowPageLayout(currentExtra, nextLayout);
 
@@ -840,18 +780,16 @@ export function RowPageSections({
         <Separator />
       </div>
       <div className="min-w-0 px-[var(--row-page-inset,96px)] max-sm:px-6">
-        <RowRelatedSubtables rowId={rowId} fieldIds={linkedDatabases.map(({ id }) => id).filter((fieldId) => !activeLinkedDatabases.includes(fieldId) || layout.structure !== 'tabbed')} />
+        <RowRelatedSubtables rowId={rowId} fieldIds={linkedDatabases.map(({ id }) => id).filter((fieldId) => !activeLinkedDatabaseIds.includes(fieldId))} />
       </div>
       {content}
     </div>
   );
-  const propertyContent = (groupId?: string) => {
-    const group = groupId ? layout.groups.find((item) => item.id === groupId) : undefined;
-
+  const propertyContent = (fieldIds?: string[]) => {
     return renderPropertySlot(
       properties,
-      group
-        ? { fieldIds: group.fields, showAuxiliary: false }
+      fieldIds
+        ? { fieldIds, showAuxiliary: false }
         : {
             excludedFieldIds: [...assignedFields, ...activePinnedFields, ...activeDetailsFields],
             showAuxiliary: true,
@@ -871,7 +809,12 @@ export function RowPageSections({
   });
 
   return (
-    <div ref={root} className="row-page-body flex w-full flex-1 flex-col gap-4">
+    <div
+      ref={root}
+      data-page-small-text={appearance.small_text ? 'true' : 'false'}
+      data-page-font={appearance.font}
+      className={`row-page-body flex w-full flex-1 flex-col gap-4 ${appearance.font === 'serif' ? 'font-serif' : appearance.font === 'mono' ? 'font-mono' : ''}`}
+    >
       {context.canWrite === true &&
         !context.readOnly &&
         context.dataSource?.type !== 'history' &&
@@ -890,8 +833,18 @@ export function RowPageSections({
             {databaseId && <Button type='button' variant='ghost' size='sm' disabled={!loaded || loadingError || saving}
               onClick={() => {
                 if (!builder || !ownerViewId) { setWorkerPicker(true); return; }
-                builder.open({ workspaceId, pageId:ownerViewId, blockId:'row:' + rowId,
-                  kind:'customView', targetId:databaseId, placement:'row', rowId, instanceId:rowWorker, onCreated:saveRowWorker });
+
+                builder.open({
+                  workspaceId,
+                  pageId: ownerViewId,
+                  blockId: 'row:' + rowId,
+                  kind: 'customView',
+                  targetId: databaseId,
+                  placement: 'row',
+                  rowId,
+                  instanceId: rowWorker,
+                  onCreated: saveRowWorker,
+                });
               }}>
               {t(rowWorker ? 'workerPlatform.replaceRow' : 'workerPlatform.customRow')}
             </Button>}
@@ -939,30 +892,30 @@ export function RowPageSections({
           aria-label={t('grid.rowPage.sections')}
           className="flex gap-1 overflow-x-auto px-[var(--row-page-inset,96px)] max-sm:px-6"
         >
-          {tabIds.map((name) => {
-            const group = layout.groups.find((item) => item.id === name);
-            const relatedId = name.startsWith('related:') ? name.slice('related:'.length) : undefined;
-            const relatedDatabase = linkedDatabases.find((database) => database.id === relatedId);
-            const label =
-              name === 'content'
-                ? t('grid.rowPage.contentTab')
-                : name === 'properties'
+          {tabIds.map((tabId) => {
+            const tab = layout.tabs.find((item) => item.id === tabId);
+            const relatedDatabase = tab?.linked_databases.length === 1
+              ? linkedDatabases.find((database) => database.id === tab.linked_databases[0])
+              : undefined;
+            const label = tabId === 'content'
+              ? t('grid.rowPage.contentTab')
+              : tabId === 'properties'
                 ? t('grid.rowPage.propertiesTab')
-                : group?.name ?? relatedDatabase?.name ?? '';
+                : tab?.name || relatedDatabase?.name || t('grid.rowPage.defaultTabName', { count: 1 });
 
             return (
               <button
-                key={name}
+                key={tabId}
                 type="button"
                 role="tab"
-                id={`${id}-${name}-tab`}
-                aria-controls={`${id}-${name}-panel`}
-                aria-selected={active === name}
-                tabIndex={active === name ? 0 : -1}
-                onKeyDown={(event) => keyDown(event, name)}
+                id={`${id}-${tabId}-tab`}
+                aria-controls={`${id}-${tabId}-panel`}
+                aria-selected={active === tabId}
+                tabIndex={active === tabId ? 0 : -1}
+                onKeyDown={(event) => keyDown(event, tabId)}
                 className="min-h-9 whitespace-nowrap rounded-300 px-3 py-1 text-sm text-text-secondary hover:bg-fill-content-hover aria-selected:bg-fill-content-hover aria-selected:text-text-primary"
                 disabled={pending}
-                onClick={() => selectTab(name)}
+                onClick={() => selectTab(tabId)}
               >
                 {label}
               </button>
@@ -971,28 +924,6 @@ export function RowPageSections({
         </div>
       )}
       <div key="row-layout-properties" className="flex flex-col gap-3">
-        {layout.groups.map((group) => {
-          const visible = layout.structure === 'simple' || active === group.id;
-
-          return (
-            <div
-              key={group.id}
-              id={`${id}-${group.id}-panel`}
-              role={layout.structure === 'tabbed' ? 'tabpanel' : undefined}
-              aria-labelledby={layout.structure === 'tabbed' ? `${id}-${group.id}-tab` : undefined}
-              hidden={!visible}
-              style={{ display: visible ? undefined : 'none' }}
-              className="flex flex-col gap-2"
-            >
-              {layout.structure === 'simple' && (
-                <h3 className="px-[var(--row-page-inset,96px)] text-sm font-medium text-text-secondary max-sm:px-6">
-                  {group.name}
-                </h3>
-              )}
-              {propertyContent(group.id)}
-            </div>
-          );
-        })}
         <div
           id={`${id}-properties-panel`}
           role={layout.structure === 'tabbed' ? 'tabpanel' : undefined}
@@ -1002,20 +933,32 @@ export function RowPageSections({
         >
           {propertyContent()}
         </div>
-        {activeLinkedDatabases.map((fieldId) => {
-          const tabId = relatedDatabaseTabId(fieldId);
-          const visible = layout.structure === 'tabbed' && active === tabId;
+        {layout.tabs.map((tab) => {
+          const visible = layout.structure === 'simple' || active === tab.id;
+          const validLinkedDatabases = tab.linked_databases.filter((fieldId) => activeLinkedDatabaseIds.includes(fieldId));
 
           return (
             <div
-              key={tabId}
-              id={`${id}-${tabId}-panel`}
+              key={tab.id}
+              id={`${id}-${tab.id}-panel`}
               role={layout.structure === 'tabbed' ? 'tabpanel' : undefined}
-              aria-labelledby={layout.structure === 'tabbed' ? `${id}-${tabId}-tab` : undefined}
+              aria-labelledby={layout.structure === 'tabbed' ? `${id}-${tab.id}-tab` : undefined}
               hidden={!visible}
               style={{ display: visible ? undefined : 'none' }}
+              className="flex flex-col gap-3"
             >
-              {visible && <RowRelatedSubtableTab rowId={rowId} fieldId={fieldId} />}
+              {layout.structure === 'simple' && (
+                <h3 className="px-[var(--row-page-inset,96px)] text-sm font-medium text-text-secondary max-sm:px-6">
+                  {tab.name || validLinkedDatabases
+                    .map((fieldId) => linkedDatabases.find((database) => database.id === fieldId)?.name)
+                    .filter(Boolean)
+                    .join(', ') || t('grid.rowPage.defaultTabName', { count: 1 })}
+                </h3>
+              )}
+              {tab.fields.length > 0 && propertyContent(tab.fields)}
+              {validLinkedDatabases.map((fieldId) => (
+                <RowRelatedSubtableTab key={`${tab.id}:${fieldId}`} rowId={rowId} fieldId={fieldId} />
+              ))}
             </div>
           );
         })}

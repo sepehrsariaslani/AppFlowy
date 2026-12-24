@@ -125,3 +125,7 @@ textarea {
         animation: none;
     }
 }
+
+[data-page-small-text="true"] [data-slate-editor="true"] {
+    font-size: 0.875em;
+}

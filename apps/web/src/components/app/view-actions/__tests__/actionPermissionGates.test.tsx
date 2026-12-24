@@ -11,6 +11,8 @@ import type { ReactNode } from 'react';
 
 const mockUseViewActionPermissions = jest.fn();
 const mockUseSpaceActionPermissions = jest.fn();
+const mockEventEmitter = { emit: jest.fn(), on: jest.fn(), off: jest.fn() };
+const mockOpenDeleteModal = jest.fn();
 const mockDocumentView: View = {
   children: [],
   extra: null,
@@ -72,6 +74,11 @@ jest.mock('@/components/ui/dropdown-menu', () => ({
     </button>
   ),
   DropdownMenuSeparator: () => <hr />,
+  DropdownMenuSub: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  DropdownMenuSubContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  DropdownMenuSubTrigger: ({ children, disabled, ...props }: { children: ReactNode; disabled?: boolean; [key: string]: unknown }) => (
+    <button data-testid={props['data-testid'] as string | undefined} disabled={disabled} type='button'>{children}</button>
+  ),
   DropdownMenuTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 
@@ -87,7 +94,7 @@ jest.mock('@/components/app/app-overlay/AppOverlayContext', () => ({
   useAppOverlayContext: () => ({
     hideBlockingLoader: jest.fn(),
     openCreateSpaceModal: jest.fn(),
-    openDeleteModal: jest.fn(),
+    openDeleteModal: mockOpenDeleteModal,
     openDeleteSpaceModal: jest.fn(),
     openManageSpaceModal: jest.fn(),
     showBlockingLoader: jest.fn(),
@@ -97,7 +104,9 @@ jest.mock('@/components/app/app-overlay/AppOverlayContext', () => ({
 jest.mock('@/components/app/app.hooks', () => ({
   useAppOutline: () => [],
   useAppView: () => mockCurrentView,
+  useAppOperations: () => ({ updatePage: jest.fn() }),
   useCurrentWorkspaceId: () => 'workspace-1',
+  useEventEmitter: () => mockEventEmitter,
   useLoadViewChildren: () => jest.fn(),
   useRefreshOutline: () => jest.fn(),
 }));
@@ -124,7 +133,15 @@ jest.mock('@/components/app/view-actions/MorePageActions', () => ({
 }));
 
 jest.mock('@/components/app/view-actions/DocumentWidthMenu', () => ({
-  DocumentWidthMenu: () => <div data-testid='document-width-action' />,
+  DocumentWidthMenu: ({ disabled }: { disabled: boolean }) => <div data-testid='document-width-action' data-disabled={disabled} />,
+}));
+
+jest.mock('@/components/app/view-actions/PageAppearanceMenu', () => ({
+  PageAppearanceMenu: ({ disabled }: { disabled: boolean }) => <div data-testid='page-appearance-action' data-disabled={disabled} />,
+}));
+
+jest.mock('@/components/app/view-actions/PageAIAction', () => ({
+  PageAIAction: () => <div data-testid='page-ai-action' />,
 }));
 
 jest.mock('@/components/app/view-actions/useViewActionPermissions', () => ({
@@ -138,6 +155,8 @@ jest.mock('@/components/app/view-actions/useSpaceActionPermissions', () => ({
 describe('view action permission gates', () => {
   beforeEach(() => {
     mockCurrentView = mockDocumentView;
+    mockOpenDeleteModal.mockReset();
+    mockEventEmitter.emit.mockReset();
     mockUseViewActionPermissions.mockReset();
     mockUseSpaceActionPermissions.mockReset();
     mockUseSpaceActionPermissions.mockReturnValue({
@@ -195,8 +214,24 @@ describe('view action permission gates', () => {
     );
 
     expect(screen.queryByTestId('more-page-duplicate')).toBeNull();
-    expect(screen.queryByTestId('document-width-action')).toBeNull();
+    expect(screen.getByTestId('document-width-action').getAttribute('data-disabled')).toBe('true');
     expect(screen.queryByTestId('more-page-lock')).toBeNull();
+  });
+
+  it('routes row page duplicate and trash actions to the row instead of its database page', () => {
+    mockCurrentView = { ...mockDocumentView, layout: ViewLayout.Grid };
+
+    render(<MoreActionsContent viewId='database-page' rowId='row-1' canDuplicateActions canManageActions />);
+
+    screen.getByTestId('more-page-duplicate').click();
+    screen.getByTestId('view-action-delete').click();
+
+    expect(mockEventEmitter.emit).toHaveBeenNthCalledWith(1, 'row-page-duplicate', { rowId: 'row-1' });
+    expect(mockEventEmitter.emit).toHaveBeenNthCalledWith(2, 'row-page-delete', { rowId: 'row-1' });
+    expect(mockOpenDeleteModal).not.toHaveBeenCalled();
+    expect(screen.getByTestId('more-page-lock-disabled')).toBeTruthy();
+    expect(screen.getByTestId('more-page-move-to-disabled')).toBeTruthy();
+    expect(screen.getByTestId('more-page-row-history-disabled')).toBeTruthy();
   });
 
   it('hides both owner actions when canonical space-management authority is denied', () => {
