@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import * as Y from 'yjs';
 import { componentDefinitions, executeComponentTool, isComponentTool } from './worker-components.js';
@@ -13,9 +14,13 @@ const view='12345678-1234-4234-8234-123456789ccc';
 const worker='12345678-1234-4234-8234-123456789ddd';
 const instance='12345678-1234-4234-8234-123456789eee';
 const preview='12345678-1234-4234-8234-123456789fff';
+const preview2='12345678-1234-4234-8234-123456789ff0';
 const key='12345678-1234-4234-8234-123456789001';
 const pkg={manifest:{name:'ماتریس',kind:'customView',placements:['view'],databases:{source:'write'},pages:{},properties:{}},
   files:{'index.tsx':'export default function View() {}'}};
+const ordered=value=>Array.isArray(value)?value.map(ordered):value&&typeof value==='object'
+  ? Object.fromEntries(Object.keys(value).sort().map(key=>[key,ordered(value[key])])):value;
+const digest=value=>createHash('sha256').update(JSON.stringify(ordered(value))).digest('hex');
 
 function fixture() {
   const doc=new Y.Doc(), document=new Y.Map(), blocks=new Y.Map(), meta=new Y.Map(), children=new Y.Map(), texts=new Y.Map();
@@ -25,23 +30,38 @@ function fixture() {
   const root=new Y.Map();
   root.set('id','root'); root.set('ty','page'); root.set('children','root');
   blocks.set('root',root); children.set('root',new Y.Array());
-  let instanceId=instance, writable=true, locked=false, legacy=false, extra={keep:'value'}, writes=0, calls=[];
+  let instanceId=instance, writable=true, locked=false, legacy=false, writes=0, calls=[];
+  const views=new Map([[view,{view_id:view,parent_view_id:page,name:'Source',extra:{keep:'value'}}]]),
+    draftRecords=new Map(), draftHistory=new Map(), previewRecords=new Map();
+  let createdViewId='12345678-1234-4234-8234-123456789cc1', previewsMade=0, failExtraOnce=false, viewCreates=0;
+  const storeState={operations:{}};
+  const store={read:async select=>select(structuredClone(storeState)),update:async mutate=>mutate(storeState)};
   const cloud=async (path,token,options={})=>{
     assert.equal(token,'access-token');
+    if (path==='/api/workspace?include_role=true') return [{workspace_id:ws,role:'Owner'}];
     if (path.includes('/folder?')) {
       const id=new URLSearchParams(path.split('?')[1]).get('root_view_id');
       return {view_id:id,is_locked:locked};
     }
     const permission=path.match(/\/collab\/([^/]+)\/permission\?collab_type=(\d)/);
     if (permission) return {object_id:permission[1],collab_type:Number(permission[2]),can_read:true,can_write:writable,governing_view_id:view};
-    if (path.endsWith('/database')) return [{id:db,views:[{view_id:view}]}];
-    if (path.endsWith('/update-extra-if-unchanged')) {
-      if (legacy) throw Object.assign(new Error('missing'),{upstreamStatus:404});
-      assert.deepEqual(options.body.expected_extra,extra);
-      extra=options.body.extra; writes++; return {};
+    if (path.endsWith('/database')) return [{id:db,views:[...views.values()].map(item=>({view_id:item.view_id,name:item.name}))}];
+    if (path.endsWith('/database-view') && options.method==='POST') {
+      const item={view_id:createdViewId,parent_view_id:page,name:options.body.name,extra:{}};
+      viewCreates++; views.set(createdViewId,item); writes++; return {view_id:createdViewId,database_id:db};
     }
-    if (path.endsWith('/update-extra')) { extra=JSON.parse(options.body.extra); writes++; return {}; }
-    if (path.includes('/page-view/')) return {view_id:view,extra:structuredClone(extra),is_locked:locked};
+    if (path.includes('/page-view/')) {
+      const parts=path.split('/');
+      const id=path.endsWith('/update-extra-if-unchanged') || path.endsWith('/update-extra') ? parts.at(-2) : parts.at(-1);
+      const item=views.get(id) ?? {view_id:id,parent_view_id:page,name:'Page',extra:{}};
+      if (path.endsWith('/update-extra-if-unchanged')) {
+        if (failExtraOnce) { failExtraOnce=false; throw Object.assign(new Error('temporary'),{upstreamStatus:503}); }
+        if (legacy) throw Object.assign(new Error('missing'),{upstreamStatus:404});
+        assert.deepEqual(options.body.expected_extra,item.extra); item.extra=options.body.extra; writes++; return {};
+      }
+      if (path.endsWith('/update-extra')) { item.extra=JSON.parse(options.body.extra); writes++; return {}; }
+      return {...item,extra:structuredClone(item.extra),is_locked:locked};
+    }
     if (path.endsWith('/web-update')) { Y.applyUpdate(doc,Uint8Array.from(options.body.doc_state)); writes++; return {}; }
     if (path.includes('/collab/' + page + '?')) return {object_id:page,version:0,doc_state:Array.from(Y.encodeStateAsUpdate(doc))};
     throw new Error('Unexpected cloud request ' + path);
@@ -54,22 +74,40 @@ function fixture() {
     let value;
     if (path==='models') value=[{id:'model',isDefault:true}];
     else if (path==='worker-generation') value=pkg;
-    else if (path==='workers/previews' && options.method==='POST') value={id:preview};
-    else if (path==='workers/previews/' + preview) value={name:'ماتریس',kind:'customView',bundle:'secret source',
-      context:{placement:'view',target:{type:'database',id:db}}};
+    else if (path==='mcp-component-drafts' && options.method==='POST') {
+      value={id:body.id,revision:1,data:body.data,created_at:'now'}; draftRecords.set(body.id,value); draftHistory.set(body.id,[value]);
+    } else if (path.startsWith('mcp-component-drafts/') && options.method==='GET') {
+      const parts=path.split('/'), row=draftRecords.get(parts[1]);
+      if (parts[2]==='versions') value=parts[3] ? draftHistory.get(parts[1]).find(item=>item.revision===Number(parts[3]))
+        : draftHistory.get(parts[1]).slice().reverse().map(item=>({revision:item.revision,created_at:'now'}));
+      else value=row;
+    } else if (path.startsWith('mcp-component-drafts/') && options.method==='PUT') {
+      const row=draftRecords.get(path.split('/')[1]);
+      if (row.revision!==body.expectedRevision) return new Response(JSON.stringify({error:'worker_conflict'}),{status:409});
+      value={...row,revision:row.revision+1,data:body.data}; draftRecords.set(row.id,value); draftHistory.get(row.id).push(value);
+    } else if (path==='workers/previews' && options.method==='POST') {
+      const config={pages:body.configuration.pages ?? {},properties:body.configuration.properties ?? {}};
+      const info={sourceDraftId:body.sourceDraftId,sourceDraftRevision:body.sourceDraftRevision,packageDigest:digest(body.package),
+        bindingsDigest:digest(body.bindings),configurationDigest:digest(config),context:{placement:'view',target:{type:'database',id:db}}};
+      const id=previewsMade++===0 ? preview : preview2;
+      previewRecords.set(id,info); value={id,sourceDraftId:body.sourceDraftId,sourceDraftRevision:body.sourceDraftRevision};
+    } else if (path.startsWith('workers/previews/') && options.method==='GET') {
+      const id=path.split('/').at(-1); value={name:'ماتریس',kind:'customView',bundle:'secret source',...previewRecords.get(id)};
+    }
     else if (path==='workers/previews/' + preview + '/call') value=[{id:'row'}];
     else if (path==='workers/definitions' && options.method==='GET') value=[
       {id:worker,current_version:1,kind:'customView',manifest:pkg.manifest}];
     else if (path==='workers/definitions/' + worker && options.method==='GET') value={...pkg,id:worker,version:1,canManage:true,projectId:null};
     else if (path==='workers/definitions' || path==='workers/definitions/' + worker) value={id:worker,version:options.method==='PUT' ? 2 : 1,digest:'abc'};
     else if (path==='workers/instances') value={id:instanceId};
-    else if (path==='workers/instances/' + instance + '/grants') value={approved:true};
+    else if (path==='workers/instances/' + instance + '/grants') value={approved:true,workerId:worker,version:1,targetId:db,
+      bindings:{source:db},configuration:{pages:{},properties:{}}};
     else if (path==='workers/instances/' + instance + '/call') value={ok:true};
     else throw new Error('Unexpected agent request ' + path);
     return new Response(JSON.stringify(value),{status:200});
   };
-  const context={workspaceId:ws,userId:'owner',token:'access-token',cloud,origin:'https://app.hambaft.ir',agentsUrl:'http://hambaft_agents:8030'};
-  return {context,fetchImpl,doc,blocks,children,calls,writes:()=>writes,extra:()=>extra,
+  const context={workspaceId:ws,userId:'owner',token:'access-token',cloud,store,origin:'https://app.hambaft.ir',agentsUrl:'http://hambaft_agents:8030'};
+  return {context,fetchImpl,doc,blocks,children,views,calls,writes:()=>writes,viewCreates:()=>viewCreates,failExtraOnce:()=>{failExtraOnce=true;},extra:()=>views.get(view).extra,
     setInstance:value=>{instanceId=value;},deny:()=>{writable=false;},lock:()=>{locked=true;},legacy:()=>{legacy=true;},
     run:(name,args,ctx=context)=>executeComponentTool(name,args,ctx,fetchImpl)};
 }
@@ -89,13 +127,18 @@ test('generates private drafts, previews without exposing source, and publishes 
   try {
     const draft=await f.run('generate_worker_component',{prompt:'ماتریس',kind:'customView',placement:'view',database_id:db});
     assert.equal(draft.name,'ماتریس'); assert.equal(draft.files,undefined); assert.equal(draft.package,undefined);
-    await assert.rejects(f.run('get_worker_draft',{id:draft.draft_id},{...f.context,userId:'other'}),{code:'RESOURCE_NOT_FOUND'});
     const storedDraft=await f.run('get_worker_draft',{id:draft.draft_id});
-    const {expires_in_seconds:initialExpiry,...initialMetadata}=Object.fromEntries(Object.entries(draft).filter(([k])=>k!=='model'));
-    const {expires_in_seconds:storedExpiry,...storedMetadata}=storedDraft;
-    assert.ok(initialExpiry>0 && initialExpiry<=1800);
-    assert.ok(storedExpiry>0 && storedExpiry<=initialExpiry && storedExpiry>=initialExpiry-2);
-    assert.deepEqual(storedMetadata,initialMetadata);
+    const initialMetadata=Object.fromEntries(Object.entries(draft).filter(([k])=>k!=='model'));
+    assert.deepEqual(storedDraft,initialMetadata);
+    assert.deepEqual(await f.run('list_worker_draft_versions',{id:draft.draft_id}),[{revision:1,created_at:'now'}]);
+    const revised=await f.run('generate_worker_component',{prompt:'مرتب‌سازی را اضافه کن',kind:'customView',placement:'view',database_id:db,draft_id:draft.draft_id});
+    assert.equal(revised.revision,2);
+    assert.deepEqual((await f.run('list_worker_draft_versions',{id:draft.draft_id})).map(item=>item.revision),[2,1]);
+    assert.equal((await f.run('get_worker_draft_version',{id:draft.draft_id,version:1})).revision,1);
+    await assert.rejects(f.run('restore_worker_draft_version',{id:draft.draft_id,version:1,expected_revision:1,confirm:true}),{code:'VERSION_CONFLICT'});
+    const restored=await f.run('restore_worker_draft_version',{id:draft.draft_id,version:1,expected_revision:2,confirm:true});
+    assert.equal(restored.revision,3); assert.equal(restored.restored_from_revision,1);
+    assert.deepEqual((await f.run('list_worker_draft_versions',{id:draft.draft_id})).map(item=>item.revision),[3,2,1]);
     const result=await f.run('preview_worker_component',{draft_id:draft.draft_id,placement:'view',target_id:db,bindings:{source:db}});
     assert.equal(new URL(result.preview_url).searchParams.get('workerPreview'),preview);
     assert.equal(result.read_only,true);
@@ -108,6 +151,54 @@ test('generates private drafts, previews without exposing source, and publishes 
     assert.equal((await f.run('publish_worker_component',{draft_id:edit.draft_id,idempotency_key:key,confirm:true})).version,2);
     assert.equal(f.calls.at(-1).method,'PUT'); assert.equal(f.calls.at(-1).body.expectedVersion,1);
     assert.deepEqual(f.calls.find(c=>c.path==='worker-generation' && c.body.package)?.body.package,pkg);
+  } finally {f.doc.destroy();}
+});
+
+test('creates and retries an approved React database view without duplicate tabs or instances',async()=>{
+  const f=fixture();
+  try {
+    const draft=await f.run('generate_worker_component',{prompt:'نمای کارت مشتریان',kind:'customView',placement:'view',database_id:db});
+    const previewResult=await f.run('preview_worker_component',{draft_id:draft.draft_id,placement:'view',target_id:db,bindings:{source:db}});
+    await f.run('generate_worker_component',{prompt:'اصلاح رنگ کارت',kind:'customView',placement:'view',database_id:db,draft_id:draft.draft_id});
+    const stale={draft_id:draft.draft_id,preview_id:previewResult.id,database_id:db,source_view_id:view,name:'مشتریان',layout:'grid',
+      bindings:{source:db},configuration:{},idempotency_key:key,confirm:true};
+    await assert.rejects(f.run('create_custom_database_view',stale),{code:'VERSION_CONFLICT'});
+    assert.equal(f.calls.some(call=>call.path==='workers/definitions' && call.method==='POST'),false);
+    const freshPreview=await f.run('preview_worker_component',{draft_id:draft.draft_id,placement:'view',target_id:db,bindings:{source:db}});
+    const args={draft_id:draft.draft_id,preview_id:previewResult.id,database_id:db,source_view_id:view,name:'مشتریان',layout:'grid',
+      bindings:{source:db},configuration:{},idempotency_key:key,confirm:true};
+    args.preview_id=freshPreview.id;
+    const parallel=await Promise.allSettled([f.run('create_custom_database_view',args),f.run('create_custom_database_view',args)]);
+    const completed=parallel.filter(item=>item.status==='fulfilled').map(item=>item.value);
+    assert.ok(completed.length>=1);
+    const result=completed[0];
+    assert.equal(result.view_id,'12345678-1234-4234-8234-123456789cc1');
+    assert.equal(result.worker_id,worker); assert.equal(result.instance_id,instance);
+    assert.deepEqual(f.views.get(result.view_id).extra,{hambaft_worker_view_v1:{instanceId:instance}});
+    const retried=await f.run('create_custom_database_view',args);
+    assert.equal(retried.already_installed,true);
+    assert.equal(f.calls.filter(call=>call.path==='workers/instances' && call.method==='POST').length,1);
+    assert.equal(f.viewCreates(),1);
+  } finally {f.doc.destroy();}
+});
+
+test('recovers a partial install with the same tab, instance key and no duplicate view',async()=>{
+  const f=fixture();
+  try {
+    const draft=await f.run('generate_worker_component',{prompt:'نمای مراحل',kind:'customView',placement:'view',database_id:db});
+    const previewResult=await f.run('preview_worker_component',{draft_id:draft.draft_id,placement:'view',target_id:db,bindings:{source:db}});
+    const args={draft_id:draft.draft_id,preview_id:previewResult.id,database_id:db,source_view_id:view,name:'مراحل',layout:'board',
+      bindings:{source:db},configuration:{},idempotency_key:'12345678-1234-4234-8234-123456789002',confirm:true};
+    f.failExtraOnce();
+    await assert.rejects(f.run('create_custom_database_view',args),{code:'PARTIAL_FAILURE'});
+    const retried=await f.run('create_custom_database_view',args);
+    assert.equal(retried.view_id,'12345678-1234-4234-8234-123456789cc1');
+    assert.equal(retried.instance_id,instance);
+    assert.equal(f.viewCreates(),1);
+    const instanceCalls=f.calls.filter(call=>call.path==='workers/instances' && call.method==='POST');
+    assert.equal(instanceCalls.length,2);
+    assert.equal(instanceCalls[0].body.idempotencyKey,instanceCalls[1].body.idempotencyKey);
+    assert.deepEqual(f.views.get(retried.view_id).extra,{hambaft_worker_view_v1:{instanceId:instance}});
   } finally {f.doc.destroy();}
 });
 

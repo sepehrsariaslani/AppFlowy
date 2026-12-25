@@ -719,7 +719,8 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
           sendJson(res, 200, { result: result.data, operationId: result.operationId ?? null });
         } catch (error) {
           const details=isComponentTool(tool.name) && error instanceof ToolError
-            ? error.code==='PARTIAL_FAILURE' ? {instance_id:error.details.instance_id,cause:error.details.cause}
+            ? error.code==='PARTIAL_FAILURE' ? Object.fromEntries(['instance_id','database_id','view_id','operation_id','cause']
+                .filter(key=>typeof error.details[key]==='string').map(key=>[key,error.details[key]]))
               : error.code==='BUILD_FAILED' ? {diagnostic:error.details.diagnostic} : undefined : undefined;
           sendJson(res, 502, { error: error instanceof ToolError ? error.code : 'tool_failed', ...(details ? {details} : {}) });
         }

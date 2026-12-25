@@ -25,6 +25,7 @@ import { makeWorkerPageReferences } from './worker-page-references.js';
 import { makeWorkerDatabasePages } from './worker-database-pages.js';
 import { pageSnapshot } from './worker-page-metadata.js';
 import { makeComponentDrafts } from './worker-component-drafts.js';
+import { makeWorkerMcpDrafts } from './worker-mcp-drafts.js';
 import { makeWorkerPublishCredentials } from './worker-publish-credentials.js';
 import { PUBLICATION_PAGE_SIZE, publicationCursor, publicationPage } from './worker-publication-page.js';
 import { makeWorkerSharing } from './worker-sharing.js';
@@ -665,6 +666,17 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
     if (!['customBlock','customView','customPage'].includes(pkg.manifest.kind)) denied();
     if (pkg.manifest.users && input.confirmUsers !== true) denied();
     const placement = placementValue(pkg.manifest,input.placement,input.targetType);
+    let sourceDraftId, sourceDraftRevision;
+    if (input.sourceDraftId!==undefined || input.sourceDraftRevision!==undefined) {
+      sourceDraftId=requireId(input.sourceDraftId);
+      if (!Number.isSafeInteger(input.sourceDraftRevision) || input.sourceDraftRevision<1) invalid();
+      const saved=(await pool.query(`SELECT revision,data FROM hambaft_workers.mcp_component_drafts
+        WHERE id=$1 AND workspace_id=$2 AND owner_id=$3`,[sourceDraftId,p.workspace,p.user])).rows[0];
+      if (!saved) missing();
+      if (saved.revision!==input.sourceDraftRevision || hash(canonicalJson(saved.data.package))!==hash(canonicalJson(pkg)) ||
+          saved.data.placement!==placement || saved.data.databaseId && saved.data.databaseId!==input.targetId) conflict();
+      sourceDraftRevision=saved.revision;
+    }
     if (pkg.manifest.kind==='customView' && placement==='view' && !readsLiveViewData(pkg)) {
       const error=new Problem(422,'worker_build_failed');
       error.diagnostic='View must read live database rows through the worker SDK';
@@ -680,10 +692,12 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
     const id = randomUUID();
     await pool.query('DELETE FROM hambaft_workers.previews WHERE expires_at<now()');
     await pool.query(`INSERT INTO hambaft_workers.previews
-      (id,workspace_id,owner_id,manifest,bundle,target_type,target_id,bindings,placement,configuration,expires_at)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now()+interval '15 minutes')`,
-      [id,p.workspace,p.user,pkg.manifest,compiled.bundle,input.targetType,input.targetId,bindings,placement,configuration]);
-    return { id };
+      (id,workspace_id,owner_id,manifest,bundle,target_type,target_id,bindings,placement,configuration,
+       source_draft_id,source_draft_revision,package_digest,bindings_digest,configuration_digest,expires_at)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,now()+interval '15 minutes')`,
+      [id,p.workspace,p.user,pkg.manifest,compiled.bundle,input.targetType,input.targetId,bindings,placement,configuration,
+        sourceDraftId ?? null,sourceDraftRevision ?? null,hash(canonicalJson(pkg)),hash(canonicalJson(bindings)),hash(canonicalJson(configuration))]);
+    return { id, ...(sourceDraftId ? {sourceDraftId,sourceDraftRevision} : {}) };
   }
   async function previewRow(p,id) {
     requireId(id);
@@ -857,7 +871,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
     const [resource,id,action] = route;
     if (resource === 'workspace-admin') return admin.handle(p,route.slice(1),method,input);
     // Keep history, credentials revocation and pausing available while workers are disabled.
-    const readOnly = method === 'GET' && ['definitions','projects','jobs','runs','secrets','secret-scopes','creation-access','webhook-deliveries'].includes(resource) ||
+    const readOnly = method === 'GET' && ['definitions','projects','jobs','runs','secrets','secret-scopes','creation-access','webhook-deliveries','mcp-component-drafts'].includes(resource) ||
       method === 'GET' && resource === 'oauth' && id === 'connections';
     const revoke = ['secrets','secret-scopes'].includes(resource) && method === 'DELETE' ||
       resource==='definitions' && action==='secret-access' && method==='POST' && Array.isArray(input.users) && input.users.length===0 ||
@@ -871,6 +885,8 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
     if (!readOnly && !revoke) await policy.requireEnabled(p);
     if (resource==='component-drafts' && id && action)
       return makeComponentDrafts({pool,authorizePage:(p,id)=>target(p,'page',id,true)})(p,route.slice(1),method,input);
+    if (resource==='mcp-component-drafts')
+      return makeWorkerMcpDrafts({pool,authorizeDatabase:(p,id,write)=>target(p,'database',id,write)})(p,route.slice(1),method,input);
     if (resource === 'creation-access' && route.length === 1 && method === 'GET') return policy.creationAccess(p);
     if (resource === 'projects' && id === 'build' && route.length === 2 && method === 'POST') return projects.build(p,input);
     if (resource === 'projects' && route.length === 1 && method === 'GET') return projects.list(p);
@@ -953,6 +969,8 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
     if (resource === 'previews' && id && !action && method === 'GET') {
       const row = await previewRow(p,id);
       return { bundle:row.bundle,name:row.manifest.name,kind:row.manifest.kind,
+        ...(row.source_draft_id ? {sourceDraftId:row.source_draft_id,sourceDraftRevision:row.source_draft_revision,
+          packageDigest:row.package_digest,bindingsDigest:row.bindings_digest,configurationDigest:row.configuration_digest} : {}),
         context:{ placement:row.placement ?? placementFor(row.manifest), target:{ type:row.target_type,id:row.target_id }, viewer:{ id:p.user } } };
     }
     if (resource === 'previews' && id && action === 'call' && method === 'POST') {
@@ -1239,7 +1257,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       const { row,def,placement,configuration,scope,latestVersion,updateAvailable } = await instance(p,id), token=await access(p);
       for (const db of Object.values(row.bindings)) await databaseAccess(auth.cloud,token,'/api/workspace/' + p.workspace,db);
       await authorizeConfiguration(p,def.manifest,row.bindings,configuration,false);
-      return { approved:await granted(p,id,scope), name:def.manifest.block?.name ?? def.manifest.name, databases:def.manifest.databases, bindings:row.bindings,
+      return { approved:await granted(p,id,scope), workerId:def.id, name:def.manifest.block?.name ?? def.manifest.name, databases:def.manifest.databases, bindings:row.bindings,
         pages:def.manifest.pages ?? {}, pageActions:def.manifest.pageActions ?? {}, databasePages:def.manifest.databasePages ?? {}, configuration, placement, rowAccess:def.manifest.rowAccess ?? 'read',
         users:def.manifest.users, navigationOrigins:def.manifest.navigationOrigins ?? [],
         targetId:row.target_id, followLatest:row.follow_latest === true, version:def.version, latestVersion, updateAvailable };

@@ -29,6 +29,18 @@ CREATE TABLE IF NOT EXISTS hambaft_workers.component_draft_versions (
   revision integer NOT NULL, data jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY(workspace_id,owner_id,page_id,target_key,revision)
 );
+CREATE TABLE IF NOT EXISTS hambaft_workers.mcp_component_drafts (
+  id uuid PRIMARY KEY, workspace_id uuid NOT NULL, owner_id uuid NOT NULL,
+  database_id uuid, revision integer NOT NULL CHECK (revision > 0), data jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS worker_mcp_component_drafts_owner
+  ON hambaft_workers.mcp_component_drafts(workspace_id,owner_id,updated_at DESC);
+CREATE TABLE IF NOT EXISTS hambaft_workers.mcp_component_draft_versions (
+  draft_id uuid NOT NULL, workspace_id uuid NOT NULL, owner_id uuid NOT NULL,
+  revision integer NOT NULL, data jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(draft_id,workspace_id,owner_id,revision)
+);
 INSERT INTO hambaft_workers.page_draft_versions(workspace_id,owner_id,page_id,revision,data,created_at)
   SELECT workspace_id,owner_id,page_id,revision,data,updated_at FROM hambaft_workers.page_drafts
   ON CONFLICT DO NOTHING;
@@ -194,6 +206,11 @@ ALTER TABLE hambaft_workers.instances ADD COLUMN IF NOT EXISTS follow_latest boo
 ALTER TABLE hambaft_workers.instance_grants ADD COLUMN IF NOT EXISTS scope_hash text;
 ALTER TABLE hambaft_workers.previews ADD COLUMN IF NOT EXISTS placement text;
 ALTER TABLE hambaft_workers.previews ADD COLUMN IF NOT EXISTS configuration jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE hambaft_workers.previews ADD COLUMN IF NOT EXISTS source_draft_id uuid;
+ALTER TABLE hambaft_workers.previews ADD COLUMN IF NOT EXISTS source_draft_revision integer;
+ALTER TABLE hambaft_workers.previews ADD COLUMN IF NOT EXISTS package_digest text;
+ALTER TABLE hambaft_workers.previews ADD COLUMN IF NOT EXISTS bindings_digest text;
+ALTER TABLE hambaft_workers.previews ADD COLUMN IF NOT EXISTS configuration_digest text;
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='hambaft_workers'

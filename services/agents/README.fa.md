@@ -44,6 +44,15 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
   hambaft_agents.message_reactions,
   hambaft_agents.message_attachments
 TO hambaft_agents_runtime;
+
+برای جدول‌های نسخه‌دار پیش‌نویس مؤلفه‌های MCP نیز مجوز نقش runtime را اعمال کنید:
+
+```sql
+GRANT SELECT, INSERT, UPDATE, DELETE ON
+  hambaft_workers.mcp_component_drafts,
+  hambaft_workers.mcp_component_draft_versions
+TO hambaft_agents_runtime;
+```
 ```
 
 پیوست‌های پیام حداکثر ۵ مگابایت‌اند و به‌صورت خصوصی در PostgreSQL نگهداری می‌شوند؛ دانلود هم نشست و عضویت شرکت‌کننده را بررسی می‌کند. فایل‌های بدون پیام پس از یک روز با بارگذاری بعدی پاک‌سازی می‌شوند.
