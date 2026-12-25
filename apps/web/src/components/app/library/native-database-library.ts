@@ -21,6 +21,7 @@ export async function openNativeLibrary(workspace: string, create: boolean, loca
 }
 
 export type NativeLibraryProperty = { id: string; name: string; fieldType: string; value: unknown; editable?: boolean };
+export type NativeLibraryDatabaseDetails = { properties: NativeLibraryProperty[]; canEdit: boolean; rowRevision?: string };
 
 export async function getNativeLibraryDatabaseDetails(workspace: string, databaseId: string, signal?: AbortSignal) {
   const user = getTokenParsed()?.user.id;
@@ -36,15 +37,49 @@ export async function getNativeLibraryDatabaseDetails(workspace: string, databas
     ...(typeof result.rowRevision === 'string' ? { rowRevision: result.rowRevision } : {}) };
 }
 
+/** Load per-database Library row properties with bounded parallel requests. */
+export async function loadNativeLibraryCatalogDetails(
+  workspace: string,
+  databaseIds: string[],
+  signal: AbortSignal,
+  onDetails: (databaseId: string, details: NativeLibraryDatabaseDetails) => void
+): Promise<boolean> {
+  const ids = [...new Set(databaseIds)];
+  let next = 0;
+  let failed = false;
+
+  const worker = async () => {
+    while (!signal.aborted) {
+      const index = next++;
+
+      if (index >= ids.length) return;
+      const databaseId = ids[index];
+
+      try {
+        const details = await getNativeLibraryDatabaseDetails(workspace, databaseId, signal);
+
+        if (!signal.aborted) onDetails(databaseId, details);
+      } catch {
+        if (!signal.aborted) failed = true;
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(3, ids.length) }, worker));
+  return failed;
+}
+
 export async function updateNativeLibraryProperty(workspace: string, databaseId: string, fieldId: string,
   value: string | number | boolean, expectedRevision: string) {
   const user = getTokenParsed()?.user.id;
 
   if (!user) throw new Error('Session unavailable');
-  await agentApi(workspace, 'database-library/native/property/update', 'POST', {
+  const result = await agentApi<{ rowRevision?: string | null }>(workspace, 'database-library/native/property/update', 'POST', {
     databaseId, fieldId, value, expectedRevision,
   });
+
   if (getTokenParsed()?.user.id !== user) throw new Error('Session changed');
+  return typeof result.rowRevision === 'string' ? { rowRevision: result.rowRevision } : {};
 }
 
 export async function addNativeLibraryProperty(workspace: string, name: string,

@@ -11,6 +11,7 @@ const mockOpen = jest.fn();
 const mockLoad = jest.fn();
 const mockNavigate = jest.fn();
 const mockNative = jest.fn();
+const mockLoadNativeDetails = jest.fn();
 let mockWorkspace = 'workspace';
 let mockUser: string | undefined;
 let mockCatalogOnly = true;
@@ -25,7 +26,10 @@ jest.mock('../LibraryTableActions', () => ({
 }));
 jest.mock('../native-database-library', () => ({
   libraryRoute: (workspace: string, view: string) => `/app/${workspace}/${view}?library=1&nativeLibrary=1`,
+  getNativeLibraryDatabaseDetails: jest.fn(),
+  loadNativeLibraryCatalogDetails: (...args: unknown[]) => mockLoadNativeDetails(...args),
   openNativeLibrary: (...args: unknown[]) => mockNative(...args),
+  updateNativeLibraryProperty: jest.fn(),
 }));
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: mockTranslate, i18n: { language: 'fa' } }),
@@ -69,6 +73,10 @@ const databases = [
 beforeEach(() => {
   jest.clearAllMocks();
   mockNative.mockResolvedValue(null);
+  mockLoadNativeDetails.mockImplementation(async (_workspace, ids: string[], _signal, onDetails) => {
+    ids.forEach((id) => onDetails(id, { canEdit: false, properties: [] }));
+    return false;
+  });
   mockCatalogOnly = true;
   mockWorkspace = 'workspace';
   mockUser = `user-${++userSequence}`;

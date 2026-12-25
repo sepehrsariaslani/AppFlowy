@@ -12,7 +12,7 @@ import {
   YjsEditorKey,
 } from '@/application/types';
 
-type LibraryRenderField = { id: string; label: string; width: number };
+type LibraryRenderField = { id: string; label: string; width: number; fieldType?: FieldType };
 type LibraryRenderRecord = { id: string; values: Record<string, string> };
 
 /**
@@ -47,14 +47,14 @@ export function createLibraryRenderData(
   view.set(YjsDatabaseKey.field_settings, fieldSettings);
   view.set(YjsDatabaseKey.row_orders, rowOrders);
 
-  columns.forEach(({ id: fieldId, label, width }, index) => {
+  columns.forEach(({ id: fieldId, label, width, fieldType }, index) => {
     const field = new Y.Map() as YDatabaseField;
     const setting = new Y.Map();
 
     fields.set(fieldId, field);
     field.set(YjsDatabaseKey.id, fieldId);
     field.set(YjsDatabaseKey.name, label);
-    field.set(YjsDatabaseKey.type, FieldType.RichText);
+    field.set(YjsDatabaseKey.type, fieldType ?? FieldType.RichText);
     if (index === 0) field.set(YjsDatabaseKey.is_primary, true);
 
     setting.set(YjsDatabaseKey.width, width);

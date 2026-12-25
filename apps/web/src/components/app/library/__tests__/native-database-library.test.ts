@@ -1,4 +1,4 @@
-import { openNativeLibrary, syncNativeLibrary } from '../native-database-library';
+import { loadNativeLibraryCatalogDetails, openNativeLibrary, syncNativeLibrary, updateNativeLibraryProperty } from '../native-database-library';
 
 const mockApi = jest.fn();
 let mockUser = 'user';
@@ -36,4 +36,24 @@ it('coalesces overlapping refreshes and checks again after a new creation', asyn
   await expect(first).resolves.toBe('view');
   expect(mockApi).toHaveBeenCalledTimes(2);
   expect(mockApi.mock.calls.every(call => call[3].create === false)).toBe(true);
+});
+
+it('loads native Library row properties for every catalog database and returns the new revision after edits', async () => {
+  mockApi.mockImplementation(async (_workspace, route: string, _method, body) => {
+    if (route === 'database-library/native/details') {
+      return { properties: [{ id: 'priority', name: 'اولویت', fieldType: 'number', value: body.databaseId === 'db-2' ? 2 : 1, editable: true }],
+        canEdit: true, rowRevision: body.databaseId === 'db-2' ? 'b'.repeat(64) : 'a'.repeat(64) };
+    }
+    return { rowRevision: 'c'.repeat(64) };
+  });
+  const loaded = new Map<string, { rowRevision?: string }>();
+  const controller = new AbortController();
+
+  await expect(loadNativeLibraryCatalogDetails('workspace', ['db-1', 'db-2'], controller.signal,
+    (databaseId, details) => loaded.set(databaseId, details))).resolves.toBe(false);
+  expect(loaded.get('db-1')?.rowRevision).toBe('a'.repeat(64));
+  expect(loaded.get('db-2')?.rowRevision).toBe('b'.repeat(64));
+
+  await expect(updateNativeLibraryProperty('workspace', 'db-1', 'priority', 3, 'a'.repeat(64)))
+    .resolves.toEqual({ rowRevision: 'c'.repeat(64) });
 });

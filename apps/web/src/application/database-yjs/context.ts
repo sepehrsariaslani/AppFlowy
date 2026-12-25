@@ -86,6 +86,8 @@ export interface DatabaseContextState {
     label: string;
     renderRowIcon?: (rowId: string) => ReactNode;
     renderRowActions?: (rowId: string) => ReactNode;
+    /** Optional cell content for read-only projections that expose their own guarded editor. */
+    renderCell?: (rowId: string, fieldId: string) => ReactNode | undefined;
     onSortField?: (fieldId: string) => void;
     sort?: { fieldId: string; direction: 'ascending' | 'descending' };
     listSettings?: ListViewSettings;

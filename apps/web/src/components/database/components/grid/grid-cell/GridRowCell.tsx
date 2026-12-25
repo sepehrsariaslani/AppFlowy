@@ -185,6 +185,20 @@ function RegularGridRowCell({ rowId, rowKey, fieldId }: GridCellProps) {
 
 export function GridRowCell(props: GridCellProps) {
   const context = useDatabaseContext();
+  const projectedCell = context.readOnlyPresentation?.renderCell?.(props.rowId, props.fieldId);
+
+  if (projectedCell !== undefined) {
+    return (
+      <div
+        data-testid={`grid-cell-${props.rowId}-${props.fieldId}`}
+        role='cell'
+        className='grid-cell flex h-full w-full items-start overflow-hidden px-2 py-2 text-sm'
+      >
+        {projectedCell}
+      </div>
+    );
+  }
+
   const isLocalSubtableField = context.localSubtable?.fields.some((field) => field.id === props.fieldId);
 
   if (isLocalSubtableField) return <LocalSubtableGridRowCell {...props} />;

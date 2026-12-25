@@ -23,11 +23,20 @@ import { libraryDatabaseEntries } from './databaseLibrary';
 import { isLibraryViewMetadata, loadLibraryViewMetadata } from './library-view-metadata';
 import { LibraryCatalog, type LibraryItem } from './LibraryCatalog';
 import { LibraryTableActions } from './LibraryTableActions';
-import { libraryRoute, openNativeLibrary } from './native-database-library';
+import {
+  getNativeLibraryDatabaseDetails,
+  libraryRoute,
+  loadNativeLibraryCatalogDetails,
+  openNativeLibrary,
+  updateNativeLibraryProperty,
+  type NativeLibraryDatabaseDetails,
+  type NativeLibraryProperty,
+} from './native-database-library';
 
 type Tab = 'all' | 'recent' | 'favorites';
 type PageLabel = Tab | 'title' | 'intro' | 'refresh' | 'partialError' | 'loadError' |
   'nativeTable' | 'nativeHelp' | 'nativeContinue' | 'nativeError';
+const emptyNativeDetails = new Map<string, NativeLibraryDatabaseDetails>();
 
 export function LibraryPage() {
   const { t, i18n } = useTranslation();
@@ -89,10 +98,14 @@ function LibraryCatalogPage() {
   const getRevision = useCallback(() => workspaceId ? getWorkspaceDatabaseCatalogRevision(workspaceId) : '', [workspaceId]);
   const catalogRevision = useSyncExternalStore(subscribeWorkspaceDatabaseCatalog, getRevision, () => '');
   const catalog = workspaceId && userId ? getWorkspaceDatabaseCatalogPreview(workspaceId) : undefined;
+  const entries = useMemo(() => catalog ? libraryDatabaseEntries(catalog) : [], [catalog]);
   const [tab, setTab] = useState<Tab>('all');
   const [query, setQuery] = useState('');
   const [loadState, setLoadState] = useState<{ scope: string; loading: boolean; failed: boolean }>();
   const [metadataError, setMetadataError] = useState('');
+  const [nativeDetailsState, setNativeDetailsState] = useState<{
+    scope: string; details: Map<string, NativeLibraryDatabaseDetails>; loading: boolean; failed: boolean;
+  }>();
   const [refreshError, setRefreshError] = useState('');
   const [refreshingScope, setRefreshingScope] = useState('');
   const [refreshVersion, setRefreshVersion] = useState(0);
@@ -137,14 +150,36 @@ function LibraryCatalogPage() {
 
     appliedRefresh.current = refreshVersion;
     setMetadataError('');
-    void loadLibraryViewMetadata(workspaceId, libraryDatabaseEntries(catalog), force,
+    void loadLibraryViewMetadata(workspaceId, entries, force,
       () => active && scopeRef.current === scope && getTokenParsed()?.user.id === userId,
       () => { if (active) setMetadataRevision((n) => n + 1); }
     ).then((failed) => {
       if (active && failed) setMetadataError(scope);
     });
     return () => { active = false; };
-  }, [workspaceId, userId, scope, catalog, refreshingScope, refreshVersion]);
+  }, [workspaceId, userId, scope, catalog, entries, refreshingScope, refreshVersion]);
+
+  useEffect(() => {
+    if (!workspaceId || !userId || !catalog || !getCachedWorkspaceDatabaseCatalog(workspaceId) || refreshingScope === scope) return;
+    const controller = new AbortController();
+
+    setNativeDetailsState({ scope, details: new Map(), loading: true, failed: false });
+    void loadNativeLibraryCatalogDetails(workspaceId, entries.map((entry) => entry.databaseId), controller.signal,
+      (databaseId, details) => {
+        if (scopeRef.current !== scope || getTokenParsed()?.user.id !== userId) return;
+        setNativeDetailsState((current) => ({
+          scope,
+          loading: current?.scope === scope ? current.loading : true,
+          failed: current?.scope === scope ? current.failed : false,
+          details: new Map(current?.scope === scope ? current.details : []).set(databaseId, details),
+        }));
+      }
+    ).then((failed) => {
+      if (controller.signal.aborted || scopeRef.current !== scope || getTokenParsed()?.user.id !== userId) return;
+      setNativeDetailsState((current) => current?.scope === scope ? { ...current, loading: false, failed } : current);
+    });
+    return () => controller.abort();
+  }, [workspaceId, userId, scope, catalog, entries, refreshingScope, refreshVersion]);
 
   const items = useMemo<LibraryItem[]>(() => {
     if (!catalog || !workspaceId) return [];
@@ -152,7 +187,7 @@ function LibraryCatalogPage() {
       [view.view_id, { databaseId: database.database_id, view }] as const
     )));
 
-    return libraryDatabaseEntries(catalog).flatMap((entry) => {
+    return entries.flatMap((entry) => {
       const summary = views.get(entry.viewId);
 
       if (!summary) return [];
@@ -165,11 +200,55 @@ function LibraryCatalogPage() {
     });
   // The shared metadata cache is updated in batches outside React.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [catalog, workspaceId, metadataRevision]);
+  }, [catalog, entries, workspaceId, metadataRevision]);
   const loading = Boolean(workspaceId && userId && !catalog && (loadState?.scope !== scope || loadState.loading));
+  const nativeDetails = nativeDetailsState?.scope === scope ? nativeDetailsState.details : emptyNativeDetails;
+  const nativeDetailsFailed = nativeDetailsState?.scope === scope && nativeDetailsState.failed;
   const error = refreshError === scope || (workspaceId && !getCachedWorkspaceDatabaseCatalog(workspaceId) &&
     loadState?.scope === scope && loadState.failed)
-    ? t('databaseLibrary.loadError') : metadataError === scope ? t('databaseLibrary.partialError') : '';
+    ? t('databaseLibrary.loadError') : metadataError === scope || nativeDetailsFailed ? t('databaseLibrary.partialError') : '';
+
+  const saveNativeProperty = useCallback(async (databaseId: string, property: NativeLibraryProperty,
+    value: string | number | boolean, rowRevision: string) => {
+    if (!workspaceId || !userId) throw new Error('Session unavailable');
+    const ownerScope = scope;
+
+    try {
+      const result = await updateNativeLibraryProperty(workspaceId, databaseId, property.id, value, rowRevision);
+
+      if (scopeRef.current !== ownerScope || getTokenParsed()?.user.id !== userId) throw new Error('Session changed');
+      if (result.rowRevision) {
+        setNativeDetailsState((current) => {
+          if (current?.scope !== ownerScope || !current.details.has(databaseId)) return current;
+          const details = current.details.get(databaseId)!;
+
+          return { ...current, details: new Map(current.details).set(databaseId, {
+            ...details,
+            rowRevision: result.rowRevision,
+            properties: details.properties.map((item) => item.id === property.id ? { ...item, value } : item),
+          }) };
+        });
+        return;
+      }
+
+      const updated = await getNativeLibraryDatabaseDetails(workspaceId, databaseId);
+
+      if (scopeRef.current !== ownerScope || getTokenParsed()?.user.id !== userId) throw new Error('Session changed');
+      setNativeDetailsState((current) => current?.scope === ownerScope && current.details.has(databaseId) ? {
+        ...current, details: new Map(current.details).set(databaseId, updated),
+      } : current);
+    } catch (error) {
+      if (scopeRef.current === ownerScope && getTokenParsed()?.user.id === userId) {
+        const latest = await getNativeLibraryDatabaseDetails(workspaceId, databaseId).catch(() => undefined);
+
+        if (latest) setNativeDetailsState((current) => current?.scope === ownerScope ? {
+          ...current, details: new Map(current.details).set(databaseId, latest),
+        } : current);
+      }
+
+      throw error;
+    }
+  }, [workspaceId, userId, scope]);
 
   const selected = useMemo(() => {
     if (tab === 'all') return items;
@@ -215,6 +294,7 @@ function LibraryCatalogPage() {
         {loading ? <p role='status' className='py-6 text-sm text-text-secondary'>{t('loading')}</p> :
           <LibraryCatalog items={selected} query={query} onQueryChange={setQuery}
             onOpen={(id) => { void toView(id); }}
+            nativeDetailsByDatabaseId={nativeDetails} onPropertyUpdate={saveNativeProperty}
             renderDetails={(item) => <DatabaseDetails databaseId={item.databaseId} viewId={item.viewId} onSaved={refresh} />} />}
       </TabsContent>
     </Tabs>
