@@ -31,7 +31,7 @@ function fixture() {
     views.set(id, view);
   }
   addView(source); views.get(source).set('is_inline', true);
-  let writes = 0, changeOnTrash = false;
+  let writes = 0, changeOnTrash = false, conflictOnCopyCountdown = 0, editTargetOnCopyConflict = false;
   const trashed = new Set(), stored = {};
   const store = { async read(fn) { return fn(structuredClone(stored)); }, async update(fn) { return fn(stored); } };
   const cloud = async (path, token, options = {}) => {
@@ -41,7 +41,15 @@ function fixture() {
     if (path.endsWith('/database')) return [{ id: db, views: [...views.keys()].map((id) => ({ view_id: id })) }];
     if (path.endsWith('/database-view')) { writes++; addView(target); return { view_id: target, database_id: db }; }
     if (path.endsWith('/web-update')) { writes++; Y.applyUpdate(doc, Uint8Array.from(options.body.doc_state)); return null; }
-    if (path.includes('/collab/')) return { object_id: db, version: 0, doc_state: Array.from(Y.encodeStateAsUpdate(doc)) };
+    if (path.includes('/collab/')) {
+      if (conflictOnCopyCountdown > 0 && --conflictOnCopyCountdown === 0) {
+        if (editTargetOnCopyConflict) {
+          const settings = views.get(target).get('field_settings');
+          const setting = new Y.Map(); setting.set('width', 333); settings.set('status', setting);
+        } else database.set('external_change', 'kept');
+      }
+      return { object_id: db, version: 0, doc_state: Array.from(Y.encodeStateAsUpdate(doc)) };
+    }
     if (path.endsWith('/move-to-trash')) {
       trashed.add(path.split('/').at(-2));
       if (changeOnTrash) field.set('name', 'تغییر هم‌زمان');
@@ -52,6 +60,7 @@ function fixture() {
     throw new Error('Unexpected request ' + path);
   };
   return { doc, views, cloud, trashed, addView, writes: () => writes, changeOnTrash: () => { changeOnTrash = true; },
+    conflictOnceDuringCopy: ({ editTarget = false } = {}) => { conflictOnCopyCountdown = 3; editTargetOnCopyConflict = editTarget; },
     context: { cloud, token: 'test', workspaceId: ws, userId: 'test', scope: 'read write delete', store } };
 }
 
@@ -67,6 +76,36 @@ test('copies the real view configuration after creating a linked view', async ()
     assert.equal(f.views.get(target).get('groups').get(0).get('field_id'), 'status');
     assert.notEqual(f.views.get(target).get('groups'), f.views.get(source).get('groups'));
     assert.equal(f.writes(), 3);
+  } finally { f.doc.destroy(); }
+});
+
+test('retries one transient database revision conflict without overwriting concurrent edits', async () => {
+  const f = fixture();
+  const rev = async () => { const s = await readNativeDatabase({ ...f.context, databaseId: db }); try { return s.revision; } finally { s.doc.destroy(); } };
+  try {
+    await executeExtended('set_view_groups', { database_id: db, view_id: source, field_id: 'status', expected_revision: await rev(), idempotency_key: 'group-view-retry-1' }, f.context);
+    const args = { database_id: db, view_id: source, name: 'نسخه با تعارض گذرا', expected_revision: await rev(), idempotency_key: 'copy-view-retry-1' };
+    f.conflictOnceDuringCopy();
+    const result = await executeExtended('duplicate_database_view', args, f.context);
+    assert.equal(result.view_id, target);
+    assert.equal(f.views.get(target).get('groups').get(0).get('field_id'), 'status');
+    assert.equal(f.doc.getMap('data').get('database').get('external_change'), 'kept');
+    assert.equal(f.writes(), 3);
+  } finally { f.doc.destroy(); }
+});
+
+test('does not retry a copied view after a user changes the new destination', async () => {
+  const f = fixture();
+  const rev = async () => { const s = await readNativeDatabase({ ...f.context, databaseId: db }); try { return s.revision; } finally { s.doc.destroy(); } };
+  try {
+    await executeExtended('set_view_groups', { database_id: db, view_id: source, field_id: 'status', expected_revision: await rev(), idempotency_key: 'group-view-target-guard-1' }, f.context);
+    const args = { database_id: db, view_id: source, name: 'نسخه ویرایش‌شده هم‌زمان', expected_revision: await rev(), idempotency_key: 'copy-view-target-guard-1' };
+    f.conflictOnceDuringCopy({ editTarget: true });
+    await assert.rejects(executeExtended('duplicate_database_view', args, f.context), (error) =>
+      error.code === 'PARTIAL_FAILURE' && error.details.view_id === target && error.details.cause === 'VERSION_CONFLICT');
+    assert.equal(f.views.get(target).get('field_settings').get('status').get('width'), 333);
+    assert.equal(f.views.get(target).get('groups').length, 0);
+    assert.equal(f.writes(), 2);
   } finally { f.doc.destroy(); }
 });
 

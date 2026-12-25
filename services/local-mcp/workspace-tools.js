@@ -5741,12 +5741,30 @@ export async function executeExtended(name, args, context) {
     try {
       if (created.database_id !== args.database_id || created.view_id === args.view_id) throw new Error('invalid copy');
       await assertPageWritable(cloud, token, base, created.view_id);
-      const current = await readNativeDatabase(native);
-      let revision;
-      try { revision = current.revision; } finally { current.doc.destroy(); }
-      const resultRevision = await mutateNativeDatabase(native, revision, (state) =>
-        copyNativeViewConfiguration(state, args.view_id, created.view_id, fingerprint));
-      return { ...created, revision: resultRevision };
+      let expectedTargetFingerprint;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const current = await readNativeDatabase(native);
+        let revision;
+        try {
+          if (nativeViewCopyFingerprint(current, args.view_id) !== fingerprint) {
+            throw new ToolError('VERSION_CONFLICT', 'نمای مبدأ هنگام کپی تغییر کرده است.');
+          }
+          const targetFingerprint = nativeViewCopyFingerprint(current, created.view_id);
+          if (expectedTargetFingerprint === undefined) expectedTargetFingerprint = targetFingerprint;
+          else if (targetFingerprint !== expectedTargetFingerprint) {
+            throw new ToolError('VERSION_CONFLICT', 'نمای مقصد پس از ساخته‌شدن تغییر کرده است.');
+          }
+          revision = current.revision;
+        } finally { current.doc.destroy(); }
+        try {
+          const resultRevision = await mutateNativeDatabase(native, revision, (state) =>
+            copyNativeViewConfiguration(state, args.view_id, created.view_id, fingerprint, expectedTargetFingerprint));
+          return { ...created, revision: resultRevision };
+        } catch (error) {
+          if (!(error instanceof ToolError) || error.code !== 'VERSION_CONFLICT' || attempt === 1) throw error;
+        }
+      }
+      throw new ToolError('VERSION_CONFLICT', 'نمای پایگاه هنگام کپی تغییر کرد.');
     } catch (error) {
       throw new ToolError('PARTIAL_FAILURE', 'نمای تازه ساخته شد اما کپی تنظیمات تأیید نشد. نمای مقصد را بررسی کنید.', false,
         { ...created, cause: error instanceof ToolError ? error.code : 'UPSTREAM_ERROR' });

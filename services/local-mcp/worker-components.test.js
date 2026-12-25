@@ -90,7 +90,12 @@ test('generates private drafts, previews without exposing source, and publishes 
     const draft=await f.run('generate_worker_component',{prompt:'ماتریس',kind:'customView',placement:'view',database_id:db});
     assert.equal(draft.name,'ماتریس'); assert.equal(draft.files,undefined); assert.equal(draft.package,undefined);
     await assert.rejects(f.run('get_worker_draft',{id:draft.draft_id},{...f.context,userId:'other'}),{code:'RESOURCE_NOT_FOUND'});
-    assert.deepEqual(await f.run('get_worker_draft',{id:draft.draft_id}),Object.fromEntries(Object.entries(draft).filter(([k])=>k!=='model')));
+    const storedDraft=await f.run('get_worker_draft',{id:draft.draft_id});
+    const {expires_in_seconds:initialExpiry,...initialMetadata}=Object.fromEntries(Object.entries(draft).filter(([k])=>k!=='model'));
+    const {expires_in_seconds:storedExpiry,...storedMetadata}=storedDraft;
+    assert.ok(initialExpiry>0 && initialExpiry<=1800);
+    assert.ok(storedExpiry>0 && storedExpiry<=initialExpiry && storedExpiry>=initialExpiry-2);
+    assert.deepEqual(storedMetadata,initialMetadata);
     const result=await f.run('preview_worker_component',{draft_id:draft.draft_id,placement:'view',target_id:db,bindings:{source:db}});
     assert.equal(new URL(result.preview_url).searchParams.get('workerPreview'),preview);
     assert.equal(result.read_only,true);

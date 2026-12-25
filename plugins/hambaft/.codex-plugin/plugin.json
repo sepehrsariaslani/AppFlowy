@@ -1,13 +1,13 @@
 {
   "name": "hambaft",
-  "version": "1.71.0",
-  "description": "مدیریت پروژه‌ها، زیرجدول‌ها و آیکون‌های فضای کاری هم‌بافت",
+  "version": "1.72.0",
+  "description": "مدیریت برنامه‌ها، پروژه‌ها، تسک‌ها و فضای کاری هم‌بافت",
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "هم‌بافت",
-    "shortDescription": "مدیریت فضای کاری و زیرجدول‌ها",
-    "longDescription": "با اتصال به فضای کاری هم‌بافت، پروژه و تسک مرتبط بسازید و آیکون و رنگ صفحه‌ها و پایگاه‌ها را مدیریت کنید.",
+    "shortDescription": "برنامه‌ریزی و پیگیری کارها در هم‌بافت",
+    "longDescription": "با اتصال به هم‌بافت، برنامه‌ها و خطاها را ثبت کنید، تسک‌ها و پروژه‌ها را پیگیری کنید و صفحه‌ها و پایگاه‌ها را مدیریت کنید.",
     "developerName": "هم‌بافت",
     "category": "Productivity",
     "capabilities": ["Interactive", "Write"],

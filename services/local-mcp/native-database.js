@@ -517,11 +517,12 @@ export function nativeViewCopyFingerprint(state, viewId) {
   ))).digest('hex');
 }
 
-export function copyNativeViewConfiguration(state, sourceId, targetId, expectedFingerprint) {
+export function copyNativeViewConfiguration(state, sourceId, targetId, expectedFingerprint, expectedTargetFingerprint) {
   if (sourceId === targetId) throw new ToolError('VALIDATION_ERROR', 'نمای مبدأ و مقصد باید متفاوت باشند.');
   const source = nativeView(state, sourceId), target = nativeView(state, targetId);
   if (![0, 1, 2, 4, 5, 6, 8].includes(Number(source.get('layout'))) || Number(source.get('layout')) !== Number(target.get('layout')) ||
-      nativeViewCopyFingerprint(state, sourceId) !== expectedFingerprint) {
+      nativeViewCopyFingerprint(state, sourceId) !== expectedFingerprint ||
+      expectedTargetFingerprint !== undefined && nativeViewCopyFingerprint(state, targetId) !== expectedTargetFingerprint) {
     throw new ToolError('VERSION_CONFLICT', 'نما پس از درخواست کپی تغییر کرده یا چیدمان آن سازگار نیست.');
   }
   const values = viewConfigurationKeys.map((key) => [key, source.has(key) ? cloneViewValue(source.get(key)) : undefined]);

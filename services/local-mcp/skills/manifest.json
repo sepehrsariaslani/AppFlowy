@@ -144,6 +144,32 @@
     "version": 2
   },
   {
+    "id": "workspace-brain",
+    "name": "مغز کاری هم‌بافت",
+    "description": "ثبت و پیگیری طرح، وظیفه، باگ، تصمیم، خطا، مانع، پروژه، تسک و نتیجه در فضای کاری هم‌بافت؛ مدیریت متمرکز کارها و برنامه‌ها",
+    "required_tools": [
+      "list_pages",
+      "list_databases",
+      "get_database_schema",
+      "query_database",
+      "create_project",
+      "create_task",
+      "update_task",
+      "complete_task",
+      "list_my_tasks",
+      "preview_project_plan",
+      "apply_project_plan",
+      "create_page",
+      "append_markdown",
+      "list_failed_operations",
+      "get_operation_status",
+      "get_operation_result",
+      "reconcile_operation",
+      "resume_mcp_operation"
+    ],
+    "version": 1
+  },
+  {
     "id": "seo-management",
     "name": "مدیریت سئو",
     "description": "سئو کلمات کلیدی seo",
@@ -201,13 +227,20 @@
   {
     "id": "mcp-error-recovery",
     "name": "بازیابی خطای MCP",
-    "description": "خطا تلاش مجدد بازیابی retry mcp",
+    "description": "تشخیص خطای MCP، اصلاح ورودی، تعارض نسخه، نتیجه نامطمئن، بازیابی عملیات و جلوگیری از ساخت تکراری",
     "required_tools": [
+      "list_failed_operations",
       "get_operation_status",
       "get_operation_result",
-      "resume_operation"
+      "reconcile_operation",
+      "resume_operation",
+      "resume_mcp_operation",
+      "get_database_schema",
+      "get_database_view",
+      "list_database_views",
+      "query_database_view"
     ],
-    "version": 1
+    "version": 2
   },
   {
     "id": "row-document-management",
