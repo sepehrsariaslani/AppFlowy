@@ -130,8 +130,10 @@ function fixture() {
 
 test('catalog selects a usable view, deduplicates and omits the library',()=>{
   const f=fixture(), container=randomUUID();
-  const rows=libraryCatalogEntries([{id:f.source,views:[{view_id:container,is_container:true,name:'عنوان'},
-    {view_id:f.sourceView,name:'نمای جدول'}]},{id:f.source,views:[]},{id:f.database,views:[]}],f.database,f.p.workspace,'https://app.hambaft.ir');
+  const rows=libraryCatalogEntries([{id:f.source,views:[{view_id:f.sourceView,name:'نمای جدول'}]},
+    {id:f.source,views:[{view_id:container,is_container:true,name:'عنوان'}]},
+    {id:f.source,views:[{view_id:f.sourceView,name:'نمای جدول'}]},{id:f.database,views:[]}],
+  f.database,f.p.workspace,'https://app.hambaft.ir');
   assert.deepEqual(rows,[{id:f.source,viewId:f.sourceView,name:'عنوان',url:'https://app.hambaft.ir/app/'+f.p.workspace+'/'+f.sourceView}]);
 });
 

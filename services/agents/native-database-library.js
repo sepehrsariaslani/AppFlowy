@@ -18,15 +18,31 @@ const extra=view=>{
   try { return JSON.parse(view.extra) ?? {}; } catch { return {}; }
 };
 export function libraryCatalogEntries(databases, ownId, workspace, origin) {
-  const seen=new Set();
-  return databases.flatMap(db=>{
-    if (!uuid(db?.id) || db.id===ownId || seen.has(db.id) || !Array.isArray(db.views)) return [];
+  const grouped=new Map();
+  for (const db of databases) {
+    if (!uuid(db?.id) || !Array.isArray(db.views)) continue;
+    let views=grouped.get(db.id);
+    if (!views) { views=new Map(); grouped.set(db.id,views); }
+    for (const view of db.views) {
+      if (!uuid(view?.view_id)) continue;
+      const previous=views.get(view.view_id);
+      if (!previous) { views.set(view.view_id,view); continue; }
+      views.set(view.view_id,{...previous,...view,
+        is_container:Boolean(previous.is_container || view.is_container),
+        embedded:Boolean(previous.embedded || view.embedded),
+        dashboard_owner:view.dashboard_owner ?? previous.dashboard_owner,
+        extra:{...extra(previous),...extra(view)},
+      });
+    }
+  }
+  return [...grouped].flatMap(([id,viewMap])=>{
+    if (id===ownId) return [];
+    const db={id,views:[...viewMap.values()]};
     const views=db.views.filter(v=>uuid(v?.view_id) && v.layout!==11 && !v.dashboard_owner && !extra(v).dashboard_owner);
     const container=views.find(v=>v.is_container || extra(v).is_database_container);
     const view=views.find(v=>!v.is_container && !extra(v).is_database_container && !v.embedded && !extra(v).embedded) ??
       views.find(v=>!v.is_container && !extra(v).is_database_container);
     if (!view || typeof (container ?? view).name!=='string') return [];
-    seen.add(db.id);
     return [{id:db.id,viewId:view.view_id,name:(container ?? view).name,url:new URL('/app/'+workspace+'/'+view.view_id,origin).href}];
   });
 }
