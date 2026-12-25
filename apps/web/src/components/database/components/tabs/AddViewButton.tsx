@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Progress } from '@/components/ui/progress';
 import { useCustomBlockBuilder } from '@/components/workers/CustomBlockBuilderContext';
+import { clearCustomViewDraftKey, getOrCreateCustomViewDraftKey } from '@/components/workers/worker-view-drafts';
 import { WorkerPicker } from '@/components/workers/WorkerPicker';
 import { getErrorMessage } from '@/utils/errors';
 
@@ -103,6 +104,7 @@ export function useAddDatabaseViewMenu({
       if (instanceId) throw new Error('view_creation_unavailable');
       return;
     }
+
     const actionScopeRevision = actionScopeRevisionRef.current;
     const isCurrentActionScope = () => mountedRef.current && actionScopeRevisionRef.current === actionScopeRevision;
 
@@ -123,6 +125,7 @@ export function useAddDatabaseViewMenu({
         if (e instanceof AtomicCreationPendingError && e.committed) toast.info(message);
         else toast.error(message);
       }
+
       if (instanceId) throw e;
     } finally {
       if (isCurrentActionScope()) {
@@ -230,6 +233,30 @@ export function AddViewButton({ databasePageId, onBeforeAddView, onAfterAddView,
   const databaseId = database?.get(YjsDatabaseKey.id) as string | undefined;
   const builder = useCustomBlockBuilder();
   const [workerOpen, setWorkerOpen] = useState(false);
+  const [customViewDraftKey, setCustomViewDraftKey] = useState<string>();
+
+  const attachCustomView = async (targetKey: string, instanceId: string, name: string) => {
+    await addView(DatabaseViewLayout.Grid, name, instanceId);
+    if (!databaseId) return;
+    clearCustomViewDraftKey(workspaceId, databasePageId, databaseId, targetKey);
+    setCustomViewDraftKey(current => current === targetKey ? undefined : current);
+  };
+
+  const openCustomViewBuilder = () => {
+    if (!databaseId) return;
+    const targetKey = getOrCreateCustomViewDraftKey(workspaceId, databasePageId, databaseId);
+
+    setCustomViewDraftKey(targetKey);
+    const onCreated = (id: string, name: string) => attachCustomView(targetKey, id, name);
+
+    if (!builder) {
+      setWorkerOpen(true);
+      return;
+    }
+
+    builder.open({ workspaceId, pageId:databasePageId, blockId:targetKey,
+      kind:'customView', targetId:databaseId, placement:'view', onCreated });
+  };
 
   return (
     <>
@@ -270,19 +297,16 @@ export function AddViewButton({ databasePageId, onBeforeAddView, onAfterAddView,
             {label}
           </DatabaseViewCreationItem>
         ))}
-        {databaseId && <DropdownMenuItem onSelect={() => {
-          if (!builder) { setWorkerOpen(true); return; }
-          builder.open({ workspaceId, pageId:databasePageId, blockId:'view:' + databaseId,
-            kind:'customView', targetId:databaseId, placement:'view',
-            onCreated:(id, name) => addView(DatabaseViewLayout.Grid, name, id) });
-        }}>
+        {databaseId && <DropdownMenuItem onSelect={openCustomViewBuilder}>
           {t('workerPlatform.customView')}
         </DropdownMenuItem>}
       </DropdownMenuContent>
     </DropdownMenu>
     {databaseId && workerOpen && <WorkerPicker open={workerOpen} onClose={() => setWorkerOpen(false)}
-      workspaceId={workspaceId} kind='customView' targetType='database' targetId={databaseId}
-      onCreated={(id, name) => addView(DatabaseViewLayout.Grid, name, id)} />}
+      presentation='panel' ownerPageId={databasePageId} builderKey={customViewDraftKey}
+      workspaceId={workspaceId} kind='customView' placement='view' targetType='database' targetId={databaseId}
+      onCreated={(id, name) => attachCustomView(customViewDraftKey ??
+        getOrCreateCustomViewDraftKey(workspaceId, databasePageId, databaseId), id, name)} />}
     </>
   );
 }

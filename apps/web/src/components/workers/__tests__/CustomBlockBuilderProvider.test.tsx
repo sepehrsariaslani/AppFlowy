@@ -21,6 +21,16 @@ function OpenBlock({pageId}: {pageId: string}) {
 
 beforeEach(() => { mockViewId='page'; });
 
+let modalHost: HTMLDivElement;
+
+beforeEach(() => {
+  modalHost=document.createElement('div');
+  modalHost.id='appflowy-page-dialog';
+  document.body.appendChild(modalHost);
+});
+
+afterEach(() => { modalHost.remove(); });
+
 it('keeps the panel in the routed page and closes it when navigating away', async () => {
   const {rerender}=render(<CustomBlockBuilderProvider><OpenBlock pageId='page' /></CustomBlockBuilderProvider>);
 

@@ -13,6 +13,7 @@ import { updateServerInfo } from '@/utils/server-info';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 
 const mockAddView = jest.fn();
+const mockWorkerPicker = jest.fn(() => null);
 const mockCheckCreation = jest.fn(() => true);
 let mockDatabaseDoc: YDoc | undefined;
 let mockViewBuilder: { open: jest.Mock } | null = null;
@@ -20,6 +21,8 @@ let mockViewBuilder: { open: jest.Mock } | null = null;
 jest.mock('@/components/workers/CustomBlockBuilderContext', () => ({
   useCustomBlockBuilder: () => mockViewBuilder,
 }));
+
+jest.mock('@/components/workers/WorkerPicker', () => ({ WorkerPicker:(props: unknown) => mockWorkerPicker(props) }));
 
 jest.mock('@/components/app/hooks/useDatabaseViewCreation', () => ({
   useDatabaseViewCreation: () => ({
@@ -90,6 +93,7 @@ describe('AddViewButton', () => {
     mockDatabaseDoc = undefined;
     mockViewBuilder = null;
     mockAddView.mockResolvedValue('list-view-id');
+    localStorage.clear();
     jest.spyOn(Date, 'now').mockReturnValueOnce(0).mockReturnValueOnce(300);
   });
 
@@ -100,19 +104,68 @@ describe('AddViewButton', () => {
   it('opens the custom view chat and creates the tab only after publication', async () => {
     mockDatabaseDoc = new Y.Doc() as YDoc;
     const database = new Y.Map() as YDatabase;
+
     mockDatabaseDoc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database, database);
     database.set(YjsDatabaseKey.id, 'database-id');
     mockViewBuilder = { open:jest.fn() };
+
     const onViewAdded = jest.fn();
+
     render(<MemoryRouter><AddViewButton databasePageId='database-page' onViewAdded={onViewAdded} /></MemoryRouter>);
     fireEvent.click(screen.getByRole('button', { name:'workerPlatform.customView' }));
     expect(mockViewBuilder.open).toHaveBeenCalledWith(expect.objectContaining({
       workspaceId:'workspace-id',pageId:'database-page',kind:'customView',targetId:'database-id',placement:'view',
+      blockId:expect.stringMatching(/^view:new:[0-9a-f-]{36}$/i),
     }));
     expect(mockAddView).not.toHaveBeenCalled();
-    await mockViewBuilder.open.mock.calls[0][0].onCreated('instance','Sales');
+    const firstTarget = mockViewBuilder.open.mock.calls[0][0];
+
+    fireEvent.click(screen.getByRole('button', { name:'workerPlatform.customView' }));
+    expect(mockViewBuilder.open.mock.calls[1][0].blockId).toBe(firstTarget.blockId);
+    await act(async () => { await firstTarget.onCreated('instance','Sales'); });
     expect(mockAddView).toHaveBeenCalledWith(DatabaseViewLayout.Grid,'Sales',{workerInstanceId:'instance'});
     expect(onViewAdded).toHaveBeenCalledWith('list-view-id');
+
+    fireEvent.click(screen.getByRole('button', { name:'workerPlatform.customView' }));
+    expect(mockViewBuilder.open.mock.calls[2][0].blockId).not.toBe(firstTarget.blockId);
+  });
+
+  it('keeps the same custom-view draft key when attaching the installed instance fails', async () => {
+    mockDatabaseDoc = new Y.Doc() as YDoc;
+    const database = new Y.Map() as YDatabase;
+
+    mockDatabaseDoc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database, database);
+    database.set(YjsDatabaseKey.id, 'database-id');
+    mockViewBuilder = { open:jest.fn() };
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockAddView.mockRejectedValueOnce(new Error('view add failed'));
+    render(<MemoryRouter><AddViewButton databasePageId='database-page' onViewAdded={jest.fn()} /></MemoryRouter>);
+
+    fireEvent.click(screen.getByRole('button', { name:'workerPlatform.customView' }));
+    const firstTarget = mockViewBuilder.open.mock.calls[0][0];
+
+    await act(async () => {
+      await expect(firstTarget.onCreated('instance','Sales')).rejects.toThrow('view add failed');
+    });
+    fireEvent.click(screen.getByRole('button', { name:'workerPlatform.customView' }));
+
+    expect(mockViewBuilder.open.mock.calls[1][0].blockId).toBe(firstTarget.blockId);
+  });
+
+  it('uses the same recoverable custom-view panel when the shared builder is unavailable', () => {
+    mockDatabaseDoc = new Y.Doc() as YDoc;
+    const database = new Y.Map() as YDatabase;
+
+    mockDatabaseDoc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database, database);
+    database.set(YjsDatabaseKey.id, 'database-id');
+    render(<MemoryRouter><AddViewButton databasePageId='database-page' onViewAdded={jest.fn()} /></MemoryRouter>);
+
+    fireEvent.click(screen.getByRole('button', { name:'workerPlatform.customView' }));
+
+    expect(mockWorkerPicker).toHaveBeenCalledWith(expect.objectContaining({
+      presentation:'panel',ownerPageId:'database-page',kind:'customView',placement:'view',
+      targetId:'database-id',builderKey:expect.stringMatching(/^view:new:[0-9a-f-]{36}$/i),
+    }));
   });
 
   it('rejects custom-view installation if the creation gate blocks it', async () => {

@@ -6,11 +6,13 @@ import { v4 as uuidv4 } from 'uuid';
 import { agentApi, streamRun, type Agent, type Run } from '@/components/app/agents/api';
 import { ChatComposerSurface, ChatPanelHeader, ChatPanelMark, ChatSidePanel } from '@/components/app/agents/ChatPanelShell';
 import { ChatGPTModelSelector, getChatGPTModelSelectorLabels } from '@/components/app/agents/ChatGPTModelSelector';
+import { useCurrentUserOptional } from '@/components/main/app.hooks';
 import { LocalModelDictation } from '@/components/shared/LocalModelDictation';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { TextareaAutosize } from '@/components/ui/textarea-autosize';
 
+import { customViewOperationKey } from './worker-view-drafts';
 import { WorkerFrame } from './WorkerFrame';
 import { WorkerPropertyMapping, type WorkerProperty } from './WorkerPropertyMapping';
 import { WorkerResourcePicker } from './WorkerResourcePicker';
@@ -82,6 +84,20 @@ function generatedPackage(value: unknown, kind: WorkerKind, placement: WorkerPla
   return pkg as WorkerPackage;
 }
 
+function databaseBindingsFor(
+  kind: WorkerKind,
+  targetType: 'database' | 'page',
+  targetId: string,
+  databases: Record<string, 'read' | 'write'>,
+  current: Record<string, string> = {}
+) {
+  const names = Object.keys(databases);
+
+  return Object.fromEntries(names.map(name => [name, current[name] || (
+    kind === 'customView' && targetType === 'database' && (name === 'source' || names.length === 1) ? targetId : ''
+  )]));
+}
+
 function aiErrorKey(error: unknown) {
   const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
   const name = error && typeof error === 'object' && 'name' in error ? String(error.name) : '';
@@ -128,6 +144,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   onCreated: (id: string, name: string) => Promise<void> | void;
 }) {
   const { t, i18n } = useTranslation();
+  const user = useCurrentUserOptional();
   const panel = presentation === 'panel';
   const [definitions, setDefinitions] = useState<Definition[]>([]);
   const [selected, setSelected] = useState('');
@@ -181,6 +198,10 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   const definitionsRequest = useRef(0);
   const initialChoice = useRef(false);
   const operationKeys = useRef<{ publish?: { signature: string; key: string }; instance?: { signature: string; key: string } }>({});
+  const operationKeyFor = (operation: 'publish' | 'instance', signature: string) =>
+    kind === 'customView' && placement === 'view' && ownerPageId && builderKey
+      ? customViewOperationKey(workspaceId, user?.uuid ?? user?.uid ?? '', ownerPageId, builderKey, operation, signature)
+      : uuidv4();
   const previewRequest = useRef(0);
   const repairs = useRef(0);
   const repairing = useRef(false);
@@ -359,13 +380,16 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     setSelected('');
     if (draft) {
       const next = nextDraft.manifest;
-      setBindings(Object.fromEntries(Object.keys(next.databases ?? {}).map(key => [key,bindings[key] || (targetType === 'database' && key === 'source' ? targetId : '')])));
+      setBindings(databaseBindingsFor(kind,targetType,targetId,next.databases ?? {},bindings));
       setPages(Object.fromEntries(Object.keys(next.pages ?? {}).map(key => [key,pages[key] ?? ''])));
       setProperties(Object.fromEntries(Object.entries(next.properties ?? {}).map(([db,fields]) => [db,
         Object.fromEntries(Object.entries(fields).map(([key,field]) => [key,
           draft.manifest.properties?.[db]?.[key]?.type === field.type ? properties[db]?.[key] ?? '' : '']))])));
       restoredMappings.current = true;
-    } else { setBindings({}); setPages({}); setProperties({}); }
+    } else {
+      setBindings(databaseBindingsFor(kind,targetType,targetId,nextDraft.manifest.databases ?? {}));
+      setPages({}); setProperties({});
+    }
     setPublishedDraft(undefined); setPreviewItem(undefined); setPreviewError(null);
     previousMappingSignature.current = '';
     setDraftSource(JSON.stringify(nextDraft,null,2));
@@ -405,13 +429,16 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
       if (panel && draft) {
         const next = nextDraft.manifest;
 
-        setBindings(Object.fromEntries(Object.keys(next.databases ?? {}).map(key => [key,bindings[key] ?? ''])));
+        setBindings(databaseBindingsFor(kind,targetType,targetId,next.databases ?? {},bindings));
         setPages(Object.fromEntries(Object.keys(next.pages ?? {}).map(key => [key,pages[key] ?? ''])));
         setProperties(Object.fromEntries(Object.entries(next.properties ?? {}).map(([db,fields]) => [db,
           Object.fromEntries(Object.entries(fields).map(([key,field]) => [key,
             draft.manifest.properties?.[db]?.[key]?.type === field.type ? properties[db]?.[key] ?? '' : '']))])));
         restoredMappings.current = true;
-      } else { setBindings({}); setPages({}); setProperties({}); }
+      } else {
+        setBindings(databaseBindingsFor(kind,targetType,targetId,nextDraft.manifest.databases ?? {}));
+        setPages({}); setProperties({});
+      }
 
       setPublishedDraft(undefined);
       setPreviewItem(undefined); setPreviewError(null);
@@ -522,7 +549,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
       const publishSignature = JSON.stringify([draft,editDefinition]);
 
       if (draft && operationKeys.current.publish?.signature !== publishSignature)
-        operationKeys.current.publish = { signature:publishSignature,key:uuidv4() };
+        operationKeys.current.publish = { signature:publishSignature,key:operationKeyFor('publish',publishSignature) };
       const published = draft
         ? publishedDraft ?? await retryWorkerRequest(
           () => agentApi<{ id: string; version: number }>(workspaceId,
@@ -542,7 +569,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
       const signature = JSON.stringify(instanceInput);
 
       if (operationKeys.current.instance?.signature !== signature)
-        operationKeys.current.instance = { signature,key:uuidv4() };
+        operationKeys.current.instance = { signature,key:operationKeyFor('instance',signature) };
       const result = pendingInstance?.signature === signature ? pendingInstance :
         editingView ? await agentApi<{id:string}>(workspaceId,'workers/instances/' + instanceId,'PUT',{
           ...instanceInput,expectedVersion:editDefinition!.version,expectedBindings:originalPlacement.current!.bindings,

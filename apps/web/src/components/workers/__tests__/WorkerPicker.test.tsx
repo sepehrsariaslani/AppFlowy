@@ -51,7 +51,7 @@ it('preselects a block command without installing it before confirmation',async 
   });
   render(<WorkerPicker open onClose={jest.fn()} workspaceId='workspace' kind='customBlock'
     targetType='page' targetId='page' initialDefinitionId='component-id' onCreated={jest.fn()} />);
-  await waitFor(()=>expect(screen.getByRole('combobox')).toHaveValue('component-id'));
+  await waitFor(()=>expect(screen.getByRole('combobox').value).toBe('component-id'));
   expect(screen.getByRole('option',{name:'Customer list'})).toBeTruthy();
   expect(api.mock.calls.every(([,path])=>path==='workers/definitions')).toBe(true);
 });
@@ -448,6 +448,32 @@ it('keeps the AI creation path available when a published component already exis
   expect(await screen.findByRole('option', { name:'Team dashboard' })).toBeTruthy();
   expect(screen.getByRole('textbox', { name:'workerPlatform.describeWhatToBuild' })).toBeTruthy();
   expect(screen.getByRole('combobox', { name:'workerPlatform.component' }).disabled).toBe(false);
+});
+
+it('binds a new custom view draft to the database that opened its builder', async () => {
+  const pkg = {
+    manifest:{name:'Customer view',kind:'customView',entry:'index.tsx',placements:['view'],databases:{source:'read'}},
+    files:{'index.tsx':'export default function CustomerView() { return null; }'},
+  };
+
+  mockGeneratedPackage = pkg;
+  api.mockImplementation(async (_workspace,path) => {
+    if (path === 'workers/definitions') return [] as never;
+    if (path === 'models') return [{id:'model'}] as never;
+    if (path.startsWith('workers/component-drafts/')) return null as never;
+    if (path === 'workers/previews') return {id:'preview-id'} as never;
+    throw new Error(path);
+  });
+
+  render(<WorkerPicker open presentation='panel' ownerPageId='database-page' builderKey='view:new:stable-key'
+    onClose={jest.fn()} workspaceId='workspace' kind='customView' placement='view'
+    targetType='database' targetId='database-id' onCreated={jest.fn()} />);
+
+  fireEvent.click(await screen.findByRole('button',{name:'Generate in chat'}));
+  await waitFor(() => expect(api.mock.calls.some(call => call[1] === 'workers/previews')).toBe(true));
+  expect(api.mock.calls.find(call => call[1] === 'workers/previews')?.[3]).toMatchObject({
+    targetType:'database',targetId:'database-id',placement:'view',bindings:{source:'database-id'},
+  });
 });
 
 it.each([
