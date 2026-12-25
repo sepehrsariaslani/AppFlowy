@@ -1,4 +1,49 @@
 {
+  "databaseDefaults": {
+    "views": {
+      "grid": "جدول",
+      "board": "برد",
+      "calendar": "تقویم",
+      "chart": "نمودار",
+      "list": "فهرست",
+      "gallery": "گالری",
+      "feed": "جریان",
+      "form": "فرم",
+      "timeline": "خط زمانی"
+    },
+    "fields": {
+      "text": "متن",
+      "numbers": "عدد",
+      "checkbox": "کادر انتخاب",
+      "select": "انتخاب",
+      "multiselect": "چندانتخابی",
+      "date": "تاریخ",
+      "checklist": "چک‌لیست",
+      "relation": "رابطه",
+      "media": "فایل و رسانه",
+      "url": "پیوند",
+      "modified": "آخرین ویرایش",
+      "created": "زمان ایجاد",
+      "createdBy": "ایجادکننده",
+      "editedBy": "آخرین ویرایش‌کننده",
+      "summary": "خلاصه هوش مصنوعی",
+      "translate": "ترجمه هوش مصنوعی",
+      "person": "شخص",
+      "time": "زمان",
+      "rollup": "تجمیع",
+      "formula": "فرمول"
+    },
+    "initial": {
+      "name": "نام",
+      "title": "عنوان",
+      "description": "توضیحات",
+      "type": "نوع",
+      "done": "انجام شد",
+      "date": "تاریخ",
+      "tags": "برچسب‌ها",
+      "status": "وضعیت"
+    }
+  },
   "pageActions": {
     "copyContent": "کپی محتوای صفحه",
     "copyContentSuccess": "محتوای صفحه کپی شد",
@@ -1134,6 +1179,12 @@
     "setup": "اتصال Google در سرور تنظیم نشده است. مدیر باید شناسه و کلید OAuth و نشانی بازگشت را تنظیم کند."
   },
   "agentStudio": {
+    "steering": "هدایت عامل",
+    "steeringPlaceholder": "دستور یا اصلاح مسیر را بنویسید…",
+    "sendSteering": "ارسال هدایت",
+    "steeringQueued": "پیام ثبت شد و در گام امن بعدی بررسی می‌شود.",
+    "steeringHelp": "هدایت در همین اجرا اعمال می‌شود. هنگام درخواست تأیید، ابتدا تصمیم لازم را بگیرید.",
+    "steeringApplied": "هدایت در مسیر اجرا اعمال شد.",
     "workerToolAddSource": "افزودن پایگاه به منابع ایجنت",
     "workerToolSearch": "جست‌وجوی پایگاه‌های داده",
     "workerToolSelect": "انتخاب پایگاه داده",

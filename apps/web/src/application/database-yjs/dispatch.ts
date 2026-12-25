@@ -54,6 +54,7 @@ import {
   RollupDisplayMode,
   SortCondition,
 } from '@/application/database-yjs/database.type';
+import { defaultFieldLabel, defaultViewLabel } from '@/application/database-yjs/default-names';
 import type { NewRowCellsData } from '@/application/database-yjs/dispatch/new-row-cells';
 import { deleteReciprocalRelationField } from '@/application/database-yjs/dispatch/relation';
 import { useNewRowDispatch } from '@/application/database-yjs/dispatch/row';
@@ -1957,7 +1958,7 @@ export function useNewPropertyDispatch() {
             throw new Error(`Field not found`);
           }
 
-          const field: YDatabaseField = createField(fieldType, fieldId, fieldName);
+          const field: YDatabaseField = createField(fieldType, fieldId, fieldName ?? defaultFieldLabel(fieldType, getFieldName(fieldType)));
 
           fields.set(fieldId, field);
           const setting = new Y.Map() as YDatabaseFieldSetting;
@@ -3011,7 +3012,7 @@ export function useAddDatabaseView() {
     return createDefaultDatabaseView({
       workspaceId, databaseDoc, databaseId, parentViewId: container.view_id,
       workerInstanceId: options?.workerInstanceId,
-      sourceViewId: options?.sourceViewId, layout, name: nameOverride ?? names[layout],
+      sourceViewId: options?.sourceViewId, layout, name: nameOverride ?? defaultViewLabel(names[layout] ?? 'View'),
       embedded: isDatabaseContainer(container) ? isEmbeddedView(container) : isEmbeddedView(current) || Boolean(isDocumentBlock),
       position: index >= 0 ? { kind: 'index', index } : { kind: 'end' },
       assertCurrent: () => owner.assertCurrent(),
@@ -3755,8 +3756,9 @@ export function useSwitchPropertyType() {
                 createdAt !== undefined && lastModified !== undefined && String(createdAt) === String(lastModified);
 
               // Only auto-rename for untouched default fields (desktop parity).
-              if (isNewField && (!currentName || currentName === oldDefaultName || (labels && currentName === labels.previous))) {
-                field.set(YjsDatabaseKey.name, labels?.next || getFieldName(fieldType));
+              if (isNewField && (!currentName || currentName === oldDefaultName ||
+                currentName === defaultFieldLabel(oldFieldType, oldDefaultName) || (labels && currentName === labels.previous))) {
+                field.set(YjsDatabaseKey.name, labels?.next || defaultFieldLabel(fieldType, getFieldName(fieldType)));
               }
 
               field.set(YjsDatabaseKey.last_modified, String(dayjs().unix()));

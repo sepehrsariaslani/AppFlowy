@@ -8,6 +8,62 @@ const prompt='برای سفر سه‌روزه به شیراز برنامه‌ر�
 const answer='یک برنامهٔ سه‌روزه با بازدید از حافظیه و باغ ارم.';
 const title='سفر سه‌روزه به شیراز';
 
+test('guidance supersedes an unapproved tool call and the replacement still requires approval',async()=>{
+  const events=[],transitions=[],writes=[],turns=[],guidance=[];
+  const chatId='00000000-0000-4000-8000-000000000033';
+  const store={
+    async list(){return [];},async active(){return true;},
+    async steeringAfter(_id,version){return guidance.filter(m=>m.version>version);},
+    async event(_id,e){events.push(e);},
+    async transition(_id,_from,status,data){transitions.push({status,data:structuredClone(data)});return true;},
+    async renameChat(...args){writes.push(args);return {};},
+  };
+  const runtime=makeRuntime({pool:makePool(),store,auth:{async workspace(){}},oauth:{},
+    integrations:{async catalog(){return [];}},
+    codex:{async isActive(){return true;},async turn(_p,input){
+      turns.push(structuredClone(input.history));
+      if (turns.length===1) guidance.push({version:1,messageId:'message-1',text:'نام دیگری انتخاب کن'});
+      return {call:{type:'function_call',name:'rename_chat',call_id:'call-'+turns.length,
+        arguments:JSON.stringify({chat_id:chatId,name:'Name '+turns.length})}};
+    }}});
+  await runtime.run({id:'run-id',chat_id:chatId,agent_id:null,created_at:'2026-12-17T10:00:00Z',data:{
+    principal,prompt,model:'selected-model',workspaceAccess:true,approvalMode:'ask',history:[],steps:0,
+  }});
+  assert.equal(writes.length,0);
+  assert.equal(transitions.at(-1).status,'approval');
+  assert.equal(transitions.at(-1).data.pending.args.name,'Name 2');
+  assert.ok(turns[1].some(x=>x.type==='function_call_output' && x.call_id==='call-1' && x.output.includes('superseded')));
+  assert.ok(turns[1].some(x=>x.role==='user' && String(x.content).includes('نام دیگری')));
+  assert.equal(events.filter(e=>e.type==='steering_applied').length,1);
+});
+
+test('guidance arriving during finalization causes another turn in the same run',async()=>{
+  const events=[],guidance=[],turns=[];
+  let completions=0;
+  const store={async list(){return [];},async active(){return true;},
+    async steeringAfter(_id,version){return guidance.filter(m=>m.version>version);},
+    async event(_id,e){events.push(e);},
+    async transition(_id,_from,status){
+      if (status==='completed' && completions++===0) {
+        guidance.push({version:1,messageId:'message-1',text:'Use a shorter route'});return false;
+      }
+      return true;
+    }};
+  const runtime=makeRuntime({pool:makePool(),store,auth:{async workspace(){}},oauth:{},
+    integrations:{async catalog(){return [];}},
+    codex:{async isActive(){return true;},async turn(_p,input){
+      turns.push({history:structuredClone(input.history)});return {text:turns.length===1 ? 'First' : 'Short route'};
+    }}});
+  await runtime.run({id:'run-id',chat_id:'chat-id',agent_id:null,created_at:'2026-12-17T10:00:00Z',data:{
+    principal,prompt,model:'selected-model',history:[],steps:0,
+  }});
+  assert.equal(turns.length,2);
+  assert.ok(turns[1].history.some(x=>x.role==='user' && String(x.content).includes('shorter route')));
+  assert.equal(events.filter(e=>e.type==='completed').length,1);
+  assert.match(events.find(e=>e.type==='completed').text,/Short route/);
+  assert.match(events.find(e=>e.type==='completed').text,/مجوزها و تأییدهای لازم/);
+});
+
 function streamedAnswer() {
   const events=[
     {type:'response.output_text.delta',delta:answer},

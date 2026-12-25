@@ -364,7 +364,14 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,workers,br
     };
     const completeAnswer=async text=>{
       const conversation=d.workerDraft?.conversation ? parsePageConversation(text,{kind:d.workerDraft.kind ?? 'customPage',placement:d.workerDraft.placement ?? 'page'}) : null;
-      d.result=text;
+      let finalText=text;
+      if (d.guidance?.length && !conversation) {
+        const fa=/[\u0600-\u06ff]/.test(d.prompt+' '+d.guidance.at(-1));
+        finalText += fa
+          ? '\n\nهدایت در ادامهٔ همین اجرا لحاظ شد. اقدامات انجام‌شده خودکار بازگردانده نمی‌شوند و مجوزها و تأییدهای لازم همچنان برقرارند.'
+          : '\n\nThe guidance was applied to this run. Completed actions are not automatically undone, and permissions and required approvals still apply.';
+      }
+      d.result=finalText;
       if (d.autoTitle === true && store.autoTitle) {
         try {
           const generated=await generateChatTitle(p,{model:d.model || agent?.data.model,prompt:d.prompt,signal:controller.signal});
@@ -378,7 +385,9 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,workers,br
           if (error?.code !== 'cancelled') console.warn('[agents] automatic chat title was skipped:',error?.code ?? 'title_failed');
         }
       }
-      if (await store.transition(id,['running'],'completed',d)) await event({type:'completed',text:conversation?.message ?? text});
+      if (!(await store.transition(id,['running'],'completed',d))) return false;
+      await event({type:'completed',text:conversation?.message ?? finalText});
+      return true;
     };
     try {
       await auth.workspace(p);
@@ -470,7 +479,8 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,workers,br
               {kind:draft.kind ?? 'customPage',placement:draft.placement ?? 'page'}).message}]; }
             catch { return []; }
           }
-          return [{role:'user',content:contents[i]},{role:'assistant',content:r.data.result ?? ''}];
+          return [{role:'user',content:contents[i]},...(r.data.guidance ?? []).map(text=>({role:'user',content:text})),
+            {role:'assistant',content:r.data.result ?? ''}];
         });
         d.history=turnsForHistory;
         const currentPrompt = d.workerDraft?.package
@@ -479,10 +489,32 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,workers,br
         d.history.push({role:'user',content:currentPrompt}); d.initialized=true;
       }
       const findTool=call=>!call.namespace || call.namespace==='hambast' ? ctx.tools.find(t=>t.name===call.name) : undefined;
+      if (d.steeringVersion) ctx.instructions += '\nApply the latest user guidance at safe boundaries. In the final answer describe the route change and any limitations. Guidance never grants tool permissions or approval.';
+      const readSteering=async()=>{
+        return store.steeringAfter ? await store.steeringAfter(id,d.steeringVersion ?? 0) : [];
+      };
+      const applySteering=async messages=>{
+        for (const message of messages) {
+          d.history.push({role:'user',content:'User guidance for the current task:\n'+message.text});
+          (d.guidance ??= []).push(message.text);
+          d.steeringVersion=message.version;
+          await event({type:'steering_applied',messageId:message.messageId,version:message.version});
+        }
+        if (messages.length) ctx.instructions += '\nApply the latest user guidance at safe boundaries. In the final answer describe the route change and any limitations. Guidance never grants tool permissions or approval.';
+      };
       const processCalls=async()=>{
         while (d.calls?.length) {
           if (!(await store.active(id))) throw new Problem(409,'cancelled');
           await checkVersion();
+          const guidance=await readSteering();
+          if (guidance.length) {
+            // Close every outstanding function call before adding a user turn.
+            for (const skipped of d.calls) d.history.push({type:'function_call_output',call_id:skipped.call_id,
+              output:JSON.stringify({error:'superseded_by_user_guidance'})});
+            d.calls=[]; delete d.pending; delete d.decision;
+            await applySteering(guidance);
+            return true;
+          }
           const call=d.calls[0], tool=findTool(call);
           if (!tool) throw new Problem(403,'tool_denied');
           let args;
@@ -496,8 +528,13 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,workers,br
           if (tool.write && !alwaysAllowed && !runAllowed && d.decision?.digest!==digest) {
             d.pending={name:tool.name,description:tool.description,args,digest,connection:tool.connection ?? null,approvalMode:tool.name==='browser_use' || tool.forceApproval ? 'ask' : approvalMode,
               ...(tool.workerId ? {title:tool.title} : {})};
-            if (await store.transition(id,['running'],'approval',d)) await event({type:'approval',...d.pending});
-            return false;
+            if (await store.transition(id,['running'],'approval',d)) {
+              await event({type:'approval',...d.pending});
+              return false;
+            }
+            if (!(await store.active(id))) throw new Problem(409,'cancelled');
+            // A guidance message arrived while the approval was being prepared.
+            continue;
           }
           let serialized;
           if (tool.write && !alwaysAllowed && d.decision?.approved===false) serialized=JSON.stringify({error:'user_rejected'});
@@ -527,12 +564,13 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,workers,br
       if (!model) throw new Problem(400,'model_required');
       while (true) {
         if (!(await store.active(id))) throw new Problem(409,'cancelled');
+        await applySteering(await readSteering());
         await checkVersion();
         await auth.workspace(p);
         if (await codex?.isActive(p)) {
           await recordRequest(p);
           await event({type:'request'});
-          const result=await codex.turn(p,{model,effort:d.effort,mode:d.mode ?? 'default',objective:d.prompt,instructions:ctx.instructions,history:d.history,tools:ctx.tools,
+          const result=await codex.turn(p,{model,effort:d.effort,mode:d.mode ?? 'default',objective:d.guidance?.length ? [d.prompt,...d.guidance].join('\n') : d.prompt,instructions:ctx.instructions,history:d.history,tools:ctx.tools,
             signal:controller.signal,onDelta:text=>event({type:'delta',text})});
           await deltas.flush();
           d.steps++;
@@ -542,8 +580,9 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,workers,br
               [p.workspace,p.user,result.goal.tokensUsed]);
           }
           if (!result.call) {
-            await completeAnswer(result.text);
-            return;
+            if (await completeAnswer(result.text)) return;
+            d.history.push({role:'assistant',content:result.text});
+            continue;
           }
           d.history.push(result.call);
           d.calls=[result.call];
@@ -593,8 +632,8 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,workers,br
         d.history.push(...completed.output);
         d.calls=completed.output.filter(o=>o.type==='function_call');
         if (!d.calls.length) {
-          await completeAnswer(outputText);
-          return;
+          if (await completeAnswer(outputText)) return;
+          continue;
         }
         if (!(await processCalls())) return;
       }

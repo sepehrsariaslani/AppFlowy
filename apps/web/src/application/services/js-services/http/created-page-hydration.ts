@@ -1,6 +1,7 @@
 import * as Y from 'yjs';
 
 import { atomicRead, AtomicCreationOwner } from '@/application/atomic-creation';
+import { localizeCreatedDatabaseFields } from '@/application/database-yjs/default-names';
 import { captureDatabaseStorageFence, getCachedProviderDoc, openCollabDBWithProvider, openRowCollabDBWithProvider, publishWithDatabaseStorageFence } from '@/application/db';
 import { DatabaseStorageFence, isDatabaseStorageFenceCurrent, withDatabaseStorageFence } from '@/application/db/database-storage-fence';
 import { getCachedRowDoc } from '@/application/services/js-services/cache';
@@ -152,7 +153,7 @@ function validateRow(doc: Y.Doc, rowId: string, databaseId: string): void {
 }
 
 /** Authoritative current bytes reach the same providers that the editor will open. */
-export async function verifyCreatedPage(owner: AtomicCreationOwner, prepared: PreparedPage): Promise<CreatePageResponse> {
+export async function verifyCreatedPage(owner: AtomicCreationOwner, prepared: PreparedPage, options: { localizeNewDatabase?: boolean } = {}): Promise<CreatePageResponse> {
   const isDatabase = prepared.kind === 'database';
   const folderId = isDatabase ? prepared.request.container_id : prepared.request.view_id;
   const objectId = isDatabase ? prepared.request.database.database_id : folderId;
@@ -278,6 +279,10 @@ export async function verifyCreatedPage(owner: AtomicCreationOwner, prepared: Pr
           entry.doc.version = entry.remote.version;
           if (restore) entry.doc.databaseRestoreId = restore.database_restore_id ?? undefined;
           withDatabaseStorageFence(entry.doc, fence, () => applyYDoc(entry.doc, Y.encodeStateAsUpdate(entry.remote)));
+        }
+
+        if (isDatabase && options.localizeNewDatabase) {
+          withDatabaseStorageFence(canonical.doc, fence, () => localizeCreatedDatabaseFields(canonical.doc));
         }
       };
 

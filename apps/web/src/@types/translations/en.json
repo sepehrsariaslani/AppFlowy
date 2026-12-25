@@ -1,4 +1,49 @@
 {
+  "databaseDefaults": {
+    "views": {
+      "grid": "Grid",
+      "board": "Board",
+      "calendar": "Calendar",
+      "chart": "Chart",
+      "list": "List",
+      "gallery": "Gallery",
+      "feed": "Feed",
+      "form": "Form",
+      "timeline": "Timeline"
+    },
+    "fields": {
+      "text": "Text",
+      "numbers": "Numbers",
+      "checkbox": "Checkbox",
+      "select": "Select",
+      "multiselect": "Multiselect",
+      "date": "Date",
+      "checklist": "Checklist",
+      "relation": "Relation",
+      "media": "Files & media",
+      "url": "URL",
+      "modified": "Last modified",
+      "created": "Created at",
+      "createdBy": "Created by",
+      "editedBy": "Last edited by",
+      "summary": "AI Summary",
+      "translate": "AI Translate",
+      "person": "Person",
+      "time": "Time",
+      "rollup": "Rollup",
+      "formula": "Formula"
+    },
+    "initial": {
+      "name": "Name",
+      "title": "Title",
+      "description": "Description",
+      "type": "Type",
+      "done": "Done",
+      "date": "Date",
+      "tags": "Tags",
+      "status": "Status"
+    }
+  },
   "pageActions": {
     "copyContent": "Copy page contents",
     "copyContentSuccess": "Page contents copied",
@@ -1134,6 +1179,12 @@
     "setup": "Google is not configured on the server. An administrator must configure OAuth credentials and the callback URL."
   },
   "agentStudio": {
+    "steering": "Guide agent",
+    "steeringPlaceholder": "Enter a direction or correction…",
+    "sendSteering": "Send guidance",
+    "steeringQueued": "Guidance saved for the next safe step.",
+    "steeringHelp": "Guidance applies to this run. Resolve any pending approval first.",
+    "steeringApplied": "Guidance applied to the run.",
     "workerToolAddSource": "Add database to agent sources",
     "workerToolSearch": "Search databases",
     "workerToolSelect": "Select a database",

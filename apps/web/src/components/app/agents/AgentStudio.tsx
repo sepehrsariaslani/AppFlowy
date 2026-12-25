@@ -26,6 +26,7 @@ import { ChatIdentity } from './ChatIdentity';
 import { ChatSkillControls } from './ChatSkillControls';
 import { SkillImportDialog } from './SkillImportDialog';
 import { SkillLibrary } from './SkillLibrary';
+import { SteeringInput } from './SteeringInput';
 import { ChatMoveFolder } from './ChatFolders';
 import { ChatReactions, type ReactToMessage } from './ChatReactions';
 import { ChatComposerSurface, ChatPanelHeader, ChatPanelMark, ChatSidePanel } from './ChatPanelShell';
@@ -736,16 +737,18 @@ type ChatComposerProps = {
   onReplaceText: (value: string, cursor: number) => void;
   onDictationText: (text: string) => void;
   onStop: () => void;
+  onSteer?: (text: string, messageId: string) => Promise<boolean>;
 };
 
 type ChatMode = 'default' | 'plan' | 'goal';
+
 type ComposerMenu = { kind: 'command' | 'mention'; query: string; start: number; end: number };
 type ComposerOption = { id: string; label: string; description: string; skill?: Named };
 
 function ChatComposer({ builderMode = false, workspace, onSkillImported, fileInput, attachments, fileError, readingFiles, busy, active, stopping, connected,
   agentChat, models, modelStatus, selectedModel, effectiveModel, selectedEffort, mode, skills, selectedSkills,
   onAddFiles, onRemoveAttachment, onModelChange, onRetryModels, onEffortChange, onModeChange, onSkillsChange, onReplaceText,
-  onDictationText, onStop }: ChatComposerProps) {
+  onDictationText, onStop, onSteer }: ChatComposerProps) {
   const { t, i18n } = useTranslation();
   const [dragging,setDragging] = useState(false);
   const [draft,setDraft] = useState('');
@@ -856,12 +859,12 @@ function ChatComposer({ builderMode = false, workspace, onSkillImported, fileInp
     }}
     >
     <ChatComposerSurface>
-    <ComposerPrimitive.Input ref={inputRef} aria-label={t('agentStudio.message')} aria-haspopup='listbox'
+    {active && onSteer ? <SteeringInput onSteer={onSteer} /> : <ComposerPrimitive.Input ref={inputRef} disabled={active} aria-label={t('agentStudio.message')} aria-haspopup='listbox'
       aria-expanded={Boolean(menu && options.length)} aria-controls={menu && options.length ? 'agent-composer-suggestions' : undefined}
       placeholder={t(agentChat ? 'agentChatExperience.agentPlaceholder' : 'agentStudio.chatPlaceholder')}
       onChange={event => { setDraft(event.currentTarget.value); updateMenu(event.currentTarget.value,event.currentTarget.selectionStart); }}
       onKeyDown={onComposerKeyDown} minRows={1} maxRows={8} dir='auto'
-      className='min-h-12 w-full resize-none bg-transparent px-4 pt-3 text-base text-text-primary outline-none placeholder:text-text-tertiary' />
+      className='min-h-12 w-full resize-none bg-transparent px-4 pt-3 text-base text-text-primary outline-none placeholder:text-text-tertiary' />}
     {menu && options.length > 0 && <div id='agent-composer-suggestions' role='listbox' aria-label={t(menu.kind === 'command' ? 'agentStudio.commandMenu' : 'agentStudio.mentionMenu')}
       className='absolute inset-x-3 top-14 z-20 max-h-56 overflow-y-auto rounded-xl border border-border-primary bg-background-primary p-1 shadow-lg'>
       {options.map((option,index) => <button key={option.id} type='button' role='option' aria-selected={activeOption === index}
@@ -1546,6 +1549,13 @@ function ChatPanel({ workspace, userId, id, compact = false, onNavigate, builder
     onReplaceText:replaceComposerText,
     onDictationText:insertDictation,
     onStop:() => void stop(),
+    onSteer:!builder && activeRun && ['queued','running'].includes(activeRun.status) ? async (text,messageId) => {
+      setError('');
+      try {
+        await agentApi(workspace,'runs/' + activeRun.id + '/steer','POST',{text,messageId});
+        setRevision(x => x+1); return true;
+      } catch (e) { setError(e instanceof AgentError ? e.code : 'unavailable'); return false; }
+    } : undefined,
   };
 
   return <AssistantRuntimeProvider runtime={runtime}><ThreadPrimitive.Root dir={i18n.dir()} className={`flex ${compact ? 'h-full' : 'h-[calc(100dvh-7rem)]'} min-h-[20rem] flex-col bg-background-primary text-text-primary`}>
@@ -1721,9 +1731,10 @@ function RunView({ workspace, run, onChange, onAnswer, onFeedback, onShare, onFo
     streamRun(workspace,run.id,controller.signal,e => {
       if (controller.signal.aborted) return;
       last = e.type;
+      if (e.type === 'steering_applied') { answer = ''; pendingAnswer = ''; }
       if (e.type === 'delta') { answer += e.text ?? ''; pendingAnswer = answer; }
 
-      if (e.type === 'completed' && !answer && e.text) pendingAnswer = e.text;
+      if (e.type === 'completed' && e.text) pendingAnswer = e.text;
       pending.push(e);
       if (e.type === 'delta') {
         if (frame === undefined) frame = requestAnimationFrame(flush);
@@ -1761,7 +1772,8 @@ function RunView({ workspace, run, onChange, onAnswer, onFeedback, onShare, onFo
     finally { setDeciding(false); }
   };
 
-  const rawAnswer = events.filter(e => e.type === 'delta').map(e => e.text).join('') || events.find(e => e.type === 'completed')?.text || '';
+  const lastGuidance = events.map(e => e.type).lastIndexOf('steering_applied');
+  const rawAnswer = events.find(e => e.type === 'completed')?.text || events.slice(lastGuidance+1).filter(e => e.type === 'delta').map(e => e.text).join('');
   const answer = builderMode ? builderMessage(rawAnswer) : rawAnswer;
   const tokensUsed = events.reduce((total, event) => total + (event.type === 'usage' ? Number(event.tokens) || 0 : 0), 0);
   const contextUsage = events.slice().reverse().find(event => event.type === 'usage' && Number.isSafeInteger(event.inputTokens));
@@ -1773,6 +1785,10 @@ function RunView({ workspace, run, onChange, onAnswer, onFeedback, onShare, onFo
 
   return <article className='flex flex-col gap-4'>
     {!run.prompt && events.filter(e => e.type === 'user').map((event,index) => <p key={index} dir='auto' className='max-w-[85%] self-end rounded-[22px] bg-fill-theme-thick px-4 py-2.5 leading-6 text-text-on-fill whitespace-pre-wrap sm:max-w-[70%]'>{event.text}</p>)}
+    {events.filter(e => e.type==='steering').map((e,index) => <div key={index} className='rounded-lg border border-border-primary p-3 text-sm'>
+      <p className='font-medium'>{t('agentStudio.steering')}</p><p dir='auto'>{e.text}</p>
+    </div>)}
+    {events.some(e => e.type==='steering_applied') && <p role='status' className='text-sm text-text-secondary'>{t('agentStudio.steeringApplied')}</p>}
     {toolEvents.map(({event,result},index) => <ToolActivity key={index} workspace={workspace} event={event} result={result} compact={builderMode} completed={Boolean(result) || run.status==='completed'} />)}
     {!builderMode && tokensUsed > 0 && <details className='text-xs text-text-tertiary'>
       <summary className='min-h-8 cursor-pointer'>{t('agentStudio.usageDetails')}: {tokensUsed.toLocaleString(i18n.language)} {t('agentStudio.tokens')}</summary>

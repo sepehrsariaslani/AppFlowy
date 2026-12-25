@@ -786,6 +786,14 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
             subscription.close();
           }
         }
+        if (action==='steer' && req.method==='POST') {
+          if (run.data.workerDraft || run.data.workspaceTask) throw new Problem(409,'steering_unavailable');
+          const input=await body(req);
+          const text=textValue(input.text,4000);
+          if (!text) throw new Problem(400,'name_required');
+          const result=await store.steer(p,id,{messageId:requireId(input.messageId),text});
+          return json(res,200,result);
+        }
         if (action==='cancel' && req.method==='POST') {
           const uncertain=run.status==='running' && run.data.decision?.approved===true && Boolean(run.data.pending);
           const changed=await store.transition(id,['queued','running','approval'],uncertain ? 'uncertain' : 'cancelled',run.data);

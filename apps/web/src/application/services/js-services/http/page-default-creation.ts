@@ -15,6 +15,7 @@ import {
   recoverAtomicCreation,
   runAtomicCreation,
 } from '@/application/atomic-creation';
+import { defaultViewLabel } from '@/application/database-yjs/default-names';
 import { db } from '@/application/db';
 import { readErrorIdentity } from '@/application/errors/error-message';
 import { serverErrorCodes } from '@/application/errors/shared-error-codes';
@@ -106,7 +107,7 @@ export function prepareDefaultPage(
       database: {
         database_id: newId(),
         view_id: primaryViewId,
-        name: layout.name,
+        name: defaultViewLabel(layout.name),
         layout: layout.layout,
         embedded,
         responses_view_id: payload.layout === ViewLayout.Form ? newId() : null,
@@ -180,7 +181,7 @@ export async function createDefaultPage(
   owner.assertCurrent();
   const prepared = prepareDefaultPage(workspaceId, parent, payload);
   const hydrate = async () => {
-    const result = await verifyCreatedPage(owner, prepared);
+    const result = await verifyCreatedPage(owner, prepared, { localizeNewDatabase: true });
 
     owner.assertCurrent();
     await activation.activate?.(result);

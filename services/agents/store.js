@@ -298,6 +298,41 @@ export class Store {
       INSERT INTO hambaft_agents.events(run_id,data) VALUES($1,$2) RETURNING run_id
     ) SELECT pg_notify('hambaft_agents_events',run_id::text) FROM inserted LIMIT 1`,[id,data]);
   }
+  async steer(p,id,{messageId,text}) {
+    requireId(id); requireId(messageId);
+    const client=await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const run=(await client.query(
+        'SELECT status,steering_version FROM hambaft_agents.runs WHERE id=$1 AND workspace_id=$2 AND owner_id=$3 FOR UPDATE',
+        [id,p.workspace,p.user])).rows[0];
+      if (!run) throw new Problem(404,'not_found');
+      const previous=(await client.query(
+        "SELECT data FROM hambaft_agents.events WHERE run_id=$1 AND data->>'type'='steering' AND data->>'messageId'=$2",
+        [id,messageId])).rows[0]?.data;
+      if (previous) {
+        if (previous.text!==text) throw new Problem(409,'steering_conflict');
+        await client.query('COMMIT');
+        return {version:previous.version};
+      }
+      if (!['queued','running'].includes(run.status)) throw new Problem(409,'steering_unavailable');
+      const version=Number(run.steering_version)+1;
+      if (!Number.isSafeInteger(version)) throw new Problem(409,'steering_unavailable');
+      await client.query('UPDATE hambaft_agents.runs SET steering_version=$2 WHERE id=$1',[id,version]);
+      await client.query('INSERT INTO hambaft_agents.events(run_id,data) VALUES($1,$2)',
+        [id,{type:'steering',messageId,text,version}]);
+      await client.query("SELECT pg_notify('hambaft_agents_events',$1)",[id]);
+      await client.query('COMMIT');
+      return {version};
+    } catch (error) {
+      await client.query('ROLLBACK'); throw error;
+    } finally { client.release(); }
+  }
+  async steeringAfter(id,version=0) {
+    return (await this.pool.query(
+      "SELECT data FROM hambaft_agents.events WHERE run_id=$1 AND data->>'type'='steering' AND (data->>'version')::bigint>$2 ORDER BY seq",
+      [id,version])).rows.map(row=>row.data);
+  }
   async eventBatch(id,events) {
     if (!events.length) return;
     const values=events.map((_,i)=>`($${i+2}::jsonb,${i})`).join(',');
@@ -310,7 +345,9 @@ export class Store {
     ) SELECT pg_notify('hambaft_agents_events',run_id::text) FROM inserted LIMIT 1`,[id,...events]);
   }
   async transition(id,from,to,data) {
-    return (await this.pool.query("UPDATE hambaft_agents.runs SET status=$1,data=$2,updated_at=now(),lease_until=CASE WHEN $1='running' THEN now()+interval '10 minutes' ELSE NULL END WHERE id=$3 AND status=ANY($4::text[]) RETURNING id",[to,data,id,from])).rowCount > 0;
+    // The row lock also serializes this check with steer(). A message accepted
+    // before completion must be consumed before the run can finish.
+    return (await this.pool.query("UPDATE hambaft_agents.runs SET status=$1,data=$2,updated_at=now(),lease_until=CASE WHEN $1='running' THEN now()+interval '10 minutes' ELSE NULL END WHERE id=$3 AND status=ANY($4::text[]) AND ($1 NOT IN ('completed','approval') OR steering_version=$5) RETURNING id",[to,data,id,from,data.steeringVersion ?? 0])).rowCount > 0;
   }
   async nextWakeDelay(includeLeases) {
     const result=await this.pool.query(`SELECT EXTRACT(EPOCH FROM (min(due)-clock_timestamp()))::float8*1000 AS delay
