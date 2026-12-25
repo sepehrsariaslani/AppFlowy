@@ -6,7 +6,7 @@ import { libraryCatalogEntries, makeNativeDatabaseLibrary } from './native-datab
 function fixture() {
   const p={workspace:randomUUID(),user:randomUUID()}, space=randomUUID(), database=randomUUID(), view=randomUUID();
   const source=randomUUID(), sourceView=randomUUID(), records=new Map(), seen=new Set(), rowBindings=new Map(), calls=[];
-  let binding, createdSpace, createdDatabase, privateSpace=true, shared=false, interrupted=false, embeddedView, sourceDetails, fieldInterrupted=false;
+  let binding, createdSpace, createdDatabase, privateSpace=true, shared=false, interrupted=false, embeddedView, sourceDetails, fieldInterrupted=false, rowRevision='b'.repeat(64);
   const trashed=[];
   const denied=new Set();
   const fields=[
@@ -80,7 +80,8 @@ function fixture() {
       if (name==='create_database') { createdDatabase=true; return {database_id:database,view_id:view}; }
       if (name==='create_database_field') {
         const id=randomUUID();
-        fields.push({id,name:args.name,field_type:args.type==='date' ? 'DateTime' : 'RichText'});
+        const fieldType={text:'RichText',number:'Number',date:'DateTime',checkbox:'Checkbox'}[args.type] ?? 'RichText';
+        fields.push({id,name:args.name,field_type:fieldType});
         if (fieldInterrupted) { fieldInterrupted=false; throw new Error('field response lost'); }
         return {field_id:id};
       }
@@ -93,12 +94,16 @@ function fixture() {
         return {};
       }
       if (name==='set_view_field_visibility') return {};
-      if (name==='get_database_row') return {row_revision:'b'.repeat(64),
+      if (name==='get_database_row') return {row_revision:rowRevision,
         cells:Object.fromEntries(fields.filter(f=>Object.hasOwn(records.get(args.row_id),f.id) || f.field_type==='DateTime')
           .map(f=>[f.name,records.get(args.row_id)[f.id] ?? {start:null,end:null,timezone:'UTC'}]))};
       if (name==='update_database_row') {
-        assert.equal(args.expected_revision,'b'.repeat(64));
-        Object.assign(records.get(args.row_id),args.cells); return {};
+        assert.equal(args.expected_revision,rowRevision);
+        for (const [fieldId,value] of Object.entries(args.cells)) {
+          const field=fields.find(item=>item.id===fieldId || item.name===fieldId);
+          if (field) records.get(args.row_id)[field.id]=value;
+        }
+        rowRevision='c'.repeat(64); return {row_revision:rowRevision};
       }
       if (name==='create_database_row') {
         const id=randomUUID(); records.set(id,args.cells);
@@ -114,7 +119,7 @@ function fixture() {
     setDetails:v=>{sourceDetails=v;},interruptField:()=>{fieldInterrupted=true;},
     legacy:()=>{delete binding.state.detailsVersion; delete binding.state.detailFields; delete binding.state.detailsBackfill;
       fields.splice(0,fields.length,...fields.filter(field=>['name','link','marker'].includes(field.id)));},
-    addField:(name,type='RichText')=>fields.push({id:randomUUID(),name,field_type:type}),
+    addField:(name,type='RichText')=>{ const field={id:randomUUID(),name,field_type:type}; fields.push(field); return field; },
     trashed,
     fields,space,database,view,source,sourceView};
 }
@@ -204,6 +209,40 @@ test('reads the live Library row schema and values, including columns added afte
   assert.equal(result.properties.find(property=>property.name==='اولویت').value,3);
   assert.equal(result.properties.find(property=>property.name==='مالک').value,'مریم');
   assert.equal(result.properties.some(property=>['نام','پیوند','شناسهٔ دیتابیس'].includes(property.name)),false);
+  assert.equal(result.canEdit,true);
+  assert.equal(result.rowRevision,'b'.repeat(64));
+});
+
+test('updates only an editable bound-row property with the row revision and rejects a stale edit',async()=>{
+  const f=fixture();
+  await f.library.open(f.p,{create:true});
+  const field=f.addField('اولویت','Number');
+  const rowId=f.rowBindings.get(f.source);
+  f.records.get(rowId)[field.id]=3;
+
+  await f.library.updateProperty(f.p,{databaseId:f.source,fieldId:field.id,value:5,expectedRevision:'b'.repeat(64)});
+
+  assert.equal(f.records.get(rowId)[field.id],5);
+  assert.equal((await f.library.updateProperty(f.p,{databaseId:f.source,fieldId:field.id,value:5,
+    expectedRevision:'b'.repeat(64)})).replayed,true);
+  await assert.rejects(f.library.updateProperty(f.p,{databaseId:f.source,fieldId:field.id,value:6,
+    expectedRevision:'b'.repeat(64)}),{code:'database_library_conflict'});
+  await assert.rejects(f.library.updateProperty(f.p,{databaseId:f.source,fieldId:'marker',value:'changed',
+    expectedRevision:'c'.repeat(64)}),{code:'database_library_field_readonly'});
+});
+
+test('adds a supported Library field and safely reuses an existing matching field on retry',async()=>{
+  const f=fixture();
+  await f.library.open(f.p,{create:true});
+  const input={name:'اولویت',type:'number',idempotencyKey:'library-property-attempt-01'};
+
+  const first=await f.library.addProperty(f.p,input);
+  const retry=await f.library.addProperty(f.p,input);
+
+  assert.equal(first.property.id,retry.property.id);
+  assert.equal(retry.existing,true);
+  assert.equal(f.fields.filter(field=>field.name==='اولویت').length,1);
+  assert.equal(f.fields.find(field=>field.id===first.property.id).field_type,'Number');
 });
 
 test('does not expose Library properties without the verified row binding',async()=>{

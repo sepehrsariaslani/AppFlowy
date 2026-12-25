@@ -8664,6 +8664,17 @@
     "propertyName": "Property name",
     "propertyValue": "Value",
     "addProperty": "Add property",
+    "editProperty": "Edit property",
+    "propertyType": {
+      "label": "Property type",
+      "text": "Text",
+      "number": "Number",
+      "date": "Date",
+      "checkbox": "Checkbox"
+    },
+    "invalidPropertyValue": "Enter a valid value for this property.",
+    "propertySaveError": "Could not save this property. Its row may have changed. Reload and try again.",
+    "propertyCreateError": "Could not add this property. Check the name and try again.",
     "remove": "Remove",
     "readOnly": "You can view these details. Editing requires permission.",
     "loadError": "Could not load database details. Try again.",

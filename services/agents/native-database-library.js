@@ -10,6 +10,8 @@ const labels={
     owner:'Owner',status:'Status',description:'Description',lastEdited:'Last edited'},
 };
 const detailTypes={owner:'text',status:'text',description:'text',lastEdited:'date'};
+const libraryFieldTypes={text:'text',number:'number',date:'date',checkbox:'checkbox'};
+const editableFieldTypes=new Set(['richtext','text','number','datetime','date','checkbox']);
 const fail=(code='database_library_conflict',status=409)=>{throw new Problem(status,code);};
 const extra=view=>{
   if (typeof view?.extra!=='string') return view?.extra ?? {};
@@ -422,14 +424,88 @@ export function makeNativeDatabaseLibrary({pool,auth,origin,dependencies={}}) {
       const bindingRow=(await client.query(`SELECT row_id FROM hambaft_agents.native_database_library_entries
         WHERE workspace_id=$1 AND owner_id=$2 AND database_id=$3`,[p.workspace,p.user,databaseId])).rows[0];
       if (!uuid(bindingRow?.row_id)) return {properties:[]};
-      const row=await execute('get_database_row',{database_id:b.database_id,row_id:bindingRow.row_id},ctx(p,token));
+      const row=await execute('get_database_row',{database_id:b.database_id,row_id:bindingRow.row_id,include_revision:true},ctx(p,token));
       if (!row || typeof row.cells!=='object' || Array.isArray(row.cells) ||
           row.cells[names.get(b.fields.marker)]!==databaseId ||
           row.cells[names.get(b.fields.link)]!==entry.url) return {properties:[]};
-      return {properties:fields.filter(field=>field.id!==b.fields.name && field.id!==b.fields.link &&
+      if (!/^[a-f0-9]{64}$/.test(row.row_revision ?? '')) fail('database_library_pending');
+      return {canEdit:true,rowRevision:row.row_revision,properties:fields.filter(field=>field.id!==b.fields.name && field.id!==b.fields.link &&
         field.id!==b.fields.marker && typeof field.name==='string' && field.name.trim()).map(field=>({
           id:field.id,name:field.name,fieldType:field.field_type ?? 'text',value:row.cells[names.get(field.id)] ?? null,
+          editable:editableFieldTypes.has(String(field.field_type ?? 'text').toLowerCase().replace(/[^a-z]/g,'')),
         }))};
+    });
+  }
+
+  async function updateProperty(p,{databaseId,fieldId,value,expectedRevision}={}) {
+    if (!uuid(databaseId) || typeof fieldId!=='string' || !/^[A-Za-z0-9_-]{1,128}$/.test(fieldId) ||
+        !/^[a-f0-9]{64}$/.test(expectedRevision ?? '')) fail('invalid_data',400);
+    return locked(p,async(client,b)=>{
+      if (!b || b.state.stage!=='ready' || !b.fields) fail('database_library_unavailable',404);
+      if (databaseId===b.database_id) fail('database_library_field_readonly',403);
+      const token=await auth.workspace(p), email=await auth.session(p);
+      await privateDatabase(p,b,token,email);
+      await access(auth.cloud,token,base(p),databaseId,false);
+      const databases=await list(auth.cloud,token,base(p));
+      const entry=libraryCatalogEntries(databases,b.database_id,p.workspace,origin).find(item=>item.id===databaseId);
+      if (!entry) fail('database_library_row_changed',409);
+      const fields=await auth.cloud(base(p)+'/database/'+b.database_id+'/fields',token);
+      if (!Array.isArray(fields)) fail('database_library_schema');
+      const names=cellKeys(fields), field=fields.find(item=>item.id===fieldId);
+      if (!field || [b.fields.name,b.fields.link,b.fields.marker].includes(fieldId)) fail('database_library_field_readonly',403);
+      const type=String(field.field_type ?? 'text').toLowerCase().replace(/[^a-z]/g,'');
+      if (!editableFieldTypes.has(type)) fail('database_library_field_unsupported',400);
+      let next=value;
+      if (type==='richtext' || type==='text') {
+        if (typeof value!=='string' || value.length>5000) fail('invalid_data',400);
+      } else if (type==='number') {
+        if (typeof value!=='number' || !Number.isFinite(value)) fail('invalid_data',400);
+      } else if (type==='checkbox') {
+        if (typeof value!=='boolean') fail('invalid_data',400);
+      } else if (type==='datetime' || type==='date') {
+        if (typeof value!=='string' || !/^\\d{4}-\\d{2}-\\d{2}(?:T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2}))?$/.test(value) || !Number.isFinite(Date.parse(value))) fail('invalid_data',400);
+      }
+      const bindingRow=(await client.query(`SELECT row_id FROM hambaft_agents.native_database_library_entries
+        WHERE workspace_id=$1 AND owner_id=$2 AND database_id=$3`,[p.workspace,p.user,databaseId])).rows[0];
+      if (!uuid(bindingRow?.row_id)) fail('database_library_row_changed',409);
+      const row=await execute('get_database_row',{database_id:b.database_id,row_id:bindingRow.row_id,include_revision:true},ctx(p,token));
+      if (!row || !row.cells || row.cells[names.get(b.fields.marker)]!==databaseId ||
+          row.cells[names.get(b.fields.link)]!==entry.url) fail('database_library_row_changed',409);
+      if (!/^[a-f0-9]{64}$/.test(row.row_revision ?? '')) fail('database_library_pending');
+      if (row.row_revision!==expectedRevision) {
+        if (row.cells[names.get(fieldId)]===next) return {updated:true,rowRevision:row.row_revision,replayed:true};
+        fail('database_library_conflict',409);
+      }
+      const result=await execute('update_database_row',{database_id:b.database_id,row_id:bindingRow.row_id,
+        cells:{[fieldId]:next},expected_revision:row.row_revision,idempotency_key:randomUUID()},ctx(p,token));
+      return {updated:true,rowRevision:result?.row_revision ?? null};
+    });
+  }
+
+  async function addProperty(p,{name,type='text',idempotencyKey}={}) {
+    if (typeof name!=='string' || !name.trim() || name.trim().length>80 || !Object.hasOwn(libraryFieldTypes,type) ||
+        typeof idempotencyKey!=='string' || !/^[A-Za-z0-9_.:-]{8,128}$/.test(idempotencyKey)) fail('invalid_data',400);
+    const propertyName=name.trim();
+    return locked(p,async(client,b)=>{
+      if (!b || b.state.stage!=='ready' || !b.fields) fail('database_library_unavailable',404);
+      const token=await auth.workspace(p), email=await auth.session(p);
+      await privateDatabase(p,b,token,email);
+      const fields=await auth.cloud(base(p)+'/database/'+b.database_id+'/fields',token);
+      if (!Array.isArray(fields)) fail('database_library_schema');
+      const names=cellKeys(fields);
+      if (['name','link','marker'].some(key=>!names.has(b.fields[key]))) fail('database_library_schema');
+      const existing=fields.find(field=>typeof field.name==='string' && field.name.trim().toLocaleLowerCase()===propertyName.toLocaleLowerCase());
+      if (existing) {
+        const existingType=String(existing.field_type ?? '').toLowerCase().replace(/[^a-z]/g,'');
+        const expected={text:'richtext',number:'number',date:'datetime',checkbox:'checkbox'}[type];
+        if (existingType!==expected) fail('database_library_field_conflict',409);
+        return {property:{id:existing.id,name:existing.name,fieldType:existing.field_type,editable:true,value:null},existing:true};
+      }
+      const created=await execute('create_database_field',{database_id:b.database_id,name:propertyName,type,
+        idempotency_key:idempotencyKey},ctx(p,token));
+      const field=created?.field_id && (await auth.cloud(base(p)+'/database/'+b.database_id+'/fields',token)).find(item=>item.id===created.field_id);
+      if (!field) fail('database_library_pending');
+      return {property:{id:field.id,name:field.name,fieldType:field.field_type ?? 'text',editable:true,value:null},existing:false};
     });
   }
 
@@ -489,5 +565,5 @@ export function makeNativeDatabaseLibrary({pool,auth,origin,dependencies={}}) {
       return {trashedRowIds,failedRowIds};
     });
   }
-  return {open,details,trashRows};
+  return {open,details,updateProperty,addProperty,trashRows};
 }

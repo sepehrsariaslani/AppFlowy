@@ -20,19 +20,44 @@ export async function openNativeLibrary(workspace: string, create: boolean, loca
   }
 }
 
-export type NativeLibraryProperty = { id: string; name: string; fieldType: string; value: unknown };
+export type NativeLibraryProperty = { id: string; name: string; fieldType: string; value: unknown; editable?: boolean };
 
 export async function getNativeLibraryDatabaseDetails(workspace: string, databaseId: string, signal?: AbortSignal) {
   const user = getTokenParsed()?.user.id;
 
   if (!user) throw new Error('Session unavailable');
-  const result = await agentApi<{ properties: NativeLibraryProperty[] }>(
+  const result = await agentApi<{ properties: NativeLibraryProperty[]; canEdit?: boolean; rowRevision?: string }>(
     workspace, 'database-library/native/details', 'POST', { databaseId }, signal
   );
 
   if (getTokenParsed()?.user.id !== user) throw new Error('Session changed');
   if (!Array.isArray(result?.properties)) throw new Error('Library details unavailable');
-  return result.properties;
+  return { properties: result.properties, canEdit: result.canEdit === true,
+    ...(typeof result.rowRevision === 'string' ? { rowRevision: result.rowRevision } : {}) };
+}
+
+export async function updateNativeLibraryProperty(workspace: string, databaseId: string, fieldId: string,
+  value: string | number | boolean, expectedRevision: string) {
+  const user = getTokenParsed()?.user.id;
+
+  if (!user) throw new Error('Session unavailable');
+  await agentApi(workspace, 'database-library/native/property/update', 'POST', {
+    databaseId, fieldId, value, expectedRevision,
+  });
+  if (getTokenParsed()?.user.id !== user) throw new Error('Session changed');
+}
+
+export async function addNativeLibraryProperty(workspace: string, name: string,
+  type: 'text' | 'number' | 'date' | 'checkbox', idempotencyKey: string) {
+  const user = getTokenParsed()?.user.id;
+
+  if (!user) throw new Error('Session unavailable');
+  const result = await agentApi<{ property: NativeLibraryProperty; existing: boolean }>(
+    workspace, 'database-library/native/property/create', 'POST', { name, type, idempotencyKey }
+  );
+
+  if (getTokenParsed()?.user.id !== user) throw new Error('Session changed');
+  return result.property;
 }
 
 export function libraryRoute(workspace: string, viewId: string) {
