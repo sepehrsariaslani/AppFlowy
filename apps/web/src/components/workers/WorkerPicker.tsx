@@ -30,6 +30,7 @@ const ChatGptControls = lazy(() => import('@/components/app/agents/AgentStudio')
 type Definition = {
   id: string; name: string; kind: string; current_version: number;
   manifest: { databases: Record<string, 'read' | 'write'>; pages?: Record<string, 'read' | 'write'>;
+    block?:{name:string};
     properties?: Record<string,Record<string,WorkerProperty>>; placements?: WorkerPlacement[];
     users?:{scope:'viewer'|'workspace';email?:boolean} };
 };
@@ -115,11 +116,11 @@ function stringMap(value: unknown): value is Record<string,string> {
     Object.values(value).every(entry => typeof entry === 'string');
 }
 
-export function WorkerPicker({ open, onClose, workspaceId, kind, placement = defaultPlacement[kind], targetType, targetId, rowId, ownerPageId, instanceId, builderKey, initialChatId, onCreated, libraryOnly = false, presentation = 'dialog', elevated = false, onDirtyChange }: {
+export function WorkerPicker({ open, onClose, workspaceId, kind, placement = defaultPlacement[kind], targetType, targetId, rowId, ownerPageId, instanceId, builderKey, initialChatId, initialDefinitionId, onCreated, libraryOnly = false, presentation = 'dialog', elevated = false, onDirtyChange }: {
   open: boolean; onClose: () => void; workspaceId: string; kind: WorkerKind;
   placement?: WorkerPlacement;
   targetType: 'page' | 'database'; targetId: string; rowId?: string;
-  ownerPageId?: string; instanceId?: string; builderKey?: string; initialChatId?: string;
+  ownerPageId?: string; instanceId?: string; builderKey?: string; initialChatId?: string; initialDefinitionId?: string;
   libraryOnly?: boolean;
   presentation?: 'dialog' | 'panel';
   elevated?: boolean;
@@ -178,6 +179,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   const restoredMappings = useRef(false);
   const generation = useRef(0);
   const definitionsRequest = useRef(0);
+  const initialChoice = useRef(false);
   const operationKeys = useRef<{ publish?: { signature: string; key: string }; instance?: { signature: string; key: string } }>({});
   const previewRequest = useRef(0);
   const repairs = useRef(0);
@@ -264,7 +266,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     let active = true;
 
     if (!open) return;
-    operationKeys.current = {};
+    operationKeys.current = {}; initialChoice.current=false;
     draftRevision.current = null; restoredMappings.current = false;
     setDraftStorageBusy(false); setDraftStorageMessage(null);
     setDraftVersions([]); setReviewedVersion(undefined);
@@ -433,7 +435,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     if (panel) { setTurns([]); setBuildPrompt(''); setExcluded(''); setChatSession(value => value+1); autoPreview.current = false; }
   };
 
-  const choose = (id: string) => {
+  const choose = useCallback((id: string) => {
     const def = definitions.find(d => d.id === id);
     const names = Object.keys(def?.manifest.databases ?? {});
 
@@ -444,7 +446,14 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     setPages(Object.fromEntries(pageBindings.map(name => [name,
       targetType === 'page' && pageBindings.length === 1 ? targetId : ''])));
     setProperties(Object.fromEntries(Object.keys(def?.manifest.properties ?? {}).map(name => [name,{}])));
-  };
+  }, [definitions,targetType,targetId]);
+
+  useEffect(() => {
+    if (!open || !initialDefinitionId || initialChoice.current || loadingDefinitions ||
+        !definitions.some(def=>def.id===initialDefinitionId)) return;
+    initialChoice.current=true;
+    choose(initialDefinitionId);
+  }, [open,initialDefinitionId,loadingDefinitions,definitions,choose]);
 
   const activeDefinition = item && !draftSource ? item : undefined;
   const configurationReady = (draft || activeDefinition) && Object.keys(manifest?.databases ?? {}).every(name => !!bindings[name]) &&
@@ -506,7 +515,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     if ((!draft && !activeDefinition) || !manifest || !ready || busy || generating || previewing ||
       (panel && (buildPrompt.trim() || excluded.trim()))) return;
     const current = generation.current;
-    const name = draft?.manifest.name ?? activeDefinition?.name ?? '';
+    const name = draft?.manifest.name ?? activeDefinition?.manifest.block?.name ?? activeDefinition?.name ?? '';
 
     setBusy(true); setSubmitError(null);
     try {
@@ -835,7 +844,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
         <select value={selected} onChange={e => choose(e.target.value)} disabled={busy || loadingDefinitions || definitionsError}
           className='min-h-10 rounded-md border border-border-primary bg-surface-primary px-2 text-text-primary'>
           <option value=''>{t('workerPlatform.select')}</option>
-          {definitions.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+          {definitions.map(d => <option key={d.id} value={d.id}>{d.manifest.block?.name ?? d.name}</option>)}
         </select>
       </label>}
       {manifest && (Object.keys(manifest.databases ?? {}).length > 0 || Object.keys(manifest.pages ?? {}).length > 0) &&

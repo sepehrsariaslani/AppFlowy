@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { ChatGPTModelSelector, type ChatGPTSelectorStatus } from '../../../components/app/agents/ChatGPTModelSelector';
 import { browserKind, capabilitySource, editProject, projectCapabilityPackage, projectFiles, projectManifest, projectStarter,
-  validCapabilityKey, validToolDraft, validManagedDraft, type ProjectCapability, type ProjectPublication, type ProjectResult, type PublishedCapability } from './project-editor';
+  validCapabilityKey, validToolDraft, validManagedDraft, validBlockDraft, type ProjectCapability, type ProjectPublication, type ProjectResult, type PublishedCapability } from './project-editor';
 import { ProjectCapabilitySettings } from './project-capability-settings';
 import { ManagedOperations } from './managed-operations';
 import { MemberAccess } from './member-access';
@@ -324,8 +324,10 @@ export function Studio({ init }: { init: StudioInit }) {
       return value?.kind==='tool' && typeof value.entry==='string' ? value : undefined;
     } catch { return undefined; }
   },[source,projectMode,connectionOnly]);
-  const toolDraftsValid=projectMode ? Boolean(project) && Object.values(project?.capabilities ?? {}).every(cap=>validToolDraft(cap.tool) && validManagedDraft(cap))
-    : validToolDraft(toolManifest?.tool) && (!standalone || validManagedDraft(standalone.manifest));
+  const toolDraftsValid=projectMode ? Boolean(project) && Object.values(project?.capabilities ?? {}).every(cap=>validToolDraft(cap.tool) && validManagedDraft(cap) && validBlockDraft(cap)) &&
+    new Set(Object.values(project?.capabilities ?? {}).flatMap(cap=>cap.block?.slashCommand ? [cap.block.slashCommand] : [])).size ===
+      Object.values(project?.capabilities ?? {}).filter(cap=>cap.block?.slashCommand).length
+    : validToolDraft(toolManifest?.tool) && (!standalone || validManagedDraft(standalone.manifest) && validBlockDraft(standalone.manifest));
   const webhookConfig=(projectMode ? project?.capabilities[activeKey] : webhookManifest)?.webhook;
   const webhookSecrets=webhookConfig?.signature ? [webhookConfig.signature.secret] : webhookConfig?.verify?.secrets ?? [];
   const webhookSecretKey=JSON.stringify(webhookSecrets);
@@ -791,9 +793,9 @@ export function Studio({ init }: { init: StudioInit }) {
                   const cap = project.capabilities[activeKey];
                   if (!window.confirm(pl('kindNotice'))) return;
                   changeProject(p => {
-                    const {sync,allowReplace,webhook,tool,...rest}=cap;
+                    const {sync,allowReplace,webhook,tool,block,...rest}=cap;
                     p.manifest.capabilities[activeKey] = browserKind(cap.kind) === browserKind(v)
-                      ? {...rest,kind:v,...(v === 'sync' && cap.kind==='sync' ? {sync,allowReplace} : {}),
+                      ? {...rest,kind:v,...(v==='customBlock' && block ? {block} : {}),...(v === 'sync' && cap.kind==='sync' ? {sync,allowReplace} : {}),
                         ...(v==='webhook' ? {webhook:webhook ?? {ratePerMinute:60,retrySafe:false}} : {})}
                       : {kind:v,entry:cap.entry,databases:cap.databases};
                   });

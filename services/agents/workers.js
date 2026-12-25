@@ -1239,7 +1239,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       const { row,def,placement,configuration,scope,latestVersion,updateAvailable } = await instance(p,id), token=await access(p);
       for (const db of Object.values(row.bindings)) await databaseAccess(auth.cloud,token,'/api/workspace/' + p.workspace,db);
       await authorizeConfiguration(p,def.manifest,row.bindings,configuration,false);
-      return { approved:await granted(p,id,scope), name:def.manifest.name, databases:def.manifest.databases, bindings:row.bindings,
+      return { approved:await granted(p,id,scope), name:def.manifest.block?.name ?? def.manifest.name, databases:def.manifest.databases, bindings:row.bindings,
         pages:def.manifest.pages ?? {}, pageActions:def.manifest.pageActions ?? {}, databasePages:def.manifest.databasePages ?? {}, configuration, placement, rowAccess:def.manifest.rowAccess ?? 'read',
         users:def.manifest.users, navigationOrigins:def.manifest.navigationOrigins ?? [],
         targetId:row.target_id, followLatest:row.follow_latest === true, version:def.version, latestVersion, updateAvailable };
@@ -1261,7 +1261,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
     if (resource === 'instances' && id && !action && method === 'GET') {
       const { row,def,placement,scope } = await instance(p,id);
       await requireGrant(p,id,scope);
-      return { id, name:def.manifest.name, bundle:def.bundle, version:def.version, databases:def.manifest.databases,
+      return { id, name:def.manifest.block?.name ?? def.manifest.name, bundle:def.bundle, version:def.version, databases:def.manifest.databases,
         context:{ placement, target:{ type:row.target_type,id:row.target_id }, viewer:{ id:p.user } } };
     }
     if (resource === 'instances' && id && action === 'call' && method === 'POST') {

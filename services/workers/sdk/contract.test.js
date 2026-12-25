@@ -5,6 +5,22 @@ import { capabilityPackage, validatePackage, validateBindings, validateProject }
 const id='11111111-1111-4111-8111-111111111111';
 const pkg=()=>({manifest:{name:'Example',kind:'customView',entry:'index.ts',databases:{source:'read'}},
   files:{'index.ts':'export default function mount() {}'}});
+test('preserves custom block menu metadata and rejects invalid or duplicate commands',()=>{
+  const p=pkg(); p.manifest.kind='customBlock';
+  p.manifest.block={name:'مشتریان',description:'فهرست مشتریان',icon:'👩‍💻',slashCommand:'customers'};
+  assert.deepEqual(validatePackage(p).manifest.block,p.manifest.block);
+  for (const block of [{name:''},{name:'A',slashCommand:'/customers'},{name:'A',icon:'ab'},
+    {name:'A',description:'x'.repeat(1025)},{name:'A',extra:true}]) {
+    assert.throws(()=>validatePackage({...p,manifest:{...p.manifest,block}}));
+  }
+  assert.throws(()=>validatePackage({...p,manifest:{...p.manifest,kind:'customView'}}));
+  const project={manifest:{schemaVersion:2,name:'CRM',capabilities:{
+    first:{...p.manifest},second:{...p.manifest},
+  }},files:p.files};
+  assert.throws(()=>validateProject(project));
+  project.manifest.capabilities.second.block={name:'دیگر',slashCommand:'other'};
+  assert.equal(validateProject(project).manifest.capabilities.first.block.slashCommand,'customers');
+});
 test('normalizes packages and requires explicit database bindings',()=>{
   const result=validatePackage(pkg());
   assert.deepEqual(result.manifest.secrets,[]);

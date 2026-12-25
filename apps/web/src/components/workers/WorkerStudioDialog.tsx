@@ -44,6 +44,7 @@ const pageActionLabels = {
   pageActionDescendantsNotice:'descendantsNotice',pageActionEditDescendantsNotice:'editDescendantsNotice',
 } as const;
 const projectLabels = [
+  'blockSettings','blockEnable','blockName','blockDescription','blockIcon','blockSlashCommand','blockSlashHelp',
   "managedSettings","managedSettingsNotice","managedOperationNotice","managedMode","managedMode_managed",
   "managedMode_attached","managedTitle","managedPrimary","managedFields","managedFieldName",
   "managedSchemaNotice","managedRemoveFieldNotice","managedRemoveNotice","managedBindingInUse","managedAddDatabase",

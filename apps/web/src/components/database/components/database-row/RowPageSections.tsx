@@ -48,7 +48,7 @@ interface PropertyRenderOptions {
   excludedFieldIds?: string[];
   showAuxiliary?: boolean;
   relatedSubtableFieldIds?: string[];
-  displayMode?: 'list' | 'cards';
+  displayMode?: 'list' | 'cards' | 'horizontal';
 }
 
 type PropertySlot = ReactNode | ((options?: PropertyRenderOptions) => ReactNode);

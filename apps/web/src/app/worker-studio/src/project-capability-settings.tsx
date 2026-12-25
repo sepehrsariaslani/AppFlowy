@@ -158,6 +158,23 @@ export function ProjectCapabilitySettings({ value, onChange, l, platform, projec
       <ManagedSettings value={value} onChange={onChange} l={l} />
     </Collapsible>}
     {browser ? <>
+      {value.kind==='customBlock' && selected.includes('block') && <Collapsible value='blockMenu' trigger={l('blockSettings')}>
+        <VStack gap={2}>
+          <CheckboxInput label={l('blockEnable')} value={Boolean(value.block)} onChange={enabled=>{
+            const {block,...rest}=value;
+            onChange(enabled ? {...rest,block:block ?? {name:''}} : rest);
+          }} />
+          {value.block && <>
+            <TextInput label={l('blockName')} value={value.block.name} onChange={name=>onChange({...value,block:{...value.block!,name}})} />
+            <TextInput label={l('blockDescription')} value={value.block.description ?? ''} onChange={description=>
+              onChange({...value,block:{...value.block!,description:description || undefined}})} />
+            <TextInput label={l('blockIcon')} value={value.block.icon ?? ''} onChange={icon=>
+              onChange({...value,block:{...value.block!,icon:icon || undefined}})} />
+            <TextInput label={l('blockSlashCommand')} description={l('blockSlashHelp')} value={value.block.slashCommand ?? ''}
+              onChange={slashCommand=>onChange({...value,block:{...value.block!,slashCommand:slashCommand || undefined}})} />
+          </>}
+        </VStack>
+      </Collapsible>}
       <Collapsible value='databasePages' trigger={l('databasePageTitle')}>
         <VStack gap={2}>
           {Object.entries(value.databases ?? {}).map(([binding,access])=><VStack key={binding} gap={1}>
@@ -230,8 +247,9 @@ export function ProjectCapabilitySettings({ value, onChange, l, platform, projec
       {placements.map(place => <CheckboxInput key={place} label={platform(place)} value={selected.includes(place)}
         isDisabled={selected.length === 1 && selected.includes(place)} onChange={checked => {
           const next = checked ? [...selected,place] : selected.filter(p => p !== place);
-          const { rowAccess, ...rest } = value;
-          onChange({...rest,placements:next,...(next.includes('row') ? {rowAccess:rowAccess ?? 'read'} : {})});
+          const { rowAccess,block, ...rest } = value;
+          onChange({...rest,placements:next,...(next.includes('block') && block ? {block} : {}),
+            ...(next.includes('row') ? {rowAccess:rowAccess ?? 'read'} : {})});
         }} />)}
       {selected.includes('row') && <Selector label={l('rowAccess')} value={value.rowAccess ?? 'read'}
         options={accessOptions(l)} onChange={v => { if (v) onChange({...value,rowAccess:v}); }} />}

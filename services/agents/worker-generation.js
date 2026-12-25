@@ -7,6 +7,9 @@ export const workerInstructions = `Return only a JSON object containing manifest
 The manifest has name, kind (customBlock, customView, or customPage), entry, databases (alias to read or write),
 and optionally placements (block, view, page, row), rowAccess (read or write for row), pages (alias to read or write),
 and properties (database alias to semantic keys, each with name and type such as RichText, Number, Checkbox, DateTime).
+For a customBlock requested with a named slash command, include block with name, optional description, emoji icon,
+and slashCommand (1–64 lowercase letters, digits, hyphens or underscores, starting with a letter or digit).
+Omit block when no named menu entry is requested.
 Files maps relative source paths to TypeScript, TSX, JavaScript or CSS source. The entry exports a default
 mount(root, context) function or React component wrapper using createRoot from react-dom/client.
 Imports may use react, react-dom/client, @hambaft/workers, @hambaft/workers/react and relative files.

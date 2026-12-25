@@ -10,6 +10,7 @@ export type ManagedDatabase = {type:'managed'|'attached';initialTitle:string;pri
 export type ProjectCapability = {
   kind: string;
   entry: string;
+  block?: {name:string;description?:string;icon?:string;slashCommand?:string};
   placements?: string[];
   databases?: Record<string,string>;
   databasePages?: Record<string,'read'|'write'>;
@@ -80,6 +81,14 @@ const managedStructure = (value:unknown) => record(value) && Object.values(value
     (field.singlePerson===undefined || typeof field.singlePerson==='boolean')));
 
 export type PageAction = 'insert'|'archive'|'metadata'|'descendants'|'editDescendants';
+export function validBlockDraft(cap:ProjectCapability) {
+  const b=cap.block;
+  return b===undefined || Boolean(cap.kind==='customBlock' && (cap.placements ?? ['block']).includes('block') &&
+    record(b) && typeof b.name==='string' && b.name.trim() && b.name.length<=128 &&
+    (b.description===undefined || typeof b.description==='string' && b.description.trim() && b.description.length<=1024) &&
+    (b.icon===undefined || typeof b.icon==='string' && b.icon.length<=32 && /[\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(b.icon)) &&
+    (b.slashCommand===undefined || typeof b.slashCommand==='string' && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(b.slashCommand)));
+}
 const pageActionStructure = (value:unknown,pages:unknown) => record(value) && record(pages) &&
   Object.entries(value).every(([key,actions])=>['read','write'].includes(String(pages[key])) && Array.isArray(actions) && actions.length>0 &&
     actions.length<=5 && actions.every(action=>['insert','archive','metadata','descendants','editDescendants'].includes(action) &&

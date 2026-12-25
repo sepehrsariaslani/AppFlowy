@@ -6,6 +6,7 @@ export type CustomBlockTarget = {
   pageId: string;
   blockId: string;
   instanceId?: string;
+  definitionId?: string;
   onCreated: (id: string, name: string) => Promise<void> | void;
 };
 

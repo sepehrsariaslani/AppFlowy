@@ -36,6 +36,7 @@ const mockFocus = jest.fn();
 const mockBlur = jest.fn();
 const mockOpenBlockBuilder = jest.fn();
 const mockSaveWorkerBlock = jest.fn();
+const mockWorkerDefinitions = jest.fn().mockResolvedValue([]);
 let mockBlockBuilderAvailable = false;
 let mockPageBuilderAvailable = false;
 const mockOpenPageBuilder = jest.fn();
@@ -81,6 +82,9 @@ jest.mock('@/components/editor/subpage/create-subpage', () => ({
 }));
 jest.mock('@/components/workers/worker-block-data', () => ({
   saveWorkerBlock: (...args: unknown[]) => mockSaveWorkerBlock(...args),
+}));
+jest.mock('@/components/app/agents/api', () => ({
+  agentApi: (...args: unknown[]) => mockWorkerDefinitions(...args),
 }));
 jest.mock('@/components/editor/components/block-popover/BlockPopoverContext', () => ({ usePopoverContext: () => ({}) }));
 jest.mock('@/components/editor/components/panels/Panels.hooks', () => ({
@@ -521,6 +525,29 @@ it('opens the custom block side panel immediately after inserting a block', () =
     expect(mockSaveWorkerBlock).toHaveBeenCalledWith(mockEditor,'new-block',undefined,'instance');
   } finally {
     mockBlockBuilderAvailable=false; mockBlockEntry=undefined; mockFoundBlock=undefined; mockSearch=''; jest.restoreAllMocks();
+  }
+});
+
+it('finds a published block by its slash command and opens its configuration before insertion', async () => {
+  mockWorkerDefinitions.mockResolvedValue([{id:'worker-id',kind:'customBlock',
+    manifest:{block:{name:'Customer list',slashCommand:'customers',icon:'👥',description:'CRM contacts'}}}]);
+  mockSearch='customers'; mockBlockBuilderAvailable=true;
+  mockBlockEntry=[{blockId:'slash-block',type:BlockType.Paragraph,children:[{text:'/'}]},[0]];
+  mockFoundBlock=[{blockId:'new-block'},[0]];
+  Object.assign(mockEditor,{start:jest.fn(() => ({path:[0,0],offset:0})),select:jest.fn()});
+  jest.spyOn(CustomEditor,'getBlockTextContent').mockReturnValue('');
+  const insert=jest.spyOn(CustomEditor,'turnToBlock').mockReturnValue('new-block');
+  try {
+    render(<SlashPanel setEmojiPosition={jest.fn()} />);
+    const option=await screen.findByTestId('slash-menu-hambaftBlock:worker-id');
+    expect(option.textContent).toContain('Customer list');
+    fireEvent.click(option);
+    expect(insert).toHaveBeenCalledWith(mockEditor,'slash-block',BlockType.HtmlEmbedBlock,{hambaftWorkerBlock:{version:1}});
+    expect(mockOpenBlockBuilder).toHaveBeenCalledWith(expect.objectContaining({definitionId:'worker-id',blockId:'new-block'}));
+    expect(mockSaveWorkerBlock).not.toHaveBeenCalled();
+  } finally {
+    mockBlockBuilderAvailable=false; mockBlockEntry=undefined; mockFoundBlock=undefined; mockSearch='';
+    mockWorkerDefinitions.mockReset().mockResolvedValue([]); jest.restoreAllMocks();
   }
 });
 

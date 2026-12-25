@@ -17,6 +17,8 @@ import { Editor, Element, RangeRef, Transforms } from 'slate';
 import { ReactEditor, useSlateStatic } from 'slate-react';
 
 import { isDatabaseBlockType } from '@/application/database-block';
+import { agentApi } from '@/components/app/agents/api';
+import { workerBlockCommands, type WorkerBlockCommand } from '@/components/workers/worker-block-commands';
 import { newNotetakerBlockData } from '@/application/integrations/meeting-page';
 import { createDatabaseDashboardPageViaGrid } from '@/application/database-yjs/dashboard-page';
 import { createLinkedDatabaseViewForLayout } from '@/application/database-yjs/linked-view-creation';
@@ -151,6 +153,7 @@ import {
 interface SlashMenuOption extends SlashMenuOptionBase {
   creationLayout?: ViewLayout;
   icon: ReactNode;
+  description?: string;
   onClick?: () => void;
   /** Keeps the option visible but not selectable, with this reason as its tooltip. */
   disabledReason?: string;
@@ -325,6 +328,16 @@ export function SlashPanel({
   const open = useMemo(() => {
     return isPanelOpen(PanelType.Slash);
   }, [isPanelOpen]);
+  const [workerCommands,setWorkerCommands] = useState<{workspace:string;items:WorkerBlockCommand[]}>();
+  const canInsertWorker = Boolean(blockBuilder && workspaceId && documentId && !editorContext.readOnly && editorContext.canWrite!==false);
+  useEffect(() => {
+    if (!open || !canInsertWorker) return;
+    const controller=new AbortController();
+    void agentApi<unknown>(workspaceId,'workers/definitions','GET',undefined,controller.signal).then(definitions=>{
+      if (!controller.signal.aborted) setWorkerCommands({workspace:workspaceId,items:workerBlockCommands(definitions)});
+    }).catch(()=>{});
+    return ()=>controller.abort();
+  }, [open,canInsertWorker,workspaceId]);
 
   const { available: canCreateDashboard } = useDashboardCreationGate();
   const checkCreationRef = useRef<ReturnType<typeof useDatabaseViewCreation>['checkCreation']>(() => false);
@@ -953,6 +966,19 @@ export function SlashPanel({
     const isInsideAIMeeting = getIsInsideAIMeeting();
 
     const allOptions: SlashMenuOption[] = [
+      ...(!isInsideSimpleTableCell && !isInsideAIMeeting && canInsertWorker && workerCommands?.workspace===workspaceId
+        ? workerCommands.items.map(command=>({
+          key:'hambaftBlock:'+command.id,label:command.name,
+          icon:command.icon ? <span aria-hidden='true'>{command.icon}</span> : <CodeIcon />,
+          group:SlashMenuGroupKey.AdvancedBlocks,keywords:[command.command,command.description ?? ''],
+          description:command.description,
+          onClick:()=>{
+            if (!blockBuilder || !workspaceId || !documentId) return;
+            const blockId=turnInto(BlockType.HtmlEmbedBlock,{hambaftWorkerBlock:{version:1}});
+            if (blockId) blockBuilder.open({workspaceId,pageId:documentId,blockId,definitionId:command.id,
+              onCreated:id=>saveWorkerBlock(editor,blockId,undefined,id)});
+          },
+        })) : []),
       {
         label: t('document.aiMeeting.import.notetaker'),
         key: 'aiTranscript',
@@ -2027,6 +2053,8 @@ export function SlashPanel({
     getIsInsideAIMeeting,
     getIsInsideSimpleTableCell,
     canCreateDashboard,
+    canInsertWorker,
+    workerCommands,
   ]);
 
   const optionGroups = useMemo(() => groupSlashMenuOptions(options), [options]);
@@ -2219,6 +2247,7 @@ export function SlashPanel({
                         size='small'
                         color='inherit'
                         startIcon={option.icon}
+                        title={option.description}
                         data-testid={`slash-menu-${option.key}`}
                         data-option-key={option.key}
                         aria-disabled={disabled}

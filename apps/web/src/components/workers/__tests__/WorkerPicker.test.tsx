@@ -43,6 +43,19 @@ const definition = {
 
 beforeEach(() => { api.mockReset(); stream.mockReset(); });
 
+it('preselects a block command without installing it before confirmation',async () => {
+  api.mockImplementation(async (_workspace,path) => {
+    if (path==='workers/definitions') return [{...definition,manifest:{databases:{},placements:['block'],
+      block:{name:'Customer list',slashCommand:'customers'}}}] as never;
+    throw new Error(path);
+  });
+  render(<WorkerPicker open onClose={jest.fn()} workspaceId='workspace' kind='customBlock'
+    targetType='page' targetId='page' initialDefinitionId='component-id' onCreated={jest.fn()} />);
+  await waitFor(()=>expect(screen.getByRole('combobox')).toHaveValue('component-id'));
+  expect(screen.getByRole('option',{name:'Customer list'})).toBeTruthy();
+  expect(api.mock.calls.every(([,path])=>path==='workers/definitions')).toBe(true);
+});
+
 it('closes the panel while a preview is pending without cancelling the chat',async () => {
   const onClose=jest.fn();
   mockGeneratedPackage={manifest:{name:'Block',kind:'customBlock',entry:'index.tsx',databases:{}},

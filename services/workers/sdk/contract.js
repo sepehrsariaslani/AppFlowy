@@ -17,6 +17,22 @@ const httpsOrigin = value => {
   try { const url=new URL(value); return url.protocol==='https:' && url.origin===value && !url.username && !url.password; }
   catch { return false; }
 };
+const blockText = (value, limit) => typeof value==='string' && value.trim().length>0 &&
+  value.length<=limit && !/[\u0000-\u001f\u007f]/.test(value);
+const blockIcon = value => typeof value==='string' && value.length<=32 &&
+  /[\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(value) &&
+  [...new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(value)].length===1;
+function validateBlock(block,kind,placements) {
+  if (!record(block) || kind!=='customBlock' || !placements.includes('block') ||
+      Object.keys(block).some(key=>!['name','description','icon','slashCommand'].includes(key)) ||
+      !blockText(block.name,128) ||
+      block.description!==undefined && !blockText(block.description,1024) ||
+      block.icon!==undefined && !blockIcon(block.icon) ||
+      block.slashCommand!==undefined && (typeof block.slashCommand!=='string' ||
+        !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(block.slashCommand))) fail();
+  return {name:block.name.trim(),...(block.description ? {description:block.description.trim()} : {}),
+    ...(block.icon ? {icon:block.icon} : {}),...(block.slashCommand ? {slashCommand:block.slashCommand} : {})};
+}
 
 export function validatePackage(input) {
   if (!record(input) || !record(input.manifest) || !record(input.files)) fail();
@@ -62,6 +78,7 @@ export function validatePackage(input) {
       m.placements.some(p => !PLACEMENTS.includes(p)) || new Set(m.placements).size !== m.placements.length)) fail();
   if (m.rowAccess !== undefined && (!browser || !['read','write'].includes(m.rowAccess) ||
       !(m.placements ?? []).includes('row'))) fail();
+  const block=m.block===undefined ? undefined : validateBlock(m.block,m.kind,placementsFor(m));
   if (!browser && (Object.keys(pages).length || Object.keys(properties).length || Object.keys(pageActions).length || Object.keys(databasePages).length)) fail();
   if (!record(databases) || Object.keys(databases).length > 20 ||
       Object.entries(databases).some(([key, value]) => !isName(key) || !['read','write'].includes(value)) ||
@@ -107,6 +124,7 @@ export function validatePackage(input) {
   }
   if (['customBlock','customView','customPage'].includes(m.kind) && (secrets.length || origins.length || oauth.length || Object.keys(pacers).length)) fail();
   return { manifest: { name:m.name.trim(), kind:m.kind, entry:m.entry, databases,
+    ...(block ? {block} : {}),
     ...(managedDatabases && Object.keys(managedDatabases).length ? {managedDatabases} : {}),
     ...(browser ? { placements:m.placements ?? [defaultPlacement[m.kind]],
       ...((m.placements ?? []).includes('row') ? { rowAccess:m.rowAccess ?? 'read' } : {}), pages, properties,
@@ -146,11 +164,16 @@ export function validateProject(input) {
       !record(capabilities) || !Object.keys(capabilities).length || Object.keys(capabilities).length > 8) fail();
   const normalized = {};
   const providers = new Map();
+  const commands = new Set();
   for (const [key, value] of Object.entries(capabilities)) {
     if (!isName(key) || !record(value)) fail();
     const { name:ignored, ...capability } = capabilityPackage({
       manifest:{ name:name.trim(), capabilities }, files:input.files,
     },key).manifest;
+    if (capability.block?.slashCommand) {
+      if (commands.has(capability.block.slashCommand)) fail();
+      commands.add(capability.block.slashCommand);
+    }
     for (const [provider,config] of Object.entries(capability.oauthProviders ?? {})) {
       const serialized=JSON.stringify(config);
       if (providers.has(provider) && providers.get(provider)!==serialized) fail();
