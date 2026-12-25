@@ -7,6 +7,9 @@ export const workerInstructions = `Return only a JSON object containing manifest
 The manifest has name, kind (customBlock, customView, or customPage), entry, databases (alias to read or write),
 and optionally placements (block, view, page, row), rowAccess (read or write for row), pages (alias to read or write),
 and properties (database alias to semantic keys, each with name and type such as RichText, Number, Checkbox, DateTime).
+When selected internal database bindings and schemas are supplied, use their exact semantic aliases in manifest.databases,
+map manifest.properties to the real field names and types, and read/write only through the Hambaft worker SDK.
+Multiple databases may be connected. Never copy database rows or credentials into source code.
 For a customBlock requested with a named slash command, include block with name, optional description, emoji icon,
 and slashCommand (1–64 lowercase letters, digits, hyphens or underscores, starting with a letter or digit).
 Omit block when no named menu entry is requested.

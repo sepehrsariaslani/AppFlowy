@@ -57,10 +57,14 @@ export function makeWorkspaceMcp({auth,secret,url='http://appflowy_mcp:8002',fet
       if (!response.ok) {
         const codes=new Set(['VALIDATION_ERROR','PERMISSION_DENIED','VERSION_CONFLICT','RESOURCE_NOT_FOUND',
           'UNSUPPORTED_CAPABILITY','UPSTREAM_ERROR','RATE_LIMITED','PARTIAL_FAILURE','BUILD_FAILED']);
-        if (typeof payload.name==='string' && /^(generate_worker_component|preview_worker_component|get_worker_(draft|preview|component_location|instance)|call_worker_(preview|instance)|publish_worker_component|install_worker_component|remove_worker_component|read_worker_instance)$/.test(payload.name) &&
+        if (typeof payload.name==='string' && /^(generate_worker_component|preview_worker_component|get_worker_(draft|preview|component_location|instance)|call_worker_(preview|instance)|publish_worker_component|create_custom_(database_view|view|block|page)|create_html_element|edit_custom_component|install_worker_component|remove_worker_component|read_worker_instance)$/.test(payload.name) &&
             codes.has(result?.error)) {
-          const details=result.error==='PARTIAL_FAILURE' && result.details && typeof result.details.instance_id==='string'
-            ? {instance_id:result.details.instance_id,cause:result.details.cause}
+          const details=result.error==='PARTIAL_FAILURE' && result.details
+            ? Object.fromEntries(['instance_id','page_id','worker_id'].filter(key=>
+              typeof result.details[key]==='string' && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(result.details[key]))
+              .map(key=>[key,result.details[key]]).concat(typeof result.details.version==='number' && Number.isSafeInteger(result.details.version)
+                ? [['version',result.details.version]] : [],typeof result.details.cause==='string' && /^[A-Z_]{1,40}$/.test(result.details.cause)
+                  ? [['cause',result.details.cause]] : []))
             : result.error==='BUILD_FAILED' && typeof result.details?.diagnostic==='string'
               ? {diagnostic:result.details.diagnostic.slice(0,200)} : undefined;
           return {error:result.error,...(details ? {details} : {})};

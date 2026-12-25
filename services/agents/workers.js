@@ -1239,6 +1239,51 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       } catch (error) {await client.query('ROLLBACK');throw error;}
       finally {client.release();}
     }
+    if (resource === 'instances' && id && action === 'update' && method === 'POST') {
+      if (input.confirm!==true || !input.expectedBindings || typeof input.expectedBindings!=='object' || Array.isArray(input.expectedBindings) ||
+          !input.expectedConfiguration || typeof input.expectedConfiguration!=='object' || Array.isArray(input.expectedConfiguration)) invalid();
+      const instanceId=requireId(id), workerId=requireId(input.workerId);
+      const version=versionValue(input.version), expectedVersion=versionValue(input.expectedVersion);
+      const row=(await pool.query('SELECT * FROM hambaft_workers.instances WHERE workspace_id=$1 AND id=$2',
+        [p.workspace,instanceId])).rows[0];
+      if (!row) missing();
+      if (row.worker_id!==workerId) denied();
+      const def=await manageable(p,workerId,version);
+      if (def.current_version!==version || def.project_id) conflict();
+      if (def.manifest.users && input.confirmUsers!==true) denied();
+      const placement=placementValue(def.manifest,row.placement,row.target_type);
+      await target(p,row.target_type,row.target_id,true);
+      const bindings=await authorizeBindings(p,def.manifest,input.bindings);
+      const configuration=await authorizeConfiguration(p,def.manifest,bindings,input.configuration);
+      const scope=placementScope(def.manifest,placement,bindings,configuration);
+      const client=await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const locked=(await client.query('SELECT * FROM hambaft_workers.instances WHERE workspace_id=$1 AND id=$2 FOR UPDATE',
+          [p.workspace,instanceId])).rows[0];
+        if (!locked || locked.worker_id!==workerId || locked.target_type!==row.target_type || locked.target_id!==row.target_id ||
+            locked.placement!==row.placement) conflict();
+        const previous={pages:locked.configuration?.pages ?? {},properties:locked.configuration?.properties ?? {}};
+        const alreadyApplied=locked.version===version && isDeepStrictEqual(locked.bindings,bindings) &&
+          isDeepStrictEqual(previous,configuration);
+        if (!alreadyApplied) {
+          if (locked.version!==expectedVersion || !isDeepStrictEqual(locked.bindings,input.expectedBindings) ||
+              !isDeepStrictEqual(previous,input.expectedConfiguration)) conflict();
+          const changed=await client.query('UPDATE hambaft_workers.instances SET version=$3,bindings=$4,configuration=$5,follow_latest=true '
+            + 'WHERE workspace_id=$1 AND id=$2 AND version=$6',
+          [p.workspace,instanceId,version,bindings,configuration,expectedVersion]);
+          if (!changed.rowCount) conflict();
+        }
+        // The confirmation belongs to the current viewer and the newly validated
+        // resource scope. Other viewers must approve again if this scope changed.
+        await client.query(`INSERT INTO hambaft_workers.instance_grants(instance_id,user_id,scope_hash)
+          VALUES($1,$2,$3) ON CONFLICT(instance_id,user_id) DO UPDATE SET scope_hash=EXCLUDED.scope_hash,approved_at=now()`,
+        [instanceId,p.user,scope]);
+        await client.query('COMMIT');
+        return {id:instanceId,version};
+      } catch (error) {await client.query('ROLLBACK');throw error;}
+      finally {client.release();}
+    }
     if (resource === 'instances' && id && action === 'version-policy' && method === 'POST') {
       if (input.confirm !== true || typeof input.followLatest !== 'boolean') invalid();
       const { row,def,placement,configuration } = await instance(p,id);
@@ -1260,7 +1305,8 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       return { approved:await granted(p,id,scope), workerId:def.id, name:def.manifest.block?.name ?? def.manifest.name, databases:def.manifest.databases, bindings:row.bindings,
         pages:def.manifest.pages ?? {}, pageActions:def.manifest.pageActions ?? {}, databasePages:def.manifest.databasePages ?? {}, configuration, placement, rowAccess:def.manifest.rowAccess ?? 'read',
         users:def.manifest.users, navigationOrigins:def.manifest.navigationOrigins ?? [],
-        targetId:row.target_id, followLatest:row.follow_latest === true, version:def.version, latestVersion, updateAvailable };
+        targetId:row.target_id, targetType:row.target_type, instanceVersion:row.version,
+        followLatest:row.follow_latest === true, version:def.version, latestVersion, updateAvailable };
     }
     if (resource === 'instances' && id && action === 'grants' && method === 'POST') {
       if (input.confirm !== true) denied();

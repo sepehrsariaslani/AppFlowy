@@ -318,7 +318,7 @@
   {
     "id": "custom-component-designer",
     "name": "ساخت مؤلفه و نمای سفارشی",
-    "description": "ساخت و ویرایش بلوک صفحه و نمای سفارشی worker بدون کد با پیش‌نمایش و اتصال داده",
+    "description": "ساخت، کنترل و ویرایش پویای بلوک، عنصر HTML ایزوله، صفحه و نمای سفارشی با پیش‌نمایش و اتصال داده",
     "required_tools": [
       "get_worker_component_location",
       "generate_worker_component",
@@ -327,12 +327,21 @@
       "get_worker_draft_version",
       "restore_worker_draft_version",
       "preview_worker_component",
+      "create_custom_block",
+      "create_html_element",
+      "create_custom_page",
+      "create_custom_view",
       "create_custom_database_view",
+      "edit_custom_component",
       "publish_worker_component",
       "install_worker_component",
+      "get_worker_instance",
+      "read_worker_instance",
+      "call_worker_instance",
+      "create_database_view",
       "get_database_schema",
       "query_database"
     ],
-    "version": 1
+    "version": 2
   }
 ]

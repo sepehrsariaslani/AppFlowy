@@ -3,7 +3,9 @@
 export const MANAGEMENT_TOOLS = [
   'generate_worker_component', 'get_worker_draft', 'list_worker_draft_versions', 'get_worker_draft_version',
   'restore_worker_draft_version',
-  'preview_worker_component', 'get_worker_preview', 'call_worker_preview', 'publish_worker_component', 'create_custom_database_view',
+  'preview_worker_component', 'get_worker_preview', 'call_worker_preview', 'publish_worker_component',
+  'create_custom_database_view', 'create_custom_view', 'create_custom_block', 'create_html_element', 'create_custom_page',
+  'edit_custom_component',
   'get_worker_component_location', 'install_worker_component', 'remove_worker_component',
   'get_worker_instance', 'read_worker_instance', 'call_worker_instance',
   'list_workers', 'get_worker', 'deploy_worker', 'run_worker', 'list_worker_runs', 'share_worker',

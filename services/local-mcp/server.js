@@ -531,7 +531,7 @@ function sendToolList(res, profile, definitions, id) {
   });
   res.write(prefix);
   res.end(cached.suffix);
-  console.info(JSON.stringify({ event: 'mcp_tools_list', profile, count: cached.count, version: '1.72.0' }));
+  console.info(JSON.stringify({ event: 'mcp_tools_list', profile, count: cached.count, version: '1.73.0' }));
 }
 
 export function toolFailure(error) {
@@ -1177,8 +1177,8 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
                 ? body.params.protocolVersion : PROTOCOL_VERSIONS[0],
               capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } },
               serverInfo: { name: compact ? 'hambaft-agent-mcp' : management ? 'hambaft-management-mcp' : 'hambaft-local-mcp',
-                title: compact ? 'عامل هم‌بافت' : management ? 'مدیریت ساختار هم‌بافت' : 'هم‌بافت', version: '1.72.0' },
-              instructions: 'برای ساخت پایگاه از create_database، صفحه از create_page و داشبورد از create_dashboard استفاده کنید. ساختار و نسخه را با get_database_schema و include_revision بخوانید. راهنمای زیرجدول و آیکون را با get_skill یا prompts/get دریافت کنید. برای آیکون صفحه و پایگاه، list_page_icons را به کار ببرید و به‌طور پیش‌فرض آیکون کتابخانه را انتخاب کنید. نوشتن به idempotency_key نیاز دارد.',
+                title: compact ? 'عامل هم‌بافت' : management ? 'مدیریت ساختار هم‌بافت' : 'هم‌بافت', version: '1.73.0' },
+              instructions: 'برای ساخت پایگاه از create_database، نمای استاندارد از create_database_view و داشبورد از create_dashboard استفاده کنید. برای مؤلفه پویا ابتدا شِمای پایگاه‌ها را بخوانید و در صورت نیاز چند اتصال معنایی را با database_bindings بدهید، سپس generate_worker_component و preview_worker_component را اجرا کنید. پس از تأیید متناسب با مقصد create_custom_block، create_html_element، create_custom_page، create_custom_view یا create_custom_database_view را فراخوانی کنید. برای ویرایش همان نمونه از edit_custom_component استفاده کنید. ساختار را با get_database_schema و نسخه را با include_revision بخوانید. راهنمای زیرجدول، آیکون و مؤلفه را با get_skill یا prompts/get دریافت کنید. برای آیکون صفحه و پایگاه، list_page_icons را به کار ببرید و به‌طور پیش‌فرض آیکون کتابخانه را انتخاب کنید. نوشتن به idempotency_key نیاز دارد.',
             },
           });
           return;

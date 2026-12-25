@@ -21,7 +21,7 @@ import { makeSearchConsole } from './search-console.js';
 import { makeWorkers } from './workers.js';
 import { WEBHOOK_BODY_LIMIT } from './worker-webhooks.js';
 import { generateCheckedWorkerDraft, parseWorkerDraft, workerDraftInstructions } from './worker-generation.js';
-import { viewSchemaInstructions } from './worker-view-data.js';
+import { databaseBindingSchemaInstructions, viewSchemaInstructions } from './worker-view-data.js';
 import { parsePageConversation } from './page-conversation.js';
 import { placementsFor, validatePackage } from '../workers/sdk/contract.js';
 import { makeSkillsAnalytics } from './skills-analytics.js';
@@ -458,11 +458,23 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
         if (placement!==undefined && !['block','view','page','row'].includes(placement)) throw new Problem(400,'invalid_text');
         if (placement && !kind) throw new Problem(400,'invalid_text');
         let instructions=workerDraftInstructions(kind,placement);
+        const databaseBindings=input.databaseBindings===undefined ? {} : input.databaseBindings;
+        if (!databaseBindings || Array.isArray(databaseBindings) || typeof databaseBindings!=='object' ||
+            Object.keys(databaseBindings).length>20 || Object.entries(databaseBindings).some(([alias,databaseId])=>
+              !/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(alias) || typeof databaseId!=='string' ||
+              !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(databaseId)))
+          throw new Problem(400,'invalid_worker');
         if (input.databaseId!==undefined) {
           if (kind!=='customView' || placement!=='view') throw new Problem(400,'invalid_worker');
           const databaseId=requireId(input.databaseId);
+          if (databaseBindings.source && databaseBindings.source!==databaseId) throw new Problem(400,'invalid_worker');
+          databaseBindings.source=databaseId;
+        }
+        for (const [alias,databaseId] of Object.entries(databaseBindings)) {
+          requireId(databaseId);
           const fields=await workers.handle(p,['catalog','database',databaseId],'GET');
-          instructions+='\n'+viewSchemaInstructions(databaseId,fields);
+          instructions+='\n'+(kind==='customView' && placement==='view' && alias==='source'
+            ? viewSchemaInstructions(databaseId,fields) : databaseBindingSchemaInstructions(alias,databaseId,fields));
         }
         const controller=new AbortController();
         const abort=()=>{ if (!res.writableEnded) controller.abort(); };

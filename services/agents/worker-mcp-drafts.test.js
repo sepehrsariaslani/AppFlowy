@@ -66,3 +66,19 @@ test('MCP draft data rejects invalid package, target and source version',async()
   await assert.rejects(f.handle({workspace,user:owner},[], 'POST',{id:draftId,data:{...data,source:{id:worker,version:0}}}),{code:'invalid_worker'});
   await assert.rejects(f.handle({workspace,user:owner},[], 'POST',{id:draftId,data:{...data,placement:'page'}}),{code:'invalid_worker'});
 });
+
+test('custom blocks and pages preserve multiple semantic database bindings and recheck each on read',async()=>{
+  const f=fixture(), principal={workspace,user:owner}, second='12345678-1234-4234-8234-123456789ab3';
+  const pkg={manifest:{name:'Customer follow-up',kind:'customPage',placements:['page'],entry:'index.tsx',
+    databases:{clients:'read',followUps:'write'},pages:{},properties:{}},files:{'index.tsx':'export default function Page() {}'}};
+  const bindings={clients:database,followUps:second};
+  const saved=await f.handle(principal,[],'POST',{id:draftId,data:{package:pkg,placement:'page',databaseBindings:bindings}});
+  assert.deepEqual(saved.data.databaseBindings,bindings);
+  assert.equal(saved.database_id,database);
+  assert.deepEqual(f.accesses.map(item=>item[1]).sort(),[database,second].sort());
+  f.accesses.length=0;
+  await f.handle(principal,[draftId],'GET');
+  assert.deepEqual(f.accesses.map(item=>item[1]).sort(),[database,second].sort());
+  await assert.rejects(f.handle(principal,[draftId],'PUT',{expectedRevision:1,data:{package:pkg,placement:'page',
+    databaseBindings:{clients:database,missing:second}}}),{code:'invalid_worker'});
+});

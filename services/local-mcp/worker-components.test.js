@@ -22,7 +22,10 @@ const ordered=value=>Array.isArray(value)?value.map(ordered):value&&typeof value
   ? Object.fromEntries(Object.keys(value).sort().map(key=>[key,ordered(value[key])])):value;
 const digest=value=>createHash('sha256').update(JSON.stringify(ordered(value))).digest('hex');
 
-function fixture() {
+function fixture({kind='customView',placement='view',targetId=db,databaseBindings}={}) {
+  const componentPkg={...pkg,manifest:{...pkg.manifest,kind,placements:[placement],
+    databases:databaseBindings ? Object.fromEntries(Object.keys(databaseBindings).map(alias=>[alias,'read']))
+      : placement==='view' || placement==='row' ? {source:'write'} : {}}};
   const doc=new Y.Doc(), document=new Y.Map(), blocks=new Y.Map(), meta=new Y.Map(), children=new Y.Map(), texts=new Y.Map();
   doc.getMap('data').set('document',document);
   document.set('page_id','root'); document.set('blocks',blocks); document.set('meta',meta);
@@ -33,7 +36,8 @@ function fixture() {
   let instanceId=instance, writable=true, locked=false, legacy=false, writes=0, calls=[];
   const views=new Map([[view,{view_id:view,parent_view_id:page,name:'Source',extra:{keep:'value'}}]]),
     draftRecords=new Map(), draftHistory=new Map(), previewRecords=new Map();
-  let createdViewId='12345678-1234-4234-8234-123456789cc1', previewsMade=0, failExtraOnce=false, viewCreates=0;
+  let createdViewId='12345678-1234-4234-8234-123456789cc1', previewsMade=0, failExtraOnce=false,
+    failPageCreateAfterWrite=false, pageCreates=0, viewCreates=0;
   const storeState={operations:{}};
   const store={read:async select=>select(structuredClone(storeState)),update:async mutate=>mutate(storeState)};
   const cloud=async (path,token,options={})=>{
@@ -41,7 +45,9 @@ function fixture() {
     if (path==='/api/workspace?include_role=true') return [{workspace_id:ws,role:'Owner'}];
     if (path.includes('/folder?')) {
       const id=new URLSearchParams(path.split('?')[1]).get('root_view_id');
-      return {view_id:id,is_locked:locked};
+      return {view_id:id,is_locked:locked,children:[...views.values()]
+        .filter(item=>item.parent_view_id===id)
+        .map(item=>({view_id:item.view_id,parent_view_id:id,name:item.name,layout:0}))};
     }
     const permission=path.match(/\/collab\/([^/]+)\/permission\?collab_type=(\d)/);
     if (permission) return {object_id:permission[1],collab_type:Number(permission[2]),can_read:true,can_write:writable,governing_view_id:view};
@@ -50,10 +56,18 @@ function fixture() {
       const item={view_id:createdViewId,parent_view_id:page,name:options.body.name,extra:{}};
       viewCreates++; views.set(createdViewId,item); writes++; return {view_id:createdViewId,database_id:db};
     }
+    if (path==='/api/workspace/' + ws + '/page-view' && options.method==='POST') {
+      const item={view_id:'12345678-1234-4234-8234-123456789ab1',parent_view_id:options.body.parent_view_id,
+        name:options.body.name,extra:{}};
+      views.set(item.view_id,item);writes++;pageCreates++;
+      if (failPageCreateAfterWrite) { failPageCreateAfterWrite=false; throw Object.assign(new Error('response lost'),{upstreamStatus:503}); }
+      return {view_id:item.view_id};
+    }
     if (path.includes('/page-view/')) {
       const parts=path.split('/');
       const id=path.endsWith('/update-extra-if-unchanged') || path.endsWith('/update-extra') ? parts.at(-2) : parts.at(-1);
       const item=views.get(id) ?? {view_id:id,parent_view_id:page,name:'Page',extra:{}};
+      views.set(id,item);
       if (path.endsWith('/update-extra-if-unchanged')) {
         if (failExtraOnce) { failExtraOnce=false; throw Object.assign(new Error('temporary'),{upstreamStatus:503}); }
         if (legacy) throw Object.assign(new Error('missing'),{upstreamStatus:404});
@@ -73,7 +87,7 @@ function fixture() {
     assert.equal(options.headers.authorization,'Bearer access-token');
     let value;
     if (path==='models') value=[{id:'model',isDefault:true}];
-    else if (path==='worker-generation') value=pkg;
+    else if (path==='worker-generation') value=componentPkg;
     else if (path==='mcp-component-drafts' && options.method==='POST') {
       value={id:body.id,revision:1,data:body.data,created_at:'now'}; draftRecords.set(body.id,value); draftHistory.set(body.id,[value]);
     } else if (path.startsWith('mcp-component-drafts/') && options.method==='GET') {
@@ -88,26 +102,31 @@ function fixture() {
     } else if (path==='workers/previews' && options.method==='POST') {
       const config={pages:body.configuration.pages ?? {},properties:body.configuration.properties ?? {}};
       const info={sourceDraftId:body.sourceDraftId,sourceDraftRevision:body.sourceDraftRevision,packageDigest:digest(body.package),
-        bindingsDigest:digest(body.bindings),configurationDigest:digest(config),context:{placement:'view',target:{type:'database',id:db}}};
+        bindingsDigest:digest(body.bindings),configurationDigest:digest(config),
+        context:{placement:body.placement,target:{type:body.targetType,id:body.targetId}}};
       const id=previewsMade++===0 ? preview : preview2;
       previewRecords.set(id,info); value={id,sourceDraftId:body.sourceDraftId,sourceDraftRevision:body.sourceDraftRevision};
     } else if (path.startsWith('workers/previews/') && options.method==='GET') {
-      const id=path.split('/').at(-1); value={name:'ماتریس',kind:'customView',bundle:'secret source',...previewRecords.get(id)};
+      const id=path.split('/').at(-1); value={name:'ماتریس',kind,bundle:'secret source',...previewRecords.get(id)};
     }
     else if (path==='workers/previews/' + preview + '/call') value=[{id:'row'}];
     else if (path==='workers/definitions' && options.method==='GET') value=[
-      {id:worker,current_version:1,kind:'customView',manifest:pkg.manifest}];
-    else if (path==='workers/definitions/' + worker && options.method==='GET') value={...pkg,id:worker,version:1,canManage:true,projectId:null};
+      {id:worker,current_version:1,kind,manifest:componentPkg.manifest}];
+    else if (path==='workers/definitions/' + worker && options.method==='GET') value={...componentPkg,id:worker,version:1,canManage:true,projectId:null};
     else if (path==='workers/definitions' || path==='workers/definitions/' + worker) value={id:worker,version:options.method==='PUT' ? 2 : 1,digest:'abc'};
     else if (path==='workers/instances') value={id:instanceId};
-    else if (path==='workers/instances/' + instance + '/grants') value={approved:true,workerId:worker,version:1,targetId:db,
-      bindings:{source:db},configuration:{pages:{},properties:{}}};
+    else if (path==='workers/instances/' + instance + '/grants') value={approved:true,workerId:worker,version:1,instanceVersion:1,
+      targetId:kind==='customPage' ? '12345678-1234-4234-8234-123456789ab1' : targetId,
+      targetType:placement==='view' || placement==='row' ? 'database' : 'page',placement,
+      bindings:placement==='view' || placement==='row' ? {source:db} : {},configuration:{pages:{},properties:{}}};
+    else if (path==='workers/instances/' + instance + '/update') value={id:instance,version:2};
     else if (path==='workers/instances/' + instance + '/call') value={ok:true};
     else throw new Error('Unexpected agent request ' + path);
     return new Response(JSON.stringify(value),{status:200});
   };
   const context={workspaceId:ws,userId:'owner',token:'access-token',cloud,store,origin:'https://app.hambaft.ir',agentsUrl:'http://hambaft_agents:8030'};
-  return {context,fetchImpl,doc,blocks,children,views,calls,writes:()=>writes,viewCreates:()=>viewCreates,failExtraOnce:()=>{failExtraOnce=true;},extra:()=>views.get(view).extra,
+  return {context,fetchImpl,doc,blocks,children,views,calls,writes:()=>writes,viewCreates:()=>viewCreates,pageCreates:()=>pageCreates,
+    failExtraOnce:()=>{failExtraOnce=true;},failPageCreateAfterWrite:()=>{failPageCreateAfterWrite=true;},extra:()=>views.get(view).extra,
     setInstance:value=>{instanceId=value;},deny:()=>{writable=false;},lock:()=>{locked=true;},legacy:()=>{legacy=true;},
     run:(name,args,ctx=context)=>executeComponentTool(name,args,ctx,fetchImpl)};
 }
@@ -151,6 +170,20 @@ test('generates private drafts, previews without exposing source, and publishes 
     assert.equal((await f.run('publish_worker_component',{draft_id:edit.draft_id,idempotency_key:key,confirm:true})).version,2);
     assert.equal(f.calls.at(-1).method,'PUT'); assert.equal(f.calls.at(-1).body.expectedVersion,1);
     assert.deepEqual(f.calls.find(c=>c.path==='worker-generation' && c.body.package)?.body.package,pkg);
+  } finally {f.doc.destroy();}
+});
+
+test('generates custom blocks with multiple semantic internal database bindings',async()=>{
+  const second='12345678-1234-4234-8234-123456789ab3';
+  const databaseBindings={clients:db,followUps:second};
+  const f=fixture({kind:'customBlock',placement:'block',databaseBindings});
+  try {
+    const draft=await f.run('generate_worker_component',{prompt:'کارت مشتری با پیگیری بعدی',kind:'customBlock',placement:'block',
+      database_bindings:databaseBindings});
+    assert.deepEqual(draft.database_bindings,databaseBindings);
+    const generation=f.calls.find(call=>call.path==='worker-generation');
+    assert.deepEqual(generation.body.databaseBindings,databaseBindings);
+    assert.equal(generation.body.databaseId,undefined);
   } finally {f.doc.destroy();}
 });
 
@@ -199,6 +232,92 @@ test('recovers a partial install with the same tab, instance key and no duplicat
     assert.equal(instanceCalls.length,2);
     assert.equal(instanceCalls[0].body.idempotencyKey,instanceCalls[1].body.idempotencyKey);
     assert.deepEqual(f.views.get(retried.view_id).extra,{hambaft_worker_view_v1:{instanceId:instance}});
+  } finally {f.doc.destroy();}
+});
+
+test('creates an approved custom React block and HTML element only in the worker iframe',async t=>{
+  for (const tool of ['create_custom_block','create_html_element']) await t.test(tool,async()=>{
+    const f=fixture({kind:'customBlock',placement:'block'}), loc={placement:'block',target_id:page};
+    try {
+      const draft=await f.run('generate_worker_component',{prompt:'دکمهٔ تعاملی با دادهٔ مشتری',kind:'customBlock',placement:'block'});
+      const reviewed=await f.run('preview_worker_component',{draft_id:draft.draft_id,placement:'block',target_id:page,bindings:{}});
+      await assert.rejects(f.run(tool,{draft_id:draft.draft_id,preview_id:preview2,page_id:page,bindings:{},idempotency_key:key,confirm:true}),
+        {code:'VERSION_CONFLICT'});
+      assert.equal(f.calls.some(call=>call.path==='workers/definitions' && call.method==='POST'),false);
+      const result=await f.run(tool,{draft_id:draft.draft_id,preview_id:reviewed.id,page_id:page,bindings:{},idempotency_key:key,confirm:true});
+      assert.equal(result.worker_id,worker);assert.equal(typeof result.block_id,'string');
+      assert.equal(f.children.get('root').length,1);
+      assert.deepEqual(JSON.parse(f.blocks.get(result.block_id).get('data')).hambaftWorkerBlock,{version:1,instanceId:instance});
+    } finally {f.doc.destroy();}
+  });
+});
+
+test('creates a custom page and retries its saved page ID after install failure',async()=>{
+  const f=fixture({kind:'customPage',placement:'page',targetId:page});
+  try {
+    const draft=await f.run('generate_worker_component',{prompt:'صفحهٔ خلاصهٔ مشتری',kind:'customPage',placement:'page'});
+    const reviewed=await f.run('preview_worker_component',{draft_id:draft.draft_id,placement:'page',target_id:page,bindings:{}});
+    const args={draft_id:draft.draft_id,preview_id:reviewed.id,parent_id:page,name:'صفحه مشتری',bindings:{},
+      idempotency_key:key,confirm:true};
+    f.failExtraOnce();
+    await assert.rejects(f.run('create_custom_page',args),{code:'PARTIAL_FAILURE'});
+    const result=await f.run('create_custom_page',args);
+    assert.equal(result.page_id,'12345678-1234-4234-8234-123456789ab1');
+    assert.equal(f.views.get(result.page_id).extra.hambaft_worker_page_v1.instanceId,instance);
+    assert.equal(f.calls.filter(call=>call.path==='workers/instances' && call.method==='POST').length,2);
+    assert.equal(f.pageCreates(),1);
+    const retried=await f.run('create_custom_page',args);
+    assert.equal(retried.page_id,result.page_id);assert.equal(retried.already_installed,true);
+    assert.equal(f.writes(),2);
+  } finally {f.doc.destroy();}
+});
+
+test('does not guess which same-named page to install after an uncertain create response',async()=>{
+  const f=fixture({kind:'customPage',placement:'page',targetId:page});
+  try {
+    const draft=await f.run('generate_worker_component',{prompt:'صفحهٔ خلاصهٔ مشتری',kind:'customPage',placement:'page'});
+    const reviewed=await f.run('preview_worker_component',{draft_id:draft.draft_id,placement:'page',target_id:page,bindings:{}});
+    const args={draft_id:draft.draft_id,preview_id:reviewed.id,parent_id:page,name:'صفحه مشتری',bindings:{},
+      idempotency_key:'12345678-1234-4234-8234-123456789004',confirm:true};
+    f.failPageCreateAfterWrite();
+    await assert.rejects(f.run('create_custom_page',args),{code:'PARTIAL_FAILURE'});
+    await assert.rejects(f.run('create_custom_page',args),error=>error.code==='PARTIAL_FAILURE' &&
+      error.details.page_id==='12345678-1234-4234-8234-123456789ab1');
+    assert.equal(f.pageCreates(),1);
+    assert.equal(f.calls.some(call=>call.path==='workers/instances' && call.method==='POST'),false);
+  } finally {f.doc.destroy();}
+});
+
+test('installs a custom view into an existing database tab and edits that same instance',async()=>{
+  const f=fixture();
+  try {
+    const draft=await f.run('generate_worker_component',{prompt:'نمای تازه',kind:'customView',placement:'view',database_id:db});
+    const reviewed=await f.run('preview_worker_component',{draft_id:draft.draft_id,placement:'view',target_id:db,bindings:{source:db}});
+    const created=await f.run('create_custom_view',{draft_id:draft.draft_id,preview_id:reviewed.id,database_id:db,view_id:view,
+      placement:'view',bindings:{source:db},idempotency_key:key,confirm:true});
+    assert.equal(created.view_id,view);assert.equal(f.views.get(view).extra.hambaft_worker_view_v1.instanceId,instance);
+
+    // A follow-up draft is based on the installed definition and keeps its placement ID.
+    f.views.get(view).extra.hambaft_worker_view_v1={instanceId:instance};
+    const editDraft=await f.run('generate_worker_component',{prompt:'فیلتر فعال را اضافه کن',kind:'customView',placement:'view',worker_id:worker});
+    const editPreview=await f.run('preview_worker_component',{draft_id:editDraft.draft_id,placement:'view',target_id:db,bindings:{source:db}});
+    const edited=await f.run('edit_custom_component',{instance_id:instance,draft_id:editDraft.draft_id,preview_id:editPreview.id,
+      view_id:view,idempotency_key:'12345678-1234-4234-8234-123456789003',confirm:true});
+    assert.equal(edited.instance_id,instance);assert.equal(edited.version,2);assert.equal(edited.updated,true);
+    assert.equal(f.calls.filter(call=>call.path==='workers/instances/' + instance + '/update').length,1);
+  } finally {f.doc.destroy();}
+});
+
+test('creates a custom row view after previewing a real row in its governing view',async()=>{
+  const f=fixture({kind:'customView',placement:'row'});
+  try {
+    const row='12345678-1234-4234-8234-123456789ab2';
+    const draft=await f.run('generate_worker_component',{prompt:'خلاصهٔ هر ردیف',kind:'customView',placement:'row'});
+    const reviewed=await f.run('preview_worker_component',{draft_id:draft.draft_id,placement:'row',target_id:db,row_id:row,bindings:{source:db}});
+    const result=await f.run('create_custom_view',{draft_id:draft.draft_id,preview_id:reviewed.id,database_id:db,
+      view_id:view,placement:'row',row_id:row,bindings:{source:db},idempotency_key:key,confirm:true});
+    assert.equal(result.placement,'row');assert.equal(result.view_id,view);
+    assert.equal(f.views.get(view).extra.hambaft_worker_row_v1.instanceId,instance);
   } finally {f.doc.destroy();}
 });
 

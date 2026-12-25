@@ -9,6 +9,7 @@ import { ToolError } from './tool-query.js';
 const uuid = { type:'string', format:'uuid' };
 const str = { type:'string' };
 const obj = { type:'object' };
+const databaseBindingsSchema = { type:'object',maxProperties:20,additionalProperties:uuid };
 const revision = { type:'string', pattern:'^[a-f0-9]{64}$' };
 const version = { type:'integer', minimum:1 };
 const placement = { type:'string', enum:['block','view','page','row'] };
@@ -19,7 +20,8 @@ const spec = (name,description,scope,properties,required) => ({ name,description
 const location = { placement,target_id:uuid,view_id:uuid };
 export const componentDefinitions = [
   spec('generate_worker_component','از توضیح فارسی، پیش‌نویس قابل ویرایش می‌سازد. برای اصلاح پیش‌نویس draft_id یا برای ویرایش نسخهٔ منتشرشده worker_id را بفرستید. کد نمایش داده نمی‌شود.','write',
-    {prompt:{type:'string',minLength:1,maxLength:4000},kind,placement,model:str,database_id:uuid,draft_id:uuid,worker_id:uuid},['prompt','kind','placement']),
+    {prompt:{type:'string',minLength:1,maxLength:4000},kind,placement,model:str,database_id:uuid,database_bindings:databaseBindingsSchema,
+      draft_id:uuid,worker_id:uuid},['prompt','kind','placement']),
   spec('get_worker_draft','نام و نیازهای اتصال پیش‌نویس موقت همین کاربر را بدون نمایش کد می‌خواند.','read',{id:uuid},['id']),
   spec('list_worker_draft_versions','نسخه‌های ذخیره‌شدهٔ پیش‌نویس خودتان را برای بازبینی یا بازیابی فهرست می‌کند.','read',{id:uuid},['id']),
   spec('get_worker_draft_version','نسخهٔ مشخص پیش‌نویس را برای بازبینی می‌خواند.','read',{id:uuid,version},['id','version']),
@@ -37,6 +39,23 @@ export const componentDefinitions = [
       layout:{type:'string',enum:['grid','board','calendar','list','gallery','feed','timeline']},bindings:obj,configuration:obj,
       idempotency_key:uuid,confirm,confirm_users:confirm},
     ['draft_id','preview_id','database_id','source_view_id','name','layout','bindings','idempotency_key','confirm']),
+  spec('create_custom_view','پیش‌نویس customView بازبینی‌شده را در نمای پایگاه موجود نصب می‌کند. در جایگاه ردیف row_id لازم است. برای ساخت زبانهٔ تازه از create_custom_database_view استفاده شود.','write',
+    {draft_id:uuid,preview_id:uuid,database_id:uuid,view_id:uuid,placement:{type:'string',enum:['view','row']},row_id:uuid,
+      bindings:obj,configuration:obj,idempotency_key:uuid,confirm,confirm_users:confirm},
+    ['draft_id','preview_id','database_id','view_id','placement','bindings','idempotency_key','confirm']),
+  spec('create_custom_block','پیش‌نویس customBlock بازبینی‌شده را به‌عنوان بلوک sandboxشده در سند قرار می‌دهد.','write',
+    {draft_id:uuid,preview_id:uuid,page_id:uuid,bindings:obj,configuration:obj,idempotency_key:uuid,confirm,confirm_users:confirm},
+    ['draft_id','preview_id','page_id','bindings','idempotency_key','confirm']),
+  spec('create_html_element','یک عنصر تعاملی HTML/React را در بلوک sandboxشدهٔ همبافت قرار می‌دهد. اجرای HTML خام در سند میزبان انجام نمی‌شود.','write',
+    {draft_id:uuid,preview_id:uuid,page_id:uuid,bindings:obj,configuration:obj,idempotency_key:uuid,confirm,confirm_users:confirm},
+    ['draft_id','preview_id','page_id','bindings','idempotency_key','confirm']),
+  spec('create_custom_page','صفحهٔ تازه می‌سازد و customPage بازبینی‌شده را روی آن نصب می‌کند. پیش‌نمایش باید روی صفحهٔ والد ساخته شده باشد.','write',
+    {draft_id:uuid,preview_id:uuid,parent_id:uuid,name:{type:'string',minLength:1,maxLength:200},page_data:obj,
+      bindings:obj,configuration:obj,idempotency_key:uuid,confirm,confirm_users:confirm},
+    ['draft_id','preview_id','parent_id','name','bindings','idempotency_key','confirm']),
+  spec('edit_custom_component','نسخهٔ تازهٔ پیش‌نویس را پس از بازبینی روی همان نمونهٔ نصب‌شده اعمال می‌کند. برای نمای پایگاه view_id و برای جایگاه ردیف row_id را بدهید. اتصال‌ها و تنظیماتِ حذف‌شده از درخواست از نمونهٔ فعلی گرفته می‌شوند. تغییر منابع و مجوزها نیازمند تأیید دوباره است.','write',
+    {instance_id:uuid,draft_id:uuid,preview_id:uuid,view_id:uuid,row_id:uuid,bindings:obj,configuration:obj,idempotency_key:uuid,confirm,confirm_users:confirm},
+    ['instance_id','draft_id','preview_id','bindings','idempotency_key','confirm']),
   spec('get_worker_component_location','جایگاه و نسخهٔ قابل ویرایش صفحه یا نمای پایگاه را می‌خواند. برای نما شناسهٔ نمای میزبان لازم است.','read',
     location,['placement','target_id']),
   spec('install_worker_component','پس از تأیید، نسخهٔ منتشرشده را در صفحه، بلوک، نمای موجود یا جزئیات ردیف قرار می‌دهد. مجوزهای مقصد و منابع بررسی می‌شوند.', 'write',
@@ -63,6 +82,12 @@ const fail = (code,message,details={}) => { throw new ToolError(code,message,fal
 const invalid = () => fail('VALIDATION_ERROR','ورودی مؤلفه معتبر نیست.');
 const id = value => typeof value === 'string' && idPattern.test(value) ? value : invalid();
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+function componentDatabaseBindings(value) {
+  if (value===undefined) return {};
+  if (!record(value) || Object.keys(value).length>20 || Object.entries(value).some(([alias,databaseId])=>
+      !/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(alias) || !isUuid(databaseId))) invalid();
+  return {...value};
+}
 const stable = value => Array.isArray(value) ? value.map(stable) : record(value)
   ? Object.fromEntries(Object.keys(value).sort().map(key => [key,stable(value[key])])) : value;
 const digest = value => createHash('sha256').update(JSON.stringify(stable(value))).digest('hex');
@@ -78,7 +103,9 @@ function extraOf(view) {
 function savedDraft(row) {
   if (!row || !record(row.data) || !record(row.data.package)) fail('UPSTREAM_ERROR','ذخیرهٔ پیش‌نویس پاسخ معتبر نداد.');
   return {id:id(row.id),revision:row.revision,pkg:row.data.package,source:row.data.source ?? null,
-    placement:row.data.placement,databaseId:row.data.databaseId,prompt:row.data.prompt,model:row.data.model};
+    placement:row.data.placement,databaseId:row.data.databaseId,
+    databaseBindings:record(row.data.databaseBindings) ? row.data.databaseBindings : row.data.databaseId ? {source:row.data.databaseId} : {},
+    prompt:row.data.prompt,model:row.data.model};
 }
 async function getDraft(agent,key) {
   return savedDraft(await agent('mcp-component-drafts/' + id(key)));
@@ -86,11 +113,13 @@ async function getDraft(agent,key) {
 function draftSummary(draft) {
   const {name,kind,placements,databases,pages,properties,users}=draft.pkg.manifest;
   return {draft_id:draft.id,revision:draft.revision,name,kind,placements,placement:draft.placement,databases,pages,properties,
+    ...(Object.keys(draft.databaseBindings).length ? {database_bindings:draft.databaseBindings} : {}),
     ...(draft.databaseId ? {database_id:draft.databaseId} : {}),
     ...(users ? {users} : {}),...(draft.source ? {worker_id:draft.source.id,version:draft.source.version} : {})};
 }
-function savedData(pkg,source,placement,{databaseId,prompt,model}={}) {
+function savedData(pkg,source,placement,{databaseId,databaseBindings,prompt,model}={}) {
   return {package:pkg,source:source ?? null,placement,
+    ...(databaseBindings && Object.keys(databaseBindings).length ? {databaseBindings} : {}),
     ...(databaseId ? {databaseId} : {}),...(prompt!==undefined ? {prompt} : {}),...(model ? {model} : {})};
 }
 
@@ -248,6 +277,221 @@ async function createCustomDatabaseView(args,context,agent,fetchImpl) {
         delete current.lease_token;
       }
     });
+  }
+}
+
+function normalizedConfiguration(value) {
+  if (value!==undefined && !record(value)) invalid();
+  return {pages:value?.pages ?? {},properties:value?.properties ?? {}};
+}
+
+async function reviewedComponent(args,context,agent,{kind:expectedKind,placement:expectedPlacement,targetType,targetId,bindings,configuration}) {
+  const draft=await getDraft(agent,args.draft_id);
+  if (draft.pkg.manifest.kind!==expectedKind || draft.placement!==expectedPlacement ||
+      !record(bindings) || !record(configuration)) invalid();
+  if (draft.pkg.manifest.users && args.confirm_users!==true) invalid();
+  if (['view','row'].includes(expectedPlacement) && !Object.values(bindings).includes(targetId)) invalid();
+  const preview=await agent('workers/previews/' + id(args.preview_id));
+  if (preview.sourceDraftId!==draft.id || preview.sourceDraftRevision!==draft.revision ||
+      preview.packageDigest!==draftPackageDigest(draft.pkg) || preview.context?.placement!==expectedPlacement ||
+      preview.context?.target?.type!==targetType || preview.context?.target?.id!==targetId ||
+      preview.bindingsDigest!==digest(bindings) || preview.configurationDigest!==digest(configuration))
+    fail('VERSION_CONFLICT','پیش‌نمایش با نسخه یا اتصال‌های فعلی یکسان نیست. دوباره پیش‌نمایش بگیرید.');
+  return draft;
+}
+
+async function publishDraft(draft,key,agent) {
+  const workerId=draft.source?.id;
+  return agent('workers/definitions' + (workerId ? '/' + id(workerId) : ''),workerId ? 'PUT' : 'POST',{
+    ...draft.pkg,...(workerId ? {expectedVersion:draft.source.version} : {}),idempotencyKey:derivedId(key,'publish')});
+}
+
+async function createCustomPageHost(args,context,key,parentId) {
+  if (!context.store || !context.userId) fail('UNSUPPORTED_CAPABILITY','ذخیرهٔ امن وضعیت ساخت صفحه در دسترس نیست.');
+  const operationId=digest(['create_custom_page',context.userId,context.workspaceId,id(key)]);
+  const fingerprint=digest({draft_id:args.draft_id,parent_id:parentId,name:args.name,page_data:args.page_data ?? null});
+  const leaseToken=randomUUID(), now=Date.now();
+  await reserveStoreOperation(context.store,operationId,existing=>{
+    if (existing) {
+      if (existing.fingerprint!==fingerprint) fail('VERSION_CONFLICT','کلید تلاش دوباره برای درخواست دیگری استفاده شده است.');
+      if (existing.lease_until>now) fail('VERSION_CONFLICT','همین ساخت صفحه در نشست دیگری در حال اجرا است.',{operation_id:operationId});
+      return {operation:{...existing,lease_token:leaseToken,lease_until:now+5*60*1000},replace:true,result:null};
+    }
+    return {operation:{userId:context.userId,workspaceId:context.workspaceId,name:'create_custom_page',fingerprint,
+      resourceRefs:{parent_id:parentId},phase:'reserved',started:now,lease_token:leaseToken,lease_until:now+5*60*1000},result:null};
+  });
+  const update=changes=>updateStoreOperation(context.store,operationId,operation=>{
+    if (operation?.lease_token!==leaseToken) fail('VERSION_CONFLICT','مالک قفل عملیات تغییر کرده است.',{operation_id:operationId});
+    Object.assign(operation,changes);
+  });
+  let createAttempted=false;
+  const verifyPage=async pageId=>{
+    const result=await executeExtended('get_page',{page_id:id(pageId)},context), page=result?.page ?? result;
+    if (page?.view_id!==pageId || page.parent_view_id!==parentId || page.name!==args.name)
+      fail('VERSION_CONFLICT','صفحهٔ ثبت‌شدهٔ عملیات تغییر کرده یا دیگر در دسترس نیست.',{operation_id:operationId});
+    return pageId;
+  };
+  try {
+    let operation=await readStoreEntry(context.store,'operations',operationId);
+    if (!operation || operation.fingerprint!==fingerprint || operation.lease_token!==leaseToken)
+      fail('UPSTREAM_ERROR','وضعیت تلاش دوباره ذخیره نشد.');
+    if (operation.created_page_id) return {pageId:await verifyPage(operation.created_page_id),operationId};
+    if (operation.page_create_started) {
+      const current=await executeExtended('get_page_children',{parent_id:parentId},context);
+      const before=new Set(operation.before_page_ids ?? []);
+      const candidates=(current.children ?? []).filter(child=>!before.has(child.page_id) && child.name===args.name);
+      const candidateId=candidates.length===1 && isUuid(candidates[0].page_id) ? candidates[0].page_id : undefined;
+      fail('PARTIAL_FAILURE','پاسخ ساخت صفحه گم شده و Cloud کلید idempotency را تضمین نمی‌کند. برای جلوگیری از نصب روی صفحهٔ هم‌نام دیگر، نتیجه را خودکار انتخاب نکردیم؛ صفحه را بررسی و در صورت نیاز نصب را جداگانه ادامه دهید.',
+        {parent_id:parentId,operation_id:operationId,...(candidateId ? {page_id:candidateId} : {}),candidate_count:candidates.length});
+    }
+    const before=await executeExtended('get_page_children',{parent_id:parentId},context);
+    if (!Array.isArray(before.children) || before.children.some(item=>!isUuid(item.page_id)))
+      fail('UPSTREAM_ERROR','فهرست صفحه‌های والد برای ساخت امن معتبر نیست.');
+    await update({phase:'preparing_page',before_page_ids:before.children.map(item=>item.page_id)});
+    operation=await readStoreEntry(context.store,'operations',operationId);
+    if (!operation || operation.lease_token!==leaseToken) fail('VERSION_CONFLICT','مالک قفل عملیات تغییر کرده است.');
+    await update({phase:'creating_page',page_create_started:true});
+    createAttempted=true;
+    const created=await executeExtended('create_page',{parent_id:parentId,name:args.name,
+      idempotency_key:derivedId(key,'page'),...(args.page_data ? {page_data:args.page_data} : {})},context);
+    if (!isUuid(created?.view_id)) {
+      await update({phase:'page_creation_uncertain',page_create_started:true});
+      fail('PARTIAL_FAILURE','پاسخ ساخت صفحه شناسهٔ معتبر نداشت؛ با همان کلید نتیجه را بررسی کنید و صفحهٔ دیگری نسازید.',
+        {parent_id:parentId,operation_id:operationId});
+    }
+    const pageId=created.view_id;
+    await update({phase:'page_created',created_page_id:pageId,page_create_started:false});
+    await verifyPage(pageId);
+    return {pageId,operationId};
+  } catch (error) {
+    if (!createAttempted) throw error;
+    if (error instanceof ToolError && ['PERMISSION_DENIED','VALIDATION_ERROR','RESOURCE_NOT_FOUND','UNSUPPORTED_CAPABILITY'].includes(error.code)) {
+      const operation=await readStoreEntry(context.store,'operations',operationId);
+      if (!operation?.created_page_id) await update({phase:'reserved',page_create_started:false});
+      throw error;
+    }
+    if (error instanceof ToolError && error.code==='PARTIAL_FAILURE') throw error;
+    await update({phase:'page_creation_uncertain',page_create_started:true});
+    fail('PARTIAL_FAILURE','نتیجهٔ ساخت صفحه قطعی نیست؛ با همان کلید ادامه دهید و صفحهٔ دیگری نسازید.',
+      {parent_id:parentId,operation_id:operationId,cause:error instanceof ToolError ? error.code : 'UPSTREAM_ERROR'});
+  } finally {
+    await updateStoreOperation(context.store,operationId,current=>{
+      if (current?.lease_token===leaseToken) {current.lease_until=0;delete current.lease_token;}
+    });
+  }
+}
+
+async function createCustomComponent(name,args,context,agent,fetchImpl) {
+  if (args.confirm!==true) invalid();
+  const mapping={
+    create_custom_block:{kind:'customBlock',placement:'block'},
+    create_html_element:{kind:'customBlock',placement:'block'},
+    create_custom_page:{kind:'customPage',placement:'page'},
+    create_custom_view:{kind:'customView',placement:'view'},
+  }[name];
+  if (!mapping) invalid();
+  if (name==='create_custom_page' && (!context.store || !context.userId))
+    fail('UNSUPPORTED_CAPABILITY','ذخیرهٔ امن وضعیت ساخت صفحه در دسترس نیست.');
+  if (name==='create_custom_view') {
+    if (!['view','row'].includes(args.placement) || (args.placement==='row') !== (args.row_id!==undefined)) invalid();
+    mapping.placement=args.placement;
+    if (args.row_id!==undefined) id(args.row_id);
+  }
+  let targetId,targetType,location,configuration=normalizedConfiguration(args.configuration),createdPageId;
+  if (name==='create_custom_page') {
+    targetId=id(args.parent_id); targetType='page';
+    location={placement:'page',target_id:targetId};
+  } else if (mapping.placement==='block') {
+    targetId=id(args.page_id); targetType='page';
+    location={placement:'block',target_id:targetId};
+  } else {
+    targetId=id(args.database_id); targetType='database';
+    location={placement:mapping.placement,target_id:targetId,view_id:id(args.view_id)};
+  }
+  const draft=await reviewedComponent(args,context,agent,{...mapping,targetType,targetId,bindings:args.bindings,configuration});
+  if (draft.databaseId && draft.databaseId!==targetId) invalid();
+  // Check write access and locks before publication or page creation.
+  await hostLocation(context,location,true);
+  const key=id(args.idempotency_key);
+  const published=await publishDraft(draft,key,agent);
+  if (!isUuid(published?.id) || !Number.isSafeInteger(published.version) || published.version<1)
+    fail('UPSTREAM_ERROR','انتشار مؤلفه تأیید نشد. با همان کلید تلاش کنید.');
+
+  if (name==='create_custom_page') {
+    const created=await createCustomPageHost(args,context,key,targetId);
+    createdPageId=created.pageId;
+    location={placement:'page',target_id:createdPageId};
+  }
+  const current=await hostLocation(context,location,true);
+  if (current.instance_id) {
+    const existing=await agent('workers/instances/' + id(current.instance_id) + '/grants');
+    if (existing.workerId!==published.id || existing.version!==published.version ||
+        existing.targetId!== (mapping.placement==='view' ? targetId : location.target_id) ||
+        digest(existing.bindings)!==digest(args.bindings) ||
+        digest(normalizedConfiguration(existing.configuration))!==digest(configuration))
+      fail('VERSION_CONFLICT','میزبان از زمان بررسی مؤلفهٔ دیگری گرفته است و بازنویسی نشد.');
+    return {worker_id:published.id,version:published.version,instance_id:current.instance_id,
+      ...(createdPageId ? {page_id:createdPageId} : {}),
+      ...(['view','row'].includes(mapping.placement) ? {database_id:targetId,view_id:location.view_id,placement:mapping.placement} : {}),
+      already_installed:true};
+  }
+  let installed;
+  try {
+    installed=await executeComponentTool('install_worker_component',{
+      ...location,worker_id:published.id,version:published.version,bindings:args.bindings,configuration,
+      expected_revision:current.revision,idempotency_key:derivedId(key,'install'),confirm:true,
+      ...(args.confirm_users===true ? {confirm_users:true} : {}),
+    },context,fetchImpl);
+  } catch (error) {
+    fail('PARTIAL_FAILURE','نسخه منتشر شد اما نصب آن کامل نشد. جایگاه را دوباره بخوانید و با همان کلید تلاش کنید.',{
+      worker_id:published.id,version:published.version,...(createdPageId ? {page_id:createdPageId} : {}),
+      ...(typeof error?.details?.instance_id==='string' ? {instance_id:error.details.instance_id} : {}),
+      cause:error instanceof ToolError ? error.code : 'UPSTREAM_ERROR'});
+  }
+  return {worker_id:published.id,version:published.version,instance_id:installed.instance_id,
+    ...(installed.block_id ? {block_id:installed.block_id} : {}),
+    ...(createdPageId ? {page_id:createdPageId} : {}),
+    ...(['view','row'].includes(mapping.placement) ? {database_id:targetId,view_id:location.view_id,placement:mapping.placement} : {}),
+    already_installed:installed.already_installed===true};
+}
+
+async function editCustomComponent(args,context,agent) {
+  if (args.confirm!==true) invalid();
+  const instanceId=id(args.instance_id), installed=await agent('workers/instances/' + instanceId + '/grants');
+  const draft=await getDraft(agent,args.draft_id), placement=installed.placement;
+  const expectedKind=placement==='block' ? 'customBlock' : placement==='page' ? 'customPage' : 'customView';
+  if (draft.pkg.manifest.kind!==expectedKind || draft.placement!==placement || draft.source?.id!==installed.workerId ||
+      draft.source?.version!==installed.instanceVersion || !Number.isSafeInteger(installed.instanceVersion))
+    fail('VERSION_CONFLICT','پیش‌نویس از نسخهٔ فعلی همین نمونه ساخته نشده است. منبع را دوباره بخوانید.');
+  const targetType=['view','row'].includes(placement) ? 'database' : 'page';
+  if (placement==='row' && args.row_id===undefined) invalid();
+  if (args.row_id!==undefined) id(args.row_id);
+  const targetId=id(installed.targetId), bindings=args.bindings ?? installed.bindings;
+  if (!record(bindings)) invalid();
+  const configuration=normalizedConfiguration(args.configuration ?? installed.configuration);
+  const location={placement,target_id:targetId,...(['view','row'].includes(placement) ? {view_id:id(args.view_id)} : {})};
+  const current=await hostLocation(context,location,true);
+  const mounted=placement==='block'
+    ? current.blocks?.some(block=>block.instance_id===instanceId)
+    : current.instance_id===instanceId;
+  if (!mounted) fail('VERSION_CONFLICT','نمونهٔ ثبت‌شده دیگر در این جایگاه نصب نیست.');
+  const approvedDraft=await reviewedComponent(args,context,agent,{kind:expectedKind,placement,targetType,targetId,bindings,configuration});
+  if (approvedDraft.id!==draft.id) invalid();
+  const key=id(args.idempotency_key), published=await publishDraft(approvedDraft,key,agent);
+  if (published.id!==installed.workerId || !Number.isSafeInteger(published.version) || published.version<=installed.instanceVersion)
+    fail('VERSION_CONFLICT','نسخهٔ تازهٔ مؤلفه منتشر نشد.');
+  try {
+    const updated=await agent('workers/instances/' + instanceId + '/update','POST',{
+      workerId:installed.workerId,version:published.version,expectedVersion:installed.instanceVersion,
+      expectedBindings:installed.bindings,expectedConfiguration:installed.configuration,
+      bindings,configuration,confirm:true,...(args.confirm_users===true ? {confirmUsers:true} : {}),
+    });
+    return {instance_id:instanceId,worker_id:installed.workerId,version:published.version,placement,
+      target_id:targetId,updated:updated?.id===instanceId};
+  } catch (error) {
+    fail('PARTIAL_FAILURE','نسخه منتشر شد اما نصب آن روی نمونه کامل نشد. با همان کلید تلاش کنید.',
+      {instance_id:instanceId,worker_id:installed.workerId,version:published.version,
+        cause:error instanceof ToolError ? error.code : 'UPSTREAM_ERROR'});
   }
 }
 
@@ -411,16 +655,29 @@ export async function executeComponentTool(name,args,context,fetchImpl=fetch) {
     const available = models.filter(item=>item.hidden!==true && typeof item.id==='string');
     const model = args.model ? available.find(item=>item.id===args.model) : available.find(item=>item.isDefault) ?? available[0];
     if (!model) fail('UNSUPPORTED_CAPABILITY','مدل فعال و قابل استفاده‌ای پیدا نشد.');
-    const databaseId=args.database_id ?? priorDraft?.databaseId;
+    const databaseBindings=args.database_bindings===undefined ? {...(priorDraft?.databaseBindings ?? {})}
+      : componentDatabaseBindings(args.database_bindings);
+    if (args.database_bindings!==undefined && !record(args.database_bindings)) invalid();
+    const databaseId=args.database_id ?? priorDraft?.databaseId ??
+      (args.placement==='view' ? databaseBindings.source : undefined);
     if (databaseId) {
       if (args.placement!=='view') invalid();
-      await databaseAccess(context.cloud,context.token,'/api/workspace/' + id(context.workspaceId),id(databaseId));
+      id(databaseId);
+      if (databaseBindings.source && databaseBindings.source!==databaseId) invalid();
+      databaseBindings.source=databaseId;
+    }
+    for (const [alias,database] of Object.entries(databaseBindings)) {
+      if (!/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(alias)) invalid();
+      await databaseAccess(context.cloud,context.token,'/api/workspace/' + id(context.workspaceId),id(database));
     }
     const pkg = await agent('worker-generation','POST',{prompt:args.prompt,model:model.id,kind:args.kind,placement:args.placement,
-      ...(databaseId ? {databaseId} : {}),...(previous ? {package:previous} : {})});
+      ...(databaseId ? {databaseId} : {}),...(Object.keys(databaseBindings).length ? {databaseBindings} : {}),
+      ...(previous ? {package:previous} : {})});
     if (pkg?.manifest?.kind!==args.kind || !record(pkg.files)) fail('UPSTREAM_ERROR','پیش‌نویس ورکر معتبر نیست.');
+    if (Object.keys(databaseBindings).some(alias=>!Object.hasOwn(pkg.manifest.databases ?? {},alias)))
+      fail('VALIDATION_ERROR','پیش‌نویس یک نام معنایی برای اتصال پایگاه انتخاب‌شده ندارد.');
     const draftId=priorDraft?.id ?? randomUUID();
-    const data=savedData(pkg,source,args.placement,{databaseId,prompt:args.prompt,model:model.id});
+    const data=savedData(pkg,source,args.placement,{databaseId,databaseBindings,prompt:args.prompt,model:model.id});
     const saved=priorDraft
       ? await agent('mcp-component-drafts/' + draftId,'PUT',{expectedRevision:priorDraft.revision,data})
       : await agent('mcp-component-drafts','POST',{id:draftId,data});
@@ -473,6 +730,9 @@ export async function executeComponentTool(name,args,context,fetchImpl=fetch) {
     return {id:result.id,version:result.version,digest:result.digest};
   }
   if (name==='create_custom_database_view') return createCustomDatabaseView(args,context,agent,fetchImpl);
+  if (['create_custom_block','create_custom_page','create_custom_view','create_html_element'].includes(name))
+    return createCustomComponent(name,args,context,agent,fetchImpl);
+  if (name==='edit_custom_component') return editCustomComponent(args,context,agent);
   if (name==='get_worker_instance') return agent('workers/instances/' + id(args.id) + '/grants');
   if (name==='call_worker_instance' || name==='read_worker_instance') {
     if (!(name==='read_worker_instance' ? readMethods : writeMethods).has(args.method) || !record(args.arguments) ||

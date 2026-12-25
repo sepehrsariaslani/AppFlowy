@@ -11,7 +11,7 @@ if (plugin.version !== packageInfo.version || plugin.skills !== './skills/' || p
     connection.mcpServers?.hambaft?.url !== 'https://app.hambaft.ir/mcp/manage') {
   throw new Error('Plugin metadata does not match the MCP package');
 }
-const included = ['subtable-designer', 'project-management', 'workspace-icons', 'visual-designer', 'mcp-error-recovery', 'workspace-brain'];
+const included = ['subtable-designer', 'project-management', 'workspace-icons', 'visual-designer', 'mcp-error-recovery', 'workspace-brain', 'custom-component-designer'];
 for (const id of included) {
   const skill = manifest.find((entry) => entry.id === id);
   if (!skill) throw new Error('Missing skill: ' + id);

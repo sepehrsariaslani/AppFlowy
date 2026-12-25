@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readsLiveViewData, viewSchemaInstructions } from './worker-view-data.js';
+import { databaseBindingSchemaInstructions, readsLiveViewData, viewSchemaInstructions } from './worker-view-data.js';
 import { workerDraftInstructions } from './worker-generation.js';
 
 test('custom views must use the live SDK and declare a database',()=>{
@@ -32,4 +32,12 @@ test('repairs receive the selected schema without database contents',()=>{
   assert.match(text,/pass its revision to update/);
   assert.match(workerDraftInstructions('customView','view'),/Use useWorkerContext\(\).readOnly/);
   assert.doesNotMatch(workerDraftInstructions('customBlock','block'),/databases.source as write/);
+});
+
+test('semantic database-binding instructions expose field schema but never row values',()=>{
+  const text=databaseBindingSchemaInstructions('followUps','database',[{id:'date',name:'پیگیری بعدی',
+    field_type:'DateTime',value:'2027-01-01'}]);
+  assert.match(text,/semantic binding followUps/);
+  assert.match(text,/پیگیری بعدی/);
+  assert.doesNotMatch(text,/2027-01-01/);
 });
