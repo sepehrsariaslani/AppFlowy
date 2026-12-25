@@ -354,7 +354,6 @@ function RelatedSubtableSection({ rowId, fieldId }: { rowId: string; fieldId: st
             onChangeView={(viewId) => { setWritableViewId(''); setActiveViewId(viewId); }}
             onViewAdded={(viewId) => { setWritableViewId(''); setActiveViewId(viewId); }}
             onOpenRowPage={(childRowId) => navigateToView?.(loadedTarget.baseViewId, childRowId)}
-            openRowInHostPeek={undefined}
           />
         </>
       ) : loading ? (

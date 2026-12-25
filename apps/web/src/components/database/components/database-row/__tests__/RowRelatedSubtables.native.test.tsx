@@ -89,7 +89,7 @@ it('passes the owning invoice and reciprocal field to new independent rows', asy
   target.destroy();
 });
 
-it('renders the shared database scoped to the related rows without an accordion', async () => {
+it('keeps child row navigation in the host peek and scopes related rows', async () => {
   mockLineItems = false;
   const target = new Y.Doc();
   const database = new Y.Map();
@@ -98,11 +98,13 @@ it('renders the shared database scoped to the related rows without an accordion'
   target.getMap(E.data_section).set(E.database, database);
   const source = new Y.Doc();
   const relation = source.getArray<string>('relation');
+  const openRowInHostPeek = jest.fn();
 
   relation.push(['one', 'two']);
   mockCell = { data: relation };
   Object.assign(mockContext, {
     workspaceId: 'workspace', canWrite: true, readOnly: false,
+    openRowInHostPeek,
     getViewIdFromDatabaseId: jest.fn().mockResolvedValue('target-view'),
     loadView: jest.fn().mockResolvedValue(target),
     loadViewMeta: jest.fn().mockResolvedValue({ view_id: 'target-view', workspace_id: 'workspace', access_level: AccessLevel.ReadAndWrite }),
@@ -113,6 +115,7 @@ it('renders the shared database scoped to the related rows without an accordion'
 
   await waitFor(() => expect(native.getAttribute('data-readonly')).toBe('false'));
   expect(JSON.parse(native.getAttribute('data-scope') || '[]')).toEqual(['one', 'two']);
+  expect(mockDatabase).toHaveBeenCalledWith(expect.objectContaining({ openRowInHostPeek }));
   expect(container.querySelector('details')).toBeNull();
   unmount();
   source.destroy();

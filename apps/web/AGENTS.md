@@ -128,6 +128,11 @@ The catalog lives in `vendor/astryx/packages/core`; Neutral theme sources live i
 - A duplicate's reciprocal graph belongs to its creation history group, even though ordinary relation edits skip history. Foreign row writes need an owner-specific history origin and lifecycle cleanup so unrelated target edits retain their own undo history.
 - Late completion must join the original history group without consuming newer actions or discarding their redo. Cover deferred hydration, real Yjs replica merging, displacement, and undo/redo.
 
+## Nested related-subtable row navigation
+
+- A database mounted inside a row peek must inherit `openRowInHostPeek` from its host `DatabaseContext`. Do not override it with `undefined`. Without the host callback, the child claims the page's single `RowPeekLayout` owner, closes and unmounts the parent, and then loses the child-open request. Preserve the child view and permission source through the host callback.
+- Cover both callback forwarding in `RowRelatedSubtables.native.test.tsx` and host navigation in `Database.prefetch-lifecycle.test.tsx`.
+
 ## CI regression history
 
 - PR #737 CI follow-up (2026-11-26): since #736, Calendar meetings require server info with `enable_meeting`. The integrations fixture must load server info through `useServerInfo` under the configured base URL, and its mock must opt in; otherwise the Calendar integration renders nothing. Quarter timeline labels omit the year: resolve each to the year nearest today, because late-November views include next January.
