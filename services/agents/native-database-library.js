@@ -259,7 +259,7 @@ export function makeNativeDatabaseLibrary({pool,auth,origin,dependencies={}}) {
       if (!/^[a-f0-9]{64}$/.test(schema.revision ?? '')) fail('database_library_pending');
       try {
         await execute('move_database_row',{database_id:b.database_id,view_id:b.view_id,row_id:rowId,
-          expected_revision:schema.revision},ctx(p,token));
+          expected_revision:schema.revision,idempotency_key:randomUUID()},ctx(p,token));
       } catch (error) {
         if (error?.code!=='UNSUPPORTED_CAPABILITY') throw error;
       }

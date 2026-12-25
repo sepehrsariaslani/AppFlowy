@@ -5,7 +5,7 @@ import { libraryCatalogEntries, makeNativeDatabaseLibrary } from './native-datab
 
 function fixture() {
   const p={workspace:randomUUID(),user:randomUUID()}, space=randomUUID(), database=randomUUID(), view=randomUUID();
-  const source=randomUUID(), sourceView=randomUUID(), records=new Map(), seen=new Set(), rowBindings=new Map(), calls=[];
+  const source=randomUUID(), sourceView=randomUUID(), records=new Map(), seen=new Set(), rowBindings=new Map(), calls=[], moves=[];
   let binding, createdSpace, createdDatabase, privateSpace=true, shared=false, interrupted=false, embeddedView, sourceDetails, fieldInterrupted=false, rowRevision='b'.repeat(64);
   const trashed=[];
   const denied=new Set();
@@ -86,7 +86,11 @@ function fixture() {
         return {field_id:id};
       }
       if (name==='get_database_schema') return {revision:'a'.repeat(64)};
-      if (name==='move_database_row') { assert.equal(args.after_row_id,undefined); return {view_id:args.view_id,row_id:args.row_id}; }
+      if (name==='move_database_row') {
+        assert.equal(args.after_row_id,undefined);
+        moves.push(args);
+        return {view_id:args.view_id,row_id:args.row_id};
+      }
       if (name==='reorder_database_fields') {
         assert.equal(args.expected_revision,'a'.repeat(64));
         assert.equal(args.field_ids.length,fields.length);
@@ -113,7 +117,7 @@ function fixture() {
       throw new Error('unexpected operation '+name);
     },
   };
-  return {p,records,seen,rowBindings,calls,sourceDb,library:makeNativeDatabaseLibrary({pool,auth,origin:'https://app.hambaft.ir',dependencies}),
+  return {p,records,seen,rowBindings,calls,moves,sourceDb,library:makeNativeDatabaseLibrary({pool,auth,origin:'https://app.hambaft.ir',dependencies}),
     setPrivate:v=>{privateSpace=v;},setShared:v=>{shared=v;},interrupt:()=>{interrupted=true;},
     deny:id=>denied.add(id),embed:id=>{embeddedView=id;},
     setDetails:v=>{sourceDetails=v;},interruptField:()=>{fieldInterrupted=true;},
@@ -151,6 +155,13 @@ test('explicit setup creates a private native grid and preserves edits and delet
   await f.library.open(f.p);
   assert.equal(f.records.size,0);
   assert.equal(f.calls.filter(c=>c==='create_database').length,1);
+});
+
+test('supplies the required idempotency key when moving a Library row',async()=>{
+  const f=fixture();
+  await f.library.open(f.p,{create:true});
+  assert.equal(f.moves.length,1);
+  assert.match(f.moves[0].idempotency_key,/^[A-Za-z0-9_.:-]{8,128}$/);
 });
 
 test('selects a usable view when another view is embedded',async()=>{
