@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { v4 as uuidv4 } from 'uuid';
 
+import { getTokenParsed } from '@/application/session/token';
 import { useCurrentWorkspaceId } from '@/components/app/app.hooks';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import {
   addNativeLibraryProperty,
   getNativeLibraryDatabaseDetails,
+  syncNativeLibrary,
   updateNativeLibraryProperty,
   type NativeLibraryProperty,
 } from './native-database-library';
@@ -70,6 +72,7 @@ function displayValue(value: unknown, fieldType: string, locale: string, yes: st
 export function EmbeddedDatabaseDetails({ databaseId }: { databaseId: string }) {
   const { t, i18n } = useTranslation();
   const workspaceId = useCurrentWorkspaceId();
+  const userId = getTokenParsed()?.user.id;
   const locale = i18n.language.startsWith('fa') ? 'fa' : 'en';
   const [result, setResult] = useState<Details>();
   const [reload, setReload] = useState(0);
@@ -80,11 +83,14 @@ export function EmbeddedDatabaseDetails({ databaseId }: { databaseId: string }) 
   const [propertyType, setPropertyType] = useState<PropertyType>('text');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState(false);
   const propertyAttempt = useRef<{ key: string; name: string; type: PropertyType }>();
+  const syncedScope = useRef('');
 
   useEffect(() => {
-    if (!workspaceId || !databaseId) {
+    if (!workspaceId || !databaseId || !userId) {
       setResult(undefined);
+      setLoadError(false);
       return;
     }
 
@@ -93,9 +99,31 @@ export function EmbeddedDatabaseDetails({ databaseId }: { databaseId: string }) 
     const load = () => {
       controller?.abort();
       controller = new AbortController();
-      void getNativeLibraryDatabaseDetails(workspaceId, databaseId, controller.signal).then(details => {
-        if (active) setResult({ key: `${workspaceId}:${databaseId}`, ...details });
-      }).catch(() => undefined);
+      const request = controller;
+      const syncScope = JSON.stringify([userId, workspaceId, databaseId]);
+
+      setLoadError(false);
+      void (async () => {
+        try {
+          if (syncedScope.current !== syncScope) {
+            const libraryViewId = await syncNativeLibrary(workspaceId);
+
+            syncedScope.current = syncScope;
+            if (!libraryViewId) {
+              if (active && !request.signal.aborted) setResult({ key: syncScope, canEdit: false, properties: [] });
+              return;
+            }
+          }
+
+          if (active && !request.signal.aborted && getTokenParsed()?.user.id === userId) {
+            const details = await getNativeLibraryDatabaseDetails(workspaceId, databaseId, request.signal);
+
+            if (active && !request.signal.aborted && getTokenParsed()?.user.id === userId) setResult({ key: syncScope, ...details });
+          }
+        } catch {
+          if (active && !request.signal.aborted && getTokenParsed()?.user.id === userId) setLoadError(true);
+        }
+      })();
     };
 
     const refreshWhenVisible = () => {
@@ -111,11 +139,13 @@ export function EmbeddedDatabaseDetails({ databaseId }: { databaseId: string }) 
       window.removeEventListener('focus', load);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
     };
-  }, [workspaceId, databaseId, reload]);
+  }, [workspaceId, databaseId, userId, reload]);
 
-  const key = `${workspaceId}:${databaseId}`;
+  const key = JSON.stringify([userId, workspaceId, databaseId]);
 
-  if (!result || result.key !== key) return null;
+  if ((!result || result.key !== key) && !loadError) {
+    return workspaceId && userId ? <p role='status' className='mb-2 text-sm text-text-secondary'>{t('loading')}</p> : null;
+  }
 
   const closeDialogs = () => {
     if (saving) return;
@@ -184,7 +214,11 @@ export function EmbeddedDatabaseDetails({ databaseId }: { databaseId: string }) 
   const typeLabel = (type: PropertyType) => t(`databaseLibrary.propertyType.${type}`);
 
   return <>
-    <div className='flex flex-wrap items-start gap-x-6 gap-y-3 text-sm' data-testid='database-details-summary'>
+    {loadError && <p role='alert' className='mb-2 flex items-center gap-2 text-sm text-text-error'>
+      {t('databaseLibrary.loadError')}
+      <Button type='button' variant='ghost' size='sm' onClick={() => setReload(value => value + 1)}>{t('databaseLibrary.reload')}</Button>
+    </p>}
+    {result?.key === key && <div className='flex flex-wrap items-start gap-x-6 gap-y-3 text-sm' data-testid='database-details-summary'>
       {result.properties.map(property => (
         <div key={property.id} className='flex min-w-24 flex-col items-start gap-1'>
           <span className='text-text-secondary'>{property.name}</span>
@@ -201,6 +235,7 @@ export function EmbeddedDatabaseDetails({ databaseId }: { databaseId: string }) 
         {t('databaseLibrary.addProperty')}
       </Button>}
     </div>
+    }
 
     <Dialog open={Boolean(editing)} onClose={closeDialogs} aria-labelledby='library-property-edit-title' fullWidth maxWidth='xs'>
       <div className='flex flex-col gap-4 p-6 text-text-primary' dir='auto'>
