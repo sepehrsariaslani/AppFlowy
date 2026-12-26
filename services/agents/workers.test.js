@@ -26,6 +26,23 @@ function fixture() {
   const auth={async workspace(){checked++;return 'cloud';},cloud(){throw new Error('Unexpected cloud access');}};
   return {service:makeWorkers({pool,auth,vault:{},env:{}}),calls,checked:()=>checked};
 }
+test('single component build dispatches a validated package to the private runner',async()=>{
+  const {workerExample}=await import('./worker-generation.js');
+  const pkg=await workerExample('movie-carousel');
+  const pool={async query(sql) {
+    if (sql.includes('workspace_policy')) return {rows:[]};
+    if (sql.includes('reserve_budget')) return {rows:[{delay:0}]};
+    if (sql.includes('DELETE FROM hambaft_workers.budget_seconds')) return {rows:[]};
+    throw new Error('Unexpected query');
+  }};
+  let received;
+  const service=makeWorkers({pool,auth:{},vault:{},env:{WORKER_RUNNER_URL:'http://127.0.0.1:8041',WORKER_RUNNER_SECRET:'x'.repeat(32)},
+    fetchImpl:async(url,options)=>{received={url,body:JSON.parse(options.body)};return Response.json({bundle:'compiled'});}});
+  assert.deepEqual(await service.handle(p,['build'],'POST',pkg),{bundle:'compiled'});
+  assert.equal(new URL(received.url).pathname,'/build');
+  assert.equal(received.body.manifest.kind,pkg.manifest.kind);
+  await assert.rejects(service.handle(p,['build'],'POST',{}),{code:'invalid_worker'});
+});
 test('broker rejects unknown tokens and writes outside the declared binding',async()=>{
   const f=fixture();
   await assert.rejects(f.service.broker('b'.repeat(43),{method:'database.query',args:{binding:'source'}}),{code:'worker_denied'});

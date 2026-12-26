@@ -883,6 +883,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       resource === 'definitions' && action === 'share-source' && method === 'POST' && input.shared===false ||
       resource === 'jobs' && id && !action && method === 'POST' && input.enabled === false;
     if (!readOnly && !revoke) await policy.requireEnabled(p);
+    if (resource==='build' && route.length===1 && method==='POST') return buildWorker(p,packageValue(input));
     if (resource==='component-drafts' && id && action)
       return makeComponentDrafts({pool,authorizePage:(p,id)=>target(p,'page',id,true)})(p,route.slice(1),method,input);
     if (resource==='mcp-component-drafts')

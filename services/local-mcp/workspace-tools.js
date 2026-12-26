@@ -3128,7 +3128,8 @@ export async function executeExtended(name, args, context) {
       return { ...status, sides, reconciliation: sides.some((s) => s.state === 'conflicting') ? 'conflict' :
         sides.every((s) => s.state === 'matching') ? 'applied' : 'incomplete' };
     }
-    if (op.status !== 'complete') return { ...status, result: null };
+    if (op.status !== 'complete') return { ...status, result: null,
+      ...(op.name==='generate_worker_component' && op.error_details ? {details:op.error_details} : {}) };
     const result = op.result ?? {};
     if (op.name==='generate_worker_component') {
       if (!isUuid(result.draft_id) || !Number.isSafeInteger(result.revision) ||

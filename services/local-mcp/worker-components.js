@@ -659,6 +659,7 @@ export async function executeComponentTool(name,args,context,fetchImpl=fetch,{ge
         fingerprint:digest([name,args]),status:'running',started:Date.now()},result:null};
     });
     const task=(async()=>{
+      let stage='prepare';
       try {
         let previous, source, priorDraft;
         if (args.draft_id!==undefined) {
@@ -671,6 +672,7 @@ export async function executeComponentTool(name,args,context,fetchImpl=fetch,{ge
           previous={manifest:worker.manifest,files:worker.files};
           source={id:worker.id,version:worker.version};
         }
+        stage='models';
         const models=await agent('models');
         if (!Array.isArray(models)) fail('UPSTREAM_ERROR','فهرست مدل‌ها معتبر نیست.');
         const available=models.filter(item=>item.hidden!==true && typeof item.id==='string');
@@ -687,18 +689,23 @@ export async function executeComponentTool(name,args,context,fetchImpl=fetch,{ge
           if (databaseBindings.source && databaseBindings.source!==databaseId) invalid();
           databaseBindings.source=databaseId;
         }
+        stage='database_access';
         for (const [alias,database] of Object.entries(databaseBindings)) {
           if (!/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(alias)) invalid();
           await databaseAccess(context.cloud,context.token,'/api/workspace/' + id(context.workspaceId),id(database));
         }
+        stage='generation';
         const pkg=await agent('worker-generation','POST',{prompt:args.prompt,model:model.id,kind:args.kind,placement:args.placement,
           ...(databaseId ? {databaseId} : {}),...(Object.keys(databaseBindings).length ? {databaseBindings} : {}),
           ...(previous ? {package:previous} : {})});
+        stage='manifest_validation';
         if (pkg?.manifest?.kind!==args.kind || !record(pkg.files)) fail('UPSTREAM_ERROR','پیش‌نویس ورکر معتبر نیست.');
-        if (Object.keys(databaseBindings).some(alias=>!Object.hasOwn(pkg.manifest.databases ?? {},alias)))
-          fail('VALIDATION_ERROR','پیش‌نویس یک نام معنایی برای اتصال پایگاه انتخاب‌شده ندارد.');
+        const missingAliases=Object.keys(databaseBindings).filter(alias=>!Object.hasOwn(pkg.manifest.databases ?? {},alias));
+        if (missingAliases.length)
+          fail('VALIDATION_ERROR','پیش‌نویس یک نام معنایی برای اتصال پایگاه انتخاب‌شده ندارد.',{missing_aliases:missingAliases});
         const draftId=priorDraft?.id ?? randomUUID();
         const data=savedData(pkg,source,args.placement,{databaseId,databaseBindings,prompt:args.prompt,model:model.id});
+        stage='save_draft';
         const saved=priorDraft
           ? await agent('mcp-component-drafts/' + draftId,'PUT',{expectedRevision:priorDraft.revision,data})
           : await agent('mcp-component-drafts','POST',{id:draftId,data});
@@ -717,6 +724,8 @@ export async function executeComponentTool(name,args,context,fetchImpl=fetch,{ge
             operation.status='failed'; operation.finished=Date.now();
             operation.error_code=typeof error?.code==='string' && /^[A-Za-z0-9_]{1,64}$/.test(error.code)
               ? error.code : 'UPSTREAM_ERROR';
+            operation.error_details={stage,...(stage==='manifest_validation' && Array.isArray(error?.details?.missing_aliases)
+              ? {missing_aliases:error.details.missing_aliases} : {})};
           });
         } catch { /* The original generation error is more useful than a failed status write. */ }
         return {error};

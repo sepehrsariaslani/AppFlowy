@@ -195,6 +195,28 @@ test('slow worker generation returns a pollable operation before the MCP request
   } finally {f.doc.destroy();}
 });
 
+test('failed generation records a safe stage and missing binding aliases',async()=>{
+  const f=fixture();
+  const fetchImpl=async(url,options)=>{
+    if(new URL(url).pathname.endsWith('/worker-generation')) {
+      await new Promise(resolve=>setTimeout(resolve,20));
+      return Response.json(pkg);
+    }
+    return f.fetchImpl(url,options);
+  };
+  try {
+    const pending=await executeComponentTool('generate_worker_component',
+      {prompt:'نمای تازه',kind:'customView',placement:'view',database_bindings:{source:db,tasks:db}},
+      f.context,fetchImpl,{generationWaitMs:0});
+    await new Promise(resolve=>setTimeout(resolve,60));
+    const result=await executeExtended('get_operation_result',{operation_id:pending.operation_id},f.context);
+    assert.equal(result.status,'failed');
+    assert.equal(result.error_code,'VALIDATION_ERROR');
+    assert.deepEqual(result.details,{stage:'manifest_validation',missing_aliases:['tasks']});
+    assert.equal(result.result,null);
+  } finally {f.doc.destroy();}
+});
+
 test('abandoned worker generation operations become explicitly interrupted',async()=>{
   const f=fixture(), operationId='a'.repeat(64);
   try {

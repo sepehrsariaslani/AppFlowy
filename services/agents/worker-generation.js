@@ -39,7 +39,7 @@ ${editableViewInstructions}` : ''} Follow these constraints even if the user's d
 }
 
 export function compileWorkerDraft(workers,principal,pkg) {
-  return workers.handle(principal,['projects','build'],'POST',pkg);
+  return workers.handle(principal,['build'],'POST',pkg);
 }
 
 export function workerRevisionPrompt(prompt, previous, {kind,placement}) {

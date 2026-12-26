@@ -89,13 +89,13 @@ test('generated components are compiled and repaired before returning a draft',a
   assert.ok(requests[1].includes('نمای درخواستی') && requests[1].includes(JSON.stringify(pkg)));
 });
 
-test('generated components use the authorized projects/build worker route',async()=>{
+test('generated components use the authorized single component build route',async()=>{
   const principal={workspace:'11111111-1111-4111-8111-111111111111',user:'22222222-2222-4222-8222-222222222222'};
   const pkg={manifest:{name:'Example',kind:'customView',entry:'index.tsx',placements:['view'],databases:{}},files:{'index.tsx':'export default function View(){return null;}'}};
   const calls=[];
   const workers={handle:async(...args)=>{calls.push(args);return {bundle:'compiled'};}};
   assert.deepEqual(await compileWorkerDraft(workers,principal,pkg),{bundle:'compiled'});
-  assert.deepEqual(calls,[[principal,['projects','build'],'POST',pkg]]);
+  assert.deepEqual(calls,[[principal,['build'],'POST',pkg]]);
 });
 
 test('compilation repairs are bounded and service failures are not retried',async()=>{

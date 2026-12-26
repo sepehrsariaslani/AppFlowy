@@ -1,3 +1,9 @@
+## اصلاح ساخت تک‌مؤلفه و گزارش خطا — ۲۰۲۶-۱۲-۲۶
+
+- Agent قبلاً بستهٔ تک‌مؤلفه را به compiler پروژهٔ چندقابلیتی می‌فرستاد که قالب دیگری دارد. مسیر `build` اکنون بسته را با `validatePackage` بررسی و به compiler خصوصی تک‌مؤلفه می‌فرستد؛ محدودیت‌ها و سیاست workspace حفظ شده‌اند. `worker-generation.js` از همین مسیر استفاده می‌کند.
+- عملیات MCP مرحلهٔ شکست و در صورت نبود alias در manifest نام aliasهای گمشده را ثبت و در نتیجه بازمی‌گرداند. محتوای مدل و دادهٔ پایگاه ثبت نمی‌شود. آزمون dispatcher واقعی با runner شبیه‌سازی‌شده و آزمون خطای alias افزوده شد؛ آزمون‌های هدفمند موفق‌اند. انتشار و پذیرش واقعی تولید، پیش‌نمایش و نصب باقی است.
+- فایل‌ها: `services/agents/workers.js`, `services/agents/workers.test.js`, `services/agents/worker-generation.js`, `services/agents/worker-generation.test.js`, `services/local-mcp/worker-components.js`, `services/local-mcp/worker-components.test.js`, `services/local-mcp/workspace-tools.js`.
+
 ## رفع RESOURCE_NOT_FOUND در ساخت Custom View — ۲۰۲۶-۱۲-۲۶
 
 - ریشهٔ خطا مسیر ساخت در Agent بود: `worker-generation` پس از دریافت خروجی مدل، compiler را با `workers.handle(p,['build'],'POST',pkg)` فراخوانی می‌کرد؛ اما `workers.js` فقط مسیر مجاز `['projects','build']` را ثبت کرده است. آن 404 در MCP به `RESOURCE_NOT_FOUND` تبدیل می‌شد. مدت ۱۲۵۲۰۱ میلی‌ثانیه با شکست پس از برگشت مدل و رسیدن به مرحلهٔ build سازگار است؛ خواندن پایگاه‌ها و تب مقصد علت این خطا نبود.
