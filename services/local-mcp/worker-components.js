@@ -117,7 +117,7 @@ function savedDraft(row) {
     prompt:row.data.prompt,model:row.data.model};
 }
 async function getDraft(agent,key) {
-  return savedDraft(await agent('mcp-component-drafts/' + id(key)));
+  return savedDraft(await agent('workers/mcp-component-drafts/' + id(key)));
 }
 function draftSummary(draft) {
   const {name,kind,placements,databases,pages,properties,users}=draft.pkg.manifest;
@@ -707,8 +707,8 @@ export async function executeComponentTool(name,args,context,fetchImpl=fetch,{ge
         const data=savedData(pkg,source,args.placement,{databaseId,databaseBindings,prompt:args.prompt,model:model.id});
         stage='save_draft';
         const saved=priorDraft
-          ? await agent('mcp-component-drafts/' + draftId,'PUT',{expectedRevision:priorDraft.revision,data})
-          : await agent('mcp-component-drafts','POST',{id:draftId,data});
+          ? await agent('workers/mcp-component-drafts/' + draftId,'PUT',{expectedRevision:priorDraft.revision,data})
+          : await agent('workers/mcp-component-drafts','POST',{id:draftId,data});
         const draft=draftSummary(savedDraft(saved));
         await updateStoreOperation(context.store,operationId,operation=>{
           operation.status='complete'; operation.finished=Date.now();
@@ -739,17 +739,17 @@ export async function executeComponentTool(name,args,context,fetchImpl=fetch,{ge
     return {operation_id:operationId,status:'running'};
   }
   if (name==='get_worker_draft') return draftSummary(await getDraft(agent,args.id));
-  if (name==='list_worker_draft_versions') return agent('mcp-component-drafts/' + id(args.id) + '/versions');
+  if (name==='list_worker_draft_versions') return agent('workers/mcp-component-drafts/' + id(args.id) + '/versions');
   if (name==='get_worker_draft_version') {
-    const result=await agent('mcp-component-drafts/' + id(args.id) + '/versions/' + args.version);
+    const result=await agent('workers/mcp-component-drafts/' + id(args.id) + '/versions/' + args.version);
     return {revision:result.revision,created_at:result.created_at,...draftSummary(savedDraft({id:args.id,revision:result.revision,data:result.data}))};
   }
   if (name==='restore_worker_draft_version') {
     if (args.confirm!==true) invalid();
     const current=await getDraft(agent,args.id);
     if (current.revision!==args.expected_revision) fail('VERSION_CONFLICT','پیش‌نویس از زمان بازبینی تغییر کرده است.');
-    const historical=await agent('mcp-component-drafts/' + id(args.id) + '/versions/' + args.version);
-    const restored=await agent('mcp-component-drafts/' + id(args.id),'PUT',
+    const historical=await agent('workers/mcp-component-drafts/' + id(args.id) + '/versions/' + args.version);
+    const restored=await agent('workers/mcp-component-drafts/' + id(args.id),'PUT',
       {expectedRevision:current.revision,data:historical.data});
     return {...draftSummary(savedDraft(restored)),restored_from_revision:historical.revision};
   }

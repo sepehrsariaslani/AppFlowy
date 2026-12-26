@@ -88,15 +88,15 @@ function fixture({kind='customView',placement='view',targetId=db,databaseBinding
     let value;
     if (path==='models') value=[{id:'model',isDefault:true}];
     else if (path==='worker-generation') value=componentPkg;
-    else if (path==='mcp-component-drafts' && options.method==='POST') {
+    else if (path==='workers/mcp-component-drafts' && options.method==='POST') {
       value={id:body.id,revision:1,data:body.data,created_at:'now'}; draftRecords.set(body.id,value); draftHistory.set(body.id,[value]);
-    } else if (path.startsWith('mcp-component-drafts/') && options.method==='GET') {
-      const parts=path.split('/'), row=draftRecords.get(parts[1]);
+    } else if (path.startsWith('workers/mcp-component-drafts/') && options.method==='GET') {
+      const parts=path.split('/').slice(1), row=draftRecords.get(parts[1]);
       if (parts[2]==='versions') value=parts[3] ? draftHistory.get(parts[1]).find(item=>item.revision===Number(parts[3]))
         : draftHistory.get(parts[1]).slice().reverse().map(item=>({revision:item.revision,created_at:'now'}));
       else value=row;
-    } else if (path.startsWith('mcp-component-drafts/') && options.method==='PUT') {
-      const row=draftRecords.get(path.split('/')[1]);
+    } else if (path.startsWith('workers/mcp-component-drafts/') && options.method==='PUT') {
+      const row=draftRecords.get(path.split('/')[2]);
       if (row.revision!==body.expectedRevision) return new Response(JSON.stringify({error:'worker_conflict'}),{status:409});
       value={...row,revision:row.revision+1,data:body.data}; draftRecords.set(row.id,value); draftHistory.get(row.id).push(value);
     } else if (path==='workers/previews' && options.method==='POST') {
