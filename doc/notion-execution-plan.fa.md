@@ -1,7 +1,7 @@
 ## اصلاح مسیر ذخیرهٔ پیش‌نویس MCP — ۲۰۲۶-۱۲-۲۶
 
 - خطای `RESOURCE_NOT_FOUND` در مرحلهٔ `save_draft` ناشی از درخواست MCP به `mcp-component-drafts` بدون پیشوند `workers/` بود؛ Agent این مسیر را فقط زیر `workers` ثبت کرده است. ساخت، خواندن، ویرایش، تاریخچه و بازیابی پیش‌نویس همگی به مسیر درست تغییر کردند. fixture آزمون نیز با مسیر واقعی هماهنگ شد.
-- فایل‌ها: `services/local-mcp/worker-components.js` و `services/local-mcp/worker-components.test.js`. آزمون‌های مؤلفه و ذخیرهٔ Agent برابر ۲۲/۲۲ موفق‌اند. انتشار و پذیرش واقعی باقی است.
+- فایل‌ها: `services/local-mcp/worker-components.js` و `services/local-mcp/worker-components.test.js`. آزمون‌های مؤلفه و ذخیرهٔ Agent برابر ۲۲/۲۲ موفق‌اند. commit `4a720cd1b` با image `hambaft/local-mcp:main-4a720cd1b` منتشر شد؛ MCP سلامت ۲۰۰ داد، hash کد با commit برابر است و `initialize` و فهرست ابزارها پاسخ دادند. عملیات فعال MCP پیش از بازسازی صفر بود. پشتیبان تنظیم مرحله `/root/.local/state/hambaft/draft-route-release-4a720cd1b/hambaft.stage.yml` و image قبلی `main-44a5e167d` برای بازگشت حفظ شدند. آزمون تولید و نصب با نشست واقعی هنوز باقی است.
 
 ## اصلاح ساخت تک‌مؤلفه و گزارش خطا — ۲۰۲۶-۱۲-۲۶
 
