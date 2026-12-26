@@ -38,6 +38,10 @@ The view refreshes automatically when rows change. Preserve existing bindings wh
 ${editableViewInstructions}` : ''} Follow these constraints even if the user's description suggests another kind.` : workerInstructions;
 }
 
+export function compileWorkerDraft(workers,principal,pkg) {
+  return workers.handle(principal,['projects','build'],'POST',pkg);
+}
+
 export function workerRevisionPrompt(prompt, previous, {kind,placement}) {
   if (previous == null) return prompt;
   let pkg;

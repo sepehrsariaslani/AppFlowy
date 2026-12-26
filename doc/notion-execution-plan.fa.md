@@ -1,3 +1,10 @@
+## رفع RESOURCE_NOT_FOUND در ساخت Custom View — ۲۰۲۶-۱۲-۲۶
+
+- ریشهٔ خطا مسیر ساخت در Agent بود: `worker-generation` پس از دریافت خروجی مدل، compiler را با `workers.handle(p,['build'],'POST',pkg)` فراخوانی می‌کرد؛ اما `workers.js` فقط مسیر مجاز `['projects','build']` را ثبت کرده است. آن 404 در MCP به `RESOURCE_NOT_FOUND` تبدیل می‌شد. مدت ۱۲۵۲۰۱ میلی‌ثانیه با شکست پس از برگشت مدل و رسیدن به مرحلهٔ build سازگار است؛ خواندن پایگاه‌ها و تب مقصد علت این خطا نبود.
+- `compileWorkerDraft` مسیر ثبت‌شدهٔ compiler را فراخوانی می‌کند و `worker-generation.test.js` این مسیر را صریحاً بررسی می‌کند. فایل‌ها: `services/agents/server.js`, `services/agents/worker-generation.js`, `services/agents/worker-generation.test.js`.
+- بررسی‌ها: ۵۱ آزمون هدفمند MCP و Agent موفق؛ `git diff --check` موفق. این اصلاح هنوز منتشر نشده؛ Agent زنده همچنان روی commit پیشین است.
+- گام بعد: ساخت image Agent از commit پاک و انتشار فقط `hambaft_agents`، پس از بررسی صف و backup تنظیم stage. سپس سلامت Agent، فهرست ابزار MCP و تطبیق hash فایل‌های image بررسی شود. اجرای authenticated واقعی هنوز نیازمند workspace آزمایشی است چون تولید پیش‌نویس در پایگاه می‌نویسد.
+
 ## کاهش timeout ساخت مؤلفهٔ سفارشی MCP — ۲۰۲۶-۱۲-۲۶
 
 - `generate_worker_component` اکنون تا ۷۵ ثانیه برای پاسخ فوری صبر می‌کند؛ اگر ساخت طولانی‌تر شود، شناسهٔ عملیات برمی‌گرداند و اجرا در پس‌زمینه ادامه می‌یابد. وضعیت و شناسهٔ پیش‌نویس با `get_operation_status` و `get_operation_result` قابل دریافت است. سقف درخواست مدل فقط برای تولید مؤلفه از ۱۲۰ به ۱۸۰ ثانیه افزایش یافت؛ سقف Agent برابر ۲۱۰ و سقف MCP به Agent برابر ۲۴۰ ثانیه باقی است. عملیات طولانی پس از ۶ دقیقهٔ بی‌پاسخی «نامشخص/قطع‌شده» گزارش می‌شود.

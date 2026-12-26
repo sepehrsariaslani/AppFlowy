@@ -20,7 +20,7 @@ import { executeBlockAction } from './block-actions.js';
 import { makeSearchConsole } from './search-console.js';
 import { makeWorkers } from './workers.js';
 import { WEBHOOK_BODY_LIMIT } from './worker-webhooks.js';
-import { generateCheckedWorkerDraft, parseWorkerDraft, workerDraftInstructions } from './worker-generation.js';
+import { compileWorkerDraft, generateCheckedWorkerDraft, parseWorkerDraft, workerDraftInstructions } from './worker-generation.js';
 import { databaseBindingSchemaInstructions, viewSchemaInstructions } from './worker-view-data.js';
 import { parsePageConversation } from './page-conversation.js';
 import { placementsFor, validatePackage } from '../workers/sdk/contract.js';
@@ -484,7 +484,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
           const pkg=await generateCheckedWorkerDraft({
             prompt,previous:input.package,kind,placement,signal,
             generate:prompt=>runtime.generateContent(p,{model,prompt,signal,instructions,timeoutMs:180000}),
-            build:pkg=>workers.handle(p,['build'],'POST',pkg)
+            build:pkg=>compileWorkerDraft(workers,p,pkg)
           });
           return json(res,200,pkg);
         } finally { res.off('close',abort); }
