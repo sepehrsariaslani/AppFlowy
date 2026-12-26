@@ -1,3 +1,10 @@
+## انتشار نسخهٔ وب برای بررسی خطای Android Chrome — ۲۰۲۶-۱۲-۲۶
+
+- از سورس تمیز کامیت `a71724d8046f5dd42e390ecc5c73cbd7ae6c53b3` بیلد وب موفق ساخته شد. مسیر فعال `/srv/hambaft/web-main-a71724d80-mobile` و manifest آن `/root/.local/state/hambaft/web-inventories/a71724d80-mobile.json` است.
+- پیش از تغییر تنظیم، نسخهٔ قبلی `hambaft.stage.yml` در `/root/.local/state/hambaft/mobile-web-release-a71724d80/hambaft.stage.yml` نگهداری شد. خروجی پیشین `/srv/hambaft/web-main-e70208636-compact` و manifest آن حفظ شدند.
+- فقط `appflowy_web` بازسازی شد. صفحهٔ اصلی، Worker Studio، Agent Studio، مرورگر فایل و ویرایشگر چاپ و ورودی‌های JS/CSS با بیلد برابرند؛ همهٔ مسیرها، `/api/server-info`، `/api/server-info/auth-providers` و `/gotrue/settings` پاسخ ۲۰۰ دادند. هیچ migration یا تغییری در داده انجام نشد.
+- پذیرش واقعی روی Android Chrome انجام نشده چون نشست و تصویر خطا در دسترس نبود. کاربر باید پس از بازکردن دوبارهٔ سایت، همان عمل را امتحان کند؛ اگر خطا باقی است، URL، عمل دقیق و تصویر آن برای تشخیص لازم‌اند. برای بازگشت، mount را به مسیر قبلی برگردانید و فقط `appflowy_web` را بازسازی کنید.
+
 ## رفع RESOURCE_NOT_FOUND در ساخت Custom View — ۲۰۲۶-۱۲-۲۶
 
 علت قطعی خطای عملیات ۱۲۵۲۰۱ میلی‌ثانیه‌ای، مسیر compiler در Agent بود: بعد از تولید مدل `workers.handle` با `['build']` فراخوانی می‌شد، درحالی‌که مسیر مجاز `['projects','build']` است. پاسخ 404 به `RESOURCE_NOT_FOUND` تبدیل می‌شد و پیش‌نویس ذخیره نمی‌شد. مسیر اصلاح شد و آزمون regression آن به مجموعه افزوده شد.
