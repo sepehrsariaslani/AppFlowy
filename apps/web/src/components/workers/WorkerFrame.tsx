@@ -41,9 +41,11 @@ function currentTheme(frame:HTMLIFrameElement) {
     contrast:high ? 'high' : 'standard'};
 }
 
-export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement, rowId, preview = false, readOnly = false, refreshData, onRuntimeError, onPreviewExpired }: {
+export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement, rowId, preview = false, readOnly = false, refreshData,
+  heightOverride, resizing = false, onContentHeight, onRuntimeError, onPreviewExpired }: {
   workspaceId: string; instanceId: string; kind: WorkerKind; targetId: string; placement: WorkerPlacement;
   rowId?: string; preview?: boolean; readOnly?: boolean; refreshData?: boolean; onRuntimeError?: (diagnostic: string) => void;
+  heightOverride?: number; resizing?: boolean; onContentHeight?: (height: number) => void;
   onPreviewExpired?: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -62,6 +64,8 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
       preview && cause instanceof AgentError && cause.code === 'worker_missing' ? 'expired' : 'unavailable');
   }, [preview]);
   const [height, setHeight] = useState(200);
+  const displayHeight = heightOverride === undefined ? height :
+    Number.isSafeInteger(heightOverride) ? Math.min(10000, Math.max(100, heightOverride)) : height;
   const source = useMemo(() => asset?.id === instanceId ? workerFrameDocument(asset.bundle) : '', [asset, instanceId]);
 
   const sendTheme = useCallback((port: MessagePort) => {
@@ -175,7 +179,11 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
       const message = data as Record<string, unknown>;
 
       if (message.type === 'resize' && typeof message.height === 'number' && Number.isFinite(message.height)) {
-        setHeight(Math.max(120, Math.min(1600, Math.ceil(message.height)))); return;
+        const nextHeight = Math.max(120, Math.min(1600, Math.ceil(message.height)));
+
+        setHeight(nextHeight);
+        onContentHeight?.(nextHeight);
+        return;
       }
 
       if (message.type === 'error') { reportError(); return; }
@@ -303,7 +311,7 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
   if (!source) return <p role='status' className='text-sm text-text-secondary'>{t('workerPlatform.loading')}</p>;
   return <><iframe ref={iframe} title={asset?.name || t('workerPlatform.customBlock')} sandbox='allow-scripts'
     referrerPolicy='no-referrer' allow="camera 'none'; microphone 'none'; geolocation 'none'"
-    srcDoc={source} onLoad={connect} style={{ height }} className='w-full border-0' />
+    srcDoc={source} onLoad={connect} style={{ height:displayHeight, pointerEvents:resizing ? 'none' : undefined }} className='w-full border-0' />
     {!preview && <div className='flex flex-wrap gap-1'>
       <Button type='button' variant='ghost' size='sm' onClick={() => void revoke()}>{t('workerPlatform.revokeAccess')}</Button>
       {!readOnly && <Button type='button' variant='ghost' size='sm' onClick={() => void changeVersionPolicy()}>

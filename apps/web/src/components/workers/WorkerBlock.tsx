@@ -9,11 +9,12 @@ import { useEditorContext } from '@/components/editor/EditorContext';
 import { Button } from '@/components/ui/button';
 
 import { useCustomBlockBuilder } from './CustomBlockBuilderContext';
-import { saveWorkerBlock } from './worker-block-data';
+import { saveWorkerBlock, saveWorkerBlockHeight } from './worker-block-data';
+import { WorkerBlockResizeHandle } from './WorkerBlockResizeHandle';
 import { WorkerFrame } from './WorkerFrame';
 import { WorkerPicker } from './WorkerPicker';
 
-type Data = { hambaftWorkerBlock?: { version: 1; instanceId?: string } };
+type Data = { hambaftWorkerBlock?: { version: 1; instanceId?: string; height?: number } };
 
 export const WorkerAwareHtmlEmbed = memo(forwardRef<HTMLDivElement, EditorElementProps<BlockNode>>((props, ref) => {
   if (!(props.node.data as Data)?.hambaftWorkerBlock) return <HtmlEmbed {...props} ref={ref} />;
@@ -40,15 +41,32 @@ const WorkerBlock = forwardRef<HTMLDivElement, EditorElementProps<BlockNode>>(({
   }, [node.blockId]);
   const readOnly = useReadOnly() || editor.isElementReadOnly(node as never);
   const instanceId = (node.data as Data)?.hambaftWorkerBlock?.instanceId;
+  const savedHeight = (node.data as Data)?.hambaftWorkerBlock?.height;
   const [open, setOpen] = useState(false);
+  const [contentHeight, setContentHeight] = useState(200);
+  const [draftHeight, setDraftHeight] = useState<number>();
+  const [resizeError, setResizeError] = useState(false);
 
   const save = (id: string) => saveWorkerBlock(editor,node.blockId,instanceId,id);
+  const commitHeight = (height?: number) => {
+    if (!instanceId) return;
+    try {
+      saveWorkerBlockHeight(editor,node.blockId,instanceId,savedHeight,height);
+      setResizeError(false);
+    } catch {
+      setResizeError(true);
+    }
+  };
 
   return <div {...attributes} ref={ref} className='relative w-full'>
     <div contentEditable={false} className='my-2 rounded-lg border border-border-primary p-3 text-text-primary'>
       {instanceId ? <WorkerFrame workspaceId={workspaceId} instanceId={instanceId} kind='customBlock'
-        targetId={viewId} placement='block' readOnly={readOnly} /> :
+        targetId={viewId} placement='block' readOnly={readOnly} heightOverride={draftHeight ?? savedHeight}
+        resizing={draftHeight !== undefined} onContentHeight={setContentHeight} /> :
         <p className='text-sm text-text-secondary'>{t('workerPlatform.emptyBlock')}</p>}
+      {instanceId && !readOnly && <WorkerBlockResizeHandle instanceId={instanceId} height={draftHeight ?? savedHeight ?? contentHeight}
+        savedHeight={savedHeight} onDraft={setDraftHeight} onCommit={commitHeight} />}
+      {resizeError && <p role='alert' className='text-xs text-text-secondary'>{t('workerPlatform.resizeCustomBlockConflict')}</p>}
       {!readOnly && <Button type='button' variant='ghost' size='sm' onClick={() => {
         if (builder) builder.open({workspaceId,pageId:viewId,blockId:node.blockId,instanceId,onCreated:save});
         else setOpen(true);

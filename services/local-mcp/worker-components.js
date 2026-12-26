@@ -56,7 +56,7 @@ export const componentDefinitions = [
   spec('edit_custom_component','نسخهٔ تازهٔ پیش‌نویس را پس از بازبینی روی همان نمونهٔ نصب‌شده اعمال می‌کند. برای نمای پایگاه view_id و برای جایگاه ردیف row_id را بدهید. اتصال‌ها و تنظیماتِ حذف‌شده از درخواست از نمونهٔ فعلی گرفته می‌شوند. تغییر منابع و مجوزها نیازمند تأیید دوباره است.','write',
     {instance_id:uuid,draft_id:uuid,preview_id:uuid,view_id:uuid,row_id:uuid,bindings:obj,configuration:obj,idempotency_key:uuid,confirm,confirm_users:confirm},
     ['instance_id','draft_id','preview_id','bindings','idempotency_key','confirm']),
-  spec('get_worker_component_location','جایگاه و نسخهٔ قابل ویرایش صفحه یا نمای پایگاه را می‌خواند. برای نما شناسهٔ نمای میزبان لازم است.','read',
+  spec('get_worker_component_location','جایگاه و نسخهٔ قابل ویرایش صفحه، بلوک یا نمای پایگاه را می‌خواند. برای نما شناسهٔ نمای میزبان لازم است؛ برای بلوک شناسهٔ نمونه و ارتفاع ذخیره‌شده را نیز برمی‌گرداند.','read',
     location,['placement','target_id']),
   spec('install_worker_component','پس از تأیید، نسخهٔ منتشرشده را در صفحه، بلوک، نمای موجود یا جزئیات ردیف قرار می‌دهد. مجوزهای مقصد و منابع بررسی می‌شوند.', 'write',
     {...location,worker_id:uuid,version,bindings:obj,configuration:obj,expected_revision:revision,
@@ -64,6 +64,9 @@ export const componentDefinitions = [
     ['placement','target_id','worker_id','version','bindings','expected_revision','idempotency_key','confirm']),
   spec('remove_worker_component','پس از تأیید، جایگاه را از میزبان برمی‌دارد. تعریف و داده‌های ورکر حفظ می‌شوند.','write',
     {...location,block_id:str,expected_revision:revision,confirm},['placement','target_id','expected_revision','confirm']),
+  spec('set_custom_block_size','اندازهٔ یک بلوک سفارشی نصب‌شده را با نسخهٔ فعلی سند تغییر می‌دهد یا به اندازهٔ محتوا برمی‌گرداند.','write',
+    {page_id:uuid,block_id:str,instance_id:uuid,expected_revision:revision,height:{type:'integer',minimum:100,maximum:10000},
+      fit_content:confirm,confirm},['page_id','block_id','instance_id','expected_revision','confirm']),
   spec('get_worker_instance','مجوزها، اتصال‌ها و نسخهٔ مؤلفهٔ نصب‌شده را می‌خواند.','read',{id:uuid},['id']),
   spec('read_worker_instance','دادهٔ زندهٔ مجاز مؤلفهٔ نصب‌شده را فقط می‌خواند.','read',
     {id:uuid,method:str,arguments:obj,row_id:uuid},['id','method','arguments']),
@@ -558,8 +561,11 @@ async function hostLocation(context,args,write=false) {
     try {
       const blocks = state.rootChildren.toArray().flatMap(blockId => {
         const block = describeNativeBlock(state,blockId);
-        return block.type==='html_embed' && block.data?.hambaftWorkerBlock?.version===1
-          ? [{block_id:blockId,instance_id:block.data.hambaftWorkerBlock.instanceId ?? null}] : [];
+        const marker=block.data?.hambaftWorkerBlock;
+        return block.type==='html_embed' && marker?.version===1
+          ? [{block_id:blockId,instance_id:marker.instanceId ?? null,
+            ...(marker.height===undefined ? {} : Number.isSafeInteger(marker.height) && marker.height>=100 && marker.height<=10000
+              ? {height:marker.height} : {height_invalid:true})}] : [];
       });
       return {revision:state.revision,blocks,hostId};
     } finally { state.doc.destroy(); }
@@ -743,6 +749,32 @@ export async function executeComponentTool(name,args,context,fetchImpl=fetch) {
   if (name==='get_worker_component_location') {
     const {revision,blocks,instance_id,hostId} = await hostLocation(context,args);
     return {revision,...(blocks ? {blocks} : {instance_id}),host_id:hostId};
+  }
+  if (name==='set_custom_block_size') {
+    if (args.confirm!==true || typeof args.expected_revision!=='string' ||
+        !blockPattern.test(args.block_id) || (args.fit_content===true) === (args.height!==undefined) ||
+        args.fit_content!==undefined && args.fit_content!==true ||
+        args.height!==undefined && (!Number.isSafeInteger(args.height) || args.height<100 || args.height>10000)) invalid();
+    const pageId=id(args.page_id), instanceId=id(args.instance_id);
+    const current=await hostLocation(context,{placement:'block',target_id:pageId},true);
+    requireRevision(current.revision,args.expected_revision);
+    const block=current.blocks?.find(item=>item.block_id===args.block_id);
+    if (!block || block.instance_id!==instanceId) fail('VERSION_CONFLICT','بلوکی که بازبینی کردید تغییر کرده است.');
+    const nextHeight=args.fit_content===true ? undefined : args.height;
+    if (block.height===nextHeight && block.height_invalid!==true)
+      return {page_id:pageId,block_id:args.block_id,height:nextHeight ?? null,unchanged:true};
+    return withNativeWriteLock(JSON.stringify([context.workspaceId,'worker-block',pageId]),() =>
+      mutateDocument({cloud:context.cloud,token:context.token,workspaceId:context.workspaceId,pageId},args.expected_revision,state=>{
+        const info=describeNativeBlock(state,args.block_id), marker=info.data?.hambaftWorkerBlock;
+        if (info.type!=='html_embed' || marker?.version!==1 || marker.instanceId!==instanceId)
+          fail('VERSION_CONFLICT','نمونهٔ بلوک هنگام ویرایش تغییر کرده است.');
+        const {height:_previousHeight,...preserved}=marker;
+        const nextMarker=nextHeight===undefined ? preserved : {...preserved,height:nextHeight};
+        state.doc.transact(()=>state.blocks.get(args.block_id).set('data',JSON.stringify({
+          ...info.data,hambaftWorkerBlock:nextMarker,
+        })),'hambaft-mcp');
+        return {block_id:args.block_id,height:nextHeight ?? null};
+      }));
   }
   if (args.confirm!==true || typeof args.expected_revision!=='string') invalid();
   const current = await hostLocation(context,args,true);

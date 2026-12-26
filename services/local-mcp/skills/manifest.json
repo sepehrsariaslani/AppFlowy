@@ -335,6 +335,7 @@
       "edit_custom_component",
       "publish_worker_component",
       "install_worker_component",
+      "set_custom_block_size",
       "get_worker_instance",
       "read_worker_instance",
       "call_worker_instance",

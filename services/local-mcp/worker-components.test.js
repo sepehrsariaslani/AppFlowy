@@ -345,6 +345,40 @@ test('installs, replaces and removes native blocks using revision and permission
   } finally {f.doc.destroy();}
 });
 
+test('resizes one installed custom block and resets to content with revision and permission checks',async()=>{
+  const f=fixture({kind:'customBlock',placement:'block'}), loc={placement:'block',target_id:page};
+  try {
+    const initial=await f.run('get_worker_component_location',loc);
+    const installed=await f.run('install_worker_component',{...loc,worker_id:worker,version:1,bindings:{},
+      expected_revision:initial.revision,idempotency_key:key,confirm:true});
+    const before=await f.run('get_worker_component_location',loc);
+    assert.deepEqual(before.blocks,[{block_id:installed.block_id,instance_id:instance}]);
+    const args={page_id:page,block_id:installed.block_id,instance_id:instance,expected_revision:before.revision,confirm:true};
+    assert.equal(isComponentTool('set_custom_block_size'),true);
+    assert.equal(MANAGEMENT_TOOLS.includes('set_custom_block_size'),true);
+    await assert.rejects(f.run('set_custom_block_size',{...args,height:640,fit_content:true}),{code:'VALIDATION_ERROR'});
+    const resized=await f.run('set_custom_block_size',{...args,height:640});
+    assert.equal(resized.height,640);
+    assert.equal(JSON.parse(f.blocks.get(installed.block_id).get('data')).hambaftWorkerBlock.height,640);
+    const measured=await f.run('get_worker_component_location',loc);
+    assert.deepEqual(measured.blocks,[{block_id:installed.block_id,instance_id:instance,height:640}]);
+    await assert.rejects(f.run('set_custom_block_size',{...args,height:700}),{code:'VERSION_CONFLICT'});
+    await assert.rejects(f.run('set_custom_block_size',{...args,instance_id:preview,height:700}),{code:'VERSION_CONFLICT'});
+    const reset=await f.run('set_custom_block_size',{...args,expected_revision:measured.revision,fit_content:true});
+    assert.equal(reset.height,null);
+    assert.equal(Object.hasOwn(JSON.parse(f.blocks.get(installed.block_id).get('data')).hambaftWorkerBlock,'height'),false);
+    const marker=JSON.parse(f.blocks.get(installed.block_id).get('data'));
+    marker.hambaftWorkerBlock.height=12000;
+    f.blocks.get(installed.block_id).set('data',JSON.stringify(marker));
+    const invalidHeight=await f.run('get_worker_component_location',loc);
+    assert.equal(invalidHeight.blocks[0].height_invalid,true);
+    await f.run('set_custom_block_size',{...args,expected_revision:invalidHeight.revision,fit_content:true});
+    const recovered=await f.run('get_worker_component_location',loc);
+    f.deny();
+    await assert.rejects(f.run('set_custom_block_size',{...args,expected_revision:recovered.revision,height:700}),{code:'PERMISSION_DENIED'});
+  } finally {f.doc.destroy();}
+});
+
 test('view installation preserves metadata and checks host ownership, locks and legacy conflicts',async()=>{
   const f=fixture(), loc={placement:'view',target_id:db,view_id:view};
   try {
