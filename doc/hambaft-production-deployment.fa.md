@@ -1,3 +1,13 @@
+## رفع RESOURCE_NOT_FOUND در ساخت Custom View — ۲۰۲۶-۱۲-۲۶
+
+علت قطعی خطای عملیات ۱۲۵۲۰۱ میلی‌ثانیه‌ای، مسیر compiler در Agent بود: بعد از تولید مدل `workers.handle` با `['build']` فراخوانی می‌شد، درحالی‌که مسیر مجاز `['projects','build']` است. پاسخ 404 به `RESOURCE_NOT_FOUND` تبدیل می‌شد و پیش‌نویس ذخیره نمی‌شد. مسیر اصلاح شد و آزمون regression آن به مجموعه افزوده شد.
+
+commit `7b53fdd36` به `origin/main` فرستاده شد. image `hambaft/agents:main-7b53fdd36` از آرشیو پاک همین commit ساخته و فقط `hambaft_agents` بازسازی شد؛ MCP روی `hambaft/local-mcp:main-19c50245a` باقی ماند. صف Agent، گردش‌کارهای استودیو، تیم، اجرای ورکر، leaseها و وب‌هوک‌های در حال اجرا پیش از بازسازی صفر بودند. هیچ migration یا تغییری در داده انجام نشد.
+
+۵۱ آزمون هدفمند Worker/MCP/Agent موفق شدند. Agent و MCP سالم‌اند؛ `/health` داخلی هر دو ۲۰۰ داد. hash فایل‌های `server.js` و `worker-generation.js` در image با commit تطبیق دارد. `initialize` و `tools/list` روی `/mcp/manage` موفق‌اند و هر شش ابزار Custom View حاضرند. تولید با نشست واقعی هنوز انجام نشده چون در workspace پیش‌نویس می‌نویسد؛ کاربر باید پس از تازه‌سازی اتصال MCP در Appflow و گفت‌وگوی جدید، یک عملیات تازه امتحان کند.
+
+پشتیبان تنظیم مرحله در `/root/.local/state/hambaft/worker-build-route-release-7b53fdd36/hambaft.stage.yml` است. برای rollback، پشتیبان را برگردانید و فقط `hambaft_agents` را با image پیشین `hambaft/agents:main-19c50245a` بازسازی کنید. پس از پاکسازی cacheها، کانتینرهای متوقف، imageهای بی‌برچسب و سه کپی build قدیمی، ۵٫۹ گیگابایت فضا آزاد است و دیسک ۹۳٪ پر است؛ volumeها و پشتیبان‌های نگهداری حفظ شدند.
+
 ## انتشار اصلاح timeout ساخت مؤلفهٔ سفارشی MCP — ۲۰۲۶-۱۲-۲۶
 
 commit `19c50245a` به `origin/main` فرستاده شد. imageهای `hambaft/local-mcp:main-19c50245a` و `hambaft/agents:main-19c50245a` از آرشیو همان commit ساخته شدند. فقط `appflowy_mcp` و `hambaft_agents` بازسازی شدند؛ صف Agent، گردش‌کار استودیو، اجرای ورکر، leaseها و وب‌هوک‌های در حال اجرا پیش از بازسازی صفر بودند. migration یا تغییر داده انجام نشد.

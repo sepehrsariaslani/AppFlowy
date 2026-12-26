@@ -2,8 +2,11 @@
 
 - ریشهٔ خطا مسیر ساخت در Agent بود: `worker-generation` پس از دریافت خروجی مدل، compiler را با `workers.handle(p,['build'],'POST',pkg)` فراخوانی می‌کرد؛ اما `workers.js` فقط مسیر مجاز `['projects','build']` را ثبت کرده است. آن 404 در MCP به `RESOURCE_NOT_FOUND` تبدیل می‌شد. مدت ۱۲۵۲۰۱ میلی‌ثانیه با شکست پس از برگشت مدل و رسیدن به مرحلهٔ build سازگار است؛ خواندن پایگاه‌ها و تب مقصد علت این خطا نبود.
 - `compileWorkerDraft` مسیر ثبت‌شدهٔ compiler را فراخوانی می‌کند و `worker-generation.test.js` این مسیر را صریحاً بررسی می‌کند. فایل‌ها: `services/agents/server.js`, `services/agents/worker-generation.js`, `services/agents/worker-generation.test.js`.
-- بررسی‌ها: ۵۱ آزمون هدفمند MCP و Agent موفق؛ `git diff --check` موفق. این اصلاح هنوز منتشر نشده؛ Agent زنده همچنان روی commit پیشین است.
-- گام بعد: ساخت image Agent از commit پاک و انتشار فقط `hambaft_agents`، پس از بررسی صف و backup تنظیم stage. سپس سلامت Agent، فهرست ابزار MCP و تطبیق hash فایل‌های image بررسی شود. اجرای authenticated واقعی هنوز نیازمند workspace آزمایشی است چون تولید پیش‌نویس در پایگاه می‌نویسد.
+- بررسی‌ها: ۵۱ آزمون هدفمند MCP و Agent موفق؛ `git diff --check` موفق. commit `7b53fdd36` روی `origin/main` است و image `hambaft/agents:main-7b53fdd36` منتشر شد. فقط `hambaft_agents` بازسازی شد؛ MCP روی `hambaft/local-mcp:main-19c50245a` ماند.
+- صف Agent، گردش‌کار استودیو، تیم، اجرای ورکر، lease و وب‌هوک پیش از بازسازی صفر بودند. Agent و MCP سالم‌اند؛ `/health` هر دو ۲۰۰ داد. hash فایل‌های `server.js` و `worker-generation.js` در image با commit یکسان است. `initialize` و `tools/list` زنده موفق‌اند؛ ۳۰۱ ابزار فهرست شده و هر شش ابزار Custom View حاضرند.
+- پشتیبان تنظیم مرحله در `/root/.local/state/hambaft/worker-build-route-release-7b53fdd36/hambaft.stage.yml` است. برای rollback فقط Agent را با `hambaft/agents:main-19c50245a` بازسازی کنید؛ migration یا تغییر داده انجام نشد.
+- پاکسازی نهایی، با حذف سه کپی موقت build قدیمی علاوه بر cacheها و کانتینرهای متوقف، فضای آزاد را به ۵٫۹ گیگابایت رساند؛ مصرف دیسک ۹۳٪ است. volumeها و پشتیبان‌های نگهداری حفظ شدند.
+- اجرای authenticated واقعی هنوز انجام نشده است چون تولید پیش‌نویس در workspace می‌نویسد. کاربر می‌تواند پس از تازه‌سازی اتصال MCP در Appflow و گفت‌وگوی جدید، یک عملیات تازه امتحان کند؛ برای پذیرش خودکارِ تولید/پیش‌نمایش/انتشار باید workspace آزمایشی مجاز فراهم باشد.
 
 ## کاهش timeout ساخت مؤلفهٔ سفارشی MCP — ۲۰۲۶-۱۲-۲۶
 
@@ -12,7 +15,7 @@
 - آزمون‌های `worker-components.test.js` برابر ۱۸/۱۸ و `runtime.test.js` برابر ۱۰/۱۰ موفق‌اند؛ `git diff --check` نیز موفق است. تصویرهای MCP و Agent از آرشیو پاک commit ساخته شدند و commit `19c50245a` به `origin/main` فرستاده شد.
 - فقط `appflowy_mcp` و `hambaft_agents` با `hambaft/local-mcp:main-19c50245a` و `hambaft/agents:main-19c50245a` بازسازی شدند. هر دو سالم‌اند؛ `/health` داخلی هر دو ۲۰۰ داد و SHA-256 فایل‌های `worker-components.js`، `workspace-tools.js`، `runtime.js` و `server.js` با همان commit برابر است. `initialize` عمومی و `tools/list` در `/mcp/manage` موفق‌اند؛ فهرست ۳۰۱ ابزار دارد و هر شش ابزار `create_custom_database_view`، `create_custom_view`، `generate_worker_component`، `preview_worker_component`، `get_worker_draft` و `publish_worker_component` حاضرند.
 - پیش از بازسازی، اجرای Agent، گردش‌کارهای استودیو، اجرای ورکر، leaseهای زمان‌بندی‌شده و تحویل‌های وب‌هوک همگی صفر بودند. هیچ migration یا تغییری در دادهٔ پایگاه انجام نشد. پشتیبان تنظیم مرحله در `/root/.local/state/hambaft/worker-timeout-release-19c50245a/hambaft.stage.yml` است؛ rollback فقط به تصویرهای قبلی `main-42ee4d8d0` برای MCP و Agent و بازگرداندن همین تنظیم نیاز دارد.
-- فضای آزاد دیسک از حدود ۲٫۱ به ۴٫۲ گیگابایت رسید؛ مصرف از ۹۸٪ به ۹۵٪ کاهش یافت. imageهای بی‌برچسب و کانتینرهای متوقف، cacheهای npm/pnpm/apt و Astryx، و فقط خروجی‌های `dist` سه build قدیمی پاک شدند. volumeها، پشتیبان‌های نگهداری و کپی‌های کامل سورس حفظ شدند.
+- در مرحلهٔ نخست فضای آزاد دیسک از ۲٫۱ به ۴٫۲ گیگابایت رسید. سپس سه کپی کامل و بلااستفادهٔ `library-*-build-*` حذف شدند؛ کد منبع آن‌ها در Git باقی است. اکنون ۵٫۹ گیگابایت آزاد است و مصرف دیسک ۹۳٪ است. cacheها، imageهای بی‌برچسب و کانتینرهای متوقف نیز پاک شدند؛ volumeها و پشتیبان‌های نگهداری حفظ شدند.
 - آزمون تولید با نشست واقعی Appflow هنوز انجام نشده است: فراخوانی واقعی ساخت، پیش‌نویس کاربر را در پایگاه می‌نویسد و برای آزمون زنده باید workspace آزمایشی مجاز در دسترس باشد. پس از تازه‌سازی اتصال MCP در Appflow و بازکردن گفت‌وگوی جدید، پذیرش با workspace آزمایشی و بررسی تولید، پیگیری operation، پیش‌نمایش و انتشار گام بعد است.
 
 ## انتشار MCP و Agent برای ابزارهای مؤلفهٔ سفارشی — ۲۰۲۶-۱۲-۲۶
