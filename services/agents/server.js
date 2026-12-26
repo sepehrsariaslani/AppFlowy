@@ -483,7 +483,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
           const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(210000)]);
           const pkg=await generateCheckedWorkerDraft({
             prompt,previous:input.package,kind,placement,signal,
-            generate:prompt=>runtime.generateContent(p,{model,prompt,signal,instructions}),
+            generate:prompt=>runtime.generateContent(p,{model,prompt,signal,instructions,timeoutMs:180000}),
             build:pkg=>workers.handle(p,['build'],'POST',pkg)
           });
           return json(res,200,pkg);

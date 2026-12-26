@@ -5,7 +5,7 @@ import * as Y from 'yjs';
 import { componentDefinitions, executeComponentTool, isComponentTool } from './worker-components.js';
 import { MANAGEMENT_TOOLS } from './tool-profiles.js';
 import { compactToolDefinitions } from './compact-tools.js';
-import { validateSchema } from './workspace-tools.js';
+import { executeExtended, validateSchema } from './workspace-tools.js';
 
 const ws='12345678-1234-4234-8234-123456789abc';
 const page='12345678-1234-4234-8234-123456789aaa';
@@ -170,6 +170,39 @@ test('generates private drafts, previews without exposing source, and publishes 
     assert.equal((await f.run('publish_worker_component',{draft_id:edit.draft_id,idempotency_key:key,confirm:true})).version,2);
     assert.equal(f.calls.at(-1).method,'PUT'); assert.equal(f.calls.at(-1).body.expectedVersion,1);
     assert.deepEqual(f.calls.find(c=>c.path==='worker-generation' && c.body.package)?.body.package,pkg);
+  } finally {f.doc.destroy();}
+});
+
+test('slow worker generation returns a pollable operation before the MCP request deadline',async()=>{
+  const f=fixture();
+  const slowFetch=async(url,options)=>{
+    if(new URL(url).pathname.endsWith('/worker-generation')) await new Promise(resolve=>setTimeout(resolve,20));
+    return f.fetchImpl(url,options);
+  };
+  try {
+    const pending=await executeComponentTool('generate_worker_component',
+      {prompt:'نمای تازه',kind:'customView',placement:'view',database_id:db},f.context,slowFetch,{generationWaitMs:0});
+    assert.equal(pending.status,'running');
+    assert.match(pending.operation_id,/^[a-f0-9]{64}$/);
+    assert.equal((await executeExtended('get_operation_status',{operation_id:pending.operation_id},f.context)).status,'running');
+    await new Promise(resolve=>setTimeout(resolve,40));
+    const completed=await executeExtended('get_operation_result',{operation_id:pending.operation_id},f.context);
+    assert.equal(completed.status,'succeeded');
+    assert.equal(completed.result.kind,'customView');
+    assert.equal(completed.result.placement,'view');
+    assert.ok(completed.result.draft_id);
+    assert.equal((await f.run('get_worker_draft',{id:completed.result.draft_id})).name,'ماتریس');
+  } finally {f.doc.destroy();}
+});
+
+test('abandoned worker generation operations become explicitly interrupted',async()=>{
+  const f=fixture(), operationId='a'.repeat(64);
+  try {
+    await f.context.store.update(state=>{ state.operations[operationId]={userId:'owner',workspaceId:ws,
+      name:'generate_worker_component',status:'running',started:Date.now()-7*60*1000}; });
+    const status=await executeExtended('get_operation_status',{operation_id:operationId},f.context);
+    assert.equal(status.status,'unknown');
+    assert.equal(status.error_code,'generation_interrupted');
   } finally {f.doc.destroy();}
 });
 

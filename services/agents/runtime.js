@@ -213,10 +213,10 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,workers,br
       ON CONFLICT(workspace_id,owner_id,day) DO UPDATE
         SET requests=hambaft_agents.usage_days.requests+1`,[p.workspace,p.user]);
   }
-  async function generateContent(p,{model,prompt,signal,instructions}) {
+  async function generateContent(p,{model,prompt,signal,instructions,timeoutMs=120000}) {
     await auth.workspace(p);
     if (!model || !(await models(p)).some(item=>item.id===model)) throw new Problem(400,'model_required');
-    const requestSignal=AbortSignal.any([signal,AbortSignal.timeout(120000)]);
+    const requestSignal=AbortSignal.any([signal,AbortSignal.timeout(timeoutMs)]);
     await recordRequest(p);
     let output='',tokens=0;
     if (await codex?.isActive(p)) {

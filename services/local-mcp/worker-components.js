@@ -15,11 +15,17 @@ const version = { type:'integer', minimum:1 };
 const placement = { type:'string', enum:['block','view','page','row'] };
 const kind = { type:'string', enum:['customBlock','customView','customPage'] };
 const confirm = { type:'boolean' };
+const workerGenerationSyncWaitMs=75000;
 const spec = (name,description,scope,properties,required) => ({ name,description,requiredScope:scope,
   inputSchema:{ type:'object',properties,required,additionalProperties:false } });
+function waitForWorkerGeneration(task,timeoutMs) {
+  let timer;
+  return Promise.race([task,new Promise(resolve=>{ timer=setTimeout(()=>resolve(null),timeoutMs); })])
+    .finally(()=>clearTimeout(timer));
+}
 const location = { placement,target_id:uuid,view_id:uuid };
 export const componentDefinitions = [
-  spec('generate_worker_component','از توضیح فارسی، پیش‌نویس قابل ویرایش می‌سازد. برای اصلاح پیش‌نویس draft_id یا برای ویرایش نسخهٔ منتشرشده worker_id را بفرستید. کد نمایش داده نمی‌شود.','write',
+  spec('generate_worker_component','از توضیح فارسی، پیش‌نویس قابل ویرایش می‌سازد. اگر ساخت بیش از یک دقیقه طول کشید، operation_id را با get_operation_status بررسی و پس از موفقیت با get_operation_result شناسهٔ پیش‌نویس را بگیرید. برای اصلاح پیش‌نویس draft_id یا برای ویرایش نسخهٔ منتشرشده worker_id را بفرستید. کد نمایش داده نمی‌شود.','write',
     {prompt:{type:'string',minLength:1,maxLength:4000},kind,placement,model:str,database_id:uuid,database_bindings:databaseBindingsSchema,
       draft_id:uuid,worker_id:uuid},['prompt','kind','placement']),
   spec('get_worker_draft','نام و نیازهای اتصال پیش‌نویس موقت همین کاربر را بدون نمایش کد می‌خواند.','read',{id:uuid},['id']),
@@ -636,7 +642,7 @@ async function changeHost(context,args,instanceId) {
   return {view_id:hostId};
 }
 
-export async function executeComponentTool(name,args,context,fetchImpl=fetch) {
+export async function executeComponentTool(name,args,context,fetchImpl=fetch,{generationWaitMs=workerGenerationSyncWaitMs}={}) {
   if (!isComponentTool(name) || !record(args)) invalid();
   const agent = agentClient({agentsUrl:context.agentsUrl},context.token,context.workspaceId,fetchImpl);
   if (name==='generate_worker_component') {
@@ -645,49 +651,83 @@ export async function executeComponentTool(name,args,context,fetchImpl=fetch) {
         !args.prompt.trim() || args.prompt.length>4000 || args.database_id!==undefined && args.placement!=='view') invalid();
     if (args.database_id!==undefined) id(args.database_id);
     if (args.draft_id!==undefined && args.worker_id!==undefined) invalid();
-    let previous, source, priorDraft;
-    if (args.draft_id!==undefined) {
-      priorDraft=await getDraft(agent,args.draft_id);
-      if (priorDraft.pkg.manifest.kind!==args.kind || priorDraft.placement!==args.placement) invalid();
-      previous=priorDraft.pkg; source=priorDraft.source;
-    } else if (args.worker_id!==undefined) {
-      const worker=await agent('workers/definitions/' + id(args.worker_id));
-      if (!worker.canManage || worker.projectId) fail('PERMISSION_DENIED','ویرایش این تعریف مجاز نیست.');
-      previous={manifest:worker.manifest,files:worker.files};
-      source={id:worker.id,version:worker.version};
+    if (!context.store) fail('UNSUPPORTED_CAPABILITY','تاریخچهٔ ساخت پیش‌نویس در دسترس نیست.');
+    const operationId=digest([context.userId,context.workspaceId,randomUUID()]);
+    await reserveStoreOperation(context.store,operationId,existing=>{
+      if (existing) fail('VERSION_CONFLICT','شناسهٔ عملیات تکراری است.');
+      return {operation:{userId:context.userId,workspaceId:context.workspaceId,name,
+        fingerprint:digest([name,args]),status:'running',started:Date.now()},result:null};
+    });
+    const task=(async()=>{
+      try {
+        let previous, source, priorDraft;
+        if (args.draft_id!==undefined) {
+          priorDraft=await getDraft(agent,args.draft_id);
+          if (priorDraft.pkg.manifest.kind!==args.kind || priorDraft.placement!==args.placement) invalid();
+          previous=priorDraft.pkg; source=priorDraft.source;
+        } else if (args.worker_id!==undefined) {
+          const worker=await agent('workers/definitions/' + id(args.worker_id));
+          if (!worker.canManage || worker.projectId) fail('PERMISSION_DENIED','ویرایش این تعریف مجاز نیست.');
+          previous={manifest:worker.manifest,files:worker.files};
+          source={id:worker.id,version:worker.version};
+        }
+        const models=await agent('models');
+        if (!Array.isArray(models)) fail('UPSTREAM_ERROR','فهرست مدل‌ها معتبر نیست.');
+        const available=models.filter(item=>item.hidden!==true && typeof item.id==='string');
+        const model=args.model ? available.find(item=>item.id===args.model) : available.find(item=>item.isDefault) ?? available[0];
+        if (!model) fail('UNSUPPORTED_CAPABILITY','مدل فعال و قابل استفاده‌ای پیدا نشد.');
+        const databaseBindings=args.database_bindings===undefined ? {...(priorDraft?.databaseBindings ?? {})}
+          : componentDatabaseBindings(args.database_bindings);
+        if (args.database_bindings!==undefined && !record(args.database_bindings)) invalid();
+        const databaseId=args.database_id ?? priorDraft?.databaseId ??
+          (args.placement==='view' ? databaseBindings.source : undefined);
+        if (databaseId) {
+          if (args.placement!=='view') invalid();
+          id(databaseId);
+          if (databaseBindings.source && databaseBindings.source!==databaseId) invalid();
+          databaseBindings.source=databaseId;
+        }
+        for (const [alias,database] of Object.entries(databaseBindings)) {
+          if (!/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(alias)) invalid();
+          await databaseAccess(context.cloud,context.token,'/api/workspace/' + id(context.workspaceId),id(database));
+        }
+        const pkg=await agent('worker-generation','POST',{prompt:args.prompt,model:model.id,kind:args.kind,placement:args.placement,
+          ...(databaseId ? {databaseId} : {}),...(Object.keys(databaseBindings).length ? {databaseBindings} : {}),
+          ...(previous ? {package:previous} : {})});
+        if (pkg?.manifest?.kind!==args.kind || !record(pkg.files)) fail('UPSTREAM_ERROR','پیش‌نویس ورکر معتبر نیست.');
+        if (Object.keys(databaseBindings).some(alias=>!Object.hasOwn(pkg.manifest.databases ?? {},alias)))
+          fail('VALIDATION_ERROR','پیش‌نویس یک نام معنایی برای اتصال پایگاه انتخاب‌شده ندارد.');
+        const draftId=priorDraft?.id ?? randomUUID();
+        const data=savedData(pkg,source,args.placement,{databaseId,databaseBindings,prompt:args.prompt,model:model.id});
+        const saved=priorDraft
+          ? await agent('mcp-component-drafts/' + draftId,'PUT',{expectedRevision:priorDraft.revision,data})
+          : await agent('mcp-component-drafts','POST',{id:draftId,data});
+        const draft=draftSummary(savedDraft(saved));
+        await updateStoreOperation(context.store,operationId,operation=>{
+          operation.status='complete'; operation.finished=Date.now();
+          operation.result={draft_id:draft.draft_id,revision:draft.revision,name:draft.name,kind:draft.kind,placement:draft.placement,
+            ...(draft.database_id ? {database_id:draft.database_id} : {}),
+            ...(draft.database_bindings ? {database_bindings:draft.database_bindings} : {})};
+          delete operation.error_code;
+        });
+        return {draft};
+      } catch (error) {
+        try {
+          await updateStoreOperation(context.store,operationId,operation=>{
+            operation.status='failed'; operation.finished=Date.now();
+            operation.error_code=typeof error?.code==='string' && /^[A-Za-z0-9_]{1,64}$/.test(error.code)
+              ? error.code : 'UPSTREAM_ERROR';
+          });
+        } catch { /* The original generation error is more useful than a failed status write. */ }
+        return {error};
+      }
+    })();
+    const outcome=await waitForWorkerGeneration(task,generationWaitMs);
+    if (outcome) {
+      if (outcome.error) throw outcome.error;
+      return outcome.draft;
     }
-    const models = await agent('models');
-    if (!Array.isArray(models)) fail('UPSTREAM_ERROR','فهرست مدل‌ها معتبر نیست.');
-    const available = models.filter(item=>item.hidden!==true && typeof item.id==='string');
-    const model = args.model ? available.find(item=>item.id===args.model) : available.find(item=>item.isDefault) ?? available[0];
-    if (!model) fail('UNSUPPORTED_CAPABILITY','مدل فعال و قابل استفاده‌ای پیدا نشد.');
-    const databaseBindings=args.database_bindings===undefined ? {...(priorDraft?.databaseBindings ?? {})}
-      : componentDatabaseBindings(args.database_bindings);
-    if (args.database_bindings!==undefined && !record(args.database_bindings)) invalid();
-    const databaseId=args.database_id ?? priorDraft?.databaseId ??
-      (args.placement==='view' ? databaseBindings.source : undefined);
-    if (databaseId) {
-      if (args.placement!=='view') invalid();
-      id(databaseId);
-      if (databaseBindings.source && databaseBindings.source!==databaseId) invalid();
-      databaseBindings.source=databaseId;
-    }
-    for (const [alias,database] of Object.entries(databaseBindings)) {
-      if (!/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(alias)) invalid();
-      await databaseAccess(context.cloud,context.token,'/api/workspace/' + id(context.workspaceId),id(database));
-    }
-    const pkg = await agent('worker-generation','POST',{prompt:args.prompt,model:model.id,kind:args.kind,placement:args.placement,
-      ...(databaseId ? {databaseId} : {}),...(Object.keys(databaseBindings).length ? {databaseBindings} : {}),
-      ...(previous ? {package:previous} : {})});
-    if (pkg?.manifest?.kind!==args.kind || !record(pkg.files)) fail('UPSTREAM_ERROR','پیش‌نویس ورکر معتبر نیست.');
-    if (Object.keys(databaseBindings).some(alias=>!Object.hasOwn(pkg.manifest.databases ?? {},alias)))
-      fail('VALIDATION_ERROR','پیش‌نویس یک نام معنایی برای اتصال پایگاه انتخاب‌شده ندارد.');
-    const draftId=priorDraft?.id ?? randomUUID();
-    const data=savedData(pkg,source,args.placement,{databaseId,databaseBindings,prompt:args.prompt,model:model.id});
-    const saved=priorDraft
-      ? await agent('mcp-component-drafts/' + draftId,'PUT',{expectedRevision:priorDraft.revision,data})
-      : await agent('mcp-component-drafts','POST',{id:draftId,data});
-    return draftSummary(savedDraft(saved));
+    return {operation_id:operationId,status:'running'};
   }
   if (name==='get_worker_draft') return draftSummary(await getDraft(agent,args.id));
   if (name==='list_worker_draft_versions') return agent('mcp-component-drafts/' + id(args.id) + '/versions');

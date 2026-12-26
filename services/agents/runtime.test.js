@@ -128,3 +128,18 @@ test('worker draft generation uses the active AI account and sends its model and
   assert.equal(request.instructions,'فقط بستهٔ معتبر برگردان');
   assert.equal(request.input[0].content[0].text,'یک بلوک فارسی بساز');
 });
+
+test('worker generation accepts a bounded per-call model deadline',async()=>{
+  const api=makeRuntime({
+    pool:{async query(){return {rowCount:1,rows:[]};}},
+    store:{async activeChatgpt(){return 'connection-id';}},
+    oauth:{async credentials(){return {token:'private-access-token'};}},
+    auth:{async workspace(){}},
+    fetchImpl:async(url,init={})=>{
+      if(url.endsWith('/models')) return Response.json({data:[{id:'gpt-4.1'}]});
+      return new Promise((_resolve,reject)=>init.signal.addEventListener('abort',()=>reject(init.signal.reason),{once:true}));
+    },
+  });
+  await assert.rejects(api.generateContent(principal,{model:'gpt-4.1',prompt:'hello',
+    signal:new AbortController().signal,timeoutMs:5}),error=>error.name==='TimeoutError');
+});

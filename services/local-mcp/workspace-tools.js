@@ -3069,8 +3069,16 @@ export async function executeExtended(name, args, context) {
         { oneOf: { status: ['failed', 'unknown'] }, orderBy: 'started', limit: args.limit ?? 50 });
       return { operations: entries.map(([id, op]) => publicStatus(id, op)) };
     }
-    const op = await readStoreEntry(store, 'operations', args.operation_id);
+    let op = await readStoreEntry(store, 'operations', args.operation_id);
     if (!op || op.userId !== userId || op.workspaceId !== workspaceId) throw new ToolError('RESOURCE_NOT_FOUND', 'عملیات پیدا نشد.');
+    if (op.name==='generate_worker_component' && op.status==='running' && Date.now()-op.started>6*60*1000) {
+      await updateStoreOperation(store,args.operation_id,current=>{
+        if (current?.name==='generate_worker_component' && current.status==='running' && Date.now()-current.started>6*60*1000) {
+          current.status='unknown'; current.error_code='generation_interrupted'; current.finished=Date.now();
+        }
+      });
+      op=await readStoreEntry(store,'operations',args.operation_id);
+    }
     const status = publicStatus(args.operation_id, op);
     if (name === 'get_operation_status') return status;
     const detail = op.error_details ?? {};
@@ -3122,6 +3130,15 @@ export async function executeExtended(name, args, context) {
     }
     if (op.status !== 'complete') return { ...status, result: null };
     const result = op.result ?? {};
+    if (op.name==='generate_worker_component') {
+      if (!isUuid(result.draft_id) || !Number.isSafeInteger(result.revision) ||
+          typeof result.name!=='string' || typeof result.kind!=='string' || typeof result.placement!=='string')
+        throw new ToolError('UPSTREAM_ERROR','نتیجهٔ ساخت پیش‌نویس معتبر نیست.');
+      const databaseIds=new Set([result.database_id,...Object.values(result.database_bindings ?? {})].filter(isUuid));
+      for (const databaseId of databaseIds) await databaseAccess(cloud,token,base,databaseId);
+      return { ...status, result: Object.fromEntries(['draft_id','revision','name','kind','placement']
+        .filter(key=>result[key]!==undefined).map(key=>[key,result[key]])) };
+    }
     const db = result.database_id ?? op.resourceRefs?.database_id;
     if (!isUuid(db) || !['create_database_row', 'update_database_row', 'create_relation_field',
       'create_database_view', 'create_dashboard'].includes(op.name)) {

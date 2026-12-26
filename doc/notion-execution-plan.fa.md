@@ -1,3 +1,11 @@
+## کاهش timeout ساخت مؤلفهٔ سفارشی MCP — ۲۰۲۶-۱۲-۲۶
+
+- `generate_worker_component` اکنون تا ۷۵ ثانیه برای پاسخ فوری صبر می‌کند؛ اگر ساخت طولانی‌تر شود، شناسهٔ عملیات برمی‌گرداند و اجرا در پس‌زمینه ادامه می‌یابد. وضعیت و شناسهٔ پیش‌نویس با `get_operation_status` و `get_operation_result` قابل دریافت است. سقف درخواست مدل فقط برای تولید مؤلفه از ۱۲۰ به ۱۸۰ ثانیه افزایش یافت؛ سقف Agent برابر ۲۱۰ و سقف MCP به Agent برابر ۲۴۰ ثانیه باقی است. عملیات طولانی پس از ۶ دقیقهٔ بی‌پاسخی «نامشخص/قطع‌شده» گزارش می‌شود.
+- فایل‌ها: `services/local-mcp/worker-components.js`, `services/local-mcp/worker-components.test.js`, `services/local-mcp/workspace-tools.js`, `services/agents/runtime.js`, `services/agents/runtime.test.js`, `services/agents/server.js` و دو راهنمای `custom-component-designer` در MCP و پلاگین.
+- بررسی‌ها: آزمون MCP هدفمند ۱۷/۱۷ موفق؛ آزمون Runtime Agent برابر ۱۰/۱۰ موفق؛ بررسی فضای دیسک فقط‌خواندنی. build و انتشار هنوز اجرا نشده‌اند. چند تغییر ذخیره‌نشدهٔ هم‌زمان در وب، SDK و Agent جدا از این اصلاح وجود دارد؛ انتشار نباید آن‌ها را ناخواسته وارد کند.
+- دیسک ریشه ۸۴ گیگابایتی ۹۸٪ پر است و حدود ۲٫۱ گیگابایت آزاد دارد. `docker system df` حدود ۴٫۴ گیگابایت تصویر، ۱٫۲ گیگابایت volume و ۶۷۴ مگابایت volume قابل‌بازیابی نشان می‌دهد؛ `/var/lib/containerd` نیز حدود ۴٫۲ گیگابایت است. مسیرهای پرمصرف دیگر شامل آرشیوهای انتشار/نگهداری محلی، نشست‌ها و بسته‌های Codex، چند build قدیمی و پشتیبان‌ها هستند. هیچ ایمیج، volume، فایل یا پشتیبانی حذف نشده است.
+- گام بعد: بازبینی تغییرهای ذخیره‌نشده و انتشار فقط MCP و Agent از commit پاک؛ سپس تست زندهٔ تولید، پیگیری operation و دریافت پیش‌نویس با نشست واقعی. برای آزادسازی فضا، ابتدا مالکیت و نیاز rollback هر build/backup غیرفعال مشخص شود؛ volumeها و containerd دستی پاک نشوند.
+
 ## انتشار MCP و Agent برای ابزارهای مؤلفهٔ سفارشی — ۲۰۲۶-۱۲-۲۶
 
 - از commit ثبت‌شدهٔ `42ee4d8d0` دو تصویر `hambaft/local-mcp:main-42ee4d8d0` و `hambaft/agents:main-42ee4d8d0` ساخته و در استقرار `hambaftstage` فعال شدند. فقط `appflowy_mcp` و `hambaft_agents` بازسازی شدند؛ Cloud، وب، Nginx، Worker و runner تغییر نکردند. هر دو سرویس سالم‌اند و SHA-256 فایل‌های `server.js`، `worker-components.js`، `tool-profiles.js`، `workers.js` و `worker-mcp-drafts.js` با سورس همین commit تطبیق دارد.
