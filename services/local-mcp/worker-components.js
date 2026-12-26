@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import * as Y from 'yjs';
 import { databaseAccess, executeExtended, listDatabases } from './workspace-tools.js';
 import { readStoreEntry, reserveStoreOperation, updateStoreOperation } from './store.js';
+import { runDraftJob, readDraftJob } from './worker-draft-jobs.js';
 import { describeNativeBlock, mutateDocument, readNativeDocument } from './native-document.js';
 import { withNativeWriteLock, requireRevision } from './native-revision.js';
 import { ToolError } from './tool-query.js';
@@ -19,10 +20,10 @@ const spec = (name,description,scope,properties,required) => ({ name,description
   inputSchema:{ type:'object',properties,required,additionalProperties:false } });
 const location = { placement,target_id:uuid,view_id:uuid };
 export const componentDefinitions = [
-  spec('generate_worker_component','از توضیح فارسی، پیش‌نویس قابل ویرایش می‌سازد. برای اصلاح پیش‌نویس draft_id یا برای ویرایش نسخهٔ منتشرشده worker_id را بفرستید. کد نمایش داده نمی‌شود.','write',
+  spec('generate_worker_component','از توضیح فارسی، پیش‌نویس قابل ویرایش می‌سازد. برای اصلاح پیش‌نویس draft_id یا برای ویرایش نسخهٔ منتشرشده worker_id را بفرستید. کد نمایش داده نمی‌شود. اگر status برابر generating بود، job_id را با get_worker_draft پیگیری کن.','write',
     {prompt:{type:'string',minLength:1,maxLength:4000},kind,placement,model:str,database_id:uuid,database_bindings:databaseBindingsSchema,
       draft_id:uuid,worker_id:uuid},['prompt','kind','placement']),
-  spec('get_worker_draft','نام و نیازهای اتصال پیش‌نویس موقت همین کاربر را بدون نمایش کد می‌خواند.','read',{id:uuid},['id']),
+  spec('get_worker_draft','نام و نیازهای اتصال پیش‌نویس یا وضعیت job_id تولید را می‌خواند. در حالت generating دوباره پیگیری کن.','read',{id:uuid},['id']),
   spec('list_worker_draft_versions','نسخه‌های ذخیره‌شدهٔ پیش‌نویس خودتان را برای بازبینی یا بازیابی فهرست می‌کند.','read',{id:uuid},['id']),
   spec('get_worker_draft_version','نسخهٔ مشخص پیش‌نویس را برای بازبینی می‌خواند.','read',{id:uuid,version},['id','version']),
   spec('restore_worker_draft_version','نسخهٔ قبلی را به‌عنوان نسخهٔ تازهٔ پیش‌نویس بازیابی می‌کند و تاریخچه را حفظ می‌کند.','write',
@@ -676,20 +677,26 @@ export async function executeComponentTool(name,args,context,fetchImpl=fetch) {
       if (!/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(alias)) invalid();
       await databaseAccess(context.cloud,context.token,'/api/workspace/' + id(context.workspaceId),id(database));
     }
-    const pkg = await agent('worker-generation','POST',{prompt:args.prompt,model:model.id,kind:args.kind,placement:args.placement,
-      ...(databaseId ? {databaseId} : {}),...(Object.keys(databaseBindings).length ? {databaseBindings} : {}),
-      ...(previous ? {package:previous} : {})});
-    if (pkg?.manifest?.kind!==args.kind || !record(pkg.files)) fail('UPSTREAM_ERROR','پیش‌نویس ورکر معتبر نیست.');
-    if (Object.keys(databaseBindings).some(alias=>!Object.hasOwn(pkg.manifest.databases ?? {},alias)))
-      fail('VALIDATION_ERROR','پیش‌نویس یک نام معنایی برای اتصال پایگاه انتخاب‌شده ندارد.');
-    const draftId=priorDraft?.id ?? randomUUID();
-    const data=savedData(pkg,source,args.placement,{databaseId,databaseBindings,prompt:args.prompt,model:model.id});
-    const saved=priorDraft
-      ? await agent('mcp-component-drafts/' + draftId,'PUT',{expectedRevision:priorDraft.revision,data})
-      : await agent('mcp-component-drafts','POST',{id:draftId,data});
-    return draftSummary(savedDraft(saved));
+    return runDraftJob(context,async () => {
+      const pkg = await agent('worker-generation','POST',{prompt:args.prompt,model:model.id,kind:args.kind,placement:args.placement,
+        ...(databaseId ? {databaseId} : {}),...(Object.keys(databaseBindings).length ? {databaseBindings} : {}),
+        ...(previous ? {package:previous} : {})});
+      if (pkg?.manifest?.kind!==args.kind || !record(pkg.files)) fail('UPSTREAM_ERROR','پیش‌نویس ورکر معتبر نیست.');
+      if (Object.keys(databaseBindings).some(alias=>!Object.hasOwn(pkg.manifest.databases ?? {},alias)))
+        fail('VALIDATION_ERROR','پیش‌نویس یک نام معنایی برای اتصال پایگاه انتخاب‌شده ندارد.');
+      const draftId=priorDraft?.id ?? randomUUID();
+      const data=savedData(pkg,source,args.placement,{databaseId,databaseBindings,prompt:args.prompt,model:model.id});
+      const saved=priorDraft
+        ? await agent('mcp-component-drafts/' + draftId,'PUT',{expectedRevision:priorDraft.revision,data})
+        : await agent('mcp-component-drafts','POST',{id:draftId,data});
+      return draftSummary(savedDraft(saved));
+    });
   }
-  if (name==='get_worker_draft') return draftSummary(await getDraft(agent,args.id));
+  if (name==='get_worker_draft') {
+    const job=await readDraftJob(context,id(args.id));
+    if (job) return job;
+    return draftSummary(await getDraft(agent,args.id));
+  }
   if (name==='list_worker_draft_versions') return agent('mcp-component-drafts/' + id(args.id) + '/versions');
   if (name==='get_worker_draft_version') {
     const result=await agent('mcp-component-drafts/' + id(args.id) + '/versions/' + args.version);
