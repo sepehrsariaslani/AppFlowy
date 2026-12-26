@@ -1,3 +1,11 @@
+## انتشار اصلاح timeout ساخت مؤلفهٔ سفارشی MCP — ۲۰۲۶-۱۲-۲۶
+
+commit `19c50245a` به `origin/main` فرستاده شد. imageهای `hambaft/local-mcp:main-19c50245a` و `hambaft/agents:main-19c50245a` از آرشیو همان commit ساخته شدند. فقط `appflowy_mcp` و `hambaft_agents` بازسازی شدند؛ صف Agent، گردش‌کار استودیو، اجرای ورکر، leaseها و وب‌هوک‌های در حال اجرا پیش از بازسازی صفر بودند. migration یا تغییر داده انجام نشد.
+
+هر دو سرویس سالم‌اند و `/health` داخلی ۲۰۰ داد. SHA-256 فایل‌های `worker-components.js`، `workspace-tools.js`، `runtime.js` و `server.js` داخل image با commit تطبیق دارد. `initialize` و `tools/list` عمومی روی `/mcp/manage` موفق‌اند؛ فهرست ۳۰۱ ابزار دارد و شش ابزار ساخت نمای سفارشی، تولید، پیش‌نمایش، دریافت پیش‌نویس و انتشار حاضرند. آزمون‌های MCP برابر ۱۸/۱۸ و Runtime Agent برابر ۱۰/۱۰ موفق شدند. آزمون نوشتنی تولید با نشست واقعی اجرا نشد، چون پیش‌نویس در دادهٔ workspace ذخیره می‌شود و هنوز workspace آزمایشی مجاز برای پذیرش زنده فراهم نشده است.
+
+پشتیبان محدود به مالک تنظیم مرحله در `/root/.local/state/hambaft/worker-timeout-release-19c50245a/hambaft.stage.yml` نگهداری می‌شود. تصویرهای قبلی `hambaft/local-mcp:main-42ee4d8d0` و `hambaft/agents:main-42ee4d8d0` برای بازگشت حفظ شدند. برای rollback، پشتیبان تنظیم مرحله را برگردانید و فقط `appflowy_mcp` و `hambaft_agents` را بازسازی کنید. فضای آزاد دیسک پس از پاکسازی cacheهای قابل‌بازسازی، imageهای بی‌برچسب، کانتینرهای متوقف و خروجی‌های `dist` قدیمی از حدود ۲٫۱ به ۴٫۲ گیگابایت رسید؛ volumeها و پشتیبان‌های نگهداری حفظ شدند.
+
 ## انتشار ستون‌های پویای کتابخانه — ۲۰۲۶-۱۲-۲۴
 
 کامیت `e702086364abae891a4a5d71f141aa1b3e9517f6` روی `main` فرستاده و منتشر شد. ساخت کامل وب از این کامیت موفق است و تصویر `hambaft/agents:main-e70208636` از همان سورس ساخته شد؛ ورود ماژول‌های `server.js` در تصویر موفق بود. فهرست ۳۰۱۷ دارایی در `/root/.local/state/hambaft/web-inventories/e70208636-compact.json` ثبت شده و وب در `/srv/hambaft/web-main-e70208636-compact` فعال است. فایل `/static/js/useOpenDatabaseAsPage-BAvcNz4n.js` با SHA-256 برابر `58fe4effc3c1fc38d0353e11e875b92ad4d9b914e4fdb9851bc2110c292f130a` با نسخهٔ عمومی یکسان است.
