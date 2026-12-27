@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import type { View } from '@/application/types';
 import { RAG_SOURCE_OWNERS_METADATA_KEY } from '@/components/ai-chat/rag-scope';
 import { Search } from '@/components/app/search/Search';
+import MobileBottomNavigation from '@/components/_shared/mobile-topbar/MobileBottomNavigation';
 
 import type { ChangeEvent, ReactNode } from 'react';
 
@@ -37,7 +38,7 @@ jest.mock('@/components/app/search/SearchAIOverview', () => ({
 
 jest.mock('@mui/material', () => ({
   Dialog: ({ children, open, onClose }: { children: ReactNode; open: boolean; onClose: () => void }) =>
-    open ? <div onKeyDown={(event) => event.key === 'Escape' && onClose()}>{children}</div> : null,
+    open ? jest.requireActual('react-dom').createPortal(<div onKeyDown={(event) => event.key === 'Escape' && onClose()}>{children}</div>, document.body) : null,
   InputBase: ({ onChange, value }: { onChange: (event: ChangeEvent<HTMLInputElement>) => void; value: string }) => (
     <input aria-label='search-input' onChange={onChange} value={value} />
   ),
@@ -48,6 +49,7 @@ jest.mock('react-i18next', () => ({
 }));
 
 jest.mock('@/components/app/app.hooks', () => ({
+  useUserWorkspaceInfoOptional: () => ({ selectedWorkspace: { role: 'Member' } }),
   useAIEnabled: () => mockAIEnabled,
   useAppOperations: () => ({ addPage: mockAddPage }),
   useAppOutline: () => mockOutline,
@@ -56,6 +58,9 @@ jest.mock('@/components/app/app.hooks', () => ({
   useCurrentWorkspaceId: () => mockWorkspaceId,
   useToView: () => mockToView,
 }));
+
+jest.mock('@/components/notifications', () => ({ NotificationBell: () => null }));
+jest.mock('@/components/app/view-actions/NewPage', () => ({ __esModule: true, default: () => null }));
 
 jest.mock('@/components/app/search/BestMatch', () => ({
   __esModule: true,
@@ -448,5 +453,31 @@ describe('workspace search', () => {
     fireEvent.click(screen.getByRole('button', { name: 'mobileNavigation.search' }));
 
     expect(screen.getByRole('textbox')).toBeTruthy();
+  });
+
+  it('keeps the search dialog mounted while the phone keyboard hides navigation', async () => {
+    const previous = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+    const listeners = new Map<string, () => void>();
+    const viewport = { height: window.innerHeight, scale: 1,
+      addEventListener: (type: string, listener: () => void) => listeners.set(type, listener),
+      removeEventListener: (type: string) => listeners.delete(type) };
+
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
+    try {
+      render(<MobileBottomNavigation onOpenHome={jest.fn()} />);
+      fireEvent.click(screen.getByRole('button', { name: 'mobileNavigation.search' }));
+      const input = screen.getByRole('textbox');
+
+      fireEvent.change(input, { target: { value: 'release' } });
+      viewport.height = window.innerHeight - 250;
+      act(() => listeners.get('resize')?.());
+      expect(screen.getByTestId('mobile-bottom-navigation').style.display).toBe('none');
+      expect(screen.getByRole('textbox')).toBe(input);
+      expect((input as HTMLInputElement).value).toBe('release');
+      await screen.findByText('Ask AI');
+    } finally {
+      if (previous) Object.defineProperty(window, 'visualViewport', previous);
+      else Reflect.deleteProperty(window, 'visualViewport');
+    }
   });
 });

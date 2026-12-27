@@ -574,7 +574,7 @@ function ViewModal({ viewId, open, onClose }: { viewId?: string; open: boolean; 
         ref,
         // Keep the dialog clear of the comments panel while it is open.
         className: cn(
-          'max-w-[70vw] appflowy-scroll-container transform relative w-[1188px] flex flex-col h-[80vh] appflowy-scroller',
+          'max-w-[70vw] appflowy-scroll-container transform relative w-[1188px] flex flex-col h-[80vh] appflowy-scroller max-sm:!m-0 max-sm:!h-[100dvh] max-sm:!max-h-[100dvh] max-sm:!w-screen max-sm:!max-w-full max-sm:!rounded-none',
           isCommentPanelOpen && 'mr-[352px] rtl:ml-[352px] rtl:mr-0'
         ),
       }}

@@ -74,6 +74,10 @@ describe('MobileBottomNavigation', () => {
       act(() => listeners.get('resize')?.());
       expect(screen.getByTestId('mobile-bottom-navigation').style.display).toBe('');
 
+      visualViewport.height = (window.innerHeight - 240) / 2;
+      act(() => listeners.get('resize')?.());
+      expect(screen.getByTestId('mobile-bottom-navigation').style.display).toBe('none');
+
       visualViewport.scale = 1;
       visualViewport.height = window.innerHeight;
       act(() => listeners.get('resize')?.());

@@ -26,6 +26,7 @@ jest.mock('@/components/_shared/mobile-topbar/MobileTopBar', () => ({
   __esModule: true,
   default: () => <div data-testid='mobile-topbar' />,
 }));
+jest.mock('@/components/app/settings/Settings', () => ({ SettingsDialog: () => null }));
 
 jest.mock('@/components/app/Main', () => ({
   __esModule: true,

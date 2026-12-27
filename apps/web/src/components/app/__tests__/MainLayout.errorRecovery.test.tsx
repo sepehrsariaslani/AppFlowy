@@ -41,6 +41,7 @@ jest.mock('@/components/app/compatibility/ClientCompatibilityBanner', () => ({ C
 jest.mock('@/components/app/integrations/GoogleCalendarIntegration', () => ({ GoogleCalendarIntegration: () => null }));
 jest.mock('@/components/_shared/mobile-topbar/MobileTopBar', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/_shared/mobile-topbar/MobileBottomNavigation', () => ({ __esModule: true, default: () => null }));
+jest.mock('@/components/app/settings/Settings', () => ({ SettingsDialog: () => null }));
 jest.mock('@/components/error/PageHasBeenDeleted', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/error/RecordNotFound', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/error/SomethingError', () => ({

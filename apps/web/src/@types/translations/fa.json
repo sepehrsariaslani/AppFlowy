@@ -2582,7 +2582,9 @@
     "home": "خانه",
     "search": "جستجو",
     "notifications": "اعلان‌ها",
-    "newPage": "صفحه جدید"
+    "newPage": "صفحه جدید",
+    "editorToolbar": "ابزار ویرایش صفحه",
+    "insertBlock": "درج بلوک"
   },
   "trash": {
     "text": "سطل زباله",

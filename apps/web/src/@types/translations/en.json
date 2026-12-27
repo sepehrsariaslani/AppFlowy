@@ -2647,7 +2647,9 @@
     "home": "Home",
     "search": "Search",
     "notifications": "Notifications",
-    "newPage": "New page"
+    "newPage": "New page",
+    "editorToolbar": "Page editing toolbar",
+    "insertBlock": "Insert block"
   },
   "newDocumentText": "New document",
   "newGridText": "New grid",

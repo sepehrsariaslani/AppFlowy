@@ -99,6 +99,7 @@ import { ReactComponent as ChevronRight, ReactComponent as ToggleListIcon } from
 import { ReactComponent as VideoIcon } from '@/assets/icons/video.svg';
 import { ReactComponent as GoogleIcon } from '@/assets/login/google.svg';
 import { DatabaseViewCreationHint, DatabaseViewProBadge } from '@/components/_shared/DatabaseViewCreationItem';
+import { useMobileContext } from '@/components/_shared/hooks/useMobileContext';
 import { notify } from '@/components/_shared/notify';
 import { calculateOptimalOrigins, Popover } from '@/components/_shared/popover';
 import PageIcon from '@/components/_shared/view-icon/PageIcon';
@@ -301,6 +302,8 @@ export function SlashPanel({
   const pageBuilder = useCustomPageBuilder();
 
   const { t } = useTranslation();
+  const mobile = useMobileContext();
+  const [mobileViewport, setMobileViewport] = useState<{ top: number; left: number; width: number; height: number }>();
   const optionsRef = useRef<HTMLDivElement>(null);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
   const [transformOrigin, setTransformOrigin] = useState<PopoverOrigin | undefined>(undefined);
@@ -328,14 +331,38 @@ export function SlashPanel({
   const open = useMemo(() => {
     return isPanelOpen(PanelType.Slash);
   }, [isPanelOpen]);
+  const mobilePickerOpen = Boolean(linkedPicker);
+
+  useEffect(() => {
+    if (!mobile || (!open && !mobilePickerOpen)) return;
+    const viewport = window.visualViewport;
+    const update = () => setMobileViewport({
+      top: viewport?.offsetTop ?? 0,
+      left: viewport?.offsetLeft ?? 0,
+      width: viewport?.width ?? window.innerWidth,
+      height: viewport?.height ?? window.innerHeight,
+    });
+
+    update();
+    viewport?.addEventListener('resize', update);
+    viewport?.addEventListener('scroll', update);
+    window.addEventListener('resize', update);
+    return () => {
+      viewport?.removeEventListener('resize', update);
+      viewport?.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
+  }, [mobile, mobilePickerOpen, open]);
   const [workerCommands,setWorkerCommands] = useState<{workspace:string;items:WorkerBlockCommand[]}>();
   const canInsertWorker = Boolean(blockBuilder && workspaceId && documentId && !editorContext.readOnly && editorContext.canWrite!==false);
+
   useEffect(() => {
     if (!open || !canInsertWorker) return;
     const controller=new AbortController();
+
     void agentApi<unknown>(workspaceId,'workers/definitions','GET',undefined,controller.signal).then(definitions=>{
       if (!controller.signal.aborted) setWorkerCommands({workspace:workspaceId,items:workerBlockCommands(definitions)});
-    }).catch(()=>{});
+    }).catch(()=>{ /* The standard block menu remains available. */ });
     return ()=>controller.abort();
   }, [open,canInsertWorker,workspaceId]);
 
@@ -975,6 +1002,7 @@ export function SlashPanel({
           onClick:()=>{
             if (!blockBuilder || !workspaceId || !documentId) return;
             const blockId=turnInto(BlockType.HtmlEmbedBlock,{hambaftWorkerBlock:{version:1}});
+
             if (blockId) blockBuilder.open({workspaceId,pageId:documentId,blockId,definitionId:command.id,
               onCreated:id=>saveWorkerBlock(editor,blockId,undefined,id)});
           },
@@ -2216,17 +2244,22 @@ export function SlashPanel({
         open={open}
         onClose={closePanel}
         anchorReference={'anchorPosition'}
-        anchorPosition={panelPosition}
+        anchorPosition={mobile && mobileViewport
+          ? { top: mobileViewport.top + 8, left: mobileViewport.left + 8 }
+          : panelPosition}
         disableAutoFocus={true}
         disableRestoreFocus={true}
         disableEnforceFocus={true}
-        transformOrigin={transformOrigin}
+        transformOrigin={mobile ? { vertical: 'top', horizontal: 'left' } : transformOrigin}
+        PaperProps={mobile && mobileViewport ? {
+          style: { maxHeight: Math.max(0, mobileViewport.height - 16), maxWidth: Math.max(0, mobileViewport.width - 16) },
+        } : undefined}
         onMouseDown={(e) => e.preventDefault()}
       >
         <div
           ref={optionsRef}
           className={
-            'appflowy-scroller flex max-h-[400px] w-[320px] flex-col gap-2 overflow-y-auto overflow-x-hidden p-2'
+            'appflowy-scroller flex max-h-[400px] w-[320px] max-w-full flex-col gap-2 overflow-y-auto overflow-x-hidden p-2'
           }
         >
           {optionGroups.length > 0 ? (
@@ -2252,7 +2285,7 @@ export function SlashPanel({
                         data-option-key={option.key}
                         aria-disabled={disabled}
                         onClick={() => executeOption(option)}
-                        className={`w-full scroll-m-2 justify-start hover:bg-fill-content-hover ${
+                        className={`w-full scroll-m-2 justify-start hover:bg-fill-content-hover ${mobile ? 'min-h-11' : ''} ${
                           selectedOption === option.key ? 'bg-fill-content-hover' : ''
                         } ${disabled ? 'opacity-50' : ''}`}
                       >
@@ -2277,14 +2310,19 @@ export function SlashPanel({
         open={!!linkedPicker}
         onClose={() => setLinkedPicker(null)}
         anchorReference={'anchorPosition'}
-        anchorPosition={linkedPicker?.position}
+        anchorPosition={mobile && mobileViewport
+          ? { top: mobileViewport.top + 8, left: mobileViewport.left + 8 }
+          : linkedPicker?.position}
         disableAutoFocus={true}
         disableRestoreFocus={true}
         disableEnforceFocus={true}
-        transformOrigin={linkedTransformOrigin}
+        transformOrigin={mobile ? { vertical: 'top', horizontal: 'left' } : linkedTransformOrigin}
+        PaperProps={mobile && mobileViewport ? {
+          style: { maxHeight: Math.max(0, mobileViewport.height - 16), maxWidth: Math.max(0, mobileViewport.width - 16) },
+        } : undefined}
         onMouseDown={(e) => e.preventDefault()}
       >
-        <div className={'flex h-fit max-h-[360px] min-h-[200px] w-[360px] flex-col'}>
+        <div className={'flex h-fit max-h-[360px] min-h-[200px] w-[360px] max-w-full flex-col'}>
           <Label className={'px-2 pt-2 font-normal'}>
             {t('document.slashMenu.linkedDatabase.title', { defaultValue: 'Link to an existing database' })}
           </Label>

@@ -14,24 +14,25 @@ function fixture(reserve=async()=>{}) {
   const rows=new Map(), calls=[];
   let view={view_id:id,name:'Guide',is_locked:false,access_level:30,version:1};
   let trashed=false, allowed=true, failCreate=false;
-  const rowKey=(sql,params)=>sql.includes("operation='page.create'")
+  const isCreateQuery=sql=>sql.includes("'page.create'");
+  const rowKey=(sql,params)=>isCreateQuery(sql)
     ? `${params[0]}:${params[1]}:page.create:${params[2]}`
     : `${params[0]}:${params[1]}:${params[2]}:${params[3]}`;
   const pool={async query(sql,params) {
     if (sql.includes('INSERT INTO')) {
       const k=rowKey(sql,params);
       if (rows.has(k)) return {rowCount:0,rows:[]};
-      rows.set(k,{request_hash:sql.includes("operation='page.create'") ? params[3] : params[4],result:{state:'pending'}}); return {rowCount:1};
+      rows.set(k,{request_hash:isCreateQuery(sql) ? params[3] : params[4],result:{state:'pending'}}); return {rowCount:1};
     }
     const row=rows.get(rowKey(sql,params));
     if (sql.includes('SELECT request_hash')) return {rows:row?[row]:[]};
     if (sql.includes('DELETE FROM')) {
-      const digest=sql.includes("operation='page.create'") ? params[3] : params[4];
+      const digest=isCreateQuery(sql) ? params[3] : params[4];
       if (row?.request_hash===digest && row.result.state==='pending') rows.delete(rowKey(sql,params));
       return {rowCount:1};
     }
     if (sql.includes('UPDATE')) {
-      const digest=sql.includes("operation='page.create'") ? params[3] : params[5];
+      const digest=isCreateQuery(sql) ? params[3] : params[5];
       if (!row || row.request_hash!==digest) return {rowCount:0};
       row.result=JSON.parse(params[4]); return {rowCount:1};
     }
@@ -93,9 +94,10 @@ test('block append and insertion require the content grant and replay the exact 
 
 test('an uncertain block write is not replayed after an ambiguous Cloud result',async()=>{
   const f=fixture(),args={binding:'guide',blocks:[{type:'paragraph',text:'Once'}],revision:'a'.repeat(64),requestId:key};
+  const scope={...manifest,pageActions:{guide:['content']}};
   f.failContent(new Error('timeout after write'));
-  await assert.rejects(f.run('page.appendBlocks',args),{code:'worker_operation_uncertain'});
-  await assert.rejects(f.run('page.appendBlocks',args),{code:'worker_operation_uncertain'});
+  await assert.rejects(f.run('page.appendBlocks',args,false,scope),{code:'worker_operation_uncertain'});
+  await assert.rejects(f.run('page.appendBlocks',args,false,scope),{code:'worker_operation_uncertain'});
   assert.equal(f.calls.filter(call=>call.name==='append_blocks').length,1);
 });
 

@@ -11,15 +11,16 @@ import { useCurrentWorkspaceId, useUserWorkspaceInfo } from '@/components/app/ap
 import { sidebarNavigationItem } from '@/components/app/sidebar-navigation';
 import { runExplorerOperation } from './fileExplorerApi';
 
-export function FileExplorerNavButton() {
+export function FileExplorerNavButton({ onNavigate }: { onNavigate?: () => void } = {}) {
   const { t } = useTranslation();
   const workspace = useCurrentWorkspaceId();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const active = params.get('files') === '1';
+
   return <button type='button' disabled={!workspace} aria-current={active ? 'page' : undefined}
     className={sidebarNavigationItem(active)}
-    onClick={() => workspace && navigate(`/app/${workspace}?files=1`)}>
+    onClick={() => { if (!workspace) return; navigate(`/app/${workspace}?files=1`); onNavigate?.(); }}>
     <Folder aria-hidden='true' className='h-5 w-5 shrink-0' /><span>{t('fileExplorer.title')}</span>
   </button>;
 }
@@ -30,6 +31,7 @@ function hostTokens(): Record<string, string> {
   const surface = read('--bg-body');
   const text = read('--text-primary');
   const primary = read('--primary');
+
   return {
     ...(surface ? { '--color-background-surface': surface, '--color-background-body': surface } : {}),
     ...(text ? { '--color-text-primary': text } : {}),
@@ -63,12 +65,14 @@ export function FileExplorerPage() {
       linkBase: `${window.location.origin}/app/${encodeURIComponent(workspace)}?files=1&file=`,
       canWrite,
     };
+
     frame.current.contentWindow.postMessage(message, window.location.origin);
   }, [workspace, i18n.language, i18n.resolvedLanguage, t, initialId, canWrite]);
 
   useEffect(() => {
     const receive = (event: MessageEvent<unknown>) => {
       const target = frame.current?.contentWindow;
+
       if (!workspace || !target || event.source !== target || event.origin !== window.location.origin) return;
       if (event.data && typeof event.data === 'object' && 'type' in event.data
         && event.data.type === 'file-explorer-ready') {
@@ -76,12 +80,15 @@ export function FileExplorerPage() {
         sendInit();
         return;
       }
+
       if (!isExplorerRequest(event.data)) return;
       const { requestId, operation } = event.data;
+
       if (!canWrite && !['list', 'content', 'sources', 'source-content'].includes(operation.op)) {
         target.postMessage({ type: 'file-explorer-response', requestId, error: 'failed' }, window.location.origin);
         return;
       }
+
       void runExplorerOperation(workspace, operation).then((data) => {
         if (frame.current?.contentWindow === target && getTokenParsed()?.user.id === user) {
           target.postMessage({ type: 'file-explorer-response', requestId, data }, window.location.origin);
@@ -90,11 +97,13 @@ export function FileExplorerPage() {
         const tooLarge = error instanceof RangeError ||
           (typeof error === 'object' && error !== null && 'response' in error &&
             (error.response as { status?: number } | undefined)?.status === 413);
+
         if (frame.current?.contentWindow === target) {
           target.postMessage({ type: 'file-explorer-response', requestId, error: tooLarge ? 'too_large' : 'failed' }, window.location.origin);
         }
       });
     };
+
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
   }, [workspace, user, canWrite, sendInit]);
@@ -102,6 +111,7 @@ export function FileExplorerPage() {
   useEffect(() => {
     sendInit();
     const observer = new MutationObserver(sendInit);
+
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-dark-mode', 'class', 'style'] });
     return () => observer.disconnect();
   }, [sendInit]);
@@ -109,6 +119,7 @@ export function FileExplorerPage() {
   useEffect(() => {
     setReady(false); setFailed(false);
     const timer = window.setTimeout(() => setFailed(true), 20_000);
+
     return () => window.clearTimeout(timer);
   }, [workspace, user, attempt]);
 
@@ -116,7 +127,7 @@ export function FileExplorerPage() {
   return <section className='relative min-w-0 flex-1' aria-label={t('fileExplorer.title')}>
     <iframe key={`${workspace}:${user ?? ''}:${attempt}`} ref={frame} title={t('fileExplorer.title')}
       src='/astryx-file-explorer/index.html' onLoad={sendInit}
-      className='block h-[calc(100dvh-56px)] min-h-[360px] w-full border-0' />
+      className='block h-[calc(100dvh-56px)] min-h-[360px] w-full border-0 max-md:h-[calc(100dvh-112px-env(safe-area-inset-bottom))] max-md:min-h-0' />
     {!ready && <div className='absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background-primary text-text-secondary'
       role={failed ? 'alert' : 'status'}>
       {t(failed ? 'fileExplorer.failed' : 'fileExplorer.loading')}

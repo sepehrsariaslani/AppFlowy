@@ -14,7 +14,10 @@ function useSoftKeyboardOpen() {
 
   useEffect(() => {
     const visualViewport = window.visualViewport;
-    const currentHeight = () => Math.min(window.innerHeight, visualViewport?.height ?? window.innerHeight);
+    // visualViewport dimensions are divided by the pinch-zoom scale. Normalize
+    // them before comparing heights so a keyboard is still detected at zoom > 1.
+    const currentHeight = () => Math.min(window.innerHeight,
+      visualViewport ? visualViewport.height * visualViewport.scale : window.innerHeight);
     let focusTimer: number | undefined;
     let orientationTimer: number | undefined;
 
@@ -22,16 +25,17 @@ function useSoftKeyboardOpen() {
 
     const update = () => {
       const current = currentHeight();
-      // Pinch zoom also reduces the visual viewport, but does not open a keyboard.
-      const nextKeyboardOpen = (visualViewport?.scale ?? 1) <= 1.01 && baselineHeight.current - current > 140;
+      const nextKeyboardOpen = baselineHeight.current - current > 140;
 
       setKeyboardOpen(nextKeyboardOpen);
-      if (!nextKeyboardOpen && (visualViewport?.scale ?? 1) <= 1.01 && !isTextEntryFocused()) baselineHeight.current = current;
+      if (!nextKeyboardOpen && !isTextEntryFocused()) baselineHeight.current = current;
     };
+
     const resetAfterFocusLeaves = () => {
       window.clearTimeout(focusTimer);
       focusTimer = window.setTimeout(update, 180);
     };
+
     const onOrientationChange = () => {
       window.clearTimeout(orientationTimer);
       orientationTimer = window.setTimeout(() => {

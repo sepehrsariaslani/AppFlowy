@@ -239,7 +239,7 @@ function EditorOverlay({ viewId, workspaceId }: { viewId: string; workspaceId: s
           scrollContainer={scrollerContainer || undefined}
           enabled={aiEnabled}
         >
-          <Toolbars />
+          <Toolbars readOnly={readOnly} />
           <Panels />
           <WriterPlaceholder container={container} offset={absoluteHeight} />
         </AIAssistantProvider>

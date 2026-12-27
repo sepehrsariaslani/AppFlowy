@@ -14,9 +14,11 @@ import SomethingError from '@/components/error/SomethingError';
 import MobileBottomNavigation from '@/components/_shared/mobile-topbar/MobileBottomNavigation';
 
 const MobileTopBar = React.lazy(() => import('@/components/_shared/mobile-topbar/MobileTopBar'));
+const SettingsDialog = React.lazy(() => import('@/components/app/settings/Settings').then((module) => ({ default: module.SettingsDialog })));
 
 function MobileMainLayout() {
   const [folderOpen, setFolderOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const viewId = useAppViewId();
   const { notFound, deleted, noAccess } = useViewErrorStatus();
   const { t } = useTranslation();
@@ -50,7 +52,8 @@ function MobileMainLayout() {
           fallback={
             <div className={'flex items-center justify-between w-full h-[48px] min-h-[48px] px-4 gap-2'} />}
         >
-          <MobileTopBar variant={UIVariant.App} folderOpen={folderOpen} onFolderOpenChange={setFolderOpen} />
+          <MobileTopBar variant={UIVariant.App} folderOpen={folderOpen} onFolderOpenChange={setFolderOpen}
+            onOpenSettings={() => setSettingsOpen(true)} />
         </React.Suspense>
         <ClientCompatibilityBanner />
 
@@ -60,6 +63,9 @@ function MobileMainLayout() {
       </AFScroller>
       </div>
       {!deleted && !noAccess && <MobileBottomNavigation homeOpen={folderOpen} onOpenHome={() => setFolderOpen(true)} />}
+      <React.Suspense fallback={null}>
+        <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} onRequestOpen={() => setSettingsOpen(true)} />
+      </React.Suspense>
     </div>
   );
 }

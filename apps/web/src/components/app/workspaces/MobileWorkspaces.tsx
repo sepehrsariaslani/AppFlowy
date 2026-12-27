@@ -1,5 +1,5 @@
 import { Divider, IconButton } from '@mui/material';
-import React, { useCallback, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ReactComponent as CloseIcon } from '@/assets/icons/close.svg';
@@ -17,6 +17,13 @@ function MobileWorkspaces({ onClose }: { onClose: () => void }) {
   const currentWorkspaceId = useCurrentWorkspaceId();
   const currentUser = useCurrentUser();
   const [changeLoading, setChangeLoading] = React.useState<string | null>(null);
+  const changing = useRef(false);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const { onChangeWorkspace: handleSelectedWorkspace } = useAppOperations();
   const selectedWorkspace = useMemo(() => {
     return userWorkspaceInfo?.workspaces.find((workspace) => workspace.id === currentWorkspaceId);
@@ -32,31 +39,40 @@ function MobileWorkspaces({ onClose }: { onClose: () => void }) {
 
   const handleChange = useCallback(
     async (selectedId: string) => {
+      if (changing.current) return;
+      changing.current = true;
       setChangeLoading(selectedId);
       try {
-        await handleSelectedWorkspace?.(selectedId);
+        if (!handleSelectedWorkspace) throw new Error('Workspace switching unavailable');
+        await handleSelectedWorkspace(selectedId);
       } catch (e) {
-        notify.error('Failed to change workspace');
+        if (mounted.current) notify.error(t('workspaceNavigation.switchFailed'));
+        changing.current = false;
+        if (mounted.current) setChangeLoading(null);
+        return;
       }
 
-      onClose();
-      handleClose();
-      setChangeLoading(null);
+      changing.current = false;
+      if (mounted.current) {
+        onClose();
+        handleClose();
+        setChangeLoading(null);
+      }
     },
-    [handleClose, handleSelectedWorkspace, onClose]
+    [handleClose, handleSelectedWorkspace, onClose, t]
   );
 
   const triggerNode = useMemo(() => {
     return (
-      <div>
+      <button type='button' className='w-full text-start' aria-label={t('workspace.menuTitle')} aria-expanded={open}>
         <CurrentWorkspace
           userWorkspaceInfo={userWorkspaceInfo}
           selectedWorkspace={selectedWorkspace}
-          onChangeWorkspace={handleChange}
+          onChangeWorkspace={() => undefined}
         />
-      </div>
+      </button>
     );
-  }, [handleChange, selectedWorkspace, userWorkspaceInfo]);
+  }, [open, selectedWorkspace, t, userWorkspaceInfo]);
 
   const ref = useRef<HTMLDivElement>(null);
 
@@ -75,7 +91,7 @@ function MobileWorkspaces({ onClose }: { onClose: () => void }) {
       >
         <div className={'sticky top-0 z-[10] flex flex-col bg-background-primary pt-10'}>
           <div className={'relative p-4'}>
-            <IconButton color={'inherit'} className={'absolute left-4 h-6 w-6 font-semibold'} onClick={handleClose}>
+            <IconButton color={'inherit'} aria-label={t('button.close')} className={'absolute left-4 h-6 w-6 font-semibold'} onClick={handleClose}>
               <CloseIcon className={'h-4 w-4'} />
             </IconButton>
             <div className={'w-full text-center font-medium '}>{t('workspace.menuTitle')}</div>

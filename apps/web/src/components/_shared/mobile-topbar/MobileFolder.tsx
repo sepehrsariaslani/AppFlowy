@@ -10,9 +10,12 @@ import { AgentSidebar, useAgentNav } from '@/components/app/agents/navigation';
 import { CalendarNavButton } from '@/components/app/calendar/CalendarNavButton';
 import { MeetingsNavButton } from '@/components/app/meetings/MeetingsNavButton';
 import { LibraryNavButton } from '@/components/app/library/LibraryNavButton';
+import { FileExplorerNavButton } from '@/components/app/file-explorer/FileExplorerPage';
+import { WorkspaceChatNavButton } from '@/components/app/workspace-chat/WorkspaceChatNavButton';
 import MobileFavorite from '@/components/app/favorite/MobileFavorite';
 import MobileRecent from '@/components/app/recent/MobileRecent';
 import MobileWorkspaces from '@/components/app/workspaces/MobileWorkspaces';
+import { getTextDirection } from '@/i18n/document-locale';
 
 
 import MobileOutline from 'src/components/_shared/mobile-outline/MobileOutline';
@@ -23,27 +26,30 @@ enum ViewTabsKey {
   Favorite,
 }
 
-function MobileFolder({ onClose }: { onClose: () => void }) {
+function MobileFolder({ onClose, onOpenSettings }: { onClose: () => void; onOpenSettings?: () => void }) {
   const { area } = useAgentNav();
   const outline = useAppOutline();
   const viewId = useAppViewId();
   const navigateToView = useToView();
   const [selectedTab, setSelectedTab] = React.useState<ViewTabsKey>(ViewTabsKey.Space);
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const direction = getTextDirection(i18n.resolvedLanguage ?? i18n.language);
 
   return (
     <AFScroller overflowXHidden className={'flex w-full flex-1 flex-col gap-2'}>
-      <div className={'sticky top-0 z-[10] w-full bg-background-primary p-2 pb-0'}>
+      <div className={'w-full bg-background-primary p-2 pb-0'}>
         <div className={'mb-2 flex items-start justify-between gap-2'}>
           <div className={'flex-1'}>
             <MobileWorkspaces onClose={onClose} />
           </div>
-          <MobileMore onClose={onClose} />
+          <MobileMore onClose={onClose} onOpenSettings={onOpenSettings} />
         </div>
         <AgentSidebar onNavigate={onClose} />
+        {!area && <WorkspaceChatNavButton onNavigate={onClose} />}
         {!area && <MeetingsNavButton onNavigate={onClose} />}
         {!area && <CalendarNavButton onNavigate={onClose} />}
         {!area && <LibraryNavButton onNavigate={onClose} />}
+        {!area && <FileExplorerNavButton onNavigate={onClose} />}
         {!area && <ViewTabs
           value={selectedTab}
           sx={{
@@ -60,6 +66,7 @@ function MobileFolder({ onClose }: { onClose: () => void }) {
       </div>
 
       {!area && <SwipeableViews
+        axis={direction === 'rtl' ? 'x-reverse' : 'x'}
         index={selectedTab}
         onChangeIndex={setSelectedTab}
         className={'h-full'}

@@ -6,16 +6,22 @@ import { useNavigate } from 'react-router-dom';
 import { ReactComponent as TrashIcon } from '@/assets/icons/delete.svg';
 import { ReactComponent as SupportIcon } from '@/assets/icons/help.svg';
 import { ReactComponent as MoreIcon } from '@/assets/icons/settings_more.svg';
+import { ReactComponent as SettingsIcon } from '@/assets/icons/settings.svg';
 import { ReactComponent as TemplateIcon } from '@/assets/icons/template.svg';
 import { Popover } from '@/components/_shared/popover';
 
-function MobileMore({ onClose }: { onClose: () => void }) {
+function MobileMore({ onClose, onOpenSettings }: { onClose: () => void; onOpenSettings?: () => void }) {
   const [openMore, setOpenMore] = React.useState(false);
   const ref = React.useRef<HTMLButtonElement | null>(null);
   const { t } = useTranslation();
   const navigate = useNavigate();
   const actions = useMemo(() => {
     return [
+      ...(onOpenSettings ? [{
+        label: t('web.settings'),
+        icon: <SettingsIcon />,
+        onClick: onOpenSettings,
+      }] : []),
       {
         label: t('template.label'),
         icon: <TemplateIcon />,
@@ -38,11 +44,11 @@ function MobileMore({ onClose }: { onClose: () => void }) {
         icon: <SupportIcon />,
       },
     ];
-  }, [navigate, t]);
+  }, [navigate, onOpenSettings, t]);
 
   return (
     <>
-      <IconButton ref={ref} onClick={() => setOpenMore(true)} size={'large'} className={'p-2'}>
+      <IconButton ref={ref} onClick={() => setOpenMore(true)} aria-label={t('button.more')} aria-expanded={openMore} size={'large'} className={'p-2'}>
         <MoreIcon className={'h-5 w-5 text-text-primary'} />
       </IconButton>
       <Popover

@@ -39,6 +39,8 @@ const mockSaveWorkerBlock = jest.fn();
 const mockWorkerDefinitions = jest.fn().mockResolvedValue([]);
 let mockBlockBuilderAvailable = false;
 let mockPageBuilderAvailable = false;
+let mockMobile = false;
+let mockSlashPopover: Record<string, unknown> | undefined;
 const mockOpenPageBuilder = jest.fn();
 const mockCreateSubpage = jest.fn();
 const mockEditorContext = {
@@ -67,9 +69,13 @@ jest.mock('@/components/editor/components/blocks/ai-meeting/ai-meeting.import', 
 jest.mock('@/components/chat', () => ({ useAIWriter: () => ({}) }));
 jest.mock('@/components/_shared/notify', () => ({ notify: { error: jest.fn() } }));
 jest.mock('@/components/_shared/popover', () => ({
-  Popover: ({ open, children }: { open: boolean; children: ReactNode }) => (open ? <div>{children}</div> : null),
+  Popover: ({ open, children, ...props }: { open: boolean; children: ReactNode; [key: string]: unknown }) => {
+    if (props['data-testid'] === 'slash-panel') mockSlashPopover = props;
+    return open ? <div>{children}</div> : null;
+  },
   calculateOptimalOrigins: () => ({ transformOrigin: { vertical: 'top', horizontal: 'left' } }),
 }));
+jest.mock('@/components/_shared/hooks/useMobileContext', () => ({ useMobileContext: () => mockMobile }));
 jest.mock('@/components/editor/EditorContext', () => ({ useEditorContext: () => mockEditorContext }));
 jest.mock('@/components/workers/CustomBlockBuilderContext', () => ({
   useCustomBlockBuilder: () => mockBlockBuilderAvailable ? {open:mockOpenBlockBuilder} : null,
@@ -528,7 +534,31 @@ it('opens the custom block side panel immediately after inserting a block', () =
   }
 });
 
+it('keeps the insertion menu within the visible phone viewport above the keyboard', () => {
+  const previous = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+  const viewport = { offsetTop: 10, offsetLeft: 0, width: 360, height: 300,
+    addEventListener: jest.fn(), removeEventListener: jest.fn() };
+
+  Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
+  mockMobile = true;
+  mockSearch = 'heading';
+  try {
+    render(<SlashPanel setEmojiPosition={jest.fn()} />);
+    expect(mockSlashPopover?.anchorPosition).toEqual({ top: 18, left: 8 });
+    expect(mockSlashPopover?.transformOrigin).toEqual({ vertical: 'top', horizontal: 'left' });
+    expect(mockSlashPopover?.PaperProps).toEqual({ style: { maxHeight: 284, maxWidth: 344 } });
+    expect(screen.getByTestId('slash-menu-heading1').className).toContain('min-h-11');
+  } finally {
+    mockMobile = false;
+    mockSearch = '';
+    if (previous) Object.defineProperty(window, 'visualViewport', previous);
+    else Reflect.deleteProperty(window, 'visualViewport');
+  }
+});
+
 it('finds a published block by its slash command and opens its configuration before insertion', async () => {
+  mockSaveWorkerBlock.mockClear();
+  mockOpenBlockBuilder.mockClear();
   mockWorkerDefinitions.mockResolvedValue([{id:'worker-id',kind:'customBlock',
     manifest:{block:{name:'Customer list',slashCommand:'customers',icon:'👥',description:'CRM contacts'}}}]);
   mockSearch='customers'; mockBlockBuilderAvailable=true;

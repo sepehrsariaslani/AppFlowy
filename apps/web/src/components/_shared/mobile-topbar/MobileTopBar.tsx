@@ -25,10 +25,12 @@ function MobileTopBar({
   variant,
   folderOpen: controlledFolderOpen,
   onFolderOpenChange,
+  onOpenSettings,
 }: {
   variant?: UIVariant;
   folderOpen?: boolean;
   onFolderOpenChange?: (open: boolean) => void;
+  onOpenSettings?: () => void;
 }) {
   const [internalFolderOpen, setInternalFolderOpen] = React.useState(false);
   const { t, i18n } = useTranslation();
@@ -91,7 +93,7 @@ function MobileTopBar({
         }
       >
         {variant === UIVariant.App ? (
-          <MobileFolder onClose={handleCloseFolder} />
+          <MobileFolder onClose={handleCloseFolder} onOpenSettings={onOpenSettings} />
         ) : (
           <PublishMobileFolder onClose={handleCloseFolder} />
         )}
