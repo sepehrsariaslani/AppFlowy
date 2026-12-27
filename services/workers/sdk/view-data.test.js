@@ -60,6 +60,61 @@ test('default views read all pages while explicit limits retain the cursor',asyn
   } finally {stop?.();stopLimited?.();delete globalThis.__hambaftWorkerBridge;}
 });
 
+test('default views read more than a thousand rows without losing field IDs or Persian names',async()=>{
+  const total=1101, calls=[];
+  globalThis.__hambaftWorkerBridge=async(method,args)=>{
+    if (method==='database.schema') return {fields:[{id:'a',name:'نام قابلیت'}],properties:{title:'a'}};
+    calls.push(args);
+    const start=Number(args.cursor ?? 0), limit=args.limit ?? 50, end=Math.min(start+limit,total);
+    return {rows:Array.from({length:end-start},(_,i)=>({id:String(start+i),cells:{a:'ردیف '+(start+i)}})),
+      total,has_more:end<total,next_cursor:end<total ? String(end) : null};
+  };
+  let stop;
+  try {
+    const result=await new Promise((resolve,reject)=>{stop=subscribeViewDatabase('source',{},resolve,reject);});
+    assert.equal(result.rows.length,total);
+    assert.equal(result.total,total);
+    assert.equal(result.rows[1100].cells.title,'ردیف 1100');
+    assert.equal(result.rows[1100].cells['نام قابلیت'],'ردیف 1100');
+    assert.ok(calls.length>10);
+  } finally {stop?.();delete globalThis.__hambaftWorkerBridge;}
+});
+
+test('closing a view stops further page requests even while a page is in flight',async()=>{
+  let resolvePage, queries=0;
+  globalThis.__hambaftWorkerBridge=async method=>{
+    if (method==='database.schema') return {fields:[]};
+    queries++;
+    return new Promise(resolve=>{resolvePage=resolve;});
+  };
+  const values=[];
+  const stop=subscribeViewDatabase('source',{},value=>values.push(value));
+  try {
+    await new Promise(resolve=>setImmediate(resolve));
+    stop();
+    resolvePage({rows:[],has_more:true,next_cursor:'next'});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(queries,1);
+    assert.deepEqual(values,[]);
+  } finally {stop();delete globalThis.__hambaftWorkerBridge;}
+});
+
+test('closing a view while schema is loading never starts a row query',async()=>{
+  let resolveSchema,queries=0;
+  globalThis.__hambaftWorkerBridge=async method=>{
+    if (method==='database.schema') return new Promise(resolve=>{resolveSchema=resolve;});
+    queries++;
+    return {rows:[],has_more:false,next_cursor:null};
+  };
+  const stop=subscribeViewDatabase('source',{},()=>{});
+  try {
+    stop();
+    resolveSchema({fields:[]});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(queries,0);
+  } finally {stop();delete globalThis.__hambaftWorkerBridge;}
+});
+
 test('successful writes refresh matching views immediately and failures do not',async()=>{
   const events=new EventTarget();
   const names=['addEventListener','removeEventListener','dispatchEvent'];

@@ -43,7 +43,9 @@ addEventListener('message',function init(event){
   document.documentElement.style.colorScheme=event.data.dark?'dark':'light';
   globalThis.__hambaftWorkerContext=event.data.context ?? null;
   globalThis.__hambaftWorkerBridge=(method,args)=>new Promise((resolve,reject)=>{
-    const id=++seq;pending.set(id,{resolve,reject});port.postMessage({type:'call',id,method,args});
+    const id=++seq;
+    const binding=typeof args?.binding==='string' && /^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(args.binding) ? args.binding : undefined;
+    pending.set(id,{resolve,reject,method,binding});port.postMessage({type:'call',id,method,args});
   });
   const applyTheme=data=>{
       const style=document.documentElement.style;
@@ -73,8 +75,15 @@ addEventListener('message',function init(event){
     if(data.type==='databaseChanged') {dispatchEvent(new CustomEvent('hambaft:database-changed'));return;}
     const item=pending.get(data.id);if(!item)return;
     pending.delete(data.id);
-    const code=['worker_operation_uncertain','worker_conflict','worker_denied'].includes(data.code) ? data.code : 'worker_operation_denied';
-    data.error?item.reject(new Error(code)):item.resolve(data.result);
+    const code=['worker_operation_uncertain','worker_conflict','worker_denied','worker_grant_required',
+      'worker_rate_limited','worker_invalid_request','worker_unavailable','worker_cancelled','session_expired'].includes(data.code)
+      ? data.code : 'worker_unavailable';
+    if(data.error) {
+      const error=new Error(code);error.code=code;error.operation=item.method;
+      if(item.binding) error.binding=item.binding;
+      error.stage=data.stage==='host'?'host':'runtime';
+      item.reject(error);
+    } else item.resolve(data.result);
   };
   port.start();
   try {

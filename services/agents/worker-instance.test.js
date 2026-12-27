@@ -47,6 +47,15 @@ test('a reader can load a private definition through an authorized placement and
   assert.equal(asset.context.viewer.id,p.user);
   assert.equal(f.row.version,2);
 });
+test('grants report the promoted instance version in the same request',async()=>{
+  const f=fixture();
+  f.versions.push({version:2,manifest:{...f.first,name:'Updated'},bundle:'second'});
+  const grants=await f.service.handle(p,['instances',id,'grants'],'GET');
+  assert.equal(f.row.version,2);
+  assert.equal(grants.version,2);
+  assert.equal(grants.instanceVersion,2);
+  assert.equal(grants.latestVersion,2);
+});
 test('a scoped viewer still needs the host and bound resource permissions',async()=>{
   const f = fixture();
   const asset = await f.service.handle({...p,placementOnly:true},['instances',id],'GET');

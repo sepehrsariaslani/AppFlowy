@@ -33,7 +33,7 @@ export const componentDefinitions = [
   spec('get_worker_draft_version','نسخهٔ مشخص پیش‌نویس را برای بازبینی می‌خواند.','read',{id:uuid,version},['id','version']),
   spec('restore_worker_draft_version','نسخهٔ قبلی را به‌عنوان نسخهٔ تازهٔ پیش‌نویس بازیابی می‌کند و تاریخچه را حفظ می‌کند.','write',
     {id:uuid,version,expected_revision:{type:'integer',minimum:1},confirm},['id','version','expected_revision','confirm']),
-  spec('preview_worker_component','پیش‌نویس را با داده و مجوز مقصد در محیط خصوصی پیش‌نمایش می‌کند. پیش‌نمایش فقط‌خواندنی است.','write',
+  spec('preview_worker_component','پیش‌نمایش فقط‌خواندنی می‌سازد و خواندن هر پایگاه را بررسی می‌کند. اجرای رابط React جداگانه باید در مرورگر بررسی شود.','write',
     {draft_id:uuid,placement,target_id:uuid,row_id:uuid,bindings:obj,configuration:obj,confirm_users:confirm},['draft_id','placement','target_id','bindings']),
   spec('get_worker_preview','مشخصات و مقصد پیش‌نمایش متعلق به همین کاربر را می‌خواند.','read',{id:uuid},['id']),
   spec('call_worker_preview','یک عملیات فقط‌خواندنی را روی دادهٔ پیش‌نمایش اجرا می‌کند.','read',
@@ -470,8 +470,14 @@ async function editCustomComponent(args,context,agent) {
   const draft=await getDraft(agent,args.draft_id), placement=installed.placement;
   const expectedKind=placement==='block' ? 'customBlock' : placement==='page' ? 'customPage' : 'customView';
   if (draft.pkg.manifest.kind!==expectedKind || draft.placement!==placement || draft.source?.id!==installed.workerId ||
-      draft.source?.version!==installed.instanceVersion || !Number.isSafeInteger(installed.instanceVersion))
-    fail('VERSION_CONFLICT','پیش‌نویس از نسخهٔ فعلی همین نمونه ساخته نشده است. منبع را دوباره بخوانید.');
+      !Number.isSafeInteger(installed.instanceVersion) || !Number.isSafeInteger(installed.version) ||
+      draft.source?.version!==installed.version)
+    fail('VERSION_CONFLICT','پیش‌نویس از نسخهٔ فعال همین نمونه ساخته نشده است. منبع را دوباره بخوانید.',{
+      ...(Number.isSafeInteger(draft.source?.version) ? {draft_base_version:draft.source.version} : {}),
+      ...(Number.isSafeInteger(installed.version) ? {active_version:installed.version} : {}),
+      ...(Number.isSafeInteger(installed.instanceVersion) ? {installed_version:installed.instanceVersion} : {}),
+      ...(Number.isSafeInteger(installed.latestVersion) ? {latest_version:installed.latestVersion} : {}),
+    });
   const targetType=['view','row'].includes(placement) ? 'database' : 'page';
   if (placement==='row' && args.row_id===undefined) invalid();
   if (args.row_id!==undefined) id(args.row_id);
@@ -487,11 +493,11 @@ async function editCustomComponent(args,context,agent) {
   const approvedDraft=await reviewedComponent(args,context,agent,{kind:expectedKind,placement,targetType,targetId,bindings,configuration});
   if (approvedDraft.id!==draft.id) invalid();
   const key=id(args.idempotency_key), published=await publishDraft(approvedDraft,key,agent);
-  if (published.id!==installed.workerId || !Number.isSafeInteger(published.version) || published.version<=installed.instanceVersion)
+  if (published.id!==installed.workerId || !Number.isSafeInteger(published.version) || published.version<=installed.version)
     fail('VERSION_CONFLICT','نسخهٔ تازهٔ مؤلفه منتشر نشد.');
   try {
     const updated=await agent('workers/instances/' + instanceId + '/update','POST',{
-      workerId:installed.workerId,version:published.version,expectedVersion:installed.instanceVersion,
+      workerId:installed.workerId,version:published.version,expectedVersion:installed.version,
       expectedBindings:installed.bindings,expectedConfiguration:installed.configuration,
       bindings,configuration,confirm:true,...(args.confirm_users===true ? {confirmUsers:true} : {}),
     });
@@ -530,7 +536,13 @@ function agentClient(config,token,workspace,fetchImpl) {
       if (data?.error==='worker_build_failed') fail('UPSTREAM_ERROR','سرویس ساخت پاسخ قابل بررسی نداد.');
       if ([401,403].includes(response.status)) fail('PERMISSION_DENIED','مجوز ورکر یا منبع تأیید نشد.');
       if (response.status===404) fail('RESOURCE_NOT_FOUND','پیش‌نویس، پیش‌نمایش یا منبع در دسترس نیست.');
-      if (response.status===409) fail('VERSION_CONFLICT','نسخه یا جایگاه ورکر تغییر کرده است.');
+      if (response.status===409) {
+        if (['worker_conflict','version_conflict'].includes(data?.error))
+          fail('VERSION_CONFLICT','نسخه یا جایگاه ورکر تغییر کرده است.');
+        const serviceCode=['agent_changed','workflow_changed','cancelled','codex_mode_required','worker_draft_not_ready'].includes(data?.error)
+          ? data.error : 'service_conflict';
+        fail('UPSTREAM_ERROR','سرویس تولید نتوانست درخواست را در وضعیت فعلی ادامه دهد.',{service_code:serviceCode});
+      }
       if (response.status===429) fail('RATE_LIMITED','سقف درخواست‌های ورکر پر شده است.');
       if (response.status===400 || response.status===422) fail('VALIDATION_ERROR','بسته یا اتصال‌های ورکر معتبر نیستند.');
       fail('UPSTREAM_ERROR','سرویس ورکر درخواست را انجام نداد.');
@@ -719,16 +731,19 @@ export async function executeComponentTool(name,args,context,fetchImpl=fetch,{ge
         });
         return {draft};
       } catch (error) {
+        const reported=error instanceof ToolError
+          ? new ToolError(error.code,error.message,error.retryable,{...error.details,stage}) : error;
         try {
           await updateStoreOperation(context.store,operationId,operation=>{
             operation.status='failed'; operation.finished=Date.now();
-            operation.error_code=typeof error?.code==='string' && /^[A-Za-z0-9_]{1,64}$/.test(error.code)
-              ? error.code : 'UPSTREAM_ERROR';
-            operation.error_details={stage,...(stage==='manifest_validation' && Array.isArray(error?.details?.missing_aliases)
-              ? {missing_aliases:error.details.missing_aliases} : {})};
+            operation.error_code=typeof reported?.code==='string' && /^[A-Za-z0-9_]{1,64}$/.test(reported.code)
+              ? reported.code : 'UPSTREAM_ERROR';
+            operation.error_details={stage,...(stage==='manifest_validation' && Array.isArray(reported?.details?.missing_aliases)
+              ? {missing_aliases:reported.details.missing_aliases} : {}),
+              ...(typeof reported?.details?.service_code==='string' ? {service_code:reported.details.service_code} : {})};
           });
         } catch { /* The original generation error is more useful than a failed status write. */ }
-        return {error};
+        return {error:reported};
       }
     })();
     const outcome=await waitForWorkerGeneration(task,generationWaitMs);
@@ -762,8 +777,25 @@ export async function executeComponentTool(name,args,context,fetchImpl=fetch,{ge
     const result = await agent('workers/previews','POST',{package:draft.pkg,placement:args.placement,
       targetType,targetId:id(args.target_id),bindings:args.bindings,configuration:args.configuration ?? {},
       confirmUsers:args.confirm_users===true,sourceDraftId:draft.id,sourceDraftRevision:draft.revision});
+    const previewId=id(result.id), databaseChecks={};
+    for (const binding of Object.keys(draft.pkg.manifest.databases ?? {})) {
+      try {
+        const path='workers/previews/' + previewId + '/call';
+        const rowContext=args.row_id ? {rowId:args.row_id} : {};
+        const schema=await agent(path,'POST',{method:'database.schema',args:{binding},...rowContext});
+        const page=await agent(path,'POST',{method:'database.query',args:{binding,limit:1},...rowContext});
+        if (!Array.isArray(schema?.fields) || !Array.isArray(page?.rows) || !Number.isSafeInteger(page.total) || page.total<0)
+          fail('UPSTREAM_ERROR','پاسخ بررسی پایگاه معتبر نیست.');
+        databaseChecks[binding]={fields:schema.fields.length,total:page.total};
+      } catch (error) {
+        if (error instanceof ToolError) throw new ToolError(error.code,error.message,error.retryable,
+          {...error.details,stage:'preview_read',binding});
+        throw error;
+      }
+    }
     return {...result,draft_id:draft.id,draft_revision:draft.revision,
-      preview_url:previewUrl(context.origin,context.workspaceId,result.id,args.row_id),read_only:true,expires_in_seconds:900};
+      preview_url:previewUrl(context.origin,context.workspaceId,previewId,args.row_id),read_only:true,expires_in_seconds:900,
+      database_checks:databaseChecks,render_verified:false};
   }
   if (name==='get_worker_preview') {
     const result = await agent('workers/previews/' + id(args.id));

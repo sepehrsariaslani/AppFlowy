@@ -655,6 +655,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
           const changed = await pool.query('UPDATE hambaft_workers.instances SET version=$3 ' +
             'WHERE workspace_id=$1 AND id=$2 AND follow_latest AND version=$4',[p.workspace,id,latest.version,def.version]);
           if (!changed.rowCount) return conflict();
+          row.version=latest.version;
         }
         def = latest;
       }

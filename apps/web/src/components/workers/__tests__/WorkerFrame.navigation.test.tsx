@@ -87,7 +87,7 @@ it('previews page changes and sends confirmation only after the user accepts',as
   });
   const archive=(id:number)=>act(()=>port.onmessage?.({data:{type:'call',id,method:'page.archive',args:{binding:'guide',confirmed:true}}}));
   archive(1);
-  await waitFor(()=>expect(port.postMessage).toHaveBeenCalledWith({id:1,error:true}));
+  await waitFor(()=>expect(port.postMessage).toHaveBeenCalledWith({id:1,error:true,code:'worker_cancelled',stage:'host'}));
   expect(jest.mocked(agentApi).mock.calls.filter(call=>(call[3] as {method?:string})?.method==='page.archive')).toHaveLength(0);
   archive(2);
   await waitFor(()=>expect(port.postMessage).toHaveBeenCalledWith({id:2,result:{id:'page',archived:true}}));
@@ -99,11 +99,26 @@ it('rejects page actions in read-only placements before contacting the service',
   await mountFrame(true);
   jest.mocked(agentApi).mockClear();
   act(()=>port.onmessage?.({data:{type:'call',id:1,method:'page.restore',args:{binding:'guide'}}}));
-  expect(port.postMessage).toHaveBeenCalledWith({id:1,error:true});
+  expect(port.postMessage).toHaveBeenCalledWith({id:1,error:true,code:'worker_denied',stage:'host'});
   expect(agentApi).not.toHaveBeenCalled();
   act(()=>port.onmessage?.({data:{type:'call',id:2,method:'page.metadata',args:{binding:'guide',changes:{icon:null}}}}));
-  expect(port.postMessage).toHaveBeenCalledWith({id:2,error:true});
+  expect(port.postMessage).toHaveBeenCalledWith({id:2,error:true,code:'worker_denied',stage:'host'});
   expect(agentApi).not.toHaveBeenCalled();
+});
+
+it('rejects unsupported calls without leaving the component waiting',async()=>{
+  await mountFrame();
+  jest.mocked(agentApi).mockClear();
+  act(()=>port.onmessage?.({data:{type:'call',id:7,method:'database.unknown',args:{binding:'tasks'}}}));
+  expect(port.postMessage).toHaveBeenCalledWith({id:7,error:true,code:'worker_invalid_request',stage:'host'});
+  expect(agentApi).not.toHaveBeenCalled();
+});
+
+it('distinguishes invalid input from permission failures without forwarding server details',async()=>{
+  await mountFrame();
+  jest.mocked(agentApi).mockRejectedValueOnce(new AgentError('VALIDATION_ERROR'));
+  act(()=>port.onmessage?.({data:{type:'call',id:8,method:'database.query',args:{binding:'tasks'}}}));
+  await waitFor(()=>expect(port.postMessage).toHaveBeenCalledWith({id:8,error:true,code:'worker_invalid_request'}));
 });
 
 it('preserves the referenced page when previewing and confirming restoration',async()=>{

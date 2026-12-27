@@ -37,15 +37,17 @@ export function viewRows(result, aliases) {
 }
 
 // The default view includes every page. An explicit limit or cursor keeps query semantics.
-async function readViewDatabase(binding,options,aliases) {
+async function readViewDatabase(binding,options,aliases,isStopped) {
   const query=viewQueryOptions(options,aliases);
   let page=viewRows(await databases.query(binding,query),aliases);
+  if (isStopped()) return;
   if (options.limit!==undefined || options.cursor!==undefined) return page;
   const rows=[...page.rows], seen=new Set();
   while (page.next_cursor) {
     if (seen.has(page.next_cursor) || seen.size>=1000) throw new Error('worker_database_cursor_invalid');
     seen.add(page.next_cursor);
     page=viewRows(await databases.query(binding,{...query,limit:100,cursor:page.next_cursor}),aliases);
+    if (isStopped()) return;
     rows.push(...page.rows);
   }
   if (page.has_more) throw new Error('worker_database_cursor_invalid');
@@ -61,7 +63,9 @@ export function subscribeViewDatabase(binding,options,listener,onError=()=>{}) {
     clearTimeout(timer);
     try {
       const aliases=fieldAliases(await databases.schema(binding));
-      const result=await readViewDatabase(binding,options,aliases);
+      if (stopped) return;
+      const result=await readViewDatabase(binding,options,aliases,()=>stopped);
+      if (stopped) return;
       const signature=JSON.stringify(result);
       if (!stopped && signature!==previous) {previous=signature;listener(result);}
     } catch (error) {if (!stopped) onError(error);}

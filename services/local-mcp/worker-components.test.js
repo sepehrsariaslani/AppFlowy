@@ -109,7 +109,11 @@ function fixture({kind='customView',placement='view',targetId=db,databaseBinding
     } else if (path.startsWith('workers/previews/') && options.method==='GET') {
       const id=path.split('/').at(-1); value={name:'ماتریس',kind,bundle:'secret source',...previewRecords.get(id)};
     }
-    else if (path==='workers/previews/' + preview + '/call') value=[{id:'row'}];
+    else if (path.startsWith('workers/previews/') && path.endsWith('/call')) {
+      if (body.method==='database.schema') value={fields:[{id:'field',name:'نام',field_type:'RichText'}],properties:{}};
+      else if (body.method==='database.query' && body.args?.binding) value={rows:[{id:'row',cells:{field:'عنوان'}}],total:319,has_more:true,next_cursor:'next'};
+      else value=[{id:'row'}];
+    }
     else if (path==='workers/definitions' && options.method==='GET') value=[
       {id:worker,current_version:1,kind,manifest:componentPkg.manifest}];
     else if (path==='workers/definitions/' + worker && options.method==='GET') value={...componentPkg,id:worker,version:1,canManage:true,projectId:null};
@@ -161,6 +165,8 @@ test('generates private drafts, previews without exposing source, and publishes 
     const result=await f.run('preview_worker_component',{draft_id:draft.draft_id,placement:'view',target_id:db,bindings:{source:db}});
     assert.equal(new URL(result.preview_url).searchParams.get('workerPreview'),preview);
     assert.equal(result.read_only,true);
+    assert.deepEqual(result.database_checks,{source:{fields:1,total:319}});
+    assert.equal(result.render_verified,false);
     assert.equal((await f.run('get_worker_preview',{id:preview})).bundle,undefined);
     await assert.rejects(f.run('call_worker_preview',{id:preview,method:'database.update',arguments:{}}),{code:'VALIDATION_ERROR'});
     assert.deepEqual(await f.run('call_worker_preview',{id:preview,method:'database.query',arguments:{}}),[{id:'row'}]);
@@ -217,6 +223,29 @@ test('failed generation records a safe stage and missing binding aliases',async(
   } finally {f.doc.destroy();}
 });
 
+test('generation service conflicts are not misreported as worker version conflicts',async()=>{
+  const f=fixture();
+  const fetchImpl=async(url,options)=>{
+    if (new URL(url).pathname.endsWith('/worker-generation')) {
+      await new Promise(resolve=>setTimeout(resolve,20));
+      return Response.json({error:'agent_changed'},{status:409});
+    }
+    return f.fetchImpl(url,options);
+  };
+  try {
+    await assert.rejects(executeComponentTool('generate_worker_component',
+      {prompt:'ویرایش',kind:'customView',placement:'view',worker_id:worker},f.context,fetchImpl),error=>
+      error.code==='UPSTREAM_ERROR' && error.details.stage==='generation' && error.details.service_code==='agent_changed');
+    const pending=await executeComponentTool('generate_worker_component',
+      {prompt:'ویرایش',kind:'customView',placement:'view',worker_id:worker},f.context,fetchImpl,{generationWaitMs:0});
+    await new Promise(resolve=>setTimeout(resolve,80));
+    const result=await executeExtended('get_operation_result',{operation_id:pending.operation_id},f.context);
+    assert.equal(result.status,'failed');
+    assert.equal(result.error_code,'UPSTREAM_ERROR');
+    assert.deepEqual(result.details,{stage:'generation',service_code:'agent_changed'});
+  } finally {f.doc.destroy();}
+});
+
 test('abandoned worker generation operations become explicitly interrupted',async()=>{
   const f=fixture(), operationId='a'.repeat(64);
   try {
@@ -239,6 +268,27 @@ test('generates custom blocks with multiple semantic internal database bindings'
     const generation=f.calls.find(call=>call.path==='worker-generation');
     assert.deepEqual(generation.body.databaseBindings,databaseBindings);
     assert.equal(generation.body.databaseId,undefined);
+  } finally {f.doc.destroy();}
+});
+
+test('preview checks every database through the read-only bridge and reports a denied binding',async()=>{
+  const second='12345678-1234-4234-8234-123456789ab3';
+  const bindings={clients:db,followUps:second};
+  const f=fixture({kind:'customBlock',placement:'block',databaseBindings:bindings});
+  try {
+    const draft=await f.run('generate_worker_component',{prompt:'مشتریان',kind:'customBlock',placement:'block',database_bindings:bindings});
+    const args={draft_id:draft.draft_id,placement:'block',target_id:page,bindings};
+    const checked=await f.run('preview_worker_component',args);
+    assert.deepEqual(checked.database_checks,{clients:{fields:1,total:319},followUps:{fields:1,total:319}});
+    assert.equal(checked.render_verified,false);
+    const failingFetch=async(url,options)=>{
+      const body=options.body && JSON.parse(options.body);
+      if (new URL(url).pathname.endsWith('/call') && body?.method==='database.query' && body.args.binding==='followUps')
+        return new Response(JSON.stringify({error:'worker_denied'}),{status:403});
+      return f.fetchImpl(url,options);
+    };
+    await assert.rejects(executeComponentTool('preview_worker_component',args,f.context,failingFetch),error=>
+      error.code==='PERMISSION_DENIED' && error.details.stage==='preview_read' && error.details.binding==='followUps');
   } finally {f.doc.destroy();}
 });
 
@@ -360,6 +410,53 @@ test('installs a custom view into an existing database tab and edits that same i
       view_id:view,idempotency_key:'12345678-1234-4234-8234-123456789003',confirm:true});
     assert.equal(edited.instance_id,instance);assert.equal(edited.version,2);assert.equal(edited.updated,true);
     assert.equal(f.calls.filter(call=>call.path==='workers/instances/' + instance + '/update').length,1);
+  } finally {f.doc.destroy();}
+});
+
+test('editing follows the effective version when an auto-updated instance reports a stale stored version',async()=>{
+  const f=fixture();
+  try {
+    f.views.get(view).extra.hambaft_worker_view_v1={instanceId:instance};
+    const staleFetch=async(url,options)=>{
+      const response=await f.fetchImpl(url,options);
+      if (new URL(url).pathname.endsWith('/definitions/' + worker)) {
+        const data=await response.json();
+        return new Response(JSON.stringify({...data,version:options.method==='PUT' ? 3 : 2}));
+      }
+      if (new URL(url).pathname.endsWith('/instances/' + instance + '/grants')) {
+        const data=await response.json();
+        return new Response(JSON.stringify({...data,version:2,instanceVersion:1,latestVersion:2,followLatest:true}));
+      }
+      return response;
+    };
+    const draft=await executeComponentTool('generate_worker_component',
+      {prompt:'ویرایش',kind:'customView',placement:'view',worker_id:worker},f.context,staleFetch);
+    const reviewed=await f.run('preview_worker_component',{draft_id:draft.draft_id,placement:'view',target_id:db,bindings:{source:db}});
+    const edited=await executeComponentTool('edit_custom_component',{instance_id:instance,draft_id:draft.draft_id,
+      preview_id:reviewed.id,view_id:view,idempotency_key:'12345678-1234-4234-8234-123456789003',confirm:true},f.context,staleFetch);
+    assert.equal(edited.updated,true);
+    const update=f.calls.find(call=>call.path==='workers/instances/' + instance + '/update');
+    assert.equal(update.body.expectedVersion,2);
+  } finally {f.doc.destroy();}
+});
+
+test('editing a pinned older instance reports its actual and draft versions without publishing',async()=>{
+  const f=fixture();
+  try {
+    f.views.get(view).extra.hambaft_worker_view_v1={instanceId:instance};
+    const draft=await f.run('generate_worker_component',{prompt:'ویرایش',kind:'customView',placement:'view',worker_id:worker});
+    const staleFetch=async(url,options)=>{
+      const response=await f.fetchImpl(url,options);
+      if (new URL(url).pathname.endsWith('/instances/' + instance + '/grants')) {
+        const data=await response.json();
+        return new Response(JSON.stringify({...data,version:2,instanceVersion:2,latestVersion:2,followLatest:false}));
+      }
+      return response;
+    };
+    await assert.rejects(executeComponentTool('edit_custom_component',{instance_id:instance,draft_id:draft.draft_id,
+      preview_id:preview,view_id:view,idempotency_key:key,confirm:true},f.context,staleFetch),error=>
+      error.code==='VERSION_CONFLICT' && error.details.draft_base_version===1 && error.details.active_version===2);
+    assert.equal(f.calls.some(call=>call.path==='workers/definitions/' + worker && call.method==='PUT'),false);
   } finally {f.doc.destroy();}
 });
 

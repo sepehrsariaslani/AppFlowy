@@ -193,15 +193,22 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
         return;
       }
 
-      if (!validWorkerCall(message)) return;
+      if (!validWorkerCall(message)) {
+        if (message?.type==='call' && Number.isSafeInteger(message.id))
+          port.postMessage({id:message.id,error:true,code:'worker_invalid_request',stage:'host'});
+        return;
+      }
       const now = Date.now();
 
       if (now - windowStart >= 60000) { windowStart = now; calls = 0; }
 
-      if (++calls > 200 || inFlight >= 8 || (access.current.preview || access.current.readOnly) &&
+      if (++calls > 200 || inFlight >= 8) {
+        port.postMessage({ id: message.id, error: true, code:'worker_rate_limited',stage:'host' }); return;
+      }
+      if ((access.current.preview || access.current.readOnly) &&
           ['database.create', 'database.update', 'database.pageAppend', 'database.pageUpdateBlock', 'page.rename', 'page.updateBlock',
             'page.appendBlocks', 'page.insertBlocks', 'page.create', 'page.metadata', 'page.archive', 'page.restore', 'row.update'].includes(message.method)) {
-        port.postMessage({ id: message.id, error: true }); return;
+        port.postMessage({ id: message.id, error: true, code:'worker_denied',stage:'host' }); return;
       }
 
       const external=message.method==='navigation.open' && message.args.resource==='external';
@@ -268,9 +275,15 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
           if (preview && cause instanceof AgentError && cause.code === 'worker_missing') {
             port.close(); channel.current = undefined; reportError(cause); return;
           }
-          const code=cause instanceof AgentError && ['worker_operation_uncertain','worker_conflict','worker_denied'].includes(cause.code)
-            ? cause.code : undefined;
-          port.postMessage({ id: message.id, error: true, code });
+          const code=cause instanceof Error && cause.message==='cancelled' ? 'worker_cancelled'
+            : cause instanceof AgentError && ['worker_operation_uncertain','worker_conflict','worker_denied',
+            'worker_grant_required','worker_rate_limited','session_expired'].includes(cause.code)
+            ? cause.code : cause instanceof AgentError && cause.code==='PERMISSION_DENIED' ? 'worker_denied'
+              : cause instanceof AgentError && cause.code==='VERSION_CONFLICT' ? 'worker_conflict'
+                : cause instanceof AgentError && cause.code==='RATE_LIMITED' ? 'worker_rate_limited'
+                  : cause instanceof AgentError && ['invalid_worker','VALIDATION_ERROR'].includes(cause.code)
+                    ? 'worker_invalid_request' : 'worker_unavailable';
+          port.postMessage({ id: message.id, error: true, code, ...(code==='worker_cancelled' ? {stage:'host'} : {}) });
           if (cause instanceof AgentError && cause.code === 'worker_workspace_disabled') reportError(cause);
         }
       ).catch(() => { if (channel.current === port) port.postMessage({ id: message.id, error:true }); })

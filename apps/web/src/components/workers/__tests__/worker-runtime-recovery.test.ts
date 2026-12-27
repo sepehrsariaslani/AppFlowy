@@ -12,7 +12,7 @@ function runFrame(error: Error) {
   const execute=new Function('addEventListener','removeEventListener','parent','document','globalThis','ResizeObserver',script!);
   execute(add,()=>{},parent,document,global,Observer);
   handlers.message({source:parent,data:{type:'hambaft:init',theme:{}},ports:[port]});
-  return {port,handlers};
+  return {port,handlers,global};
 }
 
 test('reports actionable runtime errors once without leaking arbitrary messages',()=>{
@@ -22,4 +22,18 @@ test('reports actionable runtime errors once without leaking arbitrary messages'
   expect(port.postMessage).toHaveBeenCalledTimes(1);
   expect(runFrame(new Error('private customer data')).port.postMessage)
     .toHaveBeenCalledWith({type:'runtimeError',diagnostic:'Error: Component failed'});
+});
+
+test('bridge errors preserve safe operation and binding while distinguishing unavailable services from denial',async()=>{
+  const {port,global}=runFrame(new Error('ignored'));
+  const bridge=(global as unknown as {__hambaftWorkerBridge:(method:string,args:unknown)=>Promise<unknown>}).__hambaftWorkerBridge;
+  const receive=port as unknown as {onmessage:(event:{data:unknown})=>void};
+  const pending=bridge('database.query',{binding:'tasks'});
+  receive.onmessage({data:{id:1,error:true,code:'worker_denied'}});
+  await expect(pending).rejects.toMatchObject({message:'worker_denied',code:'worker_denied',
+    operation:'database.query',binding:'tasks',stage:'runtime'});
+  const unavailable=bridge('database.query',{binding:'private value with spaces'});
+  receive.onmessage({data:{id:2,error:true,code:'private server message'}});
+  await expect(unavailable).rejects.toMatchObject({message:'worker_unavailable',code:'worker_unavailable',
+    operation:'database.query',stage:'runtime'});
 });
