@@ -60,7 +60,7 @@ function CreateSpaceLoading({
   );
 }
 
-function NewPage() {
+function NewPage({ mobileNav = false }: { mobileNav?: boolean } = {}) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -207,11 +207,16 @@ function NewPage() {
       <button
         type='button'
         data-testid='new-page-button'
+        aria-label={mobileNav ? t('mobileNavigation.newPage') : undefined}
         onClick={openFlow}
-        className={sidebarNavigationItem(false, 'text-text-primary')}
+        className={mobileNav
+          ? 'flex h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-none text-text-secondary hover:bg-fill-content-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-theme-thick'
+          : sidebarNavigationItem(false, 'text-text-primary')}
       >
-        <SquarePlus aria-hidden='true' className='h-5 w-5 shrink-0' />
-        {t('newPageText')}
+        <SquarePlus aria-hidden='true' className={mobileNav ? 'h-5 w-5 shrink-0' : 'h-5 w-5 shrink-0'} />
+        <span className={mobileNav ? 'max-w-full truncate text-[11px] leading-4' : undefined}>
+          {mobileNav ? t('mobileNavigation.newPage') : t('newPageText')}
+        </span>
       </button>
       <NormalModal
         data-testid='new-page-modal'

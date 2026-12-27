@@ -68,13 +68,21 @@ export type PageMetadataChanges = {
 };
 export type PageContent = { blocks: { id: string; parent_id: string; type: string; text: string; data: Json }[];
   revision: string; truncated: boolean };
+export type PageBlockType = 'paragraph'|'heading'|'quote'|'todo_list'|'bulleted_list'|'numbered_list'|'code'|'divider'|'toggle_list'|'callout'|'math_equation'|'table';
+export type PageTextRun = { text:string; attributes?:{bold?:true;italic?:true;underline?:true;strikethrough?:true;code?:true;href?:string;font_color?:string} };
+export type PageBlockInput = { type:PageBlockType; text?:string; level?:1|2|3; checked?:boolean; formula?:string;
+  runs?:PageTextRun[]; rows?:string[][]; header_row?:boolean; header_column?:boolean };
+export type PageBlockChanges = { text?:string; level?:1|2|3; checked?:boolean; runs?:PageTextRun[] };
+export type PageBlockInsertOptions = { revision:string; requestId:string; afterBlockId?:string; parentBlockId?:string };
 export interface PageReference {
   get(): Promise<PageDetails>;
   content(): Promise<PageContent>;
   subscribe(listener: (page: PageDetails) => void, onError?: (error: Error) => void): () => void;
   subscribeContent(listener: (content: PageContent) => void, onError?: (error: Error) => void): () => void;
   rename(title: string): Promise<unknown>;
-  updateBlock(blockId: string, text: string, revision: string): Promise<unknown>;
+  updateBlock(blockId: string, changes: string|PageBlockChanges, revision: string): Promise<unknown>;
+  appendBlocks(blocks:PageBlockInput[],revision:string,requestId:string):Promise<{block_ids:string[]}>;
+  insertBlocks(blocks:PageBlockInput[],options:PageBlockInsertOptions):Promise<{block_ids:string[]}>;
   createChild(title: string, requestId: string): Promise<PageSnapshot>;
   updateMetadata(changes: PageMetadataChanges, revision: string): Promise<PageDetails>;
   archive(): Promise<{ id: string; archived: true }>;
@@ -91,7 +99,9 @@ export const pages: {
   archive(binding: string): Promise<{ id: string; archived: true }>;
   restore(binding: string): Promise<{ id: string; archived: false }>;
   rename(binding: string, title: string): Promise<unknown>;
-  updateBlock(binding: string, blockId: string, text: string, revision: string): Promise<unknown>;
+  updateBlock(binding: string, blockId: string, changes: string|PageBlockChanges, revision: string): Promise<unknown>;
+  appendBlocks(binding:string,blocks:PageBlockInput[],revision:string,requestId:string):Promise<{block_ids:string[]}>;
+  insertBlocks(binding:string,blocks:PageBlockInput[],options:PageBlockInsertOptions):Promise<{block_ids:string[]}>;
 };
 export const rows: {
   current(): Promise<DatabaseRow>;

@@ -80,7 +80,7 @@ const managedStructure = (value:unknown) => record(value) && Object.values(value
     (field.relatedPropertyName===undefined || typeof field.relatedPropertyName==='string') &&
     (field.singlePerson===undefined || typeof field.singlePerson==='boolean')));
 
-export type PageAction = 'insert'|'archive'|'metadata'|'descendants'|'editDescendants';
+export type PageAction = 'insert'|'archive'|'metadata'|'content'|'descendants'|'editDescendants';
 export function validBlockDraft(cap:ProjectCapability) {
   const b=cap.block;
   return b===undefined || Boolean(cap.kind==='customBlock' && (cap.placements ?? ['block']).includes('block') &&
@@ -91,7 +91,7 @@ export function validBlockDraft(cap:ProjectCapability) {
 }
 const pageActionStructure = (value:unknown,pages:unknown) => record(value) && record(pages) &&
   Object.entries(value).every(([key,actions])=>['read','write'].includes(String(pages[key])) && Array.isArray(actions) && actions.length>0 &&
-    actions.length<=5 && actions.every(action=>['insert','archive','metadata','descendants','editDescendants'].includes(action) &&
+    actions.length<=6 && actions.every(action=>['insert','archive','metadata','content','descendants','editDescendants'].includes(action) &&
       (pages[key]==='write' || action==='descendants')) && new Set(actions).size===actions.length &&
     (!actions.includes('editDescendants') || actions.includes('descendants')));
 

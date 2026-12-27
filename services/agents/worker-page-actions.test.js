@@ -14,20 +14,25 @@ function fixture(reserve=async()=>{}) {
   const rows=new Map(), calls=[];
   let view={view_id:id,name:'Guide',is_locked:false,access_level:30,version:1};
   let trashed=false, allowed=true, failCreate=false;
+  const rowKey=(sql,params)=>sql.includes("operation='page.create'")
+    ? `${params[0]}:${params[1]}:page.create:${params[2]}`
+    : `${params[0]}:${params[1]}:${params[2]}:${params[3]}`;
   const pool={async query(sql,params) {
     if (sql.includes('INSERT INTO')) {
-      const k=params.slice(0,3).join(':');
+      const k=rowKey(sql,params);
       if (rows.has(k)) return {rowCount:0,rows:[]};
-      rows.set(k,{request_hash:params[3],result:{state:'pending'}}); return {rowCount:1};
+      rows.set(k,{request_hash:sql.includes("operation='page.create'") ? params[3] : params[4],result:{state:'pending'}}); return {rowCount:1};
     }
-    const row=rows.get(params.slice(0,3).join(':'));
+    const row=rows.get(rowKey(sql,params));
     if (sql.includes('SELECT request_hash')) return {rows:row?[row]:[]};
     if (sql.includes('DELETE FROM')) {
-      if (row?.request_hash===params[3] && row.result.state==='pending') rows.delete(params.slice(0,3).join(':'));
+      const digest=sql.includes("operation='page.create'") ? params[3] : params[4];
+      if (row?.request_hash===digest && row.result.state==='pending') rows.delete(rowKey(sql,params));
       return {rowCount:1};
     }
     if (sql.includes('UPDATE')) {
-      if (!row || row.request_hash!==params[3]) return {rowCount:0};
+      const digest=sql.includes("operation='page.create'") ? params[3] : params[5];
+      if (!row || row.request_hash!==digest) return {rowCount:0};
       row.result=JSON.parse(params[4]); return {rowCount:1};
     }
     throw new Error('unexpected query');
@@ -45,10 +50,16 @@ function fixture(reserve=async()=>{}) {
     if (path.endsWith('/restore-from-trash')) {trashed=false;return;}
     throw new Error('unexpected cloud request');
   };
-  const run=makeWorkerPageActions({pool,access,cloud,target,budgets:{reserve}});
+  let contentFailure;
+  const executeExtended=async(name,args,context)=>{
+    calls.push({name,args,context});
+    if (contentFailure) throw contentFailure;
+    return {page_id:id,block_ids:['block-a']};
+  };
+  const run=makeWorkerPageActions({pool,access,cloud,target,budgets:{reserve},executeExtended});
   return {run:(method,args,confirmed=false,scope=manifest)=>run(p,scope,configuration,method,args,confirmed),calls,
     change:()=>{view={...view,version:view.version+1};},lock:()=>{view.is_locked=true;},
-    revoke:()=>{allowed=false;},failCreate:()=>{failCreate=true;},isTrashed:()=>trashed};
+    revoke:()=>{allowed=false;},failCreate:()=>{failCreate=true;},failContent:error=>{contentFailure=error;},isTrashed:()=>trashed};
 }
 
 test('create requires the separate grant and replays only the same durable request',async()=>{
@@ -59,6 +70,33 @@ test('create requires the separate grant and replays only the same durable reque
   assert.deepEqual(await f.run('page.create',args),page);
   await assert.rejects(f.run('page.create',{...args,title:'Other'}),{code:'worker_conflict'});
   assert.equal(f.calls.filter(c=>c.path.endsWith('/page-view')).length,1);
+});
+
+test('block append and insertion require the content grant and replay the exact durable request',async()=>{
+  const f=fixture(), blocks=[{type:'heading',level:2,text:'Summary'}], args={binding:'guide',blocks,revision:'a'.repeat(64),requestId:key};
+  await assert.rejects(f.run('page.appendBlocks',args,false,{...manifest,pageActions:{guide:['insert','archive']}}),{code:'worker_denied'});
+  const scope={...manifest,pageActions:{guide:['content']}};
+  const result=await f.run('page.appendBlocks',args,false,scope);
+  assert.deepEqual(result,{page_id:id,block_ids:['block-a']});
+  assert.deepEqual(await f.run('page.appendBlocks',args,false,scope),result);
+  assert.equal(f.calls.filter(call=>call.name==='append_blocks').length,1);
+  assert.deepEqual(f.calls.find(call=>call.name==='append_blocks').args,
+    {page_id:id,blocks,expected_revision:'a'.repeat(64)});
+  await assert.rejects(f.run('page.appendBlocks',{...args,blocks:[{type:'paragraph',text:'different'}]},false,scope),{code:'worker_conflict'});
+
+  const insert={...args,requestId:'66666666-6666-4666-8666-666666666666',afterBlockId:'anchor',parentBlockId:'container'};
+  await f.run('page.insertBlocks',insert,false,scope);
+  assert.deepEqual(f.calls.find(call=>call.name==='insert_blocks').args,
+    {page_id:id,blocks,expected_revision:'a'.repeat(64),after_block_id:'anchor',parent_block_id:'container'});
+  await assert.rejects(f.run('page.insertBlocks',{...insert,afterBlockId:'bad id'},false,scope),{code:'invalid_worker'});
+});
+
+test('an uncertain block write is not replayed after an ambiguous Cloud result',async()=>{
+  const f=fixture(),args={binding:'guide',blocks:[{type:'paragraph',text:'Once'}],revision:'a'.repeat(64),requestId:key};
+  f.failContent(new Error('timeout after write'));
+  await assert.rejects(f.run('page.appendBlocks',args),{code:'worker_operation_uncertain'});
+  await assert.rejects(f.run('page.appendBlocks',args),{code:'worker_operation_uncertain'});
+  assert.equal(f.calls.filter(call=>call.name==='append_blocks').length,1);
 });
 
 test('an ambiguous create is never retried and locked or revoked pages cannot be changed',async()=>{
@@ -104,6 +142,10 @@ test('page action declarations are validated and change the consent scope',()=>{
   const pkg={manifest:{name:'Page',kind:'customPage',entry:'index.ts',databases:{},...manifest},files:{'index.ts':'export default () => null'}};
   const validated=validatePackage(pkg).manifest;
   assert.deepEqual(validated.pageActions,manifest.pageActions);
+  assert.doesNotThrow(()=>validatePackage({...pkg,manifest:{...pkg.manifest,
+    pageActions:{guide:['insert','archive','metadata','content','descendants','editDescendants']}}}));
+  assert.notEqual(placementScope({...validated,pageActions:{guide:['content']}},'page',{},configuration),
+    placementScope({...validated,pageActions:undefined},'page',{},configuration));
   assert.notEqual(placementScope(validated,'page',{},configuration),placementScope({...validated,pageActions:undefined},'page',{},configuration));
   for (const actions of [['insert','insert'],['unknown'],[]])
     assert.throws(()=>validatePackage({...pkg,manifest:{...pkg.manifest,pageActions:{guide:actions}}}));

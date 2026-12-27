@@ -42,7 +42,7 @@ function getFallbackAIChatParent(outline: View[] | undefined) {
   return outline.find(isSpaceView) || outline[0];
 }
 
-export function Search() {
+export function Search({ mobileNav = false }: { mobileNav?: boolean } = {}) {
   const [open, setOpen] = useState<boolean>(false);
   const [showPreview, setShowPreview] = useState(true);
   const { t } = useTranslation();
@@ -193,8 +193,19 @@ export function Search() {
 
   return (
     <>
-      <Tooltip delayDuration={1000}>
-        <TooltipTrigger asChild>
+      {mobileNav ? (
+        <button
+          type='button'
+          aria-label={t('mobileNavigation.search')}
+          onClick={() => setOpen(true)}
+          className='flex h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-none text-text-secondary hover:bg-fill-content-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-theme-thick'
+        >
+          <SearchIcon aria-hidden='true' className='h-5 w-5 shrink-0' />
+          <span className='max-w-full truncate text-[11px] leading-4'>{t('mobileNavigation.search')}</span>
+        </button>
+      ) : (
+        <Tooltip delayDuration={1000}>
+          <TooltipTrigger asChild>
           <button
             type='button'
             onClick={() => setOpen(true)}
@@ -204,14 +215,15 @@ export function Search() {
             <span className='min-w-0 flex-1 truncate'>{t('button.search')}</span>
             <kbd dir='ltr' className='shrink-0 rounded bg-fill-content-hover px-1.5 py-0.5 text-xs'>{createHotKeyLabel(HOT_KEY_NAME.SEARCH)}</kbd>
           </button>
-        </TooltipTrigger>
-        <TooltipContent side='right'>
-          <div className={'flex flex-col gap-1'}>
-            <span>{t('search.sidebarSearchIcon')}</span>
-            <div className={'text-text-secondary'}>{createHotKeyLabel(HOT_KEY_NAME.SEARCH)}</div>
-          </div>
-        </TooltipContent>
-      </Tooltip>
+          </TooltipTrigger>
+          <TooltipContent side='right'>
+            <div className={'flex flex-col gap-1'}>
+              <span>{t('search.sidebarSearchIcon')}</span>
+              <div className={'text-text-secondary'}>{createHotKeyLabel(HOT_KEY_NAME.SEARCH)}</div>
+            </div>
+          </TooltipContent>
+        </Tooltip>
+      )}
 
       <Dialog
         aria-label={t('navigationSearch.dialogLabel')}

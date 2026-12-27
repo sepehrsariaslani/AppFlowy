@@ -55,7 +55,15 @@ describe('getViewReadOnlyStatus (lock + access)', () => {
     expect(getViewReadOnlyStatus('view-id', [])).toBe(true);
   });
 
-  it.each([ViewLayout.Calendar, ViewLayout.Timeline])('allows mobile layout %s only with confirmed write access', (layout) => {
+  it.each([
+    ViewLayout.Document,
+    ViewLayout.Grid,
+    ViewLayout.Board,
+    ViewLayout.Calendar,
+    ViewLayout.Timeline,
+    ViewLayout.List,
+    ViewLayout.Gallery,
+  ])('allows mobile layout %s only with confirmed write access', (layout) => {
     mockGetPlatform.mockReturnValue({ isMobile: true } as ReturnType<typeof getPlatform>);
     const view = createView({ layout });
     const permission = { can_read: true, can_write: true, can_comment: true, can_share: false };
@@ -65,8 +73,19 @@ describe('getViewReadOnlyStatus (lock + access)', () => {
     expect(getViewReadOnlyStatus('view-id', [], view)).toBe(true);
     expect(getViewReadOnlyStatus('view-id', [], view, { ...permission, can_write: false })).toBe(true);
     expect(getViewReadOnlyStatus('view-id', [], { ...view, is_locked: true }, permission)).toBe(true);
-    expect(getViewReadOnlyStatus('view-id', [], { ...view, layout: ViewLayout.Document }, permission)).toBe(true);
+    expect(getViewReadOnlyStatus('view-id', [], { ...view, layout: ViewLayout.Dashboard }, permission)).toBe(true);
   });
+
+  it.each([ViewLayout.AIChat, ViewLayout.Chart, ViewLayout.Dashboard, ViewLayout.Feed, ViewLayout.Form])(
+    'keeps mobile layout %s read-only when its editing controls are not supported',
+    (layout) => {
+      mockGetPlatform.mockReturnValue({ isMobile: true } as ReturnType<typeof getPlatform>);
+      const view = createView({ layout });
+      const permission = { can_read: true, can_write: true, can_comment: true, can_share: false };
+
+      expect(getViewReadOnlyStatus('view-id', [view], undefined, permission)).toBe(true);
+    }
+  );
 
   it('returns true for a locked view in the workspace outline', () => {
     const outline = [createView({ view_id: 'view-id', is_locked: true })];

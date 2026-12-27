@@ -19,9 +19,22 @@ import { getPlatform } from '@/utils/platform';
 const PublishBreadcrumb = withPublishBreadcrumb(Breadcrumb);
 const AppBreadcrumb = withAppBreadcrumb(Breadcrumb);
 
-function MobileTopBar({ variant }: { variant?: UIVariant }) {
-  const [openFolder, setOpenFolder] = React.useState(false);
+function MobileTopBar({
+  variant,
+  folderOpen: controlledFolderOpen,
+  onFolderOpenChange,
+}: {
+  variant?: UIVariant;
+  folderOpen?: boolean;
+  onFolderOpenChange?: (open: boolean) => void;
+}) {
+  const [internalFolderOpen, setInternalFolderOpen] = React.useState(false);
+  const openFolder = controlledFolderOpen ?? internalFolderOpen;
   const [openMore, setOpenMore] = React.useState(false);
+  const setOpenFolder = useCallback((open: boolean) => {
+    setInternalFolderOpen(open);
+    onFolderOpenChange?.(open);
+  }, [onFolderOpenChange]);
   const isMobile = getPlatform().isMobile;
   const folderDrawerWidth = useMemo(() => {
     if (typeof window === 'undefined') return undefined;
@@ -34,11 +47,11 @@ function MobileTopBar({ variant }: { variant?: UIVariant }) {
 
   const handleOpenFolder = useCallback(() => {
     setOpenFolder(true);
-  }, []);
+  }, [setOpenFolder]);
 
   const handleCloseFolder = useCallback(() => {
     setOpenFolder(false);
-  }, []);
+  }, [setOpenFolder]);
 
   const handleOpenMore = useCallback(() => {
     setOpenMore(true);

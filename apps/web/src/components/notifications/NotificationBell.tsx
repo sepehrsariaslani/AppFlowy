@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { Inbox } from 'lucide-react';
+import { Bell, Inbox } from 'lucide-react';
 
 import { useAppLocale } from '@/i18n/useAppLocale';
 import { getTextDirection } from '@/i18n/document-locale';
@@ -12,7 +12,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import NotificationPanel from './NotificationPanel';
 import { useNotifications } from './useNotifications';
 
-function NotificationBell() {
+function NotificationBell({ mobileNav = false }: { mobileNav?: boolean } = {}) {
   const { t } = useTranslation();
   const locale = useAppLocale();
   const workspaceId = useCurrentWorkspaceIdOptional();
@@ -35,6 +35,20 @@ function NotificationBell() {
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
+      {mobileNav ? (
+        <PopoverTrigger asChild>
+          <button
+            type='button'
+            aria-label={t('mobileNavigation.notifications')}
+            aria-expanded={open}
+            className='relative flex h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-none text-icon-secondary hover:bg-fill-content-hover hover:text-icon-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-theme-thick'
+          >
+            <Bell aria-hidden='true' className='h-5 w-5' />
+            {unreadCount > 0 && <span className='absolute right-[calc(50%-14px)] top-2 h-2 w-2 rounded-full bg-fill-error-thick' />}
+            <span className='max-w-full truncate text-[11px] leading-4'>{t('mobileNavigation.notifications')}</span>
+          </button>
+        </PopoverTrigger>
+      ) : (
       <Tooltip>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
@@ -61,12 +75,13 @@ function NotificationBell() {
           {t('settings.notifications.tabs.inbox')}
         </TooltipContent>
       </Tooltip>
+      )}
       <PopoverContent
-        align={'start'}
-        side={getTextDirection(locale) === 'rtl' ? 'left' : 'right'}
-        sideOffset={8}
+        align={mobileNav ? 'center' : 'start'}
+        side={mobileNav ? 'top' : getTextDirection(locale) === 'rtl' ? 'left' : 'right'}
+        sideOffset={mobileNav ? 10 : 8}
         collisionPadding={8}
-        className={'w-auto max-w-[calc(100vw-16px)] p-0'}
+        className={mobileNav ? 'max-h-[min(78dvh,640px)] w-[min(380px,calc(100vw-16px))] overflow-y-auto p-0' : 'w-auto max-w-[calc(100vw-16px)] p-0'}
       >
         <NotificationPanel hook={hook} onClose={handleClose} />
       </PopoverContent>

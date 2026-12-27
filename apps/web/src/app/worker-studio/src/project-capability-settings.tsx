@@ -205,10 +205,10 @@ export function ProjectCapabilitySettings({ value, onChange, l, platform, projec
         <VStack gap={2}>
           {Object.entries(value.pages ?? {}).map(([binding,access])=><VStack key={binding} gap={1}>
             <Text><bdi dir='auto'>{binding}</bdi></Text>
-            {(['insert','archive','metadata','descendants','editDescendants'] as const).filter(action=>access==='write' || action==='descendants').map(action=><CheckboxInput key={action}
-              label={l({insert:'pageActionInsert',archive:'pageActionArchive',metadata:'pageActionMetadata',descendants:'pageActionDescendants',editDescendants:'pageActionEditDescendants'}[action])}
+            {(['insert','archive','metadata','content','descendants','editDescendants'] as const).filter(action=>access==='write' || action==='descendants').map(action=><CheckboxInput key={action}
+              label={l({insert:'pageActionInsert',archive:'pageActionArchive',metadata:'pageActionMetadata',content:'pageActionContent',descendants:'pageActionDescendants',editDescendants:'pageActionEditDescendants'}[action])}
               value={value.pageActions?.[binding]?.includes(action) ?? false} onChange={enabled=>{
-                const notice={insert:'pageActionInsertNotice',archive:'pageActionArchiveNotice',metadata:'pageActionMetadataNotice',descendants:'pageActionDescendantsNotice',
+                const notice={insert:'pageActionInsertNotice',archive:'pageActionArchiveNotice',metadata:'pageActionMetadataNotice',content:'pageActionContentNotice',descendants:'pageActionDescendantsNotice',
                   editDescendants:'pageActionEditDescendantsNotice'}[action];
                 if (enabled && !window.confirm(l(notice))) return;
                 const pageActions={...value.pageActions};
@@ -216,7 +216,7 @@ export function ProjectCapabilitySettings({ value, onChange, l, platform, projec
                 if (enabled) selected.add(action); else selected.delete(action);
                 if (enabled && action==='editDescendants') selected.add('descendants');
                 if (!enabled && action==='descendants') selected.delete('editDescendants');
-                const actions=(['insert','archive','metadata','descendants','editDescendants'] as const).filter(a=>selected.has(a));
+                const actions=(['insert','archive','metadata','content','descendants','editDescendants'] as const).filter(a=>selected.has(a));
                 if (actions.length) pageActions[binding]=actions; else delete pageActions[binding];
                 onChange({...value,pageActions});
               }} />)}

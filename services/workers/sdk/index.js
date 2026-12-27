@@ -90,7 +90,10 @@ export const pages = {
       subscribe:(listener,onError)=>subscribeSnapshot(get,listener,onError),
       subscribeContent:(listener,onError)=>subscribeSnapshot(content,listener,onError),
       rename:title=>call('page.rename',{...ref,title}),
-      updateBlock:(blockId,text,revision)=>call('page.updateBlock',{...ref,blockId,text,revision}),
+      updateBlock:(blockId,changes,revision)=>call('page.updateBlock',{...ref,blockId,revision,
+        ...(typeof changes==='string' ? {text:changes} : {changes})}),
+      appendBlocks:(blocks,revision,requestId)=>call('page.appendBlocks',{...ref,blocks,revision,requestId}),
+      insertBlocks:(blocks,options)=>call('page.insertBlocks',{...ref,blocks,...options}),
       createChild:(title,requestId)=>call('page.create',{...ref,title,requestId}),
       updateMetadata:(changes,revision)=>call('page.metadata',{...ref,changes,revision}),
       archive:()=>call('page.archive',ref),
@@ -102,7 +105,10 @@ export const pages = {
   archive: binding => call('page.archive',{binding}),
   restore: binding => call('page.restore',{binding}),
   rename: (binding,title) => call('page.rename',{ binding,title }),
-  updateBlock: (binding,blockId,text,revision) => call('page.updateBlock',{ binding,blockId,text,revision }),
+  updateBlock: (binding,blockId,changes,revision) => call('page.updateBlock',{binding,blockId,revision,
+    ...(typeof changes==='string' ? {text:changes} : {changes})}),
+  appendBlocks: (binding,blocks,revision,requestId) => call('page.appendBlocks',{binding,blocks,revision,requestId}),
+  insertBlocks: (binding,blocks,options) => call('page.insertBlocks',{binding,blocks,...options}),
 };
 export const rows = {
   current: () => call('row.get'),

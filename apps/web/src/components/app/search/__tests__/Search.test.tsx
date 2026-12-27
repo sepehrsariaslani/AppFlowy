@@ -441,4 +441,12 @@ describe('workspace search', () => {
     });
     expect(mockUpdateChatSettings.mock.invocationCallOrder[0]).toBeLessThan(mockToView.mock.invocationCallOrder[0]);
   });
+
+  it('opens the existing search dialog from the mobile navigation trigger', () => {
+    render(<Search mobileNav />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'mobileNavigation.search' }));
+
+    expect(screen.getByRole('textbox')).toBeTruthy();
+  });
 });

@@ -87,7 +87,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
   // Placement routes verify the host and each bound resource through Cloud permissions.
   const access = p => p.placementOnly ? auth.token(p) : auth.workspace(p);
   const pageReferences=makeWorkerPageReferences({access,cloud:auth.cloud,target});
-  const pageActions=makeWorkerPageActions({pool,access,cloud:auth.cloud,target,budgets,references:pageReferences});
+  const pageActions=makeWorkerPageActions({pool,access,cloud:auth.cloud,target,budgets,references:pageReferences,executeExtended});
   const databasePages=makeWorkerDatabasePages({auth,access,target,budgets});
   async function secretValues(p,def) {
     if (!def.manifest.secrets.length) return [];
@@ -449,12 +449,14 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       return safeJson(result,1024*1024);
     }
     if (placementContext && method.startsWith('page.')) {
-      if (['page.create','page.metadata','page.archivePreview','page.archive','page.restorePreview','page.restore'].includes(method))
+      if (['page.create','page.appendBlocks','page.insertBlocks','page.metadata','page.archivePreview','page.archive','page.restorePreview','page.restore'].includes(method))
         return safeJson(await pageActions(p,manifest,placementContext.configuration,method,args,placementContext.confirmed===true));
       const name = keyValue(args.binding), bound = placementContext.configuration.pages[name];
       if (!bound || !manifest.pages?.[name] || !['page.get','page.content','page.rename','page.updateBlock'].includes(method)) denied();
       const write = ['page.rename','page.updateBlock'].includes(method);
       if (write && manifest.pages[name] !== 'write') denied();
+      if (method==='page.updateBlock' && Object.hasOwn(args,'changes') &&
+          !manifest.pageActions?.[name]?.includes('content')) denied();
       const id=Object.hasOwn(args,'pageId')
         ? await pageReferences(p,manifest,placementContext.configuration,name,args.pageId,write) : bound;
       if (!Object.hasOwn(args,'pageId')) await target(p,'page',id,write);
@@ -464,7 +466,14 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       if (write) {
         if (method === 'page.updateBlock') {
           if (typeof args.blockId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(args.blockId) ||
-              typeof args.revision !== 'string' || !args.revision || args.revision.length > 200 ||
+              typeof args.revision !== 'string' || !/^[a-f0-9]{64}$/.test(args.revision)) invalid();
+          if (Object.hasOwn(args,'changes')) {
+            if (Object.keys(args).some(key=>!['binding','pageId','blockId','revision','changes'].includes(key)) ||
+                !args.changes || typeof args.changes!=='object' || Array.isArray(args.changes) ||
+                Object.keys(args.changes).some(key=>!['text','level','checked','runs'].includes(key))) invalid();
+            return executeExtended('update_block',{page_id:id,block_id:args.blockId,expected_revision:args.revision,...args.changes},context);
+          }
+          if (Object.keys(args).some(key=>!['binding','pageId','blockId','revision','text'].includes(key)) ||
               typeof args.text !== 'string' || args.text.length > 20000) invalid();
           return executeExtended('update_block',{page_id:id,block_id:args.blockId,expected_revision:args.revision,text:args.text},context);
         }

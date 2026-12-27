@@ -15,7 +15,7 @@ let fontData: Promise<string | undefined> | undefined;
 
 type Grant = { approved: boolean; name: string; databases: Record<string,'read' | 'write'>; bindings: Record<string,string>;
   pages: Record<string,'read' | 'write'>; configuration: { pages: Record<string,string> };
-  pageActions?: Record<string,('insert'|'archive'|'metadata'|'descendants'|'editDescendants')[]>;
+  pageActions?: Record<string,('insert'|'archive'|'metadata'|'content'|'descendants'|'editDescendants')[]>;
   databasePages?: Record<string,'read'|'write'>;
   users?:{scope:'viewer'|'workspace';email?:boolean}; navigationOrigins?:string[];
   rowAccess: 'read' | 'write'; followLatest: boolean; updateAvailable: boolean; version: number; targetId: string; placement: WorkerPlacement };
@@ -199,7 +199,8 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
       if (now - windowStart >= 60000) { windowStart = now; calls = 0; }
 
       if (++calls > 200 || inFlight >= 8 || (access.current.preview || access.current.readOnly) &&
-          ['database.create', 'database.update', 'database.pageAppend', 'database.pageUpdateBlock', 'page.rename', 'page.updateBlock', 'page.create', 'page.metadata', 'page.archive', 'page.restore', 'row.update'].includes(message.method)) {
+          ['database.create', 'database.update', 'database.pageAppend', 'database.pageUpdateBlock', 'page.rename', 'page.updateBlock',
+            'page.appendBlocks', 'page.insertBlocks', 'page.create', 'page.metadata', 'page.archive', 'page.restore', 'row.update'].includes(message.method)) {
         port.postMessage({ id: message.id, error: true }); return;
       }
 

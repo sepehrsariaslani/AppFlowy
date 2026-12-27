@@ -193,6 +193,8 @@
     "archive": "Archive and restore pages",
     "metadata": "Change page icons and covers",
     "metadataNotice": "Allow this worker to change the icon and cover of the selected page?",
+    "content": "Add and edit page blocks",
+    "contentNotice": "Allow this worker to add or edit blocks on the selected page with revision checks?",
     "descendants": "Read nested pages by ID",
     "editDescendants": "Edit nested pages",
     "descendantsNotice": "Allow this worker to read pages nested under the selected page when you can access them?",
@@ -2640,6 +2642,13 @@
   },
   "blankPageTitle": "Blank page",
   "newPageText": "New page",
+  "mobileNavigation": {
+    "navigation": "Mobile navigation",
+    "home": "Home",
+    "search": "Search",
+    "notifications": "Notifications",
+    "newPage": "New page"
+  },
   "newDocumentText": "New document",
   "newGridText": "New grid",
   "newCalendarText": "New calendar",

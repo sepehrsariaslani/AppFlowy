@@ -64,7 +64,7 @@ export function validatePackage(input) {
       Object.entries(pages).some(([key,access]) => !isName(key) || !['read','write'].includes(access)) ||
       !record(pageActions) || Object.keys(pageActions).length>20 ||
       Object.entries(pageActions).some(([key,actions])=>!['read','write'].includes(pages[key]) || !Array.isArray(actions) ||
-        !actions.length || actions.length>5 || actions.some(a=>!['insert','archive','metadata','descendants','editDescendants'].includes(a)) ||
+        !actions.length || actions.length>6 || actions.some(a=>!['insert','archive','metadata','content','descendants','editDescendants'].includes(a)) ||
         pages[key]!=='write' && actions.some(a=>a!=='descendants') ||
         actions.includes('editDescendants') && !actions.includes('descendants') ||
         new Set(actions).size!==actions.length) ||

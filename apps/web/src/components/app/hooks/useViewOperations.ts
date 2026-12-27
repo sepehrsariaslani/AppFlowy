@@ -35,6 +35,16 @@ import { useSyncInternal } from '../contexts/SyncInternalContext';
 import { useDatabaseIdentity } from './useDatabaseIdentity';
 import type { ViewObjectCapabilities } from './useViewObjectPermission';
 
+const MOBILE_EDITABLE_LAYOUTS = new Set<ViewLayout>([
+  ViewLayout.Document,
+  ViewLayout.Grid,
+  ViewLayout.Board,
+  ViewLayout.Calendar,
+  ViewLayout.Timeline,
+  ViewLayout.List,
+  ViewLayout.Gallery,
+]);
+
 /**
  * Determine whether the editor should be read-only for the given view.
  *
@@ -51,13 +61,13 @@ export function getViewReadOnlyStatus(
   fallbackView?: View | null,
   permission?: ViewObjectCapabilities
 ) {
-  // Calendar and timeline can edit on mobile after the server confirms write access.
-  // Other mobile layouts remain read-only, and the lock checks below still apply.
+  // Mobile editing is enabled only for layouts with touch-ready web controls,
+  // and only after the server confirms write access. Lock and shared-access
+  // checks below still apply to every layout.
   if (getPlatform().isMobile) {
     const view = fallbackView?.view_id === viewId ? fallbackView : outline && findView(outline, viewId);
-    const editableLayout = view?.layout === ViewLayout.Calendar || view?.layout === ViewLayout.Timeline;
 
-    if (!editableLayout || !permission?.can_read || !permission.can_write) return true;
+    if (!view || !MOBILE_EDITABLE_LAYOUTS.has(view.layout) || !permission?.can_read || !permission.can_write) return true;
   }
 
   // Lock check uses the resolved view first, falling back to the outline so

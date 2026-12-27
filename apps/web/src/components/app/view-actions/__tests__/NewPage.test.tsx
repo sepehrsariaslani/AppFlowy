@@ -330,4 +330,12 @@ describe('NewPage create-space flow', () => {
       await addition.promise;
     });
   });
+
+  it('exposes the same page creation flow through the mobile navigation trigger', () => {
+    render(<NewPage mobileNav />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'mobileNavigation.newPage' }));
+
+    expect(screen.getByTestId('new-page-modal')).toBeTruthy();
+  });
 });

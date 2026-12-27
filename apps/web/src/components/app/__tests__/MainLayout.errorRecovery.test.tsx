@@ -14,6 +14,7 @@ jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'fa' } }),
 }));
 jest.mock('@/components/app/app.hooks', () => ({
+  useCurrentWorkspaceId: () => 'workspace-id',
   useAppViewId: () => mockViewId,
   useOpenModalViewId: () => undefined,
   useViewErrorStatus: () => ({ deleted: false, noAccess: false, notFound: false }),
@@ -39,6 +40,7 @@ jest.mock('@/components/app/ConnectBanner', () => ({ ConnectBanner: () => null }
 jest.mock('@/components/app/compatibility/ClientCompatibilityBanner', () => ({ ClientCompatibilityBanner: () => null }));
 jest.mock('@/components/app/integrations/GoogleCalendarIntegration', () => ({ GoogleCalendarIntegration: () => null }));
 jest.mock('@/components/_shared/mobile-topbar/MobileTopBar', () => ({ __esModule: true, default: () => null }));
+jest.mock('@/components/_shared/mobile-topbar/MobileBottomNavigation', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/error/PageHasBeenDeleted', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/error/RecordNotFound', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/error/SomethingError', () => ({

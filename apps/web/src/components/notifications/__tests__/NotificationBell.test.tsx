@@ -125,6 +125,13 @@ describe('NotificationBell', () => {
 
     expect(hookValue.refresh).not.toHaveBeenCalled();
   });
+
+  it('uses the top-anchored notifications panel in the mobile navigation', () => {
+    render(<NotificationBell mobileNav />);
+
+    expect(screen.getByRole('button', { name: 'mobileNavigation.notifications' })).toBeTruthy();
+    expect(screen.getByTestId('inbox-panel-placement').getAttribute('data-side')).toBe('top');
+  });
 });
 
 it('opens the inbox beside the right-hand sidebar in Persian', () => {
