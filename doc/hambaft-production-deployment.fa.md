@@ -1,3 +1,9 @@
+## انتشار ویرایش و ناوبری موبایل — ۲۰۲۶-۱۲-۲۷
+
+- وب `38b810933e075e34ae9624258a9d7df819edd417` از `/srv/hambaft/web-main-38b810933-mobile` و Agent از image `hambaft/agents:main-38b810933` فعال‌اند. بیلد وب و image از آرشیو پاک همین commit موفق شد. پنج ورودی وب، فایل اصلی JavaScript، endpointهای عمومی، سلامت Agent و رد درخواست بدون نشست بررسی شدند. schema تغییری نداشت و migration انجام نشد.
+- پشتیبان تنظیمات و schema در `/root/.local/state/hambaft/mobile-release-38b810933-q5v7cg2r` است. برای بازگشت زیر قفل انتشار، مسیر وب `/srv/hambaft/web-main-a71724d80-mobile` و image `hambaft/agents:main-44a5e167d` را بازگردانید و فقط وب و Agent را بازسازی کنید. manifest جدید `/root/.local/state/hambaft/web-inventories/38b810933-mobile.json` است.
+- تلاش اول به‌علت دسترسی پوشهٔ عمومی پاسخ ۵۰۰ داد و خودکار بازگردانده شد؛ پس از اصلاح دسترسی پوشه‌ها، انتشار دوم و تطبیق فایل‌ها موفق شد. هنگام ساخت انتشار، دسترسی خواندن و پیمایش nginx به همهٔ پوشه‌های خروجی را پیش از بازسازی وب بررسی کنید. پذیرش واقعی Android Chrome هنوز انجام نشده است.
+
 ## انتشار نسخهٔ وب برای بررسی خطای Android Chrome — ۲۰۲۶-۱۲-۲۶
 
 - از سورس تمیز کامیت `a71724d8046f5dd42e390ecc5c73cbd7ae6c53b3` بیلد وب موفق ساخته شد. مسیر فعال `/srv/hambaft/web-main-a71724d80-mobile` و manifest آن `/root/.local/state/hambaft/web-inventories/a71724d80-mobile.json` است.
