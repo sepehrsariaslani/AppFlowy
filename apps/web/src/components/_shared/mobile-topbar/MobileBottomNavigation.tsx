@@ -22,10 +22,11 @@ function useSoftKeyboardOpen() {
 
     const update = () => {
       const current = currentHeight();
-      const nextKeyboardOpen = baselineHeight.current - current > 140;
+      // Pinch zoom also reduces the visual viewport, but does not open a keyboard.
+      const nextKeyboardOpen = (visualViewport?.scale ?? 1) <= 1.01 && baselineHeight.current - current > 140;
 
       setKeyboardOpen(nextKeyboardOpen);
-      if (!nextKeyboardOpen && !isTextEntryFocused()) baselineHeight.current = current;
+      if (!nextKeyboardOpen && (visualViewport?.scale ?? 1) <= 1.01 && !isTextEntryFocused()) baselineHeight.current = current;
     };
     const resetAfterFocusLeaves = () => {
       window.clearTimeout(focusTimer);

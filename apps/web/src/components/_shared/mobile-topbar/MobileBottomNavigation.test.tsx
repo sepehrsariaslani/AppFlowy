@@ -56,6 +56,7 @@ describe('MobileBottomNavigation', () => {
     const listeners = new Map<string, () => void>();
     const visualViewport = {
       height: window.innerHeight,
+      scale: 1,
       addEventListener: (type: string, listener: () => void) => listeners.set(type, listener),
       removeEventListener: (type: string) => listeners.delete(type),
     };
@@ -69,6 +70,11 @@ describe('MobileBottomNavigation', () => {
       act(() => listeners.get('resize')?.());
       expect(screen.getByTestId('mobile-bottom-navigation').style.display).toBe('none');
 
+      visualViewport.scale = 2;
+      act(() => listeners.get('resize')?.());
+      expect(screen.getByTestId('mobile-bottom-navigation').style.display).toBe('');
+
+      visualViewport.scale = 1;
       visualViewport.height = window.innerHeight;
       act(() => listeners.get('resize')?.());
       expect(screen.getByTestId('mobile-bottom-navigation').style.display).toBe('');
