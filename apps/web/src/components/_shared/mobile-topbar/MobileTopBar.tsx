@@ -1,5 +1,6 @@
 import { IconButton } from '@mui/material';
 import React, { useCallback, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { HEADER_HEIGHT } from '@/application/constants';
 import { UIVariant } from '@/application/types';
@@ -15,6 +16,7 @@ import PublishMobileFolder from '@/components/_shared/mobile-topbar/PublishMobil
 import MoreActionsContent from '@/components/_shared/more-actions/MoreActionsContent';
 import { openOrDownload } from '@/utils/open_schema';
 import { getPlatform } from '@/utils/platform';
+import { getTextDirection } from '@/i18n/document-locale';
 
 const PublishBreadcrumb = withPublishBreadcrumb(Breadcrumb);
 const AppBreadcrumb = withAppBreadcrumb(Breadcrumb);
@@ -29,6 +31,8 @@ function MobileTopBar({
   onFolderOpenChange?: (open: boolean) => void;
 }) {
   const [internalFolderOpen, setInternalFolderOpen] = React.useState(false);
+  const { t, i18n } = useTranslation();
+  const direction = getTextDirection(i18n.resolvedLanguage ?? i18n.language);
   const openFolder = controlledFolderOpen ?? internalFolderOpen;
   const [openMore, setOpenMore] = React.useState(false);
   const setOpenFolder = useCallback((open: boolean) => {
@@ -77,11 +81,11 @@ function MobileTopBar({
         onOpen={handleOpenFolder}
         onClose={handleCloseFolder}
         open={openFolder}
-        anchor={'left'}
+        anchor={direction === 'rtl' ? 'right' : 'left'}
         showPuller={false}
         topOffset={HEADER_HEIGHT}
         triggerNode={
-          <IconButton>
+          <IconButton aria-label={t('mobileNavigation.home')} aria-expanded={openFolder}>
             <MenuIcon />
           </IconButton>
         }
@@ -104,7 +108,7 @@ function MobileTopBar({
           open={openMore}
           anchor={'bottom'}
           triggerNode={
-            <IconButton className={'opacity-70'}>
+            <IconButton aria-label={t('button.more')} aria-expanded={openMore} className={'opacity-70'}>
               <MoreIcon />
             </IconButton>
           }
