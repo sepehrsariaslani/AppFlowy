@@ -40,6 +40,7 @@ const mockWorkerDefinitions = jest.fn().mockResolvedValue([]);
 let mockBlockBuilderAvailable = false;
 let mockPageBuilderAvailable = false;
 let mockMobile = false;
+let mockActiveTrigger: '/' | undefined;
 let mockSlashPopover: Record<string, unknown> | undefined;
 const mockOpenPageBuilder = jest.fn();
 const mockCreateSubpage = jest.fn();
@@ -97,6 +98,7 @@ jest.mock('@/components/editor/components/panels/Panels.hooks', () => ({
   usePanelContext: () => ({
     isPanelOpen: mockIsPanelOpen,
     searchText: mockSearch,
+    activeTrigger: mockActiveTrigger,
     removeContent: mockRemoveContent,
     closePanel: mockClosePanel,
   }),
@@ -548,11 +550,67 @@ it('keeps the insertion menu within the visible phone viewport above the keyboar
     expect(mockSlashPopover?.transformOrigin).toEqual({ vertical: 'top', horizontal: 'left' });
     expect(mockSlashPopover?.PaperProps).toEqual({ style: { maxHeight: 284, maxWidth: 344 } });
     expect(screen.getByTestId('slash-menu-heading1').className).toContain('min-h-11');
+    expect(screen.queryByTestId('slash-menu-file')).toBeNull();
   } finally {
     mockMobile = false;
     mockSearch = '';
     if (previous) Object.defineProperty(window, 'visualViewport', previous);
     else Reflect.deleteProperty(window, 'visualViewport');
+  }
+});
+
+it('filters the mobile insertion menu without changing editor text and restores focus on cancel', () => {
+  mockMobile = true;
+  mockSearch = '';
+  mockClosePanel.mockClear();
+  mockRemoveContent.mockClear();
+  mockFocus.mockClear();
+  try {
+    render(<SlashPanel setEmojiPosition={jest.fn()} />);
+    const search = screen.getByRole('textbox', { name: 'mobileNavigation.searchBlocks' });
+
+    fireEvent.change(search, { target: { value: 'heading' } });
+    expect(screen.getByTestId('slash-menu-heading1')).toBeTruthy();
+    expect(screen.queryByTestId('slash-menu-file')).toBeNull();
+    expect(mockRemoveContent).not.toHaveBeenCalled();
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect(mockClosePanel).toHaveBeenCalled();
+    expect(mockFocus).toHaveBeenCalled();
+    expect(mockRemoveContent).not.toHaveBeenCalled();
+  } finally {
+    mockMobile = false;
+  }
+});
+
+it('keeps the existing typed slash search on mobile', () => {
+  mockMobile = true;
+  mockActiveTrigger = '/';
+  mockSearch = 'heading';
+  try {
+    render(<SlashPanel setEmojiPosition={jest.fn()} />);
+    expect(screen.queryByRole('textbox', { name: 'mobileNavigation.searchBlocks' })).toBeNull();
+    expect(screen.getByTestId('slash-menu-heading1')).toBeTruthy();
+    expect(screen.queryByTestId('slash-menu-file')).toBeNull();
+  } finally {
+    mockMobile = false;
+    mockActiveTrigger = undefined;
+    mockSearch = '';
+  }
+});
+
+it('does not execute a mobile menu choice after write access is revoked', () => {
+  mockMobile = true;
+  Object.assign(mockEditorContext, { readOnly: true });
+  mockClosePanel.mockClear();
+  mockRemoveContent.mockClear();
+  try {
+    render(<SlashPanel setEmojiPosition={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('slash-menu-heading1'));
+    expect(mockClosePanel).toHaveBeenCalled();
+    expect(mockRemoveContent).not.toHaveBeenCalled();
+  } finally {
+    mockMobile = false;
+    Object.assign(mockEditorContext, { readOnly: false });
   }
 });
 

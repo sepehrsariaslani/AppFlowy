@@ -2649,7 +2649,8 @@
     "notifications": "Notifications",
     "newPage": "New page",
     "editorToolbar": "Page editing toolbar",
-    "insertBlock": "Insert block"
+    "insertBlock": "Insert block",
+    "searchBlocks": "Search blocks"
   },
   "newDocumentText": "New document",
   "newGridText": "New grid",

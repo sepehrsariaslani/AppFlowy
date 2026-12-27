@@ -1,5 +1,5 @@
 import { styled } from '@mui/material/styles';
-import SwipeableDrawer from '@mui/material/SwipeableDrawer';
+import { SwipeableDrawer } from '@mui/material';
 import React, { ReactElement, useCallback } from 'react';
 
 

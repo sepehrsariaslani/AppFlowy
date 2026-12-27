@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import SwipeableViews from 'react-swipeable-views';
+import SwipeableViews from '@/components/_shared/swipeable-views';
 
 import MobileMore from '@/components/_shared/mobile-topbar/MobileMore';
 import { AFScroller } from '@/components/_shared/scroller';

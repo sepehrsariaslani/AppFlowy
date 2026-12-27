@@ -44,11 +44,15 @@ try {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
+  await page.waitForTimeout(500);
+  if (errors.length) throw new Error(`Production interop error (${await page.locator('#root').getAttribute('data-swipe-types')}): ${errors.join('; ')}`);
   await page.locator('#result').waitFor();
   assert.deepEqual(errors, []);
   assert.equal(await page.locator('#result').textContent(), 'true');
   assert.equal(await page.locator('#result svg').count(), 3);
-  console.log('Production WebSocket, hotkey and icon imports passed in Chromium');
+  assert.equal(await page.getByTestId('mobile-swipe-probe').count(), 1);
+  await page.getByTestId('mobile-drawer-probe').waitFor({ state: 'visible' });
+  console.log('Production WebSocket, hotkey, icon and mobile navigation imports passed in isolated Chromium');
 } finally {
   await browser?.close();
   await new Promise(resolve => server.close(resolve));

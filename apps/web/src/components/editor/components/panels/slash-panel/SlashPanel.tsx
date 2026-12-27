@@ -109,6 +109,7 @@ import { useDatabaseViewCreation } from '@/components/app/hooks/useDatabaseViewC
 import { AppOutlineContext } from '@/components/app/contexts/AppOutlineContext';
 import { useAIWriter } from '@/components/chat';
 import { SearchInput } from '@/components/chat/components/ui/search-input';
+import { Input } from '@/components/ui/input';
 import { usePopoverContext } from '@/components/editor/components/block-popover/BlockPopoverContext';
 import { DEFAULT_CALLOUT_DATA } from '@/components/editor/components/blocks/callout/callout.utils';
 import { DEFAULT_MERMAID_CODE } from '@/components/editor/components/blocks/code/constants';
@@ -117,6 +118,7 @@ import { initializeMeetingSections } from '@/components/editor/components/blocks
 import { initializeTabs } from '@/components/editor/components/blocks/interactive/tabs-data';
 import FormulaPopover from '@/components/editor/components/leaf/formula/FormulaPopover';
 import { usePanelContext } from '@/components/editor/components/panels/Panels.hooks';
+import { guardTextRange } from '@/components/editor/utils/structural-selection';
 import { PanelType } from '@/components/editor/components/panels/PanelsContext';
 import { getRangeRect } from '@/components/editor/components/toolbar/selection-toolbar/utils';
 import { useEditorContext } from '@/components/editor/EditorContext';
@@ -265,7 +267,7 @@ export function SlashPanel({
 }: {
   setEmojiPosition: (position: { top: number; left: number }) => void;
 }) {
-  const { isPanelOpen, panelPosition, closePanel, searchText, removeContent, openPanel } = usePanelContext();
+  const { isPanelOpen, panelPosition, closePanel, searchText, removeContent, openPanel, activeTrigger } = usePanelContext();
   const {
     addPage,
     openPageModal,
@@ -303,6 +305,10 @@ export function SlashPanel({
 
   const { t } = useTranslation();
   const mobile = useMobileContext();
+  const [mobileSearch, setMobileSearch] = useState('');
+  const mobileSearchRef = useRef<HTMLInputElement>(null);
+  const usesMobileSearch = mobile && !activeTrigger;
+  const effectiveSearch = usesMobileSearch && mobileSearch ? mobileSearch : searchText;
   const [mobileViewport, setMobileViewport] = useState<{ top: number; left: number; width: number; height: number }>();
   const optionsRef = useRef<HTMLDivElement>(null);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
@@ -331,6 +337,10 @@ export function SlashPanel({
   const open = useMemo(() => {
     return isPanelOpen(PanelType.Slash);
   }, [isPanelOpen]);
+
+  useEffect(() => {
+    if (!open) setMobileSearch('');
+  }, [open]);
   const mobilePickerOpen = Boolean(linkedPicker);
 
   useEffect(() => {
@@ -462,12 +472,17 @@ export function SlashPanel({
 
   const executeOption = useCallback(
     (option: SlashMenuOption) => {
+      if (usesMobileSearch && (editorContext.readOnly || !guardTextRange(editor))) {
+        closePanel();
+        return;
+      }
+
       // Decide before removing slash text or flushing changes, including keyboard selection.
       if (option.disabledReason || !checkCreationRef.current(option.creationLayout, closePanel)) return;
       handleSelectOption(option.key);
       option.onClick?.();
     },
-    [closePanel, handleSelectOption]
+    [closePanel, editor, editorContext.readOnly, handleSelectOption, usesMobileSearch]
   );
 
   const turnInto = useCallback(
@@ -2053,7 +2068,7 @@ export function SlashPanel({
     ];
 
     return filterSlashMenuOptions(allOptions, {
-      searchText,
+      searchText: effectiveSearch,
       isInsideSimpleTableCell,
       isInsideAIMeeting,
     });
@@ -2074,7 +2089,7 @@ export function SlashPanel({
     addPage,
     openPageModal,
     setEmojiPosition,
-    searchText,
+    effectiveSearch,
     handleOpenLinkedDatabasePicker,
     createInlineDatabase,
     editor,
@@ -2254,8 +2269,36 @@ export function SlashPanel({
         PaperProps={mobile && mobileViewport ? {
           style: { maxHeight: Math.max(0, mobileViewport.height - 16), maxWidth: Math.max(0, mobileViewport.width - 16) },
         } : undefined}
-        onMouseDown={(e) => e.preventDefault()}
+        onMouseDown={(e) => {
+          if (e.target !== mobileSearchRef.current) e.preventDefault();
+        }}
       >
+        {usesMobileSearch && (
+          <div className='px-2 pt-2'>
+            <Input
+              ref={mobileSearchRef}
+              value={mobileSearch}
+              onChange={(event) => setMobileSearch(event.target.value)}
+              aria-label={t('mobileNavigation.searchBlocks')}
+              placeholder={t('mobileNavigation.searchBlocks')}
+              className='min-h-11'
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing) return;
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  closePanel();
+                  ReactEditor.focus(editor);
+                } else if (event.key === 'Enter' && orderedOptions.length) {
+                  event.preventDefault();
+                  const option = orderedOptions.find((item) => item.key === selectedOptionRef.current) ?? orderedOptions[0];
+
+                  ReactEditor.focus(editor);
+                  executeOption(option);
+                }
+              }}
+            />
+          </div>
+        )}
         <div
           ref={optionsRef}
           className={
@@ -2284,7 +2327,10 @@ export function SlashPanel({
                         data-testid={`slash-menu-${option.key}`}
                         data-option-key={option.key}
                         aria-disabled={disabled}
-                        onClick={() => executeOption(option)}
+                        onClick={() => {
+                          if (usesMobileSearch && document.activeElement === mobileSearchRef.current) ReactEditor.focus(editor);
+                          executeOption(option);
+                        }}
                         className={`w-full scroll-m-2 justify-start hover:bg-fill-content-hover ${mobile ? 'min-h-11' : ''} ${
                           selectedOption === option.key ? 'bg-fill-content-hover' : ''
                         } ${disabled ? 'opacity-50' : ''}`}
