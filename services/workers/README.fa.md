@@ -110,11 +110,13 @@ cat ./request.json | hambaft api POST "/api/workspace/$HAMBAFT_WORKSPACE_ID/page
 import { databases, state, http, oauth, pacer, log, sync, secrets } from '@hambaft/workers';
 const schema = await databases.schema('tasks');
 const page = await databases.query('tasks', { limit: 50 });
+const allRows = await databases.queryAll('tasks', { include_relations: true });
 const row = await databases.get('tasks', 'ROW_ID');
 await databases.update('tasks', 'ROW_ID', { FIELD_ID: true }, row.revision);
+await databases.create('tasks', { 'TITLE_FIELD_ID': 'کار تازه' }, 'create-task-request-1');
 ```
 
-مقادیر `cells` با شناسهٔ فیلد خوانده و نوشته می‌شوند. پاسخ صفحه‌بندی `next_cursor` دارد. برای اشتراک از `databases.subscribe` و تابع بازگشتی لغو استفاده کنید. کلیدهای `databases` در manifest با مقدار `read` یا `write` تعریف می‌شوند. رازها و OAuth در رابط مرورگر در دسترس نیستند.
+مقادیر `cells` با شناسهٔ فیلد خوانده و نوشته می‌شوند. `databases.query` یک صفحه با `next_cursor` برمی‌گرداند. `databases.queryAll` صفحه‌ها را تا سقف ۱۰۰ درخواست دنبال می‌کند و اگر دادهٔ بیشتری باقی باشد `has_more` و `next_cursor` را برای ادامه نگه می‌دارد. برای روابط، `include_relations: true` را بفرستید؛ شناسه‌های ردیف مقصد در `row.relations[fieldId]` برمی‌گردند و مجوز خواندن هر پایگاه مقصد دوباره بررسی می‌شود. در `create` شناسهٔ درخواست اختیاری را برای تکرار امن همان عمل دوباره استفاده کنید. برای اشتراک از `databases.subscribe` و تابع بازگشتی لغو استفاده کنید. کلیدهای `databases` در manifest با مقدار `read` یا `write` تعریف می‌شوند. رازها و OAuth در رابط مرورگر در دسترس نیستند.
 
 برای محدودکردن نرخ، در manifest مبدأ را در `origins` و مثلاً `"pacers":{"api":{"origin":"https://api.example.com","intervalMs":1000}}` را تعریف کنید. `pacer.wait('api')` زمان انتظار را بررسی می‌کند. خود درخواست HTTP یا OAuth سهمیه را به‌صورت اتمی می‌گیرد و در صورت محدودیت رد می‌شود. زمان انتظار ممکن است با درخواست هم‌زمان تغییر کند. اجرای سرور محدودیت زمانی دارد.
 

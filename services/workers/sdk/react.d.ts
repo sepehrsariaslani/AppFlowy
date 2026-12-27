@@ -1,4 +1,4 @@
-import type { DatabaseRow, Query, PageDetails, PageContent } from './index';
+import type { DatabaseRow, DatabaseQueryResult, Query, PageDetails, PageContent } from './index';
 
 export function useWorkerContext(): import('./index').WorkerContext | null;
 export function useWorkerTheme(): import('./index').WorkerTheme | null;
@@ -14,7 +14,7 @@ export function usePage(binding: string): { loading: boolean; data?: PageDetails
 export function usePageContent(binding: string): { loading: boolean; data?: PageContent; error?: Error };
 export function useDatabase(binding: string, options?: Query, keyed?: boolean): {
   loading: boolean;
-  data?: { rows: DatabaseRow[]; has_more: boolean; total: number; next_cursor: string | null };
+  data?: DatabaseQueryResult;
   error?: Error;
 };
 export function useCurrentRow(): { loading: boolean; data?: DatabaseRow; error?: Error };

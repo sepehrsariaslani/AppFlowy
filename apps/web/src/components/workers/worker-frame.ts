@@ -1,4 +1,24 @@
 export type WorkerFrameCall = { method: string; args: Record<string, unknown> };
+export type WorkerPreviewCall = { method: string; binding?: string; requestId: number; status: 'success'|'error';
+  code?: string; requiredAccess?: 'read'|'write'; rows?: number; total?: number; hasMore?: boolean; fields?: number };
+
+export function workerPreviewCall(method: string,args: Record<string,unknown>,requestId: number,result?: unknown,
+  errorCode?: string): WorkerPreviewCall | undefined {
+  if (!method.startsWith('database.')) return undefined;
+  const binding=typeof args.binding==='string' && /^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(args.binding) ? args.binding : undefined;
+  const write=['database.create','database.update','database.pageAppend','database.pageUpdateBlock'].includes(method);
+  const rawCode=typeof errorCode==='string' ? errorCode.toLowerCase() : '';
+  const denied=['worker_denied','worker_operation_denied','access_denied','permission_denied'].includes(rawCode);
+  const code=denied ? 'worker_denied' : /^[a-z0-9_]{1,48}$/.test(rawCode) ? rawCode : 'worker_call_failed';
+  const value=result && typeof result==='object' ? result as Record<string,unknown> : {};
+  const rows=Array.isArray(value.rows) ? value.rows.length : method==='database.get' && value.id ? 1 : undefined;
+  const total=Number.isSafeInteger(value.total) && (value.total as number)>=0 ? value.total as number : undefined;
+  const fields=Array.isArray(value.fields) ? value.fields.length : undefined;
+  return {method,...(binding ? {binding} : {}),requestId,status:errorCode ? 'error' : 'success',
+    ...(errorCode ? {code} : {}),...(rows===undefined ? {} : {rows}),...(total===undefined ? {} : {total}),
+    ...(typeof value.has_more==='boolean' ? {hasMore:value.has_more} : {}),...(fields===undefined ? {} : {fields}),
+    ...(errorCode ? {requiredAccess:write ? 'write' : 'read'} : {})};
+}
 
 // Worker labels are selected from validated manifests or local state at runtime.
 export function workerLabel(translate: (key: never) => unknown, key: string): string {

@@ -115,6 +115,26 @@ test('closing a view while schema is loading never starts a row query',async()=>
   } finally {stop();delete globalThis.__hambaftWorkerBridge;}
 });
 
+test('default views retain every row across large database pages',async()=>{
+  const rows=Array.from({length:319},(_,id)=>({id:String(id),cells:{name:'قابلیت '+id}}));
+  const cursors=[];
+  globalThis.__hambaftWorkerBridge=async(method,args)=>{
+    if (method==='database.schema') return {fields:[{id:'name',name:'نام قابلیت'}]};
+    const offset=args.cursor ? Number(args.cursor) : 0;
+    cursors.push(offset);
+    const page=rows.slice(offset,offset+100), next=offset+page.length;
+    return {rows:page,total:rows.length,has_more:next<rows.length,next_cursor:next<rows.length?String(next):null};
+  };
+  let stop, result;
+  try {
+    stop=subscribeViewDatabase('source',{},value=>{result=value;});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(result.rows.length,319);
+    assert.equal(result.rows[318].cells['نام قابلیت'],'قابلیت 318');
+    assert.deepEqual(cursors,[0,100,200,300]);
+  } finally {stop?.();delete globalThis.__hambaftWorkerBridge;}
+});
+
 test('successful writes refresh matching views immediately and failures do not',async()=>{
   const events=new EventTarget();
   const names=['addEventListener','removeEventListener','dispatchEvent'];

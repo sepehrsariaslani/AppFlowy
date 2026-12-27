@@ -53,6 +53,19 @@ function safeJson(value, limit=256*1024) {
   try { if (jsonSize(value) > limit) invalid(); return JSON.parse(JSON.stringify(value ?? null)); } catch { return invalid(); }
 }
 function keyValue(key) { if (!isName(key)) invalid(); return key; }
+export function workerDatabaseQueryInput(databaseId,args={}) {
+  if (!args || typeof args!=='object' || Array.isArray(args) ||
+      args.include_relations!==undefined && typeof args.include_relations!=='boolean') invalid();
+  const {limit,cursor,search,filters,sorts,include_relations}=args;
+  return {database_id:databaseId,...(limit===undefined ? {} : {limit}),...(cursor===undefined ? {} : {cursor}),
+    ...(search===undefined ? {} : {search}),...(filters===undefined ? {} : {filters}),
+    ...(sorts===undefined ? {} : {sorts}),...(include_relations===undefined ? {} : {include_relations})};
+}
+export function workerDatabaseCreateRequestId(value) {
+  if (value===undefined) return randomUUID();
+  if (typeof value!=='string' || !/^[A-Za-z0-9_.:-]{8,128}$/.test(value)) invalid();
+  return value;
+}
 function versionValue(n) { if (!Number.isSafeInteger(n) || n < 1) invalid(); return n; }
 function queryVersion(value) {
   if (value === undefined) return undefined;
@@ -425,17 +438,17 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       }
       let nameOp, input;
       if (method === 'database.query') {
-        const { limit, cursor, search, filters, sorts } = args;
-        nameOp = 'query_database'; input = { database_id:db, ...(limit === undefined ? {} : {limit}),
-          ...(cursor === undefined ? {} : {cursor}), ...(search === undefined ? {} : {search}),
-          ...(filters === undefined ? {} : {filters}), ...(sorts === undefined ? {} : {sorts}) };
+        nameOp = 'query_database'; input = workerDatabaseQueryInput(db,args);
       } else if (method === 'database.get') {
-        nameOp = 'get_database_row'; input = { database_id:db, row_id:requireId(args.rowId), include_revision:true };
+        if (args.include_relations!==undefined && typeof args.include_relations!=='boolean') invalid();
+        nameOp = 'get_database_row'; input = { database_id:db, row_id:requireId(args.rowId), include_revision:true,
+          ...(args.include_relations===undefined ? {} : {include_relations:args.include_relations}) };
       } else {
         const cells = safeJson(args.cells);
         if (!cells || typeof cells !== 'object' || Array.isArray(cells)) invalid();
         nameOp = method === 'database.create' ? 'create_database_row' : 'update_database_row';
-        input = { database_id:db, cells, idempotency_key:randomUUID(),
+        input = { database_id:db, cells, idempotency_key:method==='database.create'
+          ? workerDatabaseCreateRequestId(args.requestId) : randomUUID(),
           ...(method === 'database.update' ? { row_id:requireId(args.rowId), expected_revision:args.revision } : {}) };
       }
       const result = await executeExtended(nameOp,input,context);

@@ -24,7 +24,7 @@ export interface WebhookVerificationResponse {
 }
 export interface Query { limit?: number; cursor?: string; search?: string;
   filters?: { operator: 'and' | 'or'; conditions: { field_id: string; operator: string; value?: Json }[] };
-  sorts?: { field_id: string; direction: 'asc' | 'desc' }[] }
+  sorts?: { field_id: string; direction: 'asc' | 'desc' }[]; include_relations?: boolean }
 export interface WorkerContext {
   placement: 'block' | 'view' | 'page' | 'row';
   target: { type: 'page' | 'database'; id: string };
@@ -34,17 +34,19 @@ export interface WorkerContext {
 export interface WorkerTheme { bg?: string; text?: string; border?: string; dark: boolean; contrast?:'standard'|'high' }
 export function getContext(): WorkerContext | null;
 export function getTheme(): WorkerTheme | null;
-export interface DatabaseRow { id: string; cells: Cells; revision: string }
+export interface DatabaseRow { id: string; cells: Cells; revision?: string; relations?: Record<string,string[]> }
+export interface DatabaseQueryResult { rows: DatabaseRow[]; has_more: boolean; total: number; next_cursor: string | null }
 export interface KeyedDatabase {
-  query(options?: Query): Promise<{ rows: DatabaseRow[]; has_more: boolean; total: number; next_cursor: string | null }>;
-  get(rowId: string): Promise<DatabaseRow>;
-  create(cells: Cells): Promise<{ row_id: string }>;
+  query(options?: Query): Promise<DatabaseQueryResult>;
+  queryAll(options?: Query, maxPages?: number): Promise<DatabaseQueryResult>;
+  get(rowId: string, options?: { include_relations?: boolean }): Promise<DatabaseRow>;
+  create(cells: Cells, requestId?: string): Promise<{ row_id: string }>;
   update(rowId: string, cells: Cells, revision: string): Promise<unknown>;
-  subscribe(options: Query, listener: (result: { rows: DatabaseRow[]; has_more: boolean; total: number }) => void,
+  subscribe(options: Query, listener: (result: DatabaseQueryResult) => void,
     onError?: (error: Error) => void): () => void;
 }
 export interface DatabasePage {
-  get(): Promise<unknown>;
+  get(options?: { include_relations?: boolean }): Promise<DatabaseRow>;
   content(): Promise<PageContent>;
   subscribeContent(listener:(content:PageContent)=>void,onError?:(error:Error)=>void):()=>void;
   appendText(text:string,revision:string,requestId:string): Promise<{document_id:string;revision:string}>;
@@ -53,11 +55,12 @@ export interface DatabasePage {
 export const databases: {
   schema(binding: string): Promise<{ id: string; fields: { id: string; name: string; field_type: string }[]; properties: Record<string,string> }>;
   byKey(binding: string): Promise<KeyedDatabase>;
-  subscribe(binding: string, options: Query, listener: (result: { rows: unknown[]; has_more: boolean; total: number }) => void, onError?: (error: Error) => void): () => void;
-  query(binding: string, options?: Query): Promise<{ rows: unknown[]; has_more: boolean; total: number; next_cursor: string | null }>;
-  get(binding: string, rowId: string): Promise<DatabaseRow>;
+  subscribe(binding: string, options: Query, listener: (result: DatabaseQueryResult) => void, onError?: (error: Error) => void): () => void;
+  query(binding: string, options?: Query): Promise<DatabaseQueryResult>;
+  queryAll(binding: string, options?: Query, maxPages?: number): Promise<DatabaseQueryResult>;
+  get(binding: string, rowId: string, options?: { include_relations?: boolean }): Promise<DatabaseRow>;
   page(binding:string,rowId:string): DatabasePage;
-  create(binding: string, cells: Cells): Promise<{ row_id: string }>;
+  create(binding: string, cells: Cells, requestId?: string): Promise<{ row_id: string }>;
   update(binding: string, rowId: string, cells: Cells, revision: string): Promise<unknown>;
 };
 export type PageSnapshot = { id: string; name: string; icon: Json };

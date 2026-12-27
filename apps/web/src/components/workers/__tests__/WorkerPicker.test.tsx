@@ -23,12 +23,18 @@ jest.mock('@/components/app/agents/ChatGPTModelSelector', () => ({
 jest.mock('@/components/app/agents/api', () => ({ agentApi: jest.fn(), streamRun: jest.fn(),
   AgentError:class AgentError extends Error { constructor(public code:string, _retry?:number, public diagnostic?:string) { super(code); } },
 }));
-jest.mock('../WorkerResourcePicker', () => ({ WorkerResourcePicker: () => null }));
+jest.mock('../WorkerResourcePicker', () => ({ WorkerResourcePicker: ({type,onChange}: {
+  type:string; onChange?:(value:string)=>void;
+}) => type==='database' ? <button type='button' onClick={()=>onChange?.('database-id')}>Bind database</button> : null }));
 jest.mock('../WorkerFrame', () => {
   const React = jest.requireActual('react') as typeof import('react');
 
-  return { WorkerFrame: ({ placement, rowId }: { placement: string; rowId?: string }) =>
-    React.createElement('div',{ 'data-testid':'worker-frame','data-placement':placement,'data-row-id':rowId }) };
+  return { WorkerFrame: ({ placement, rowId,onPreviewCall }: { placement: string; rowId?: string;
+    onPreviewCall?:(outcome:{method:string;binding:string;requestId:number;status:'error';code:'worker_denied';requiredAccess:'read'})=>void }) =>
+    React.createElement(React.Fragment,null,
+      React.createElement('div',{ 'data-testid':'worker-frame','data-placement':placement,'data-row-id':rowId }),
+      React.createElement('button',{type:'button',onClick:()=>onPreviewCall?.({method:'database.query',binding:'source',requestId:1,
+        status:'error',code:'worker_denied',requiredAccess:'read'})},'Simulate denied read')) };
 });
 
 const api = jest.mocked(agentApi);
@@ -108,6 +114,26 @@ it('uses the shared chat to revise a block and requires preview and confirmation
   expect(api.mock.calls.some(call => call[1]==='workers/definitions' && call[2]==='POST')).toBe(false);
   fireEvent.click(screen.getByRole('button',{name:'button.confirm'}));
   await waitFor(() => expect(onCreated).toHaveBeenCalledWith('instance','Habit tracker'));
+},120000);
+
+it('shows a real preview binding denial and blocks publishing until the preview is refreshed',async()=>{
+  mockGeneratedPackage={manifest:{name:'Data block',kind:'customBlock',entry:'index.tsx',databases:{source:'read'}},
+    files:{'index.tsx':'export default function Block() { return null; }'}};
+  api.mockImplementation(async (_workspace,path,_method)=>{
+    if (path==='workers/definitions' || path==='models') return [] as never;
+    if (path.startsWith('workers/component-drafts/')) return null as never;
+    if (path==='workers/previews') return {id:'preview'} as never;
+    throw new Error(path);
+  });
+  render(<WorkerPicker open presentation='panel' ownerPageId='page' onClose={jest.fn()} workspaceId='workspace'
+    kind='customBlock' targetType='page' targetId='page' onCreated={jest.fn()} />);
+  fireEvent.click(await screen.findByRole('button',{name:'Generate in chat'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Bind database'}));
+  await screen.findByTestId('worker-frame');
+  fireEvent.click(screen.getByRole('button',{name:'Simulate denied read'}));
+  expect((await screen.findByRole('alert')).textContent).toContain('workerPlatform.previewAccessDenied');
+  expect(screen.queryByRole('button',{name:'workerPlatform.publishAndAdd'})).toBeNull();
+  expect(api.mock.calls.some(call=>call[1]==='workers/definitions' && call[2]==='POST')).toBe(false);
 },120000);
 
 it('repairs a compilation failure and previews the repaired block before publishing',async()=>{

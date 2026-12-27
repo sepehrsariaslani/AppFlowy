@@ -30,17 +30,46 @@ function subscribeSnapshot(read, listener, onError = () => {}) {
 export const databases = {
   schema: binding => call('database.schema', { binding }),
   query: (binding, options = {}) => call('database.query', { ...options, binding }),
-  get: (binding, rowId) => call('database.get', { binding, rowId }),
+  async queryAll(binding, options = {}, maxPages = 100) {
+    if (!options || typeof options!=='object' || Array.isArray(options) || !Number.isSafeInteger(maxPages) || maxPages<1 || maxPages>100)
+      throw new TypeError('worker_database_query_options_invalid');
+    const limit=options.limit ?? 100;
+    if (!Number.isSafeInteger(limit) || limit<1 || limit>100) throw new TypeError('worker_database_query_options_invalid');
+    let page=await databases.query(binding,{...options,limit});
+    if (!Array.isArray(page?.rows)) throw new Error('worker_database_rows_invalid');
+    const rows=[...page.rows], seen=new Set();
+    const total=page.total;
+    let pages=1;
+    let cursor=page.next_cursor ?? null;
+    if (cursor!==null && (typeof cursor!=='string' || !cursor || cursor.length>2048) || page.has_more===true && !cursor)
+      throw new Error('worker_database_cursor_invalid');
+    while (cursor) {
+      if (seen.has(cursor)) throw new Error('worker_database_cursor_invalid');
+      if (pages>=maxPages) return {...page,rows,total,has_more:true};
+      seen.add(cursor);
+      page=await databases.query(binding,{...options,limit,cursor});
+      if (!Array.isArray(page?.rows)) throw new Error('worker_database_rows_invalid');
+      rows.push(...page.rows);
+      pages++;
+      cursor=page.next_cursor ?? null;
+      if (cursor!==null && (typeof cursor!=='string' || !cursor || cursor.length>2048) || page.has_more===true && !cursor)
+        throw new Error('worker_database_cursor_invalid');
+    }
+    if (page.has_more) throw new Error('worker_database_cursor_invalid');
+    return {...page,rows,total:total ?? page.total,has_more:false,next_cursor:null};
+  },
+  get: (binding, rowId, options = {}) => call('database.get', { ...options, binding, rowId }),
   page(binding,rowId) {
     const ref={binding,rowId};
     const content=()=>call('database.pageContent',ref);
-    return {get:()=>databases.get(binding,rowId),content,
+    return {get:options=>databases.get(binding,rowId,options),content,
       subscribeContent:(listener,onError)=>subscribeSnapshot(content,listener,onError),
       appendText:(text,revision,requestId)=>writeDatabase('database.pageAppend',binding,{rowId,text,revision,requestId}),
       updateBlock:(blockId,text,revision)=>writeDatabase('database.pageUpdateBlock',binding,{rowId,blockId,text,revision}),
     };
   },
-  create: (binding, cells) => writeDatabase('database.create',binding,{cells}),
+  create: (binding, cells, requestId) => writeDatabase('database.create',binding,{cells,
+    ...(requestId===undefined ? {} : {requestId})}),
   update: (binding, rowId, cells, revision) => writeDatabase('database.update',binding,{rowId,cells,revision}),
 };
 // Resolve semantic property names once against the approved database schema.
@@ -61,8 +90,12 @@ databases.byKey = async binding => {
     return { ...result,rows:result.rows.map(read) };
   };
   return {
-    query, get:async rowId => read(await databases.get(binding,rowId)),
-    create:cells => databases.create(binding,write(cells)),
+    query, get:async (rowId,options) => read(await databases.get(binding,rowId,options)),
+    queryAll:async (input={},maxPages) => {
+      const result=await databases.queryAll(binding,options(input),maxPages);
+      return {...result,rows:result.rows.map(read)};
+    },
+    create:(cells,requestId) => databases.create(binding,write(cells),requestId),
     update:(rowId,cells,revision) => databases.update(binding,rowId,write(cells),revision),
     subscribe(input,listener,onError = () => {}) {
       let stopped = false, previous, timer;

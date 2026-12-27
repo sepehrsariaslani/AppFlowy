@@ -14,7 +14,7 @@ function fixture(reserve=async()=>{}) {
   const rows=new Map(), calls=[];
   let view={view_id:id,name:'Guide',is_locked:false,access_level:30,version:1};
   let trashed=false, allowed=true, failCreate=false;
-  const isCreateQuery=sql=>sql.includes("'page.create'");
+  const isCreateQuery=sql=>sql.includes("operation='page.create'") || sql.includes("'page.create'");
   const rowKey=(sql,params)=>isCreateQuery(sql)
     ? `${params[0]}:${params[1]}:page.create:${params[2]}`
     : `${params[0]}:${params[1]}:${params[2]}:${params[3]}`;

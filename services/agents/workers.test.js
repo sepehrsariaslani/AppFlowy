@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeWorkers } from './workers.js';
+import { makeWorkers, workerDatabaseCreateRequestId, workerDatabaseQueryInput } from './workers.js';
 import { redactWorkerValue } from './worker-values.js';
 import { publicWorkerUrl, workerFetch } from './worker-http.js';
 import { makeWorkerOAuth } from './worker-oauth.js';
@@ -105,6 +105,16 @@ test('row cells are exposed using stable field IDs, including duplicate names',a
   assert.deepEqual(workerRowCells({id:'row',cells:{Title:'A','Title-field2':'B',Done:true}},keys),
     {id:'row',cells:{field1:'A',field2:'B',field3:true}});
   assert.deepEqual(workerRowCells({cells:{field1:'A'}},keys),{cells:{field1:'A'}});
+});
+
+test('database runtime forwards relation reads and preserves safe idempotency keys',()=>{
+  assert.deepEqual(workerDatabaseQueryInput(db,{limit:100,include_relations:true,sorts:[{field_id:'relation',direction:'asc'}]}),
+    {database_id:db,limit:100,sorts:[{field_id:'relation',direction:'asc'}],include_relations:true});
+  assert.deepEqual(workerDatabaseQueryInput(db,{include_relations:false}),{database_id:db,include_relations:false});
+  assert.equal(workerDatabaseCreateRequestId('create-task-2026-12-27'), 'create-task-2026-12-27');
+  assert.match(workerDatabaseCreateRequestId(), /^[0-9a-f-]{36}$/i);
+  assert.throws(()=>workerDatabaseQueryInput(db,{include_relations:'yes'}),{code:'invalid_worker'});
+  assert.throws(()=>workerDatabaseCreateRequestId('bad'),{code:'invalid_worker'});
 });
 
 test('each viewer must approve an instance before its bundle or calls are available',async()=>{

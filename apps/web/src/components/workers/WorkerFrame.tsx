@@ -5,7 +5,7 @@ import { AgentError, agentApi } from '@/components/app/agents/api';
 import { AppOperationsContext } from '@/components/app/contexts/AppOperationsContext';
 import { Button } from '@/components/ui/button';
 
-import { validWorkerCall, workerFrameDocument, workerLabel } from './worker-frame';
+import { validWorkerCall, workerFrameDocument, workerLabel, workerPreviewCall, type WorkerPreviewCall } from './worker-frame';
 
 export type WorkerKind = 'customBlock' | 'customView' | 'customPage';
 export type WorkerPlacement = 'block' | 'view' | 'page' | 'row';
@@ -42,15 +42,18 @@ function currentTheme(frame:HTMLIFrameElement) {
 }
 
 export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement, rowId, preview = false, readOnly = false, refreshData,
-  heightOverride, resizing = false, onContentHeight, onRuntimeError, onPreviewExpired }: {
+  heightOverride, resizing = false, onContentHeight, onRuntimeError, onPreviewExpired, onPreviewCall }: {
   workspaceId: string; instanceId: string; kind: WorkerKind; targetId: string; placement: WorkerPlacement;
   rowId?: string; preview?: boolean; readOnly?: boolean; refreshData?: boolean; onRuntimeError?: (diagnostic: string) => void;
+  onPreviewCall?: (outcome: WorkerPreviewCall) => void;
   heightOverride?: number; resizing?: boolean; onContentHeight?: (height: number) => void;
   onPreviewExpired?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const iframe = useRef<HTMLIFrameElement>(null);
   const channel = useRef<MessagePort>();
+  const previewCallHandler=useRef(onPreviewCall);
+  previewCallHandler.current=onPreviewCall;
   const access = useRef({ preview, readOnly });
   access.current = { preview, readOnly };
   const generation = useRef(0);
@@ -202,13 +205,16 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
 
       if (now - windowStart >= 60000) { windowStart = now; calls = 0; }
 
-      if (++calls > 200 || inFlight >= 8) {
-        port.postMessage({ id: message.id, error: true, code:'worker_rate_limited',stage:'host' }); return;
+      const readOnlyWrite=(access.current.preview || access.current.readOnly) &&
+        ['database.create', 'database.update', 'database.pageAppend', 'database.pageUpdateBlock', 'page.rename', 'page.updateBlock',
+          'page.appendBlocks', 'page.insertBlocks', 'page.create', 'page.metadata', 'page.archive', 'page.restore', 'row.update'].includes(message.method);
+      const rateLimited=++calls > 200 || inFlight >= 8;
+      if (rateLimited || readOnlyWrite) {
+        const code=readOnlyWrite ? 'worker_denied' : 'worker_rate_limited';
+        const outcome=preview && workerPreviewCall(message.method,message.args,message.id,undefined,code);
+        if (outcome) previewCallHandler.current?.(outcome);
+        port.postMessage({ id: message.id, error: true, code, stage:'host' }); return;
       }
-      if ((access.current.preview || access.current.readOnly) &&
-          ['database.create', 'database.update', 'database.pageAppend', 'database.pageUpdateBlock', 'page.rename', 'page.updateBlock',
-            'page.appendBlocks', 'page.insertBlocks', 'page.create', 'page.metadata', 'page.archive', 'page.restore', 'row.update'].includes(message.method)) {
-        port.postMessage({ id: message.id, error: true, code:'worker_denied',stage:'host' }); return;
       }
 
       const external=message.method==='navigation.open' && message.args.resource==='external';
@@ -243,6 +249,8 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
       void request().then(
         async result => {
           let response = result;
+          const outcome=preview && workerPreviewCall(message.method,message.args,message.id,result);
+          if (outcome) previewCallHandler.current?.(outcome);
 
           if (message.method === 'navigation.open') {
             const destination = result as { id: string; type?: string; rowId?: string;url?:string };
@@ -272,6 +280,9 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
         },
         cause => {
           if (channel.current !== port) return;
+          const outcome=preview && workerPreviewCall(message.method,message.args,message.id,undefined,
+            cause instanceof AgentError ? cause.code : 'worker_call_failed');
+          if (outcome) previewCallHandler.current?.(outcome);
           if (preview && cause instanceof AgentError && cause.code === 'worker_missing') {
             port.close(); channel.current = undefined; reportError(cause); return;
           }

@@ -19,7 +19,7 @@ import { WorkerResourcePicker } from './WorkerResourcePicker';
 import { retryWorkerRequest } from './worker-request';
 import { isWorkerBuildError, MAX_WORKER_REPAIRS, repairWorker, workerBuildDiagnostic } from './worker-recovery';
 import { ComponentDraftSettings, type ComponentSnapshot } from './WorkerDraftSettings';
-import { confirmWorkerProfilePreview, workerLabel } from './worker-frame';
+import { confirmWorkerProfilePreview, workerLabel, type WorkerPreviewCall } from './worker-frame';
 
 import type { WorkerKind, WorkerPlacement } from './WorkerFrame';
 
@@ -179,6 +179,9 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   const [previewItem,setPreviewItem] = useState<{ id: string; signature: string }>();
   const [previewing,setPreviewing] = useState(false);
   const [previewError,setPreviewError] = useState<string | null>(null);
+  const [previewCalls,setPreviewCalls] = useState<WorkerPreviewCall[]>([]);
+  const [previewFailure,setPreviewFailure] = useState<WorkerPreviewCall>();
+  const previewCallFailed=Boolean(previewFailure);
   const [previewSize,setPreviewSize] = useState<'desktop' | 'mobile'>('desktop');
   const [draftStorageBusy,setDraftStorageBusy] = useState(false);
   const [draftStorageMessage,setDraftStorageMessage] = useState<string | null>(null);
@@ -203,6 +206,10 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
       ? customViewOperationKey(workspaceId, user?.uuid ?? user?.uid ?? '', ownerPageId, builderKey, operation, signature)
       : uuidv4();
   const previewRequest = useRef(0);
+  const onPreviewCall=useCallback((outcome:WorkerPreviewCall)=>{
+    setPreviewCalls(previous=>[...previous.filter(item=>item.binding!==outcome.binding || item.method!==outcome.method),outcome].slice(-20));
+    if (outcome.status==='error') setPreviewFailure(outcome);
+  },[]);
   const repairs = useRef(0);
   const repairing = useRef(false);
   const item = definitions.find(d => d.id === selected);
@@ -490,6 +497,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
   const hasConnectedResources = Boolean(Object.keys(manifest?.databases ?? {}).length ||
     Object.keys(manifest?.pages ?? {}).length || placement === 'row');
   const ready = seedState === 'ready' && (!editingView || Boolean(editDefinition && draft)) && configurationReady && (!draft || currentPreview) &&
+    !previewCallFailed &&
     (kind !== 'customView' || !draft || Object.values(bindings).includes(targetId));
   const repairDraft = async (diagnostic: string, signature: string) => {
     if (!draft || !model || repairing.current || repairs.current >= MAX_WORKER_REPAIRS) return false;
@@ -509,7 +517,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
     const current = ++previewRequest.current;
     const signature = previewSignature;
 
-    setPreviewing(true); setPreviewError(null); setSubmitError(null);
+    setPreviewing(true); setPreviewError(null); setPreviewCalls([]); setPreviewFailure(undefined); setSubmitError(null);
     try {
       const result = await retryWorkerRequest(() => withTimeout(120000,signal => agentApi<{ id: string }>(workspaceId,'workers/previews','POST',{
         package:draft,targetType,targetId,placement,bindings,configuration:{ pages,properties },confirmUsers:!!draft.manifest.users,
@@ -913,6 +921,21 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
           </Button>
         </div>
         {previewError && <p role='alert' className='text-sm text-text-error'>{workerLabel(t,previewError)}</p>}
+        {previewFailure && <p role='alert' className='text-xs text-text-error'>
+          {previewFailure.code==='worker_denied'
+            ? t('workerPlatform.previewAccessDenied',{binding:previewFailure.binding ?? previewFailure.method,
+              access:workerLabel(t,`workerPlatform.${previewFailure.requiredAccess ?? 'read'}`)})
+            : t('workerPlatform.previewCallFailed',{binding:previewFailure.binding ?? previewFailure.method,
+              code:previewFailure.code ?? 'worker_call_failed'})}
+        </p>}
+        {previewCalls.filter(call=>call.status==='success').map((call,index)=><p key={`${call.binding ?? call.method}-${call.method}-${index}`}
+          role='status' className='text-xs text-text-secondary'>
+          {call.status==='success' && (call.rows!==undefined
+              ? t('workerPlatform.previewRowsRead',{binding:call.binding ?? call.method,rows:call.rows,total:call.total ?? call.rows})
+              : call.fields!==undefined
+                ? t('workerPlatform.previewFieldsRead',{binding:call.binding ?? call.method,fields:call.fields})
+                : t('workerPlatform.previewBindingRead',{binding:call.binding ?? call.method}))}
+        </p>)}
         {currentPreview && previewItem && <div className='flex flex-col gap-2'>
           <div className='flex items-center gap-2'>
             <span className='text-xs text-text-secondary'>{t('workerPlatform.previewSize')}</span>
@@ -929,7 +952,7 @@ export function WorkerPicker({ open, onClose, workspaceId, kind, placement = def
             <WorkerFrame workspaceId={workspaceId} instanceId={previewItem.id} kind={kind} targetId={targetId}
               placement={placement} rowId={rowId} preview readOnly onPreviewExpired={() => {
                 setPreviewItem(undefined); void previewDraft();
-              }} onRuntimeError={diagnostic => {
+              }} onPreviewCall={onPreviewCall} onRuntimeError={diagnostic => {
                 setPreviewItem(undefined);
                 void repairDraft(diagnostic,previewSignature).then(ok => { if (!ok) setPreviewError('workerPlatform.generatedBuildFailed'); });
               }} />

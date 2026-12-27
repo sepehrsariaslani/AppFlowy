@@ -10,6 +10,7 @@ test('custom views must use the live SDK and declare a database',()=>{
   assert.equal(readsLiveViewData({...pkg,manifest:{databases:{}}}),false);
   assert.equal(readsLiveViewData({...pkg,files:{'index.tsx':"const rows=['رقیب ۱'];"}}),false);
   assert.equal(readsLiveViewData({...pkg,files:{'index.ts':"import {databases} from '@hambaft/workers'; databases.query('source');"}}),true);
+  assert.equal(readsLiveViewData({...pkg,files:{'index.ts':"import {databases} from '@hambaft/workers'; databases.queryAll('source');"}}),true);
 });
 
 test('view generation receives the selected schema and instructions to reuse it',async()=>{
@@ -38,6 +39,8 @@ test('semantic database-binding instructions expose field schema but never row v
   const text=databaseBindingSchemaInstructions('followUps','database',[{id:'date',name:'پیگیری بعدی',
     field_type:'DateTime',value:'2027-01-01'}]);
   assert.match(text,/semantic binding followUps/);
+  assert.match(text,/databases\.queryAll/);
+  assert.match(text,/include_relations: true/);
   assert.match(text,/پیگیری بعدی/);
   assert.doesNotMatch(text,/2027-01-01/);
 });
