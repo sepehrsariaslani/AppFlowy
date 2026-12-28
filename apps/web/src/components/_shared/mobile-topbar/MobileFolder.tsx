@@ -35,8 +35,8 @@ function MobileFolder({ onClose, onOpenSettings }: { onClose: () => void; onOpen
   const direction = getTextDirection(i18n.resolvedLanguage ?? i18n.language);
 
   return (
-    <div data-testid='mobile-folder-scroller' className={'min-h-0 w-full flex-1 overflow-y-auto overflow-x-hidden overscroll-contain [&_button]:rounded-xl'}>
-      <div className={'w-full bg-background-primary p-2 pb-0'}>
+    <div data-testid='mobile-folder-scroller' className={'flex min-h-0 w-full flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain [&_button]:rounded-xl'}>
+      <div className={'w-full shrink-0 bg-background-primary p-2 pb-0'}>
         <div className={'mb-2 flex items-start justify-between gap-2'}>
           <div className={'flex-1'}>
             <MobileWorkspaces onClose={onClose} />
@@ -65,10 +65,10 @@ function MobileFolder({ onClose, onOpenSettings }: { onClose: () => void; onOpen
       </div>
 
       {!area && <SwipeableViews
+        className='shrink-0'
         axis={direction === 'rtl' ? 'x-reverse' : 'x'}
         index={selectedTab}
         onChangeIndex={setSelectedTab}
-        animateHeight
       >
         <div className={'transform-gpu px-2 pb-[60px]'}>
           {outline && (
