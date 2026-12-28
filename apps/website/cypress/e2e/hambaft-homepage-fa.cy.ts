@@ -16,6 +16,14 @@ describe('Persian Hambaft marketing homepage', () => {
         cy.get('[data-testid="hambaft-hero-workspace"]').should('be.visible').and('have.attr', 'href', workspaceHref);
         cy.contains('a', 'دیدن امکانات هم‌بافت').should('be.visible').and('have.attr', 'href', '/product');
       });
+      cy.get('.appflowy-header').then(($header) => {
+        const headerBottom = $header[0].getBoundingClientRect().bottom;
+
+        cy.get('[data-testid="hambaft-home-feature-announcement"]').should(($announcement) => {
+          expect($announcement[0].getBoundingClientRect().top).to.be.greaterThan(headerBottom);
+        });
+      });
+      cy.get('[data-testid="hambaft-hero-workspace"]').should('have.css', 'background-color', 'rgb(65, 105, 161)');
       cy.get('[data-testid="hambaft-home-use-cases"]')
         .should('be.visible')
         .within(() => {

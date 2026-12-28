@@ -30,7 +30,7 @@ export default function Page() {
               data-testid='hambaft-home-feature-announcement'
               className='min-h-10 inline-flex items-center gap-2 rounded-full border border-border bg-gray-50 px-4 py-2 text-sm text-text-secondary transition-colors hover:bg-white hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2'
             >
-              <span className='rounded-full bg-night-blue px-2 py-0.5 text-xs font-semibold text-white'>تازه</span>
+              <span className='rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-white'>تازه</span>
               فهرست فارسی قابلیت‌های هم‌بافت
               <span aria-hidden='true'>←</span>
             </Link>

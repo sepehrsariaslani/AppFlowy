@@ -332,3 +332,15 @@
     }
   }
 }
+
+// Tailwind utilities are scoped under #body, so these homepage overrides match that specificity.
+#body .product-page.hambaft-home .section-1 {
+  padding-top: 168px;
+  background: #f7f8fa;
+}
+
+@media (max-width: 767px) {
+  #body .product-page.hambaft-home .section-1 {
+    padding-top: 140px;
+  }
+}

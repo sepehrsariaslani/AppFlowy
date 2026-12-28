@@ -108,7 +108,7 @@ function Navbar() {
           <Button
             asChild
             size={'lg'}
-            className={'rounded-lg bg-night-blue px-5 text-sm text-white transition-colors hover:bg-[#2C254C]'}
+            className={'rounded-lg bg-primary px-5 text-sm text-white transition-colors hover:bg-[#345781]'}
           >
             <Link
               onClick={() => {

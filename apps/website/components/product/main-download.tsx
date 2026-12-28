@@ -34,7 +34,7 @@ function MainDownload({ showDesc = true, persian = false }: { showDesc?: boolean
           asChild
           size={'xl'}
           className={
-            'flex-1 rounded-lg bg-night-blue text-white transition-colors hover:bg-night-blue/90 max-sm:w-full max-sm:flex-none'
+            'flex-1 rounded-lg bg-primary text-white transition-colors hover:bg-[#345781] max-sm:w-full max-sm:flex-none'
           }
         >
           <Link

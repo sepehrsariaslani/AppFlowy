@@ -71,21 +71,21 @@ html[data-hambaft-peyda='enabled'] :lang(fa) {
   --line-height-body-enhanced: clamp(20px, 2.5vw, 28px);
   --font-size-caption: clamp(12px, 1vw, 14px);
   --line-height-caption: clamp(18px, 1vw, 20px);;
-  --color-primary: #8427e0;
-  --color-primary-20: rgba(147, 39, 255, 0.2);
-  --color-primary-10: rgba(147, 39, 255, 0.1);
-  --color-night-blue: #000212;
+  --color-primary: #4169a1;
+  --color-primary-20: rgba(65, 105, 161, 0.2);
+  --color-primary-10: rgba(65, 105, 161, 0.1);
+  --color-night-blue: #182642;
   -webkit-font-smoothing: antialiased;
-  --color-bg: #eff1ff;
+  --color-bg: #f7f8fa;
   --color-text: #000;
   --color-fill-text: #fff;
-  --color-text-theme: #854cff;
-  --color-text-primary: #140f28;
+  --color-text-theme: #4169a1;
+  --color-text-primary: #182642;
   --color-text-secondary: #5a5a5a;
   --color-text-tertiary: #aaaaaa;
   --color-text-on-fill: #ffffff;
   --color-text-inverse: #ffffff;
-  --background: #eff1ff;
+  --background: #f7f8fa;
   --foreground: #000;
   --card: 0 0% 100%;
   --card-foreground: 222.2 84% 4.9%;
@@ -108,9 +108,9 @@ html[data-hambaft-peyda='enabled'] :lang(fa) {
 }
 
 @mixin darkVars {
-  --color-primary: #601daa;
-  --color-primary-20: rgba(96, 29, 170, 0.2);
-  --color-primary-10: rgba(96, 29, 170, 0.1);
+  --color-primary: #4169a1;
+  --color-primary-20: rgba(65, 105, 161, 0.2);
+  --color-primary-10: rgba(65, 105, 161, 0.1);
   --color-bg: #000212;
   --color-text: white;
   --color-fill-text: #000;
@@ -131,15 +131,7 @@ body {
   font-size: var(--font-size-body-standard);
   margin: 0;
   color: var(--color-text-primary);
-  background: linear-gradient(
-      to right,
-      #deddf8 0%,
-      rgb(223, 223, 252) 13%,
-      rgb(238, 238, 253) 40%,
-      #edecfc 60%,
-      #eeecfd 100%
-    )
-    fixed;
+  background: var(--color-bg);
   overscroll-behavior: none;
 }
 

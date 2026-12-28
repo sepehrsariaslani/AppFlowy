@@ -13,7 +13,7 @@ function Banner() {
   const visible = Boolean(show && version && !isPricingPage);
 
   const progress = ['downloading', 'downloaded'].some((path) => pathname.includes(path)) ? null : (
-    <NextTopLoader showSpinner={false} color={'#8427E0'} />
+    <NextTopLoader showSpinner={false} color={'#4169A1'} />
   );
 
   useEffect(() => {

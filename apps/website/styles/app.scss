@@ -34,6 +34,7 @@ body {
   position: fixed;
   top: 0;
   z-index: 100;
+  background: #f7f8fa;
   @apply w-full;
 }
 
@@ -428,11 +429,11 @@ body {
 }
 
 .banner {
-  @apply flex transform items-center justify-center bg-[#EDDDFF] text-sm text-black translate-z-0;
+  @apply flex transform items-center justify-center bg-[#e7edf5] text-sm text-night-blue translate-z-0;
   @apply text-[12px];
 
   .learn-more-link {
-    @apply mr-1 flex cursor-pointer items-center font-medium text-[#8427E0];
+    @apply mr-1 flex cursor-pointer items-center font-medium text-primary;
   }
 }
 
