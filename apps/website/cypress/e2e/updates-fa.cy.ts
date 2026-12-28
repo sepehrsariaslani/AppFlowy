@@ -1,9 +1,7 @@
 describe('Persian Hambaft updates', () => {
   it('separates Hambaft code updates from upstream releases and installers', () => {
     cy.viewport(390, 844);
-    cy.visit('/download');
-    cy.get('main a[href="/updates"]').contains('تازه‌های هم‌بافت').click();
-    cy.location('pathname').should('eq', '/updates');
+    cy.visit('/updates');
     cy.get('[data-testid="hambaft-updates"]')
       .should(($page) => {
         expect($page).to.have.attr('dir', 'rtl');
@@ -21,7 +19,7 @@ describe('Persian Hambaft updates', () => {
         cy.contains('آماده‌بودن فایل نصب نیست').should('be.visible');
         cy.get('[download], a[href*="github.com"]').should('not.exist');
         cy.contains('a', 'تازه‌های AppFlowy').should('have.attr', 'href', '/what-is-new');
-        cy.contains('a', 'وضعیت نسخه‌های هم‌بافت').should('have.attr', 'href', '/download');
+        cy.contains('a', 'امکانات هم‌بافت').should('have.attr', 'href', '/product');
       });
     cy.get('.appflowy-footer').contains('a', 'تازه‌های هم‌بافت').should('have.attr', 'href', '/updates');
   });

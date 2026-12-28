@@ -79,13 +79,11 @@ The Persian `/starter-kits` page publishes original UTF-8 sample CSV files from
 An authenticated Hambaft app deployment with CSV import may import either as a
 new Grid.
 
-### Hambaft downloads
+### Retired download route
 
-The Persian `/download` page lists platform availability without offering
-unverified binaries. It uses only the configured Hambaft workspace address for
-browser entry. The separate link to AppFlowy explicitly opens AppFlowy’s official
-download page, not a Hambaft installer. Keep established platform fragment
-links so header, footer and shared help links remain usable.
+The Persian `/download` route permanently redirects to `/`. It is not part of the
+sitemap or navigation. Hambaft web access remains linked directly through the
+configured workspace URL; no Hambaft installer is advertised.
 
 ### Hambaft plans and upstream Cloud pricing
 

@@ -20,15 +20,10 @@ describe('Persian legacy route attribution', () => {
     }
   });
 
-  it('keeps AppFlowy download and Hambaft availability clearly separate', () => {
-    cy.request('/download').then(({ status, body }) => {
-      expect(status).to.equal(200);
-      expect(body).to.contain('data-testid="hambaft-download-upstream"');
-      expect(body).to.contain('https://appflowy.com/download');
-      expect(body).not.to.contain('href="https://github.com/AppFlowy-IO/AppFlowy/releases');
-      for (const platform of ['macOS', 'Windows', 'Linux', 'ios', 'android']) {
-        expect(body).to.contain(`id="${platform}"`);
-      }
+  it('redirects the retired download guide to the Hambaft home page', () => {
+    cy.request({ url: '/download', followRedirect: false }).then(({ status, headers }) => {
+      expect(status).to.equal(308);
+      expect(headers.location).to.equal('/');
     });
   });
 

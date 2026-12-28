@@ -6,6 +6,7 @@ import { BillingCycle } from './billing-switch';
 import { getPricingPlans, getPlanPricing } from '../config/pricing-plans';
 import type { CloudProPricing } from '../lib/cloud-pricing';
 import { CheckIcon } from './check-icon';
+import { webApplicationUrl } from '@/lib/web-application';
 
 interface PricingCardsProps {
   billingCycle: BillingCycle;
@@ -106,7 +107,7 @@ export function PricingCards({ billingCycle, show, cloudProPricing }: PricingCar
                   {/* CTA Button */}
                   <div className='mb-6 w-full sm:mb-7 md:mb-7 lg:mb-7 xl:mb-[30px]'>
                     <a
-                      href='/download'
+                      href={webApplicationUrl}
                       className={`flex h-[60px] w-full items-center justify-center gap-2 rounded-[15px] font-inter text-base font-medium leading-[100%] transition-all duration-200 hover:scale-105 active:scale-95 select-none touch-manipulation ${
                         plan.cta.variant === 'primary'
                           ? 'bg-[#8427E0] text-white hover:bg-[#7320D0]'

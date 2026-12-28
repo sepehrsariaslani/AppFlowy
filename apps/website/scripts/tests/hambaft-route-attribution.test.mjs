@@ -20,7 +20,6 @@ test('marketing redirects preserve localized legacy and guide routes', async () 
   for (const source of [
     '/appflowy-blocks',
     '/join',
-    '/downloaded',
     '/contributors',
     '/subscribe-newsletter',
     '/compare/notion-vs-appflowy',
@@ -37,7 +36,6 @@ test('marketing redirects preserve localized legacy and guide routes', async () 
   const pageMarkers = [
     ['app/appflowy-blocks/page.tsx', 'appflowy-legacy-blocks'],
     ['app/join/page.tsx', 'appflowy-legacy-careers'],
-    ['app/downloaded/page.tsx', 'hambaft-legacy-download-notice'],
     ['app/contributors/page.tsx', 'appflowy-legacy-contributors'],
     ['app/subscribe-newsletter/page.tsx', 'hambaft-legacy-newsletter'],
     ['app/blog/page.tsx', 'createBlogIndexMetadata'],
@@ -50,20 +48,10 @@ test('marketing redirects preserve localized legacy and guide routes', async () 
   }
 });
 
-test('download and expired invitation pages link to official AppFlowy destinations without claiming Hambaft installers', async () => {
-  const [download, downloaded, expired] = await Promise.all([
-    source('app/download/page.tsx'),
-    source('app/downloaded/page.tsx'),
-    source('app/invitation/expired/page.tsx'),
-  ]);
-
-  assert.match(download, /data-testid='hambaft-download-upstream'/);
-  assert.match(download, /https:\/\/appflowy\.com\/download/);
-  assert.match(download, /لینک نصب هم‌بافت هنوز در این سایت منتشر نشده است/);
-  assert.match(downloaded, /Downloading/);
-  assert.match(downloaded, /robots: \{ index: false, follow: true \}/);
-  assert.match(expired, /https:\/\/appflowy\.com\/download/);
-  assert.match(expired, /https:\/\/discord\.gg\/9Q2xaN37tV/);
+test('the retired Hambaft download guide redirects to the home page', async () => {
+  const redirects = await nextConfig.redirects();
+  assert.ok(redirects.some((entry) => entry.source === '/download' && entry.destination === '/' && entry.permanent));
+  await assert.rejects(source('app/download/page.tsx'));
 });
 
 test('AppFlowy Cloud pricing is never presented as Hambaft pricing', async () => {

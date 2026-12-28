@@ -122,7 +122,7 @@ export default function DrawerNavbar({ onClose, activePageKey, open }: DrawerNav
   const renderDownloadMenu = () => (
     <div className={'drawer-nav-submenu-list'}>
       {downloadGroups.map((item) => (
-        <Link key={item.key} href={item.href ?? '/download'} className={'drawer-nav-submenu-link'} onClick={onClose}>
+        <Link key={item.key} href={item.href ?? '/product'} className={'drawer-nav-submenu-link'} onClick={onClose}>
           <span className={'drawer-nav-submenu-link__icon'}>{item.icon}</span>
           <span className={'drawer-nav-submenu-link__title'}>{item.name}</span>
         </Link>

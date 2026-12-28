@@ -18,7 +18,7 @@ describe('Persian Hambaft home introduction', () => {
           .should('have.attr', 'href', workspaceHref);
         cy.contains(workspaceLabel).should('be.visible');
         cy.contains('قالب‌های آماده').should('have.attr', 'href', '/starter-kits');
-        cy.contains('نسخه‌های هم‌بافت').should('have.attr', 'href', '/download#across');
+        cy.contains('امکانات هم‌بافت').should('have.attr', 'href', '/product');
       });
       cy.title().should('contain', 'Hambaft');
       cy.get('[data-testid="hambaft-persian-workspace"]')
@@ -131,7 +131,7 @@ describe('Persian Hambaft home introduction', () => {
           'all-features', 'docs', 'projects', 'databases', 'calendar', 'search', 'forms',
           'ai', 'agents', 'enterprise-search', 'meeting-notes', 'wiki', 'automations', 'sites',
         ].map((slug) => '/product/' + slug);
-        const guidance = new Set(['/starter-kits', '/product', '/download', '#hambaft-purchase-status', ...featurePaths]);
+        const guidance = new Set(['/starter-kits', '/product', '#hambaft-purchase-status', ...featurePaths]);
         for (const link of $links) {
           const href = link.getAttribute('href');
           if (link.getAttribute('data-testid') !== 'hambaft-plans-workspace') {
@@ -166,7 +166,7 @@ describe('Persian Hambaft home introduction', () => {
   it('does not advertise upstream SEO identity on branded routes', () => {
     const origin = Cypress.env('HAMBAFT_SITE_EXPECTED') || 'https://hambaft.ir';
 
-    for (const path of ['/', '/plans', '/download', '/starter-kits', '/help', '/help/contact', '/compare/hambaft-vs-notion']) {
+    for (const path of ['/', '/plans', '/starter-kits', '/help', '/help/contact', '/compare/hambaft-vs-notion']) {
       cy.visit(path);
       cy.get('head meta[property="og:site_name"]').should('have.attr', 'content', 'هم‌بافت');
       cy.get('head link[rel="icon"]').should('have.attr', 'href', '/hambaft-mark.svg');
@@ -194,75 +194,11 @@ describe('Persian Hambaft home introduction', () => {
     }
   });
 
-  it('separates the real web entry from unpublished installers on mobile', () => {
-    cy.viewport(390, 844);
-    cy.visit('/download');
-    cy.get('[data-testid="hambaft-download"]').should(($page) => {
-      expect($page).to.have.attr('lang', 'fa');
-      expect($page).to.have.attr('dir', 'rtl');
-      expect($page[0].scrollWidth).to.be.lte($page[0].clientWidth);
-    }).within(() => {
-      cy.get('[data-testid="hambaft-download-web"]').should('have.attr', 'href', workspaceHref);
-      cy.get('[data-testid="hambaft-download-web-unavailable"]').should('not.exist');
-      cy.contains('a', 'رفتن به نسخه‌های موبایل').click();
-      cy.location('hash').should('eq', '#ios-and-android');
-      for (const id of ['macOS', 'Windows', 'Linux', 'ios', 'android']) {
-        cy.get('#' + id).contains('لینک نصب هم‌بافت هنوز در این سایت منتشر نشده است.').should('exist');
-      }
-      cy.get('[download], [href*="github.com/AppFlowy-IO/AppFlowy/releases"]').should('not.exist');
-      cy.get('[data-testid="hambaft-download-upstream"]').contains('a', 'صفحهٔ رسمی دانلود AppFlowy')
-        .should('have.attr', 'href', 'https://appflowy.com/download');
+  it('redirects the retired download page to the Hambaft home page', () => {
+    cy.request({ url: '/download#which-version', followRedirect: false }).then(({ status, headers }) => {
+      expect(status).to.equal(308);
+      expect(headers.location).to.equal('/');
     });
-  });
-
-  it('explains which version works for project costs without offering an installer', () => {
-    cy.viewport(390, 844);
-    cy.visit('/');
-    cy.get('.appflowy-footer').contains('a', 'راهنمای انتخاب نسخهٔ هم‌بافت')
-      .should('have.attr', 'href', '/download#which-version').scrollIntoView().click();
-    cy.location('pathname').should('eq', '/download');
-    cy.location('hash').should('eq', '#which-version');
-    cy.get('[data-testid="hambaft-download-version-guide"]').should('be.visible');
-    cy.visit('/download');
-    cy.contains('a', 'فرق وب و نسخهٔ نصبی').click();
-    cy.location('hash').should('eq', '#which-version');
-    cy.get('[data-testid="hambaft-download-version-guide"]').within(() => {
-      cy.contains('وب: ثبت و بررسی هزینه‌ها').should('be.visible');
-      cy.contains('نسخهٔ نصبی: پیش‌نمایش عنوان‌ها').should('be.visible');
-      cy.contains('فایل نصب عمومی هنوز در دسترس نیستند').should('be.visible');
-      cy.get('[download]').should('not.exist');
-      cy.contains('a', 'خواندن راهنمای زیرجدول هزینه‌ها').click();
-    });
-    cy.location('pathname').should('eq', '/use-cases/project-management');
-    cy.location('hash').should('eq', '#project-subtables');
-  });
-
-  it('copies only the configured Hambaft web address, with a manual fallback', () => {
-    let finishCopy!: () => void;
-
-    cy.viewport(390, 844);
-    cy.visit('/download', {
-      onBeforeLoad(window) {
-        const writeText = cy.stub().as('downloadCopy');
-        writeText.onFirstCall().callsFake(() => new Promise<void>((resolve) => { finishCopy = resolve; }));
-        writeText.onSecondCall().rejects(new Error('clipboard denied'));
-        cy.stub(window.navigator, 'clipboard').value({ writeText });
-      },
-    });
-    cy.get('[data-testid="hambaft-download-copy-link"]').within(() => {
-      cy.get('input[readonly]').should('have.value', workspaceHref);
-      cy.contains('button', 'کپی پیوند نسخهٔ وب').should('be.enabled').click();
-      cy.get('[role="status"]').should('contain.text', 'در حال کپی پیوند');
-      cy.contains('button', 'کپی پیوند نسخهٔ وب').should('have.attr', 'aria-disabled', 'true')
-        .then(($button) => { $button[0].click(); });
-      cy.get('@downloadCopy').should('have.been.calledOnce');
-      cy.then(() => { finishCopy(); });
-      cy.get('[role="status"]').should('contain.text', 'پیوند کپی شد.');
-      cy.contains('button', 'کپی پیوند نسخهٔ وب').click();
-      cy.get('[role="status"]').should('contain.text', 'نشانی را دستی کپی کنید.');
-      cy.get('input[readonly]').should('be.focused');
-    });
-    cy.get('@downloadCopy').should('have.been.calledTwice').and('have.been.calledWithExactly', workspaceHref);
   });
 
   it('separates the old installer page without starting a download on entry', () => {
@@ -287,8 +223,8 @@ describe('Persian Hambaft home introduction', () => {
     });
     cy.get('[data-testid="upstream-download-start"]').should('not.exist');
     cy.get('head link[rel="canonical"]').should('have.attr', 'href', 'https://appflowy.com/download');
-    cy.get('[data-testid="hambaft-legacy-download-notice"]').contains('a', 'دیدن وضعیت نسخه‌های هم‌بافت').click();
-    cy.location('pathname').should('eq', '/download');
+    cy.get('[data-testid="hambaft-legacy-download-notice"]').contains('a', 'دیدن امکانات هم‌بافت').click();
+    cy.location('pathname').should('eq', '/product');
   });
 
   it('keeps the original AppFlowy store actions available when the phone illustration fails', () => {
@@ -525,7 +461,7 @@ describe('Persian Hambaft home introduction', () => {
       });
       cy.get('[data-testid="hambaft-plan-faq-versions"]').within(() => {
         cy.get('summary').click();
-        cy.contains('a', 'دیدن وضعیت نسخه‌ها').should('have.attr', 'href', '/download');
+        cy.contains('a', 'دیدن امکانات هم‌بافت').should('have.attr', 'href', '/product');
       });
       cy.get('[data-testid="hambaft-plan-faq-starters"]').within(() => {
         cy.get('summary').click();
@@ -850,7 +786,7 @@ describe('Persian Hambaft home introduction', () => {
       '/product/ai', '/product/agents', '/product/enterprise-search', '/product/meeting-notes',
       '/product/wiki', '/product/automations', '/product/sites',
       '/for', '/for/enterprise', '/for/small-business', '/for/startups', '/for/developers',
-      '/plans', '/download', '/templates', '/starter-kits', '/help', '/help/contact',
+      '/plans', '/templates', '/starter-kits', '/help', '/help/contact',
       '/compare/hambaft-vs-notion', '/use-cases', '/use-cases/project-management',
       '/use-cases/content-planning', '/use-cases/customer-follow-up', '/use-cases/meeting-follow-up',
       '/use-cases/income-expense', '/use-cases/client-approval', '/use-cases/sales-invoice',
@@ -1518,21 +1454,6 @@ it('searches published update notes in the selected product area with Persian an
   });
 });
 
-it('describes direct expense editing as conditional and keeps the installed preview read-only', () => {
-  cy.viewport(390, 844);
-  cy.visit('/download#which-version');
-  cy.get('[data-testid="hambaft-download-version-guide"]').within(() => {
-    cy.contains('هر دو جدول اجازهٔ ویرایش می‌دهند').should('be.visible');
-    cy.contains('فایل نصب عمومی هنوز در دسترس نیستند').should('be.visible');
-    cy.contains('a', 'خواندن راهنمای زیرجدول هزینه‌ها').click();
-  });
-  cy.location('hash').should('eq', '#project-subtables');
-  cy.get('[data-testid="project-subtables-guide"]').within(() => {
-    cy.contains('همان‌جا روی مبلغ بزنید').should('be.visible');
-    cy.contains('اول دسترسی و قفل جدول را بررسی کنید').should('be.visible');
-  });
-});
-
 it('links the AI comparison to the Persian row review guide without claiming automatic writes', () => {
   cy.viewport(390, 844);
   cy.visit('/compare/hambaft-vs-notion');
@@ -2148,25 +2069,6 @@ it('finds the target language guide and distinguishes review from direct transla
   });
 });
 
-
-it('takes desktop and mobile visitors from the main menu to the Hambaft version guide', () => {
-  const label = 'راهنمای انتخاب نسخهٔ هم‌بافت';
-  cy.viewport(1280, 900);
-  cy.visit('/');
-  cy.get('nav[aria-label="منوی اصلی هم‌بافت"]').contains('a', label)
-    .should('have.attr', 'href', '/download#which-version').click();
-  cy.location('hash').should('eq', '#which-version');
-  cy.get('[data-testid="hambaft-download-version-guide"]').should('be.visible');
-
-  cy.viewport(390, 844);
-  cy.visit('/');
-  cy.get('button[aria-label="باز کردن منو"]').should('not.be.disabled').click();
-  cy.get('#hambaft-mobile-menu').contains('a', label).scrollIntoView()
-    .should('have.attr', 'href', '/download#which-version').click();
-  cy.location('pathname').should('eq', '/download');
-  cy.location('hash').should('eq', '#which-version');
-  cy.get('[data-testid="hambaft-download-version-guide"]').should('be.visible');
-});
 
 it('takes guide visitors to the actual Persian getting-started article', () => {
   cy.viewport(390, 844);

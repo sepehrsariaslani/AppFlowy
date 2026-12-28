@@ -23,13 +23,11 @@ const footerGroups = [
     ],
   },
   {
-    title: 'Download',
+    title: 'Workspace',
     links: [
-      ['iOS & Android', '/download#ios-and-android'],
-      ['macOS', '/download#macOS'],
-      ['Windows', '/download#Windows'],
-      ['Linux', '/download#Linux'],
-      ['Browser', webApplicationUrl],
+      ['Open Hambaft', webApplicationUrl],
+      ['Product features', '/product'],
+      ['Templates', '/templates'],
     ],
   },
   {
@@ -82,13 +80,11 @@ const mobileFooterGroups = [
     ],
   },
   {
-    title: 'Download',
+    title: 'Workspace',
     links: [
-      ['iOS & Android', '/download#ios-and-android'],
-      ['macOS', '/download#macOS'],
-      ['Windows', '/download#Windows'],
-      ['Linux', '/download#Linux'],
-      ['Browser', webApplicationUrl],
+      ['Open Hambaft', webApplicationUrl],
+      ['Product features', '/product'],
+      ['Templates', '/templates'],
     ],
   },
   {

@@ -87,7 +87,6 @@ const hambaftPaths = [
 
 type HambaftPath =
   | (typeof hambaftPaths)[number]
-  | '/download'
   | '/guide'
   | `/guide/${string}`
   | `/product/${string}`

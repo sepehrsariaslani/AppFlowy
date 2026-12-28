@@ -17,7 +17,7 @@ function Banner() {
   );
 
   useEffect(() => {
-    const preloadedPages = ['/', '/download', '/what-is-new'];
+    const preloadedPages = ['/', '/product', '/what-is-new'];
 
     if (preloadedPages.includes(pathname)) {
       preloadedPages.forEach((page) => {
