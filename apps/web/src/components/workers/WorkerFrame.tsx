@@ -215,8 +215,6 @@ export function WorkerFrame({ workspaceId, instanceId, kind, targetId, placement
         if (outcome) previewCallHandler.current?.(outcome);
         port.postMessage({ id: message.id, error: true, code, stage:'host' }); return;
       }
-      }
-
       const external=message.method==='navigation.open' && message.args.resource==='external';
       if (external && (externalPending || now<blockedUntil)) {
         port.postMessage({id:message.id,result:{status:'error',error:{code:externalPending ? 'pending_navigation' : 'navigation_unavailable'}}});

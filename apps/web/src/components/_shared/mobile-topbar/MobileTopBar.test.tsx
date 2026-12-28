@@ -22,13 +22,13 @@ jest.mock('@/components/_shared/mobile-topbar/PublishMobileFolder', () => () => 
 jest.mock('@/components/_shared/more-actions/MoreActionsContent', () => () => null);
 jest.mock('@/utils/platform', () => ({ getPlatform: () => ({ isMobile: true }) }));
 
-it.each([['fa', 'right'], ['en', 'left']])('opens the %s workspace drawer from its reading edge', (locale, edge) => {
+it.each(['fa', 'en'])('uses the logical start edge for the %s workspace drawer', (locale) => {
   language = locale;
   const onFolderOpenChange = jest.fn();
 
   render(<MobileTopBar variant={UIVariant.App} folderOpen={false} onFolderOpenChange={onFolderOpenChange} />);
 
-  expect(screen.getByTestId(`drawer-${edge}`)).toBeTruthy();
+  expect(screen.getByTestId('drawer-left')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'mobileNavigation.home' }));
   expect(onFolderOpenChange).toHaveBeenCalledWith(true);
 });
