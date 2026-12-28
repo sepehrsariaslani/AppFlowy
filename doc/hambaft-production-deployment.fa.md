@@ -352,3 +352,11 @@ docker compose -p hambaftstage --env-file .env.stage -f docker-compose.yml -f ha
 کامیت `0c4f8cd02f077b1f1413a9449b4c8fff579aa56d` با وب `/srv/hambaft/web-main-0c4f8cd02` و تصویر `hambaft/agents:main-0c4f8cd02` منتشر شد. وب قبلی `/srv/hambaft/web-main-2388ecb3f-compact` و تصویر Agent قبلی `hambaft/agents:main-0997b6191134` نگهداری شدند. پشتیبان تنظیمات، فایل‌های محیطی و schemaهای Agent و Worker در `/root/.local/state/hambaft/agent-quota-removal-0c4f8cd02` قرار دارد. پیش از بازسازی Agent هیچ اجرای فعالی نبود و مهاجرتی لازم نشد.
 
 ساخت کامل از منبع تمیز، ۳۴ آزمون سرویس و ۳۲ آزمون رابط موفق شدند. فایل‌های عمومی وب، استودیو و ورکر با خروجی ساخت تطبیق داده شدند. Agent سالم است و درخواست بدون نشست با ۴۰۱ رد می‌شود. پذیرش استفاده با نشست و مدل واقعی باقی است؛ محدودیت حساب ارائه‌دهنده و پنجرهٔ زمینهٔ مدل از سهمیهٔ داخلی برنامه مستقل‌اند. برای بازگشت، تنظیم پشتیبان را بررسی کنید و فقط سرویس‌های Agent و وب را بازسازی کنید.
+
+## انتشار رفع بریدگی فهرست منوی موبایل — ۲۰۲۶-۱۲-۲۸
+
+کامیت `f60d7e0ff76e05aee20a9c3a4ef7b2674a63bd68` در `/srv/hambaft/web-main-f60d7e0ff-mobile-scroll-20261228` روی `https://app.hambaft.ir` فعال شد. فهرست دارایی‌ها `/root/.local/state/hambaft/web-inventories/f60d7e0ff-mobile-scroll.json` است. فقط `appflowy_web` بازسازی شد؛ Agent، Cloud و داده‌ها تغییر نکردند و مهاجرتی لازم نبود.
+
+پشتیبان تنظیم مرحله در `/root/.local/state/hambaft/mobile-scroll-f60d7e0ff-retry1` و نسخهٔ وب قبلی `/srv/hambaft/web-main-599cc488d-20261228-005325` نگهداری می‌شوند. در صورت بازگشت، زیر قفل انتشار پیکربندی را با پشتیبان مقایسه کنید، mount وب را به مسیر قبلی برگردانید و فقط `appflowy_web` را بازسازی کنید.
+
+بیلد وب، ۹ آزمون متمرکز و ESLint فایل‌های تغییرکرده موفق شدند؛ ESLint ۱۲ هشدار موجود دربارهٔ import/React دارد. SHA-256 صفحهٔ اصلی، استودیوها و قطعهٔ lazy نوار موبایل با نسخهٔ عمومی برابر است و `/api/server-info`، `/api/server-info/auth-providers` و `/gotrue/settings` پاسخ ۲۰۰ دادند. پذیرش واقعی روی Android Chrome هنوز انجام نشده است.

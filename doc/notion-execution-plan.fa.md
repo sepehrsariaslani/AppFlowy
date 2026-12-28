@@ -9080,7 +9080,9 @@ doc/{notion-execution-plan.fa.md,notion-feature-parity-roadmap.fa.md}
 
 - تصویر کاربر نشان داد فهرست بعد از `Shared` بریده می‌شود و بخش پایین Drawer خالی می‌ماند. علت، `animateHeight` در `SwipeableViews` بود: ارتفاع هنگام بازشدن و پیش از رسیدن داده اندازه‌گیری می‌شد، سپس اسلاید فعال با `overflowY: hidden` همان ارتفاع کوتاه را نگه می‌داشت.
 - `animateHeight` حذف شد؛ پوستهٔ فهرست به ستون اسکرول‌پذیر تبدیل شد و سربرگ و ناحیهٔ تب‌ها جمع نمی‌شوند. بارگذاری دیرهنگام outline اکنون ارتفاع واقعی محتوا را به محدودهٔ اسکرول منتقل می‌کند. کنترل رگرسیون تأیید می‌کند ارتفاع ثابت روی تب‌ها اعمال نمی‌شود.
-- سه مجموعهٔ آزمون نوار موبایل موفق شدند: ۹ آزمون. ساخت production وب با Vite 8 موفق شد. ESLint فایل‌های هدف صفر خطا و ۱۲ هشدار قدیمی در import/React گزارش کرد. انتشار این اصلاح و بررسی مسیرهای عمومی در گام جاری انجام می‌شود؛ پذیرش نشست واقعی Android Chrome هنوز انجام نشده است.
+- فایل‌های `apps/web/src/components/_shared/mobile-topbar/MobileFolder.tsx` و `MobileFolder.test.tsx` اصلاح شدند. سه مجموعهٔ آزمون نوار موبایل موفق شدند: ۹ آزمون. ساخت production وب با Vite 8 موفق شد. ESLint فایل‌های هدف صفر خطا و ۱۲ هشدار قدیمی در import/React گزارش کرد.
+- کامیت `f60d7e0ff76e05aee20a9c3a4ef7b2674a63bd68` روی `origin/main` و `https://app.hambaft.ir` منتشر شد. خروجی `/srv/hambaft/web-main-f60d7e0ff-mobile-scroll-20261228` و فهرست `/root/.local/state/hambaft/web-inventories/f60d7e0ff-mobile-scroll.json` فعال‌اند. نسخهٔ پیشین `/srv/hambaft/web-main-599cc488d-20261228-005325` و پشتیبان تنظیمات `/root/.local/state/hambaft/mobile-scroll-f60d7e0ff-retry1` نگهداری شدند. فقط سرویس وب بازسازی شد؛ داده و Agent تغییر نکردند.
+- SHA-256 صفحهٔ اصلی، چهار استودیو و قطعهٔ lazy نوار موبایل با خروجی فعال برابر است؛ `/api/server-info`، `/api/server-info/auth-providers` و `/gotrue/settings` پاسخ ۲۰۰ دادند. پذیرش واقعی روی Android Chrome در این نوبت انجام نشده است؛ پس از بستن کامل Chrome و بازکردن دوبارهٔ سایت باید پیمایش تا انتهای فهرست روی دستگاه تأیید شود.
 
 ## نمای واقعی فضای کار در صفحهٔ نخست — ۲۰۲۶-۱۲-۲۸
 
