@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import SwipeableViews from '@/components/_shared/swipeable-views';
 
 import MobileMore from '@/components/_shared/mobile-topbar/MobileMore';
-import { AFScroller } from '@/components/_shared/scroller';
 import { ViewTab, ViewTabs } from '@/components/_shared/tabs/ViewTabs';
 import { useAppOutline, useAppViewId, useToView } from '@/components/app/app.hooks';
 import { AgentSidebar, useAgentNav } from '@/components/app/agents/navigation';
@@ -36,7 +35,7 @@ function MobileFolder({ onClose, onOpenSettings }: { onClose: () => void; onOpen
   const direction = getTextDirection(i18n.resolvedLanguage ?? i18n.language);
 
   return (
-    <AFScroller overflowXHidden className={'flex w-full flex-1 flex-col gap-2'}>
+    <div data-testid='mobile-folder-scroller' className={'min-h-0 w-full flex-1 overflow-y-auto overflow-x-hidden overscroll-contain [&_button]:rounded-xl'}>
       <div className={'w-full bg-background-primary p-2 pb-0'}>
         <div className={'mb-2 flex items-start justify-between gap-2'}>
           <div className={'flex-1'}>
@@ -69,10 +68,7 @@ function MobileFolder({ onClose, onOpenSettings }: { onClose: () => void; onOpen
         axis={direction === 'rtl' ? 'x-reverse' : 'x'}
         index={selectedTab}
         onChangeIndex={setSelectedTab}
-        className={'h-full'}
-        containerStyle={{
-          height: '100%',
-        }}
+        animateHeight
       >
         <div className={'transform-gpu px-2 pb-[60px]'}>
           {outline && (
@@ -86,7 +82,7 @@ function MobileFolder({ onClose, onOpenSettings }: { onClose: () => void; onOpen
           <MobileFavorite onClose={onClose} />
         </div>
       </SwipeableViews>}
-    </AFScroller>
+    </div>
   );
 }
 

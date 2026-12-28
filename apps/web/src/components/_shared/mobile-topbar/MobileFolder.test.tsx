@@ -5,7 +5,7 @@ import MobileFolder from './MobileFolder';
 
 let language = 'fa';
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language } }) }));
-jest.mock('react-swipeable-views', () => ({ __esModule: true, default: ({ children, axis }: { children: React.ReactNode; axis: string }) => <div data-testid='page-tabs' data-axis={axis}>{children}</div> }));
+jest.mock('react-swipeable-views', () => ({ __esModule: true, default: ({ children, axis, animateHeight }: { children: React.ReactNode; axis: string; animateHeight: boolean }) => <div data-testid='page-tabs' data-axis={axis} data-auto-height={String(animateHeight)}>{children}</div> }));
 jest.mock('@/components/_shared/scroller', () => ({ AFScroller: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 jest.mock('@/components/_shared/tabs/ViewTabs', () => ({ ViewTabs: ({ children }: { children: React.ReactNode }) => <div>{children}</div>, ViewTab: ({ label }: { label: string }) => <span>{label}</span> }));
 jest.mock('@/components/app/app.hooks', () => ({ useAppOutline: () => [], useAppViewId: () => 'page', useToView: () => jest.fn() }));
@@ -25,6 +25,8 @@ it.each([['fa', 'x-reverse'], ['en', 'x']])('uses the reading direction for %s p
   language = locale;
   render(<MobileFolder onClose={jest.fn()} />);
   expect(screen.getByTestId('page-tabs').getAttribute('data-axis')).toBe(axis);
+  expect(screen.getByTestId('page-tabs').getAttribute('data-auto-height')).toBe('true');
+  expect(screen.getByTestId('mobile-folder-scroller').contains(screen.getByTestId('page-tabs'))).toBe(true);
   expect(screen.getByText('sideBar.recent')).toBeTruthy();
   expect(screen.getByText('sideBar.favorites')).toBeTruthy();
 });
