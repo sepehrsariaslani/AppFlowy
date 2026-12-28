@@ -94,7 +94,7 @@ function Navbar() {
           <GithubBtn />
         </div> */}
 
-        <div className='max-lg:hidden'>
+        <div className='navbar-contact max-lg:hidden'>
           <Button variant='outline' size='lg' asChild>
             <Link href='/help/contact' data-testid='hambaft-header-contact'>راهنما و پشتیبانی</Link>
           </Button>

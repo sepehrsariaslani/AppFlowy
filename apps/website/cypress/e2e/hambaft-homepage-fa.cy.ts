@@ -63,4 +63,15 @@ describe('Persian Hambaft marketing homepage', () => {
       });
     });
   }
+
+  it('keeps desktop navigation visible and opens the compact menu at intermediate widths', () => {
+    cy.viewport(1280, 900);
+    cy.visit('/');
+    cy.get('.appflowy-navbar .navigation').should(($nav) => {
+      expect($nav[0].scrollWidth).to.be.lte($nav[0].clientWidth);
+    });
+    cy.viewport(1100, 900);
+    cy.get('.appflowy-navbar .trigger-btn').should('be.visible').click();
+    cy.get('#hambaft-mobile-menu').should('be.visible').contains('راهنما و پشتیبانی');
+  });
 });

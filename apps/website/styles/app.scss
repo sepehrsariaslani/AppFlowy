@@ -372,6 +372,31 @@ body {
   @apply flex flex-1 flex-row items-center justify-end;
 }
 
+@media (min-width: 1280px) {
+  #body .appflowy-navbar .logo-wrapper,
+  #body .appflowy-navbar .navbar-right {
+    flex: 0 0 auto;
+    max-width: none;
+  }
+
+  #body .appflowy-navbar .navigation {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1279px) {
+  #body .appflowy-navbar .navigation,
+  #body .appflowy-navbar .navbar-btn-download,
+  #body .appflowy-navbar .navbar-contact {
+    display: none;
+  }
+
+  #body .appflowy-navbar .trigger-btn {
+    display: flex;
+  }
+}
+
 .arrow-badge {
   position: relative;
   display: inline-block;
