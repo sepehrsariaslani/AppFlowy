@@ -8,6 +8,8 @@
 
     .section-1 {
       @apply gap-12 pb-12 pt-16 max-md:pt-12 max-sm:pt-10;
+      background: #f7f8fa;
+      color: #182642;
     }
 
     .hero-blob {
@@ -16,6 +18,19 @@
 
     .section-1 .main-content {
       @apply max-w-[920px] gap-4;
+
+      h1 { color: #182642; }
+      p { color: #536178; }
+    }
+
+    .section-1 [data-testid='hambaft-hero-workspace'] {
+      background: #4169a1;
+      border-radius: 999px;
+    }
+
+    .section-1 [data-testid='hambaft-project-preview'] {
+      background: linear-gradient(130deg, #d9e7f2, #9cb5cf 58%, #eac0b9);
+      padding: clamp(12px, 4vw, 48px);
     }
   }
 

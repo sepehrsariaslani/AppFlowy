@@ -13,7 +13,7 @@ describe('Persian Hambaft home introduction', () => {
           expect($intro).to.have.attr('lang', 'fa');
         });
       cy.get('[data-testid="hambaft-home-intro"]').within(() => {
-        cy.get('h1').should('contain.text', 'هم‌بافت');
+        cy.get('h1').should('contain.text', 'یک مغز مشترک');
         cy.get('[data-testid="hambaft-hero-workspace"]')
           .should('have.attr', 'href', workspaceHref);
         cy.contains(workspaceLabel).should('be.visible');

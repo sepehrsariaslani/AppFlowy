@@ -9,7 +9,7 @@ describe('Persian Hambaft marketing homepage', () => {
 
       cy.document().its('documentElement').should('have.attr', 'lang', 'fa').and('have.attr', 'dir', 'rtl');
       cy.get('[data-testid="hambaft-home-intro"]').within(() => {
-        cy.get('h1').should('contain.text', 'هم‌بافت').and('contain.text', 'فضای کار مشترک تیم شما');
+        cy.get('h1').should('contain.text', 'یک مغز مشترک').and('contain.text', 'دستیارهای هوشمند');
         cy.get('[data-testid="hambaft-home-feature-announcement"]')
           .should('be.visible')
           .and('have.attr', 'href', '/product/all-features');

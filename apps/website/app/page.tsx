@@ -9,11 +9,10 @@ import { hambaftPageMetadata, hambaftPageSchema } from '@/lib/hambaft-site-metad
 import HambaftPricingNotice from '@/components/product/hambaft-pricing-notice';
 import HambaftCapabilities from '@/components/product/hambaft-capabilities';
 import HambaftUseCaseShowcase from '@/components/product/hambaft-use-case-showcase';
-import HeroUnderlineIcon from '@/components/product/hero-underline-icon';
 import Link from 'next/link';
 
-const title = 'هم‌بافت | Hambaft';
-const description = 'فضای کاری یکپارچه برای مدیریت پروژه‌ها، کارها و مستندات تیم.';
+const title = 'هم‌بافت | فضای کار تیمی و مدیریت پروژه | Hambaft';
+const description = 'هم‌بافت فضای کار فارسی برای مدیریت پروژه، کارها و مستندات تیم شماست. ایده‌ها و دانش تیم را در یک جا کنار هم بیاورید.';
 
 export const metadata = hambaftPageMetadata('/', title, description);
 
@@ -37,15 +36,10 @@ export default function Page() {
             </Link>
             <div className={'main-content'}>
               <h1 className='text-style-h1 font-bold text-text-primary'>
-                <span className={'hero-highlight'}>
-                  هم‌بافت
-                  <HeroUnderlineIcon />
-                </span>
-                ،<br />
-                فضای کار مشترک تیم شما
+                یک مغز مشترک برای<br /> تیم و دستیارهای هوشمند شما
               </h1>
               <p className={'max-w-[720px] text-base font-normal leading-8 text-text-secondary'}>
-                پروژه‌ها، پایگاه‌های داده و مستندات تیم را در یک محیط فارسی کنار هم نگه دارید.
+                دانش، پروژه‌ها و ایده‌های تیم‌تان را در یک فضای کاری فارسی کنار هم بیاورید.
               </p>
             </div>
             <MainDownload persian />
