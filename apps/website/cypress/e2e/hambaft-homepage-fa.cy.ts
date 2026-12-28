@@ -55,8 +55,10 @@ describe('Persian Hambaft marketing homepage', () => {
       cy.get('[data-testid="hambaft-project-preview"]')
         .should('be.visible')
         .within(() => {
-          cy.contains('نمونهٔ نمایشی').should('be.visible');
-          cy.get('li').should('have.length', 3);
+          cy.contains('تصویر واقعی از فضای کاری هم‌بافت با اطلاعات نمونه').should('be.visible');
+          cy.get('img[alt="نمای واقعی فضای کاری هم‌بافت با اطلاعات نمونه"]')
+            .should('be.visible')
+            .and(($image) => expect(($image[0] as HTMLImageElement).naturalWidth).to.be.greaterThan(0));
           cy.get('[data-testid="hambaft-preview-project-starter"]').should(
             'have.attr',
             'href',

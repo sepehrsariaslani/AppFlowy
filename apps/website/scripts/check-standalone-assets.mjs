@@ -61,6 +61,10 @@ assert.doesNotMatch(legacyReleases, /class="get-started-section\b/);
 
 const logo = await read('/hambaft-mark.svg', /^image\/svg\+xml\b/i);
 assert.match(logo.toString('utf8'), /<svg\b/);
+const workspacePreview = await read('/images/hambaft-workspace-preview.png', /^image\/png\b/i);
+assert.equal(workspacePreview.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+assert.equal(workspacePreview.readUInt32BE(16), 1440);
+assert.equal(workspacePreview.readUInt32BE(20), 800);
 for (const file of ['getting-started.webp', 'self-hosting-appflowy.webp', 'how-to-contribute-to-appflowy.webp']) {
   const data = await read('/images/' + file, /^image\/webp\b/i);
   assert.equal(data.subarray(0, 4).toString(), 'RIFF');

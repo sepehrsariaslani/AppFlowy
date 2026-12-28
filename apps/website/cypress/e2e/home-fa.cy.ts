@@ -882,8 +882,8 @@ describe('Persian Hambaft home introduction', () => {
     }).within(() => {
       cy.get('.main-product, .reviews-section, .testimonial-section, .compliance-container').should('not.exist');
       cy.get('[data-testid="hambaft-project-preview"]').within(() => {
-        cy.contains('نمونهٔ نمایشی').should('be.visible');
-        cy.get('li').should('have.length', 3);
+        cy.contains('تصویر واقعی از فضای کاری هم‌بافت با اطلاعات نمونه').should('be.visible');
+        cy.get('img[alt="نمای واقعی فضای کاری هم‌بافت با اطلاعات نمونه"]').should('be.visible');
       });
       cy.get('#hambaft-guide').within(() => {
         cy.contains('summary', 'برای اولین پروژه چه چیزهایی ثبت کنم؟').click();
