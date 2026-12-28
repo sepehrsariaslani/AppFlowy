@@ -172,8 +172,8 @@ export default function HambaftAudiencePage({ audience }: { audience: HambaftAud
           <Link href='/product/all-features' className={actionClass}>
             وضعیت کامل قابلیت‌ها
           </Link>
-          <Link href='/download' className={actionClass}>
-            بررسی نسخه‌ها
+          <Link href='/product' className={actionClass}>
+            بررسی امکانات
           </Link>
         </div>
       </section>

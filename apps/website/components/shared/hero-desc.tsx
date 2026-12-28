@@ -59,9 +59,9 @@ function HeroDesc({ inView, persian = false }: { inView?: boolean; persian?: boo
           persian ? 'text-text-secondary hover:text-text-primary' : 'hover:text-[#6931E2]'
         }`}
         onClick={() => onClick(EventName.homePageMorePlatformsLink)}
-        href={'/download#across'}
+        href={'/product'}
       >
-        {persian ? 'نسخه‌های هم‌بافت' : 'More platforms'}
+        {persian ? 'امکانات هم‌بافت' : 'Explore features'}
       </Link>
     </div>
   );

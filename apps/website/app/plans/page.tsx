@@ -35,10 +35,10 @@ const questions = [
   },
   {
     id: 'versions',
-    question: 'از کجا وضعیت نسخه‌های قابل استفاده را ببینم؟',
-    answer: 'صفحهٔ نسخه‌ها وضعیت مسیر وب و انتشار نصب‌کننده‌های هم‌بافت را جداگانه توضیح می‌دهد.',
-    href: '/download',
-    link: 'دیدن وضعیت نسخه‌ها',
+    question: 'از کجا امکانات هم‌بافت را ببینم؟',
+    answer: 'امکانات فضای کار هم‌بافت را در صفحهٔ محصول ببینید.',
+    href: '/product',
+    link: 'دیدن امکانات هم‌بافت',
   },
 ] as const;
 const availableProductFeatures = hambaftProductFeatures.filter(({ slug }) =>

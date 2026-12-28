@@ -131,10 +131,10 @@ export const hambaftAudiences: HambaftAudience[] = [
         link: 'بررسی دیتابیس‌ها',
       },
       {
-        title: 'وضعیت نسخه‌ها',
+        title: 'امکانات هم‌بافت',
         description: 'پیش از استقرار، دسترسی‌ها و قابلیت‌های منتشرشده را برای نسخهٔ موردنظر ارزیابی کنید.',
-        href: '/download',
-        link: 'بررسی نسخه‌های هم‌بافت',
+        href: '/product',
+        link: 'بررسی امکانات هم‌بافت',
       },
     ],
     steps: [

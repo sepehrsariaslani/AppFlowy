@@ -36,6 +36,7 @@ const securityHeaders = [
 ];
 const redirects = () => {
   return [
+    { source: '/download', destination: '/', permanent: true },
     { source: '/contact', destination: '/help/contact', permanent: true },
     { source: '/pricing', destination: '/plans', permanent: true },
     { source: '/pricing/:path*', destination: '/plans', permanent: true },

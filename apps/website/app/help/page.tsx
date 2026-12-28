@@ -177,9 +177,9 @@ export default function HambaftHelpPage() {
 
         <section id='availability' aria-labelledby='help-availability-title' tabIndex={-1} className={sectionClass}>
           <h2 id='help-availability-title' className={headingClass}>نصب و تعرفه‌ها</h2>
-          <p className='mt-3'>برای هر سیستم‌عامل، وضعیت انتشار را در صفحهٔ دانلود ببینید. قیمت‌ها و خرید احتمالی هم‌بافت فقط در صفحهٔ تعرفه‌های خود هم‌بافت اعلام می‌شود.</p>
+          <p className='mt-3'>برای کار با هم‌بافت می‌توانید از نسخهٔ وب استفاده کنید. قیمت‌ها و خرید احتمالی هم‌بافت فقط در صفحهٔ تعرفه‌های خود هم‌بافت اعلام می‌شود.</p>
           <div className='mt-3 flex flex-wrap gap-x-5 gap-y-2'>
-            <Link className={actionClass} href='/download'>وضعیت نسخه‌های نصبی</Link>
+            <Link className={actionClass} href='/product'>امکانات هم‌بافت</Link>
             <Link className={actionClass} href='/plans'>وضعیت تعرفه‌های هم‌بافت</Link>
           </div>
         </section>

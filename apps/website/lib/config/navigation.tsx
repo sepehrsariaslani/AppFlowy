@@ -1,13 +1,8 @@
-import { hambaftWorkspaceAction } from '@/lib/web-application';
-
 import {
   DeveloperDocsIcon,
   ProductGuideIcon,
   TemplatesIcon,
   WhatsNewIcon,
-  WebAppIcon,
-  DesktopIcon,
-  MobileIcon,
 } from '@/components/icons/navigation-icons';
 
 /**
@@ -194,42 +189,6 @@ export const navigation: Item[] = [
     ],
   },
   {
-    name: 'دانلود',
-    href: '/download',
-    key: 'download',
-    placement: 'left',
-    children: [
-      {
-        name: 'دانلود',
-        key: 'download-group-1',
-
-        children: [
-          {
-            key: '1',
-            name: 'آی‌اواس و اندروید',
-            href: '/download#ios-and-android',
-            icon: <MobileIcon />,
-            desc: '',
-          },
-          {
-            key: '2',
-            name: 'مک، ویندوز و لینوکس',
-            href: '/download#macOS',
-            icon: <DesktopIcon />,
-            desc: '',
-          },
-          {
-            key: '3',
-            name: hambaftWorkspaceAction.label,
-            href: hambaftWorkspaceAction.href,
-            icon: <WebAppIcon />,
-            desc: '',
-          },
-        ],
-      },
-    ],
-  },
-  {
     key: 'resources',
     name: 'منابع',
     children: [
@@ -324,11 +283,6 @@ export const navigation: Item[] = [
     name: 'تعرفه‌ها',
     href: '/plans',
     key: 'pricing',
-  },
-  {
-    name: 'راهنمای انتخاب نسخهٔ هم‌بافت',
-    href: '/download#which-version',
-    key: 'version-guide',
   },
 ];
 

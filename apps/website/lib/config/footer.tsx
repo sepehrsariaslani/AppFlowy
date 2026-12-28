@@ -1,5 +1,3 @@
-import { hambaftWorkspaceAction } from '@/lib/web-application';
-
 export const links = [
   {
     name: 'برای تیم‌ها',
@@ -49,44 +47,11 @@ export const links = [
     ],
   },
   {
-    name: 'دانلود',
-    link: '/download',
-    children: [
-      {
-        name: 'آی‌اواس و اندروید',
-        link: '/download#ios-and-android',
-      },
-
-      {
-        name: 'macOS',
-        link: '/download#macOS',
-      },
-
-      {
-        name: 'Windows',
-        link: '/download#Windows',
-      },
-
-      {
-        name: 'Linux',
-        link: '/download#Linux',
-      },
-      {
-        name: hambaftWorkspaceAction.label,
-        link: hambaftWorkspaceAction.href,
-      },
-    ],
-  },
-  {
     name: 'منابع',
     children: [
       {
         name: 'مستندات هم‌بافت',
         link: 'https://docs.hambaft.ir/',
-      },
-      {
-        name: 'راهنمای انتخاب نسخهٔ هم‌بافت',
-        link: '/download#which-version',
       },
       {
         name: 'قالب‌های آماده',

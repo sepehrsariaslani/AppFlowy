@@ -120,16 +120,16 @@ export default function HambaftUpdatesPage() {
         <UpdateList entries={entries} />
       </section>
       <aside className='mt-6 rounded-xl border border-border bg-gray-50 p-4 sm:p-5'>
-        <h2 className='font-semibold text-text-primary'>کدام نسخه قابل دریافت است؟</h2>
+        <h2 className='font-semibold text-text-primary'>شروع کار با هم‌بافت</h2>
         <p className='mt-2 text-sm leading-7 text-text-secondary'>
-          برای وضعیت نسخهٔ آنلاین یا لینک نصب، صفحهٔ نسخه‌ها را ببینید.
+          امکانات فضای کار هم‌بافت را ببینید.
         </p>
         <div className='mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm'>
           <Link
-            href='/download'
+            href='/product'
             className='font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'
           >
-            وضعیت نسخه‌های هم‌بافت
+            امکانات هم‌بافت
           </Link>
           <Link
             href='/what-is-new'

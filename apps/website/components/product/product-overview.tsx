@@ -115,10 +115,10 @@ export default function ProductOverview() {
             رفتن به راهنمای فارسی
           </Link>
           <Link
-            href='/download'
+            href='/product'
             className='font-semibold text-text-primary underline underline-offset-4 focus-visible:outline focus-visible:outline-2'
           >
-            بررسی نسخه‌های هم‌بافت
+            بررسی امکانات هم‌بافت
           </Link>
         </div>
       </section>

@@ -107,12 +107,9 @@ const plans = (await read('/plans', /^text\/html\b/i)).toString('utf8');
 assert.match(plans, /data-testid="hambaft-plans-faq"/);
 assert.match(plans, /href="\/starter-kits"[^>]*>دریافت فایل‌های نمونهٔ رایگان/);
 
-const downloadHtml = (await read('/download', /^text\/html\b/i)).toString('utf8');
-assert.match(downloadHtml, /data-testid="hambaft-download-web"/);
-assert.doesNotMatch(downloadHtml, /data-testid="hambaft-download-web-unavailable"/);
-assert.match(downloadHtml, /id="which-version"/);
-assert.match(downloadHtml, /href="\/use-cases\/project-management#project-subtables"/);
-assert.match(downloadHtml, /data-testid="hambaft-download-copy-link"/);
+const downloadRedirect = await fetch(new URL('/download', origin), { redirect: 'manual' });
+assert.equal(downloadRedirect.status, 308);
+assert.equal(downloadRedirect.headers.get('location'), '/');
 
 const downloadedHtml = (await read('/downloaded', /^text\/html\b/i)).toString('utf8');
 assert.match(downloadedHtml, /data-testid="hambaft-legacy-download-notice"/);

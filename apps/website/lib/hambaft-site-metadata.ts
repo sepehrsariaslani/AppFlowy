@@ -68,7 +68,6 @@ const hambaftPaths = [
   '/for/startups',
   '/for/developers',
   '/plans',
-  '/download',
   '/templates',
   '/starter-kits',
   '/help',
@@ -88,6 +87,7 @@ const hambaftPaths = [
 
 type HambaftPath =
   | (typeof hambaftPaths)[number]
+  | '/download'
   | '/guide'
   | `/guide/${string}`
   | `/product/${string}`

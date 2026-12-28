@@ -8,7 +8,7 @@ const upstreamDownload = 'https://appflowy.com/download';
 
 export const metadata: Metadata = {
   title: 'راهنمای دریافت نسخهٔ اصلی AppFlowy',
-  description: 'راهنمای فارسی نصب AppFlowy و پیوند جداگانهٔ وضعیت نسخه‌های هم‌بافت.',
+  description: 'راهنمای فارسی نصب AppFlowy و پیوند جداگانهٔ امکانات هم‌بافت.',
   alternates: { canonical: upstreamDownload },
   robots: { index: false, follow: true },
 };
@@ -28,10 +28,10 @@ export default function DownloadedPage() {
           این مسیر برای فایل‌های نصب AppFlowy است. از اینجا فایل نصب هم‌بافت دریافت نمی‌شود.
         </p>
         <Link
-          href='/download'
+          href='/product'
           className='min-h-9 mt-2 inline-flex items-center rounded text-sm font-semibold underline underline-offset-4 focus-visible:outline focus-visible:outline-2'
         >
-          دیدن وضعیت نسخه‌های هم‌بافت
+          دیدن امکانات هم‌بافت
         </Link>
       </aside>
       <Downloading />
