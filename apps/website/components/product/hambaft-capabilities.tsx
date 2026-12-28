@@ -81,7 +81,7 @@ export default function HambaftCapabilities() {
       <div className='mb-8 flex flex-wrap items-end justify-between gap-5'>
         <div className='max-w-[620px]'>
           <h2 id='hambaft-capabilities-title' className='text-style-h2 font-bold text-text-primary'>
-            یک فضای کار برای برنامه‌ریزی و انجام کار
+            کارها و دانش تیم در یک بافت مشترک
           </h2>
           <p className='mt-3 text-base leading-7 text-text-secondary'>
             پروژه، اطلاعات و یادداشت‌های تیم را از هم جدا نکنید. این‌ها چند راه برای شروع کار در هم‌بافت‌اند.

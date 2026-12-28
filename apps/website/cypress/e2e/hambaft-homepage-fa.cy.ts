@@ -10,12 +10,17 @@ describe('Persian Hambaft marketing homepage', () => {
       cy.document().its('documentElement').should('have.attr', 'lang', 'fa').and('have.attr', 'dir', 'rtl');
       cy.get('[data-testid="hambaft-home-intro"]').within(() => {
         cy.get('h1').should('contain.text', 'یک مغز مشترک').and('contain.text', 'دستیارهای هوشمند');
+        cy.contains('کنار هم می‌بافیم، محکم‌تر پیش می‌رویم.').should('be.visible');
         cy.get('[data-testid="hambaft-home-feature-announcement"]')
           .should('be.visible')
           .and('have.attr', 'href', '/product/all-features');
         cy.get('[data-testid="hambaft-hero-workspace"]').should('be.visible').and('have.attr', 'href', workspaceHref);
         cy.contains('a', 'دیدن امکانات هم‌بافت').should('be.visible').and('have.attr', 'href', '/product');
       });
+      cy.get('#hambaft-weave-title').should('contain.text', 'ایده‌ها را به هم ببافیم');
+      cy.get('img[alt="نشان هم‌بافت با دو رشتهٔ بافته‌شدهٔ آبی و سرمه‌ای"]')
+        .should('be.visible')
+        .and(($image) => expect(($image[0] as HTMLImageElement).naturalWidth).to.be.greaterThan(0));
       cy.get('.appflowy-header').then(($header) => {
         const headerBottom = $header[0].getBoundingClientRect().bottom;
 

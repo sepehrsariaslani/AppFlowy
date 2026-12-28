@@ -1,6 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <title>Hambaft</title>
-  <rect x="2" y="2" width="60" height="60" rx="14" fill="#211935"/>
-  <path d="M17 18h8v28h-8zm22 0h8v28h-8z" fill="#fff"/>
-  <path d="M25 29h14v6H25z" fill="#d0c4ff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-160 -160 320 320">
+  <title>هم‌بافت</title>
+  <circle r="158" fill="#fff"/>
+  <defs>
+    <mask id="crossing" maskUnits="userSpaceOnUse" x="-160" y="-160" width="320" height="320">
+      <rect x="-160" y="-160" width="320" height="320" fill="white"/>
+      <path d="M-48 -42 H-6" stroke="black" stroke-width="34" stroke-linecap="round"/>
+    </mask>
+  </defs>
+  <g transform="rotate(-45)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="-125" y="-42" width="174" height="84" rx="42" stroke="#182642" stroke-width="24"/>
+    <rect x="-49" y="-42" width="174" height="84" rx="42" stroke="#4169a1" stroke-width="24" mask="url(#crossing)"/>
+    <path d="M-48 -42 H-6" stroke="#182642" stroke-width="24"/>
+    <circle cx="110" cy="0" r="8" fill="#dc786a" stroke="none"/>
+  </g>
 </svg>
