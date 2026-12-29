@@ -8,7 +8,7 @@ const origin = 'https://app.hambaft.ir';
 const callbackUri = `${origin}/gotrue/callback`;
 const redirectTo = `${origin}/auth/callback`;
 
-function createHarness(googleConfig, googleFetch = globalThis.fetch) {
+function createHarness(googleConfig, googleFetch = globalThis.fetch, mailerOverride) {
   const queries = [];
   let storedOauthState;
   let storedAccount;
@@ -85,6 +85,7 @@ function createHarness(googleConfig, googleFetch = globalThis.fetch) {
     authenticate: async () => null,
     googleConfig,
     googleFetch,
+    ...(mailerOverride === undefined ? {} : { mailerOverride }),
     sendJson(response, status, body) {
       response.statusCode = status;
       response.body = body;
@@ -133,6 +134,38 @@ test('Google OAuth stays disabled without credentials or an allowed callback URL
   );
   assert.equal(rejected.statusCode, 503);
   assert.equal(rejected.body.error, 'provider_not_configured');
+});
+
+test('workspace invitation email is bilingual and fails closed without SMTP', async () => {
+  const unavailable = createHarness({}, globalThis.fetch, null);
+  assert.equal(unavailable.handler.mailerConfigured, false);
+  await assert.rejects(
+    unavailable.handler.sendWorkspaceInvitation({
+      to: 'invitee@example.test',
+      workspaceName: 'Product team',
+      inviterName: 'Owner',
+      inviteUrl: 'https://app.hambaft.ir/accept-invitation?invited_id=invite-id',
+    }),
+    { status: 503, code: 'email_delivery_unavailable' }
+  );
+
+  const messages = [];
+  const ready = createHarness({}, globalThis.fetch, {
+    from: 'noreply@example.test',
+    transport: { sendMail: async (message) => messages.push(message) },
+  });
+  assert.equal(ready.handler.mailerConfigured, true);
+  await ready.handler.sendWorkspaceInvitation({
+    to: 'invitee@example.test',
+    workspaceName: 'Product team',
+    inviterName: 'Owner',
+    inviteUrl: 'https://app.hambaft.ir/accept-invitation?invited_id=invite-id',
+  });
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].to, 'invitee@example.test');
+  assert.match(messages[0].text, /هم‌بافت/);
+  assert.match(messages[0].text, /Hambaft/);
+  assert.match(messages[0].text, /invited_id=invite-id/);
 });
 
 test('Google OAuth authorization uses an allowlisted callback, S256 PKCE, and single-use hashed state', async () => {

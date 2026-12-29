@@ -8,7 +8,7 @@ import pg from 'pg';
 import protobuf from 'protobufjs';
 
 import { AtomicDocumentError, createAtomicDocument } from './atomic-document.js';
-import { createAuthHandler } from './auth.js';
+import { createAuthHandler, rateLimit } from './auth.js';
 import { createInitialDocumentState, mergeDocumentUpdate, readDocumentState } from './document-state.js';
 import { RealtimeGateway } from './realtime.js';
 
@@ -78,7 +78,7 @@ function localeName(request, persian, english) {
   return /^en(?:-|,|$)/i.test(request.headers['accept-language'] ?? '') ? english : persian;
 }
 
-async function readJson(request) {
+async function readJson(request, { allowArray = false } = {}) {
   const chunks = [];
   let bytes = 0;
 
@@ -102,7 +102,7 @@ async function readJson(request) {
     error.status = 400;
     throw error;
   }
-  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+  if (!body || typeof body !== 'object' || (!allowArray && Array.isArray(body))) {
     const error = new Error('Request body must be a JSON object');
     error.status = 400;
     throw error;
@@ -833,6 +833,226 @@ async function route(request, response) {
     return sendJson(response, 200, success(workspaces), origin);
   }
 
+  const workspaceInviteMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/invite$/i.exec(path);
+  if (request.method === 'POST' && workspaceInviteMatch) {
+    const workspace = await requireWorkspaceMembership(user.auth_subject, workspaceInviteMatch[1]);
+    if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
+    if (workspace.role !== 'Owner') return sendJson(response, 403, failure('ACCESS_DENIED', 'Only workspace owners can invite people.'), origin);
+    if (!authHandler.mailerConfigured) {
+      return sendJson(response, 503, failure(1059, 'Invitation email delivery is not configured.'), origin);
+    }
+    let webOrigin = process.env.HAF_WEB_BASE_URL?.trim() || origin;
+    try {
+      webOrigin = new URL(webOrigin).origin;
+    } catch {
+      webOrigin = '';
+    }
+    if (!webOrigin || !allowedOrigins.has(webOrigin)) {
+      return sendJson(response, 503, failure(1054, 'The invitation web address is not configured.'), origin);
+    }
+    try {
+      await rateLimit(pool, request, 'workspace-invite', `${workspace.workspace_id}:${user.auth_subject}`, 10);
+    } catch (error) {
+      if (error?.status !== 429) throw error;
+      return sendJson(response, 429, failure(429, 'Too many invitations. Try again later.'), origin);
+    }
+    const body = await readJson(request, { allowArray: true });
+    if (!Array.isArray(body) || body.length < 1 || body.length > 50) {
+      return sendJson(response, 400, failure('INVALID_REQUEST', 'Invite between 1 and 50 email addresses.'), origin);
+    }
+    const invites = new Map();
+    for (const item of body) {
+      const email = typeof item?.email === 'string' ? item.email.trim().toLowerCase() : '';
+      const role = item?.role ?? 'Member';
+      if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !['Member', 'Guest'].includes(role)) {
+        return sendJson(response, 400, failure('INVALID_REQUEST', 'Each invite needs a valid email address and role.'), origin);
+      }
+      invites.set(email, { email, role });
+    }
+
+    const client = await pool.connect();
+    const createdInvites = [];
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT workspace_id FROM hambaft_core.workspaces WHERE workspace_id = $1 FOR UPDATE', [workspace.workspace_id]);
+      for (const invite of invites.values()) {
+        const { rows: existingMembers } = await client.query(
+          `SELECT member.user_id FROM hambaft_core.workspace_members member
+             JOIN hambaft_core.users person ON person.auth_subject = member.user_id
+            WHERE member.workspace_id = $1 AND lower(person.email) = $2`,
+          [workspace.workspace_id, invite.email]
+        );
+        if (existingMembers[0]) {
+          await client.query('ROLLBACK');
+          return sendJson(response, 409, failure(-3, 'This person is already a workspace member.'), origin);
+        }
+        await client.query(
+          `UPDATE hambaft_core.workspace_invitations
+              SET status = 'Expired'
+            WHERE workspace_id = $1 AND lower(invitee_email) = $2
+              AND status = 'Pending' AND expires_at <= now()`,
+          [workspace.workspace_id, invite.email]
+        );
+        const { rows } = await client.query(
+          `INSERT INTO hambaft_core.workspace_invitations
+             (invite_id, workspace_id, inviter_user_id, invitee_email, role, expires_at)
+           VALUES ($1, $2, $3, $4, $5, now() + interval '7 days')
+           ON CONFLICT (workspace_id, (lower(invitee_email))) WHERE status = 'Pending'
+           DO UPDATE SET inviter_user_id = EXCLUDED.inviter_user_id,
+                         role = EXCLUDED.role,
+                         expires_at = EXCLUDED.expires_at
+           RETURNING invite_id`,
+          [randomUUID(), workspace.workspace_id, user.auth_subject, invite.email, invite.role]
+        );
+        createdInvites.push({ invite_id: rows[0].invite_id, ...invite });
+      }
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    const failedInvites = [];
+    for (const invite of createdInvites) {
+      const inviteUrl = new URL('/accept-invitation', webOrigin);
+      inviteUrl.searchParams.set('invited_id', invite.invite_id);
+      try {
+        await authHandler.sendWorkspaceInvitation({
+          to: invite.email,
+          workspaceName: workspace.workspace_name,
+          inviterName: user.name,
+          inviteUrl: inviteUrl.toString(),
+        });
+      } catch {
+        failedInvites.push(invite.invite_id);
+        await pool.query(
+          `UPDATE hambaft_core.workspace_invitations SET status = 'Revoked'
+            WHERE invite_id = $1 AND status = 'Pending'`,
+          [invite.invite_id]
+        );
+      }
+    }
+    if (failedInvites.length) {
+      return sendJson(response, 503, failure(1059, 'One or more invitation emails could not be sent.'), origin);
+    }
+    return sendJson(response, 200, success(null), origin);
+  }
+
+  const getInvitationMatch = /^\/api\/workspace\/invite\/([0-9a-f-]{36})$/i.exec(path);
+  if (request.method === 'GET' && getInvitationMatch) {
+    const { rows } = await pool.query(
+      `SELECT invitation.invite_id, invitation.workspace_id, invitation.invitee_email,
+              invitation.status, invitation.expires_at, workspace.workspace_name, workspace.icon AS workspace_icon,
+              inviter.email AS inviter_email, inviter.name AS inviter_name, inviter.avatar_url AS inviter_icon,
+              (SELECT count(*)::integer FROM hambaft_core.workspace_members member
+                WHERE member.workspace_id = workspace.workspace_id) AS member_count
+         FROM hambaft_core.workspace_invitations invitation
+         JOIN hambaft_core.workspaces workspace ON workspace.workspace_id = invitation.workspace_id
+         JOIN hambaft_core.users inviter ON inviter.auth_subject = invitation.inviter_user_id
+        WHERE invitation.invite_id = $1`,
+      [getInvitationMatch[1]]
+    );
+    const invitation = rows[0];
+    if (!invitation || ['Revoked', 'Expired'].includes(invitation.status) ||
+        (invitation.status === 'Pending' && invitation.expires_at <= new Date())) {
+      return sendJson(response, 400, failure(1068, 'This invitation is invalid or expired.'), origin);
+    }
+    if (invitation.invitee_email !== user.email.toLowerCase()) {
+      return sendJson(response, 403, failure(1041, 'Sign in with the email address that received this invitation.'), origin);
+    }
+    return sendJson(response, 200, success({
+      invite_id: invitation.invite_id,
+      workspace_id: invitation.workspace_id,
+      workspace_name: invitation.workspace_name,
+      inviter_email: invitation.inviter_email,
+      inviter_name: invitation.inviter_name,
+      inviter_icon: invitation.inviter_icon ?? '',
+      workspace_icon: invitation.workspace_icon ?? '',
+      member_count: invitation.member_count,
+      status: invitation.status,
+    }), origin);
+  }
+
+  const acceptInvitationMatch = /^\/api\/workspace\/accept-invite\/([0-9a-f-]{36})$/i.exec(path);
+  if (request.method === 'POST' && acceptInvitationMatch) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const { rows } = await client.query(
+        `SELECT invitation.invite_id, invitation.workspace_id, invitation.invitee_email,
+                invitation.role, invitation.status, invitation.expires_at,
+                workspace.workspace_name, workspace.owner_user_id
+           FROM hambaft_core.workspace_invitations invitation
+           JOIN hambaft_core.workspaces workspace ON workspace.workspace_id = invitation.workspace_id
+          WHERE invitation.invite_id = $1
+          FOR UPDATE OF invitation`,
+        [acceptInvitationMatch[1]]
+      );
+      const invitation = rows[0];
+      if (!invitation || ['Revoked', 'Expired'].includes(invitation.status)) {
+        await client.query('ROLLBACK');
+        return sendJson(response, 400, failure(1068, 'This invitation is invalid or expired.'), origin);
+      }
+      if (invitation.invitee_email !== user.email.toLowerCase()) {
+        await client.query('ROLLBACK');
+        return sendJson(response, 403, failure(1041, 'Sign in with the email address that received this invitation.'), origin);
+      }
+      if (invitation.status === 'Accepted') {
+        const { rows: memberRows } = await client.query(
+          'SELECT 1 FROM hambaft_core.workspace_members WHERE workspace_id = $1 AND user_id = $2',
+          [invitation.workspace_id, user.auth_subject]
+        );
+        if (memberRows[0]) {
+          await client.query('COMMIT');
+          return sendJson(response, 200, success(null), origin);
+        }
+        await client.query('ROLLBACK');
+        return sendJson(response, 409, failure(1068, 'This invitation has already been used.'), origin);
+      }
+      if (invitation.status === 'Pending' && invitation.expires_at <= new Date()) {
+        await client.query(
+          `UPDATE hambaft_core.workspace_invitations SET status = 'Expired' WHERE invite_id = $1`,
+          [invitation.invite_id]
+        );
+        await client.query('COMMIT');
+        return sendJson(response, 400, failure(1068, 'This invitation is invalid or expired.'), origin);
+      }
+      if (invitation.owner_user_id === user.auth_subject) {
+        await client.query('ROLLBACK');
+        return sendJson(response, 409, failure(-3, 'The workspace owner is already a member.'), origin);
+      }
+      await client.query(
+        `INSERT INTO hambaft_core.workspace_members (workspace_id, user_id, role)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (workspace_id, user_id) DO UPDATE SET role = EXCLUDED.role
+         WHERE hambaft_core.workspace_members.role <> 'Owner'`,
+        [invitation.workspace_id, user.auth_subject, invitation.role]
+      );
+      await client.query(
+        `INSERT INTO hambaft_core.workspace_member_profiles (workspace_id, user_id, name, avatar_url)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (workspace_id, user_id) DO NOTHING`,
+        [invitation.workspace_id, user.auth_subject, user.name || user.email.split('@')[0], user.avatar_url]
+      );
+      await client.query(
+        `UPDATE hambaft_core.workspace_invitations
+            SET status = 'Accepted', accepted_at = COALESCE(accepted_at, now())
+          WHERE invite_id = $1`,
+        [invitation.invite_id]
+      );
+      await client.query('UPDATE hambaft_core.users SET latest_workspace_id = $2 WHERE auth_subject = $1', [user.auth_subject, invitation.workspace_id]);
+      await client.query('COMMIT');
+      return sendJson(response, 200, success(null), origin);
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   if (request.method === 'POST' && path === '/api/workspace') {
     const body = await readJson(request);
     const name = typeof body.workspace_name === 'string' ? body.workspace_name.trim() : '';
@@ -923,7 +1143,7 @@ async function route(request, response) {
     const workspace = await requireWorkspaceMembership(user.auth_subject, workspaceMembersMatch[1]);
     if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
     const members = await workspacePeople(workspace.workspace_id);
-    return sendJson(response, 200, success(members.map((member) => ({
+    const responseMembers = members.map((member) => ({
       uid: member.uid,
       name: member.name,
       email: member.email,
@@ -931,7 +1151,79 @@ async function route(request, response) {
       role: member.role,
       joined_at: member.joined_at.toISOString(),
       is_pending_invitation: false,
-    }))), origin);
+    }));
+    if (workspace.role === 'Owner' && url.searchParams.get('include_pending') === 'true') {
+      const { rows: pendingInvites } = await pool.query(
+        `SELECT invitee_email, role FROM hambaft_core.workspace_invitations
+          WHERE workspace_id = $1 AND status = 'Pending' AND expires_at > now()
+          ORDER BY created_at, invite_id`,
+        [workspace.workspace_id]
+      );
+      responseMembers.push(...pendingInvites.map((invite) => ({
+        name: invite.invitee_email,
+        email: invite.invitee_email,
+        avatar_url: '',
+        role: invite.role,
+        joined_at: null,
+        is_pending_invitation: true,
+      })));
+    }
+    return sendJson(response, 200, success(responseMembers), origin);
+  }
+
+  if (workspaceMembersMatch && request.method === 'DELETE') {
+    const workspace = await requireWorkspaceMembership(user.auth_subject, workspaceMembersMatch[1]);
+    if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
+    if (workspace.role !== 'Owner') return sendJson(response, 403, failure('ACCESS_DENIED', 'Only workspace owners can remove members.'), origin);
+    const body = await readJson(request, { allowArray: true });
+    if (!Array.isArray(body) || body.length < 1 || body.length > 50 || body.some((email) => typeof email !== 'string')) {
+      return sendJson(response, 400, failure('INVALID_REQUEST', 'Provide between 1 and 50 email addresses.'), origin);
+    }
+    const emails = [...new Set(body.map((email) => email.trim().toLowerCase()))];
+    if (emails.some((email) => email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+      return sendJson(response, 400, failure('INVALID_REQUEST', 'Each email address must be valid.'), origin);
+    }
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const { rows: ownerRows } = await client.query(
+        'SELECT lower(email) AS email FROM hambaft_core.users WHERE auth_subject = $1',
+        [workspace.owner_user_id]
+      );
+      if (emails.includes(ownerRows[0]?.email)) {
+        await client.query('ROLLBACK');
+        return sendJson(response, 409, failure('ACCESS_DENIED', 'The workspace owner cannot be removed.'), origin);
+      }
+      const { rows: targetUsers } = await client.query(
+        'SELECT auth_subject FROM hambaft_core.users WHERE lower(email) = ANY($1::text[])',
+        [emails]
+      );
+      if (targetUsers.length) {
+        const userIds = targetUsers.map((target) => target.auth_subject);
+        await client.query(
+          `DELETE FROM hambaft_core.workspace_members
+            WHERE workspace_id = $1 AND user_id = ANY($2::uuid[]) AND role <> 'Owner'`,
+          [workspace.workspace_id, userIds]
+        );
+        await client.query(
+          `UPDATE hambaft_core.users SET latest_workspace_id = NULL
+            WHERE auth_subject = ANY($1::uuid[]) AND latest_workspace_id = $2`,
+          [userIds, workspace.workspace_id]
+        );
+      }
+      await client.query(
+        `UPDATE hambaft_core.workspace_invitations SET status = 'Revoked'
+          WHERE workspace_id = $1 AND lower(invitee_email) = ANY($2::text[]) AND status = 'Pending'`,
+        [workspace.workspace_id, emails]
+      );
+      await client.query('COMMIT');
+      return sendJson(response, 200, success(null), origin);
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   if (workspaceMembersMatch && request.method === 'PUT') {

@@ -53,6 +53,25 @@ CREATE TABLE IF NOT EXISTS hambaft_core.workspace_member_profiles (
     REFERENCES hambaft_core.workspace_members (workspace_id, user_id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS hambaft_core.workspace_invitations (
+  invite_id UUID PRIMARY KEY,
+  workspace_id UUID NOT NULL REFERENCES hambaft_core.workspaces(workspace_id) ON DELETE CASCADE,
+  inviter_user_id UUID NOT NULL REFERENCES hambaft_core.users(auth_subject) ON DELETE CASCADE,
+  invitee_email TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('Member', 'Guest')),
+  status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Accepted', 'Revoked', 'Expired')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL,
+  accepted_at TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS hambaft_core_workspace_invitations_pending_email_unique
+  ON hambaft_core.workspace_invitations (workspace_id, lower(invitee_email))
+  WHERE status = 'Pending';
+
+CREATE INDEX IF NOT EXISTS hambaft_core_workspace_invitations_invitee_idx
+  ON hambaft_core.workspace_invitations (lower(invitee_email), created_at DESC);
+
 CREATE TABLE IF NOT EXISTS hambaft_core.spaces (
   space_id UUID PRIMARY KEY,
   workspace_id UUID NOT NULL REFERENCES hambaft_core.workspaces(workspace_id) ON DELETE CASCADE,

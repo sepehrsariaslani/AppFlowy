@@ -52,6 +52,63 @@ function availablePort() {
   });
 }
 
+async function startSmtpCapture() {
+  const messages = [];
+  const server = createServer((socket) => {
+    socket.setEncoding('utf8');
+    socket.write('220 hambaft-test ESMTP\r\n');
+    let buffer = '';
+    let message = '';
+    let inData = false;
+    let authStep = 0;
+    socket.on('data', (chunk) => {
+      buffer += chunk;
+      while (buffer.includes('\r\n')) {
+        const boundary = buffer.indexOf('\r\n');
+        const line = buffer.slice(0, boundary);
+        buffer = buffer.slice(boundary + 2);
+        if (inData) {
+          if (line === '.') {
+            inData = false;
+            messages.push(message);
+            message = '';
+            socket.write('250 2.0.0 queued\r\n');
+          } else {
+            message += `${line.startsWith('..') ? line.slice(1) : line}\n`;
+          }
+          continue;
+        }
+        const command = line.split(' ')[0].toUpperCase();
+        if (command === 'EHLO' || command === 'HELO') socket.write('250-hambaft-test\r\n250-AUTH PLAIN LOGIN\r\n250 8BITMIME\r\n');
+        else if (command === 'AUTH') {
+          if (line.split(' ').length > 2) socket.write('235 2.7.0 authenticated\r\n');
+          else {
+            authStep = line.toUpperCase().includes('LOGIN') ? 1 : 2;
+            socket.write(authStep === 1 ? '334 VXNlcm5hbWU6\r\n' : '334 \r\n');
+          }
+        } else if (authStep === 1) {
+          authStep = 2;
+          socket.write('334 UGFzc3dvcmQ6\r\n');
+        } else if (authStep === 2) {
+          authStep = 0;
+          socket.write('235 2.7.0 authenticated\r\n');
+        } else if (command === 'MAIL' || command === 'RCPT' || command === 'RSET' || command === 'NOOP') {
+          socket.write('250 2.1.0 accepted\r\n');
+        } else if (command === 'DATA') {
+          inData = true;
+          socket.write('354 End data with <CR><LF>.<CR><LF>\r\n');
+        } else if (command === 'QUIT') {
+          socket.write('221 2.0.0 bye\r\n');
+          socket.end();
+        } else socket.write('250 2.0.0 ok\r\n');
+      }
+    });
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  return { server, messages, port: server.address().port };
+}
+
 async function waitForServer(baseUrl, process, getLog) {
   const timeout = Date.now() + 10_000;
   while (Date.now() < timeout) {
@@ -70,6 +127,7 @@ test('independent backend accepts separate accounts and persists an idempotent d
   skip: databaseUrl ? false : 'Set HAF_TEST_DATABASE_URL to an isolated disposable PostgreSQL database.',
 }, async () => {
   const port = await availablePort();
+  const smtp = await startSmtpCapture();
   const jwtSecret = randomBytes(48).toString('base64url');
   const environment = {
     ...process.env,
@@ -81,7 +139,14 @@ test('independent backend accepts separate accounts and persists an idempotent d
     HAF_AUTH_GOOGLE_CLIENT_SECRET: '',
     HAF_AUTH_GOOGLE_REDIRECT_URI: '',
     HAF_MAILER_AUTOCONFIRM: 'true',
-    HAF_WEB_ORIGINS: '',
+    HAF_SMTP_HOST: '127.0.0.1',
+    HAF_SMTP_PORT: String(smtp.port),
+    HAF_SMTP_SECURE: 'false',
+    HAF_SMTP_USER: 'test-user',
+    HAF_SMTP_PASSWORD: 'test-password',
+    HAF_SMTP_FROM: 'Hambaft test <noreply@example.test>',
+    HAF_WEB_BASE_URL: 'https://app.hambaft.ir',
+    HAF_WEB_ORIGINS: 'https://app.hambaft.ir',
     PORT: String(port),
   };
   const migration = spawnSync(process.execPath, ['migrate.js'], { cwd: serviceDirectory, env: environment, encoding: 'utf8' });
@@ -176,6 +241,54 @@ test('independent backend accepts separate accounts and persists an idempotent d
     assert.equal(leftMemberList.status, 404);
     const deleteOwnedWorkspace = await api(`/api/workspace/${secondWorkspace}`, { method: 'DELETE', token: secondToken });
     assert.equal(deleteOwnedWorkspace.status, 200, JSON.stringify(deleteOwnedWorkspace.data));
+
+    const invitedEmail = `${randomUUID()}@example.test`;
+    const sendInvite = await api(`/api/workspace/${firstWorkspace}/invite`, {
+      method: 'POST', token: firstToken, body: [{ email: invitedEmail, role: 'Member' }],
+    });
+    assert.equal(sendInvite.status, 200, JSON.stringify(sendInvite.data));
+    const firstInviteId = smtp.messages.at(-1)?.match(/invited_id(?:=3D|=)([0-9a-f-]{36})/)?.[1];
+    assert.ok(firstInviteId, 'The invitation email must include a usable acceptance link.');
+    assert.match(smtp.messages.at(-1), new RegExp(invitedEmail));
+    const pendingMembers = await api(`/api/workspace/${firstWorkspace}/member?include_pending=true`, { token: firstToken });
+    assert.equal(pendingMembers.data.data.some((member) => member.email === invitedEmail && member.is_pending_invitation), true);
+    const revokePending = await api(`/api/workspace/${firstWorkspace}/member`, {
+      method: 'DELETE', token: firstToken, body: [invitedEmail],
+    });
+    assert.equal(revokePending.status, 200, JSON.stringify(revokePending.data));
+    const revokedInvitation = await api(`/api/workspace/invite/${firstInviteId}`, { token: firstToken });
+    assert.equal(revokedInvitation.status, 400);
+    assert.equal(revokedInvitation.data.code, 1068);
+    const resendInvite = await api(`/api/workspace/${firstWorkspace}/invite`, {
+      method: 'POST', token: firstToken, body: [{ email: invitedEmail, role: 'Member' }],
+    });
+    assert.equal(resendInvite.status, 200, JSON.stringify(resendInvite.data));
+    const inviteId = smtp.messages.at(-1)?.match(/invited_id(?:=3D|=)([0-9a-f-]{36})/)?.[1];
+    assert.ok(inviteId);
+    assert.notEqual(inviteId, firstInviteId);
+    const wrongAccountInvitation = await api(`/api/workspace/invite/${inviteId}`, { token: firstToken });
+    assert.equal(wrongAccountInvitation.status, 403);
+    assert.equal(wrongAccountInvitation.data.code, 1041);
+    const invitedToken = await signup('Invited User', invitedEmail);
+    const invitation = await api(`/api/workspace/invite/${inviteId}`, { token: invitedToken });
+    assert.equal(invitation.status, 200, JSON.stringify(invitation.data));
+    assert.equal(invitation.data.data.status, 'Pending');
+    assert.equal(invitation.data.data.workspace_id, firstWorkspace);
+    const acceptedInvitation = await api(`/api/workspace/accept-invite/${inviteId}`, { method: 'POST', token: invitedToken });
+    assert.equal(acceptedInvitation.status, 200, JSON.stringify(acceptedInvitation.data));
+    const inviteeWorkspaces = await api('/api/workspace', { token: invitedToken });
+    assert.equal(inviteeWorkspaces.data.data.some((item) => item.workspace_id === firstWorkspace), true);
+    const acceptedInvitationDetails = await api(`/api/workspace/invite/${inviteId}`, { token: invitedToken });
+    assert.equal(acceptedInvitationDetails.data.data.status, 'Accepted');
+    const repeatAcceptance = await api(`/api/workspace/accept-invite/${inviteId}`, { method: 'POST', token: invitedToken });
+    assert.equal(repeatAcceptance.status, 200);
+    const removeAcceptedMember = await api(`/api/workspace/${firstWorkspace}/member`, {
+      method: 'DELETE', token: firstToken, body: [invitedEmail],
+    });
+    assert.equal(removeAcceptedMember.status, 200, JSON.stringify(removeAcceptedMember.data));
+    const reusedAcceptedInvitation = await api(`/api/workspace/accept-invite/${inviteId}`, { method: 'POST', token: invitedToken });
+    assert.equal(reusedAcceptedInvitation.status, 409);
+    assert.equal(reusedAcceptedInvitation.data.code, 1068);
     const mentionable = await api(`/api/workspace/${firstWorkspace}/mentionable-person`, { token: firstToken });
     assert.equal(mentionable.status, 200, JSON.stringify(mentionable.data));
     assert.equal(mentionable.data.data.persons[0].person_id, firstInfo.data.data.user_profile.uuid);
@@ -462,5 +575,6 @@ test('independent backend accepts separate accounts and persists an idempotent d
       backend.kill('SIGTERM');
       await exited;
     }
+    await new Promise((resolve) => smtp.server.close(resolve));
   }
 });

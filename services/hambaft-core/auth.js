@@ -163,6 +163,13 @@ function codeEmail(type, code) {
   };
 }
 
+function workspaceInvitationEmail({ workspaceName, inviterName, inviteUrl }) {
+  return {
+    subject: `دعوت به فضای کاری ${workspaceName} در هم‌بافت | Hambaft invitation`,
+    text: `سلام، ${inviterName} شما را به فضای کاری «${workspaceName}» در هم‌بافت دعوت کرده است.\n\nبرای دیدن دعوت و پیوستن، این پیوند را باز کنید:\n${inviteUrl}\n\nاین دعوت فقط برای حسابی معتبر است که این ایمیل به آن فرستاده شده است. اگر این درخواست را نداشته‌اید، پیام را نادیده بگیرید.\n\nHello, ${inviterName} invited you to the “${workspaceName}” workspace on Hambaft.\n\nOpen this link to review and accept the invitation:\n${inviteUrl}\n\nThe invitation only works for the account registered with this email address. If you did not expect it, ignore this message.`,
+  };
+}
+
 export function createAuthHandler({
   pool,
   jwtKey,
@@ -175,8 +182,9 @@ export function createAuthHandler({
   readJson,
   googleConfig: configuredGoogleConfig,
   googleFetch = globalThis.fetch,
+  mailerOverride,
 }) {
-  const mailer = createMailer();
+  const mailer = mailerOverride === undefined ? createMailer() : mailerOverride;
   const googleConfig = {
     clientId: (configuredGoogleConfig?.clientId ?? process.env.HAF_AUTH_GOOGLE_CLIENT_ID)?.trim(),
     clientSecret: configuredGoogleConfig?.clientSecret ?? process.env.HAF_AUTH_GOOGLE_CLIENT_SECRET,
@@ -803,5 +811,21 @@ export function createAuthHandler({
     return handled === false ? false : true;
   };
   handler.googleEnabled = googleEnabled;
+  handler.mailerConfigured = Boolean(mailer);
+  handler.sendWorkspaceInvitation = async ({ to, workspaceName, inviterName, inviteUrl }) => {
+    if (!mailer) throw httpError(503, 'email_delivery_unavailable', 'Workspace invitation email is not configured.');
+    if (![to, workspaceName, inviterName, inviteUrl].every((value) => typeof value === 'string' && value.length > 0)) {
+      throw httpError(400, 'invalid_invitation', 'Workspace invitation details are invalid.');
+    }
+    try {
+      return await mailer.transport.sendMail({
+        from: mailer.from,
+        to,
+        ...workspaceInvitationEmail({ workspaceName, inviterName, inviteUrl }),
+      });
+    } catch {
+      throw httpError(503, 'email_delivery_failed', 'The workspace invitation email could not be sent.');
+    }
+  };
   return handler;
 }
