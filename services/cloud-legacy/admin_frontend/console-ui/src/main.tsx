@@ -156,6 +156,15 @@ if (adminRoot && panelElement) {
         description: messages.adminModuleCommunicationsDescription,
         status: messages.adminModuleCommunicationsStatus,
         emptyTitle: messages.adminModuleCommunicationsEmptyTitle,
+        communications: {
+          unavailableDescription: messages.adminModuleCommunicationsUnavailableDescription,
+          channelLabel: messages.adminModuleCommunicationsChannelLabel,
+          smsChannel: messages.adminModuleCommunicationsSmsChannel,
+          emailChannel: messages.adminModuleCommunicationsEmailChannel,
+          outboxChannel: messages.adminModuleCommunicationsOutboxChannel,
+          addProvider: messages.adminModuleCommunicationsAddProvider,
+          detailsHeading: messages.adminModuleCommunicationsDetailsHeading,
+        },
         cards: [
           {
             title: messages.adminModuleSmsTitle,

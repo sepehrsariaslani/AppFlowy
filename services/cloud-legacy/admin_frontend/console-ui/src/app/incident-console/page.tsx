@@ -43,6 +43,16 @@ export type AdminAnalyticsConsoleCopy = {
   events: AdminAnalyticsEventCopy[];
 };
 
+export type AdminCommunicationsConsoleCopy = {
+  unavailableDescription: string;
+  channelLabel: string;
+  smsChannel: string;
+  emailChannel: string;
+  outboxChannel: string;
+  addProvider: string;
+  detailsHeading: string;
+};
+
 export type AdminModulePageCopy = {
   title: string;
   description: string;
@@ -51,6 +61,7 @@ export type AdminModulePageCopy = {
   cards: AdminModuleCardCopy[];
   support?: AdminSupportConsoleCopy;
   analytics?: AdminAnalyticsConsoleCopy;
+  communications?: AdminCommunicationsConsoleCopy;
 };
 
 type AdminModuleStatusProps = {
@@ -206,6 +217,77 @@ export function AdminModuleStatus({ copy, section }: AdminModuleStatusProps) {
           end={isNarrow ? undefined : (
             <LayoutPanel label={analyticsCopy.privacyTitle} padding={4} role="complementary">
               {privacyDetails}
+            </LayoutPanel>
+          )}
+        />
+      </section>
+    );
+  }
+
+  if (section === 'communications' && copy.communications) {
+    const communicationsCopy = copy.communications;
+    const channelDetails = (
+      <VStack gap={4}>
+        <Heading level={3}>{communicationsCopy.detailsHeading}</Heading>
+        {copy.cards.map((card) => (
+          <Card key={card.title} padding={3}>
+            <VStack gap={2}>
+              <Heading level={4}>{card.title}</Heading>
+              <Text color="secondary" type="supporting">{card.description}</Text>
+              <Text color="secondary" type="body">{card.detail}</Text>
+            </VStack>
+          </Card>
+        ))}
+      </VStack>
+    );
+
+    return (
+      <section aria-labelledby={`admin-module-${section}-heading`} className="console-dashboard" data-console-section={section}>
+        <Layout
+          height="auto"
+          header={(
+            <LayoutHeader hasDivider>
+              <VStack gap={3}>
+                <HStack align="start" gap={3}>
+                  <VStack gap={1}>
+                    <Heading accessibilityLevel={1} id={`admin-module-${section}-heading`} level={2}>{copy.title}</Heading>
+                    <Text color="secondary" type="body">{copy.description}</Text>
+                  </VStack>
+                  <StatusDot label={copy.status} variant="warning" />
+                </HStack>
+                <HStack align="center" gap={3} wrap="wrap">
+                  <SegmentedControl
+                    disabledMessage={copy.status}
+                    isDisabled
+                    label={communicationsCopy.channelLabel}
+                    onChange={() => undefined}
+                    size="sm"
+                    value="email"
+                  >
+                    <SegmentedControlItem label={communicationsCopy.smsChannel} value="sms" />
+                    <SegmentedControlItem label={communicationsCopy.emailChannel} value="email" />
+                    <SegmentedControlItem label={communicationsCopy.outboxChannel} value="outbox" />
+                  </SegmentedControl>
+                  <Button isDisabled label={communicationsCopy.addProvider} size="sm" tooltip={copy.status} />
+                </HStack>
+              </VStack>
+            </LayoutHeader>
+          )}
+          content={(
+            <LayoutContent padding={4} role="main">
+              <VStack gap={5}>
+                <EmptyState
+                  description={communicationsCopy.unavailableDescription}
+                  headingLevel={2}
+                  title={copy.emptyTitle}
+                />
+                {isNarrow && channelDetails}
+              </VStack>
+            </LayoutContent>
+          )}
+          end={isNarrow ? undefined : (
+            <LayoutPanel label={communicationsCopy.detailsHeading} padding={4} role="complementary">
+              {channelDetails}
             </LayoutPanel>
           )}
         />

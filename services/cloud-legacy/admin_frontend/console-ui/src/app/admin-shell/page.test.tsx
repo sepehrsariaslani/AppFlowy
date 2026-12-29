@@ -61,6 +61,15 @@ const copy: AdminShellCopy = {
       description: 'Delivery tools.',
       status: 'Management API required',
       emptyTitle: 'Console management is not ready',
+      communications: {
+        unavailableDescription: 'Provider API is not connected.',
+        channelLabel: 'Communication channel',
+        smsChannel: 'SMS',
+        emailChannel: 'Email',
+        outboxChannel: 'Deliveries',
+        addProvider: 'Add provider',
+        detailsHeading: 'Channel status',
+      },
       cards: [
         { title: 'SMS', description: 'Provider and delivery', detail: 'No SMS API.' },
         { title: 'Email', description: 'Provider and delivery', detail: 'No admin API.' },
@@ -238,6 +247,20 @@ describe('admin console shell', () => {
     expect(screen.getByText('placement_click')).toBeTruthy();
     expect(screen.getByText('Aggregated route and placement keys only.')).toBeTruthy();
     expect(screen.queryByText('Google Search Console')).toBeNull();
+  });
+
+  it('shows SMS, email, and delivery channels without enabling provider or send actions', async () => {
+    render(<AdminShell {...props} />);
+    await screen.findByText('Overview from server');
+
+    fireEvent.click(screen.getByRole('button', { name: 'SMS and email' }));
+
+    expect(await screen.findByRole('heading', { name: 'SMS and email' })).toBeTruthy();
+    expect(screen.getByText('No SMS API.')).toBeTruthy();
+    expect(screen.getByText('No admin API.')).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Email' }).getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Add provider' }).getAttribute('aria-disabled')).toBe('true');
+    expect(screen.queryByRole('button', { name: /send|ارسال/i })).toBeNull();
   });
 
   it('enhances real user rows and keeps their server action routes in the Astryx table', async () => {
