@@ -1,3 +1,10 @@
+## انتشار بازطراحی کنسول مدیریت — ۲۰۲۶-۱۲-۲۹
+
+- سورس رابط از commit `18f252ab86634a8903c821987125c9306e11bde5` ساخته شد. `pnpm run build` در `services/cloud-legacy/admin_frontend/console-ui` و build release باینری `admin_frontend` موفق بودند. image فعال `hambaft/admin-frontend:main-18f252ab8-console` است؛ فقط سرویس `hambaft_admin_frontend` بازسازی شد.
+- پیش از تغییر، تنظیم Compose در `/root/.local/state/hambaft/console-release-main-18f252ab8/hambaft.override.yml` نگه‌داری شد. تصویر قبلی `hambaft/admin-frontend:2026-12-12-r4` هنوز برای rollback موجود است. Cloud، GoTrue و Redis بازسازی نشدند؛ migration یا تغییر داده انجام نشد.
+- `https://console.hambaft.ir/` پس از redirect به صفحهٔ ورود فارسی/RTL با ۲۰۰ پاسخ داد. فایل‌های JavaScript و CSS عمومی byte-for-byte با خروجی commit برابرند. مرورگر headless، login-card را روی desktop و viewport موبایل بدون خطای JavaScript نمایش داد؛ `/console/web/home` بدون نشست به login برمی‌گردد.
+- پذیرش dashboard و عملیات پس از ورود با نشست واقعی مدیر انجام نشد. APIهای helpdesk، آمار first-party، مدیریت قیمت/Zibal و SMS/email همچنان در UI غیرفعال می‌مانند تا قرارداد و مجوز سمت سرور فراهم شود.
+
 ## انتشار ابزارهای داخلی قالب چاپ Agent — ۲۰۲۶-۱۲-۲۹
 
 - از commit `a16a70a09` image `hambaft/agents:main-a16a70a09` ساخته و فقط `hambaft_agents` بازسازی شد. MCP `hambaft/local-mcp:main-2055902fc` و وب `/srv/hambaft/web-main-2055902fc-print-20261229` تغییری نکردند. image پیشین Agent `main-99bfe9161` و پشتیبان تنظیم مرحله `/root/.local/state/hambaft/agent-print-ai-release-a16a70a09/hambaft.stage.yml` برای بازگشت نگه داشته شدند.
