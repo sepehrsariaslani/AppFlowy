@@ -7,7 +7,6 @@ import { agentApi, streamRun, type Agent, type Run } from '@/components/app/agen
 import { ChatComposerSurface, ChatPanelHeader, ChatPanelMark, ChatSidePanel } from '@/components/app/agents/ChatPanelShell';
 import { ChatGPTModelSelector, getChatGPTModelSelectorLabels } from '@/components/app/agents/ChatGPTModelSelector';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
-import { LocalModelDictation } from '@/components/shared/LocalModelDictation';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { TextareaAutosize } from '@/components/ui/textarea-autosize';

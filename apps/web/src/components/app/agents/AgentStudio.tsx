@@ -914,7 +914,7 @@ function ChatComposer({ builderMode = false, workspace, onSkillImported, fileInp
         disabled={busy || active} dir={i18n.dir()} modelStatus={modelStatus} onRetryModels={onRetryModels}
         onModelChange={onModelChange} onEffortChange={onEffortChange} />}
       <div className='flex shrink-0 items-center gap-0.5'>
-        <LocalModelDictation onTranscript={onDictationText} disabled={busy || active || readingFiles}
+        <LocalModelDictation workspaceId={workspace} onTranscript={onDictationText} disabled={busy || active || readingFiles}
           size='icon' className='h-10 min-h-10 w-10 min-w-10 rounded-full' />
         {active ? <Button type='button' size='icon' className='h-10 min-h-10 w-10 min-w-10 rounded-full'
           disabled={stopping} aria-label={t('agentStudio.stop')} title={t('agentStudio.stop')} onClick={onStop}>

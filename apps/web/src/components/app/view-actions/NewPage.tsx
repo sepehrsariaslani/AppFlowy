@@ -210,7 +210,7 @@ function NewPage({ mobileNav = false }: { mobileNav?: boolean } = {}) {
         aria-label={mobileNav ? t('mobileNavigation.newPage') : undefined}
         onClick={openFlow}
         className={mobileNav
-          ? 'flex h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-none text-text-secondary hover:bg-fill-content-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-theme-thick'
+          ? 'flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-text-secondary hover:bg-fill-content-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-theme-thick'
           : sidebarNavigationItem(false, 'text-text-primary')}
       >
         <SquarePlus aria-hidden='true' className={mobileNav ? 'h-5 w-5 shrink-0' : 'h-5 w-5 shrink-0'} />

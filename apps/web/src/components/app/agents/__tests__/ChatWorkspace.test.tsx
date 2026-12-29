@@ -87,7 +87,7 @@ it('uses the workspace direction for the Persian conversation', async () => {
   expect(heading.closest('[dir="rtl"]')).toBeTruthy();
 });
 
-it('uses the configured model dictation control and docks the composer below the welcome', async () => {
+it('uses server model dictation without personal setup and docks the composer below the welcome', async () => {
   render(<AgentStudio />);
 
   expect(await screen.findByRole('button', { name: 'localDictation.start' })).toBeTruthy();
@@ -104,7 +104,7 @@ it('uses the configured model dictation control and docks the composer below the
   expect(toolbar.className).toContain('flex-nowrap');
   expect(screen.getByRole('button', { name:'agentStudio.addAttachment' })).toBeTruthy();
   expect(screen.getByRole('button', { name:'localDictation.start' })).toBeTruthy();
-  expect(screen.getByRole('button', { name:'localDictation.settings' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name:'localDictation.settings' })).toBeNull();
   expect(screen.getByRole('button', { name:'agentStudio.send' })).toBeTruthy();
 });
 

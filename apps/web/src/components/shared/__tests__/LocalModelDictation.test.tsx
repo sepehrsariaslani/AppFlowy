@@ -2,11 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { Orb } from 'orb-ui';
 
 import { mockResizeObserver } from '@/__mocks__/resizeObserver';
-import {
-  LOCAL_MEETING_ASR_MODEL_KEY,
-  LOCAL_MEETING_ASR_ORIGIN_KEY,
-  LOCAL_MEETING_ASR_TOKEN_KEY,
-} from '@/application/integrations/local-meeting-asr';
+import { agentApi } from '@/components/app/agents/api';
 
 import { LocalModelDictation } from '../LocalModelDictation';
 
@@ -15,6 +11,11 @@ let mockFrame: FrameRequestCallback | undefined;
 jest.mock('orb-ui', () => ({ Orb: jest.fn(() => null) }));
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en', dir: () => 'ltr' } }),
+}));
+jest.mock('@/components/app/agents/api', () => ({
+  AgentError: class AgentError extends Error { constructor(public code: string) { super(code); } },
+  agentApi: jest.fn(),
+  agentUpload: jest.fn(),
 }));
 
 mockResizeObserver();
@@ -26,11 +27,7 @@ describe('LocalModelDictation voice activity', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    localStorage.clear();
-    sessionStorage.clear();
-    localStorage.setItem(LOCAL_MEETING_ASR_ORIGIN_KEY, 'http://127.0.0.1:8766');
-    localStorage.setItem(LOCAL_MEETING_ASR_MODEL_KEY, 'whisper.gguf');
-    sessionStorage.setItem(LOCAL_MEETING_ASR_TOKEN_KEY, 'a-valid-local-token-with-more-than-24');
+    jest.mocked(agentApi).mockResolvedValue({ configured: true, available: true });
     getUserMedia.mockReset().mockResolvedValue({ getTracks: () => [track] });
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
     mockFrame = undefined;
@@ -78,7 +75,7 @@ describe('LocalModelDictation voice activity', () => {
   });
 
   it('shows ORB bars that respond to live microphone input while recording', async () => {
-    render(<LocalModelDictation onTranscript={jest.fn()} />);
+    render(<LocalModelDictation workspaceId='workspace' onTranscript={jest.fn()} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'localDictation.start' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'localDictation.stop' })).toBeTruthy());
@@ -96,31 +93,22 @@ describe('LocalModelDictation voice activity', () => {
     expect(orbProps?.signal?.inputVolume).toBeCloseTo(0.5);
   });
 
-  it('keeps the connected ASR model list available for selection in its settings', async () => {
-    const fetch = jest.spyOn(globalThis, 'fetch').mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        processing: { asr: true },
-        models: [{ id: 'whisper.gguf', name: 'Whisper' }, { id: 'parakeet.gguf', name: 'Parakeet' }],
-      }),
-    } as Response);
+  it('uses the workspace server configuration and has no per-user setup control', async () => {
+    render(<LocalModelDictation workspaceId='workspace' onTranscript={jest.fn()} />);
 
-    render(<LocalModelDictation onTranscript={jest.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'localDictation.settings' }));
-    fireEvent.click(screen.getByRole('button', { name: 'localDictation.connect' }));
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByRole('button', { name: 'localDictation.settings' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'localDictation.start' }));
+    await waitFor(() => expect(agentApi).toHaveBeenCalledWith('workspace', 'local-dictation/capabilities', 'GET', undefined, expect.any(AbortSignal)));
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalledWith({ audio: true }));
+  });
 
-    fireEvent.click(screen.getByRole('button', { name: 'localDictation.settings' }));
-    const selector = document.querySelector('chatgpt-model-selector');
+  it('does not request microphone access until the shared server model is ready', async () => {
+    jest.mocked(agentApi).mockResolvedValue({ configured: false, available: false });
+    render(<LocalModelDictation workspaceId='workspace' onTranscript={jest.fn()} />);
 
-    await waitFor(() => expect(selector?.shadowRoot?.querySelector('.model-v')?.textContent).toBe('Whisper'));
-    fireEvent.click(selector?.shadowRoot?.querySelector('.pill') as HTMLButtonElement);
-    fireEvent.click(Array.from(selector!.shadowRoot!.querySelectorAll<HTMLButtonElement>('.selection-option'))
-      .find((button) => button.dataset.value === 'parakeet.gguf')!);
-    fireEvent.click(screen.getByRole('button', { name: 'localDictation.connect' }));
-
-    await waitFor(() => expect(localStorage.getItem(LOCAL_MEETING_ASR_MODEL_KEY)).toBe('parakeet.gguf'));
+    fireEvent.click(screen.getByRole('button', { name: 'localDictation.start' }));
+    await waitFor(() => expect(agentApi).toHaveBeenCalled());
+    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'localDictation.start' })).toBeTruthy();
   });
 });

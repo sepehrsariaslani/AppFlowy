@@ -3,10 +3,14 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import MobileBottomNavigation from './MobileBottomNavigation';
 
 const mockUserWorkspaceInfo = jest.fn();
+const mockCurrentWorkspaceId = jest.fn();
+const mockNavigate = jest.fn();
 
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+jest.mock('react-router-dom', () => ({ useNavigate: () => mockNavigate }));
 jest.mock('@/components/app/app.hooks', () => ({
   useUserWorkspaceInfoOptional: () => mockUserWorkspaceInfo(),
+  useCurrentWorkspaceIdOptional: () => mockCurrentWorkspaceId(),
 }));
 jest.mock('@/components/app/search', () => ({
   Search: () => <button aria-label='mobileNavigation.search'>search</button>,
@@ -21,32 +25,58 @@ jest.mock('@/components/app/view-actions/NewPage', () => ({
 
 describe('MobileBottomNavigation', () => {
   beforeEach(() => {
+    jest.clearAllMocks();
+    mockCurrentWorkspaceId.mockReturnValue('workspace');
     mockUserWorkspaceInfo.mockReturnValue({ selectedWorkspace: { role: 'Member' } });
   });
 
   it('shows workspace home, search, notifications, and page creation actions', () => {
-    render(<MobileBottomNavigation onOpenHome={jest.fn()} />);
+    render(<MobileBottomNavigation onFolderOpenChange={jest.fn()} />);
 
     expect(screen.getByRole('navigation', { name: 'mobileNavigation.navigation' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'mobileNavigation.home' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'mobileNavigation.menu' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'mobileNavigation.aiChat' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'mobileNavigation.search' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'mobileNavigation.notifications' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'mobileNavigation.newPage' })).toBeTruthy();
   });
 
-  it('opens the existing workspace navigation from the home action', () => {
-    const onOpenHome = jest.fn();
+  it('toggles the workspace menu from the menu action', () => {
+    const onFolderOpenChange = jest.fn();
+    const view = render(<MobileBottomNavigation onFolderOpenChange={onFolderOpenChange} />);
 
-    render(<MobileBottomNavigation onOpenHome={onOpenHome} />);
-    fireEvent.click(screen.getByRole('button', { name: 'mobileNavigation.home' }));
+    fireEvent.click(screen.getByRole('button', { name: 'mobileNavigation.menu' }));
+    expect(onFolderOpenChange).toHaveBeenLastCalledWith(true);
 
-    expect(onOpenHome).toHaveBeenCalledTimes(1);
+    view.rerender(<MobileBottomNavigation folderOpen onFolderOpenChange={onFolderOpenChange} />);
+    fireEvent.click(screen.getByRole('button', { name: 'mobileNavigation.menu' }));
+
+    expect(onFolderOpenChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('opens a new AI chat and closes the workspace menu', () => {
+    const onFolderOpenChange = jest.fn();
+
+    render(<MobileBottomNavigation folderOpen onFolderOpenChange={onFolderOpenChange} />);
+    fireEvent.click(screen.getByRole('button', { name: 'mobileNavigation.aiChat' }));
+
+    expect(onFolderOpenChange).toHaveBeenCalledWith(false);
+    expect(mockNavigate).toHaveBeenCalledWith('/app/workspace?agents=chats&item=new');
+  });
+
+  it('keeps the navigation and each action fully rounded', () => {
+    render(<MobileBottomNavigation onFolderOpenChange={jest.fn()} />);
+
+    const navigation = screen.getByRole('navigation', { name: 'mobileNavigation.navigation' });
+
+    expect(navigation.className).toContain('rounded-full');
+    expect(navigation.className).toContain('[&_button]:rounded-full');
   });
 
   it('hides page creation for guest workspaces', () => {
     mockUserWorkspaceInfo.mockReturnValue({ selectedWorkspace: { role: 'Guest' } });
 
-    render(<MobileBottomNavigation onOpenHome={jest.fn()} />);
+    render(<MobileBottomNavigation onFolderOpenChange={jest.fn()} />);
 
     expect(screen.queryByRole('button', { name: 'mobileNavigation.newPage' })).toBeNull();
   });
@@ -63,7 +93,7 @@ describe('MobileBottomNavigation', () => {
 
     Object.defineProperty(window, 'visualViewport', { configurable: true, value: visualViewport });
     try {
-      render(<MobileBottomNavigation onOpenHome={jest.fn()} />);
+      render(<MobileBottomNavigation onFolderOpenChange={jest.fn()} />);
       expect(screen.getByTestId('mobile-bottom-navigation')).toBeTruthy();
 
       visualViewport.height = window.innerHeight - 240;

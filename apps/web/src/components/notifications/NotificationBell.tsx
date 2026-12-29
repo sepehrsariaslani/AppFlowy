@@ -41,7 +41,7 @@ function NotificationBell({ mobileNav = false }: { mobileNav?: boolean } = {}) {
             type='button'
             aria-label={t('mobileNavigation.notifications')}
             aria-expanded={open}
-            className='relative flex h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-none text-icon-secondary hover:bg-fill-content-hover hover:text-icon-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-theme-thick'
+            className='relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-icon-secondary hover:bg-fill-content-hover hover:text-icon-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-theme-thick'
           >
             <Bell aria-hidden='true' className='h-5 w-5' />
             {unreadCount > 0 && <span className='absolute right-[calc(50%-14px)] top-2 h-2 w-2 rounded-full bg-fill-error-thick' />}

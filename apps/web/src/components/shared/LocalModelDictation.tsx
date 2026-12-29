@@ -1,41 +1,19 @@
-import { LoaderCircle, Mic, MicOff, Settings2 } from 'lucide-react';
+import { LoaderCircle, Mic, MicOff } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
-import {
-  checkLocalMeetingASR,
-  DEFAULT_LOCAL_MEETING_ASR_ORIGIN,
-  normalizeLocalMeetingASROrigin,
-  readLocalMeetingASRConfig,
-  saveLocalMeetingASRConfig,
-  type LocalMeetingASRConfig,
-} from '@/application/integrations/local-meeting-asr';
 import { getFloat32InputLevel } from '@/application/integrations/voice-activity';
-import { ChatGPTModelSelector, getChatGPTModelSelectorLabels } from '@/components/app/agents/ChatGPTModelSelector';
+import { AgentError, agentApi, agentUpload } from '@/components/app/agents/api';
 import { VoiceActivityOrb } from '@/components/shared/VoiceActivityOrb';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 
-import {
-  audioFileExtension,
-  MAX_LOCAL_ASR_AUDIO_BYTES,
-} from './local-dictation-utils';
+import { MAX_LOCAL_ASR_AUDIO_BYTES } from './local-dictation-utils';
 
 type DictationStatus = 'idle' | 'starting' | 'recording' | 'transcribing';
 type LocalDictationErrorKey =
-  | 'localDictation.errors.invalidAddress'
-  | 'localDictation.errors.tokenRequired'
-  | 'localDictation.errors.invalidToken'
-  | 'localDictation.errors.connectionFailed'
-  | 'localDictation.errors.asrUnavailable'
+  | 'localDictation.errors.serverNotConfigured'
+  | 'localDictation.errors.serviceUnavailable'
   | 'localDictation.errors.recordingUnsupported'
   | 'localDictation.errors.microphoneDenied'
   | 'localDictation.errors.recordingFailed'
@@ -45,6 +23,7 @@ type LocalDictationErrorKey =
   | 'localDictation.errors.emptyTranscript';
 type DictationStatusKey = 'localDictation.starting' | 'localDictation.recording' | 'localDictation.transcribing';
 type LocalModelDictationProps = {
+  workspaceId: string;
   onTranscript: (text: string) => void;
   disabled?: boolean;
   size?: 'icon' | 'icon-xl';
@@ -65,15 +44,8 @@ function statusMessageKey(status: DictationStatus): DictationStatusKey | '' {
   return '';
 }
 
-export function LocalModelDictation({ onTranscript, disabled = false, size = 'icon', className = '' }: LocalModelDictationProps) {
+export function LocalModelDictation({ workspaceId, onTranscript, disabled = false, size = 'icon', className = '' }: LocalModelDictationProps) {
   const { t, i18n } = useTranslation();
-  const [config, setConfig] = useState<LocalMeetingASRConfig | null>(readLocalMeetingASRConfig);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [originInput, setOriginInput] = useState(config?.origin ?? DEFAULT_LOCAL_MEETING_ASR_ORIGIN);
-  const [tokenInput, setTokenInput] = useState(config?.token ?? '');
-  const [modelInput, setModelInput] = useState(config?.modelId ?? '');
-  const [models, setModels] = useState<{ id: string; name: string }[]>([]);
-  const [connecting, setConnecting] = useState(false);
   const [status, setStatus] = useState<DictationStatus>('idle');
   const [errorKey, setErrorKey] = useState<LocalDictationErrorKey | ''>('');
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -123,6 +95,7 @@ export function LocalModelDictation({ onTranscript, disabled = false, size = 'ic
           lastUpdate = timestamp;
           setAudioLevel(getFloat32InputLevel(samples));
         }
+
         meterFrameRef.current = requestAnimationFrame(update);
       };
 
@@ -146,6 +119,7 @@ export function LocalModelDictation({ onTranscript, disabled = false, size = 'ic
         recorder.onerror = null;
         recorder.stop();
       }
+
       transcriptionAbortRef.current?.abort();
       stopAudioMeter();
       streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -153,112 +127,29 @@ export function LocalModelDictation({ onTranscript, disabled = false, size = 'ic
   }, [stopAudioMeter]);
 
   useEffect(() => {
-    if (errorKey && !settingsOpen) toast.error(t(errorKey));
-  }, [errorKey, settingsOpen, t]);
+    if (errorKey) toast.error(t(errorKey));
+  }, [errorKey, t]);
 
-  const openSettings = () => {
-    setOriginInput(config?.origin ?? DEFAULT_LOCAL_MEETING_ASR_ORIGIN);
-    setTokenInput(config?.token ?? '');
-    setModelInput(config?.modelId ?? '');
-    setErrorKey('');
-    setSettingsOpen(true);
-  };
-
-  const connect = async () => {
-    setErrorKey('');
-    let origin: string;
-
-    try {
-      origin = normalizeLocalMeetingASROrigin(originInput);
-    } catch {
-      setErrorKey('localDictation.errors.invalidAddress');
-      return;
-    }
-
-    const token = tokenInput.trim();
-
-    if (token.length < 24) {
-      setErrorKey('localDictation.errors.tokenRequired');
-      return;
-    }
-
-    setConnecting(true);
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 8000);
-
-    try {
-      if (disposedRef.current) return;
-      const status = await checkLocalMeetingASR({ origin, token, modelId: modelInput }, controller.signal);
-      if (disposedRef.current) return;
-      const nextConfig = saveLocalMeetingASRConfig({ origin, token, modelId: status.modelId });
-      setConfig(nextConfig);
-      setModels(status.models);
-      setModelInput(status.modelId);
-      setSettingsOpen(false);
-    } catch (failure) {
-      if (!disposedRef.current) {
-        const code = failure instanceof Error ? failure.message : '';
-        setErrorKey(code === 'invalid-token'
-          ? 'localDictation.errors.invalidToken'
-          : code === 'model-unavailable'
-            ? 'localDictation.errors.asrUnavailable'
-            : 'localDictation.errors.connectionFailed');
-      }
-    } finally {
-      window.clearTimeout(timeout);
-      if (!disposedRef.current) setConnecting(false);
-    }
-  };
-
-  const transcribe = async (blob: Blob, mimeType: string) => {
-    if (!config) {
-      setStatus('idle');
-      setErrorKey('localDictation.errors.connectionFailed');
-      return;
-    }
+  const transcribe = async (blob: Blob) => {
     if (blob.size === 0) {
       setStatus('idle');
       setErrorKey('localDictation.errors.emptyRecording');
       return;
     }
+
     if (blob.size > MAX_LOCAL_ASR_AUDIO_BYTES) {
       setStatus('idle');
       setErrorKey('localDictation.errors.audioTooLarge');
       return;
     }
 
-    const form = new FormData();
-    form.append('audio', blob, `appflowy-dictation.${audioFileExtension(mimeType)}`);
-    form.append('language', i18n.language.startsWith('fa') ? 'fa' : 'en');
-    if (config.modelId) form.append('model', config.modelId);
     const controller = new AbortController();
 
     transcriptionAbortRef.current = controller;
 
     try {
-      const response = await fetch(`${config.origin}/v1/transcriptions`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${config.token}` },
-        body: form,
-        signal: controller.signal,
-      });
-
-      if (response.status === 401) {
-        if (!disposedRef.current) setErrorKey('localDictation.errors.invalidToken');
-        return;
-      }
-      if (response.status === 503) {
-        if (!disposedRef.current) setErrorKey('localDictation.errors.asrUnavailable');
-        return;
-      }
-      if (!response.ok) {
-        if (!disposedRef.current) {
-          setErrorKey(response.status === 413 ? 'localDictation.errors.audioTooLarge' : 'localDictation.errors.transcriptionFailed');
-        }
-        return;
-      }
-
-      const body = (await response.json()) as { raw_text?: unknown; clean_text?: unknown };
+      const body = await agentUpload<{ raw_text?: unknown; clean_text?: unknown }>(workspaceId,
+        'local-dictation/transcriptions', blob, i18n.language.startsWith('fa') ? 'fa' : 'en', controller.signal);
       const transcript = typeof body.clean_text === 'string' && body.clean_text.trim()
         ? body.clean_text
         : typeof body.raw_text === 'string' ? body.raw_text : '';
@@ -269,8 +160,12 @@ export function LocalModelDictation({ onTranscript, disabled = false, size = 'ic
       }
 
       if (!disposedRef.current) onTranscript(transcript);
-    } catch {
-      if (!disposedRef.current) setErrorKey('localDictation.errors.transcriptionFailed');
+    } catch (failure) {
+      if (!disposedRef.current) setErrorKey(failure instanceof AgentError && failure.code === 'body_too_large'
+        ? 'localDictation.errors.audioTooLarge'
+        : failure instanceof AgentError && failure.code === 'dictation_not_configured'
+          ? 'localDictation.errors.serverNotConfigured'
+          : 'localDictation.errors.transcriptionFailed');
     } finally {
       if (transcriptionAbortRef.current === controller) transcriptionAbortRef.current = null;
       if (!disposedRef.current) setStatus('idle');
@@ -279,17 +174,49 @@ export function LocalModelDictation({ onTranscript, disabled = false, size = 'ic
 
   const startRecording = async () => {
     setErrorKey('');
-
-    if (!config) {
-      openSettings();
+    if (!workspaceId) {
+      setErrorKey('localDictation.errors.serviceUnavailable');
       return;
     }
+
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       setErrorKey('localDictation.errors.recordingUnsupported');
       return;
     }
 
     setStatus('starting');
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 8000);
+
+    transcriptionAbortRef.current = controller;
+    try {
+      const availability = await agentApi<{ configured: boolean; available: boolean }>(workspaceId,
+        'local-dictation/capabilities', 'GET', undefined, controller.signal);
+
+      if (disposedRef.current) return;
+      if (!availability.configured) {
+        setStatus('idle');
+        setErrorKey('localDictation.errors.serverNotConfigured');
+        return;
+      }
+
+      if (!availability.available) {
+        setStatus('idle');
+        setErrorKey('localDictation.errors.serviceUnavailable');
+        return;
+      }
+    } catch {
+      if (!disposedRef.current) {
+        setStatus('idle');
+        setErrorKey('localDictation.errors.serviceUnavailable');
+      }
+
+      return;
+    } finally {
+      window.clearTimeout(timeout);
+      if (transcriptionAbortRef.current === controller) transcriptionAbortRef.current = null;
+    }
+
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
 
@@ -297,6 +224,7 @@ export function LocalModelDictation({ onTranscript, disabled = false, size = 'ic
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
+
       streamRef.current = stream;
       const mimeType = getRecorderMimeType();
       const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
@@ -317,6 +245,7 @@ export function LocalModelDictation({ onTranscript, disabled = false, size = 'ic
           chunksRef.current.push(event.data);
         }
       };
+
       recorder.onerror = () => {
         recorder.onstop = null;
         stopAudioMeter();
@@ -328,6 +257,7 @@ export function LocalModelDictation({ onTranscript, disabled = false, size = 'ic
         setStatus('idle');
         setErrorKey('localDictation.errors.recordingFailed');
       };
+
       recorder.onstop = () => {
         stopAudioMeter();
         stream.getTracks().forEach((track) => track.stop());
@@ -344,10 +274,13 @@ export function LocalModelDictation({ onTranscript, disabled = false, size = 'ic
             setStatus('idle');
             setErrorKey('localDictation.errors.audioTooLarge');
           }
+
           return;
         }
-        if (!disposedRef.current) void transcribe(blob, actualMimeType);
+
+        if (!disposedRef.current) void transcribe(blob);
       };
+
       recorder.start(1000);
       setStatus('recording');
     } catch (error) {
@@ -387,7 +320,7 @@ export function LocalModelDictation({ onTranscript, disabled = false, size = 'ic
         variant='ghost'
         size={size}
         className={`${className} ${status === 'recording' ? 'text-text-error' : ''}`.trim()}
-      disabled={(disabled && idle) || status === 'starting' || status === 'transcribing'}
+        disabled={(disabled && idle) || status === 'starting' || status === 'transcribing'}
         aria-label={recordLabel}
         aria-pressed={status === 'recording'}
         title={recordLabel}
@@ -406,60 +339,9 @@ export function LocalModelDictation({ onTranscript, disabled = false, size = 'ic
           className='shrink-0'
         />
       )}
-      <Button
-        type='button'
-        variant='ghost'
-        size={size}
-        className={className}
-        disabled={status !== 'idle' || connecting}
-        aria-label={t('localDictation.settings')}
-        title={t('localDictation.settings')}
-        onClick={openSettings}
-      >
-        <Settings2 aria-hidden='true' size={18} />
-      </Button>
       <span className='sr-only' role='status' aria-live='polite'>
         {currentStatusKey ? t(currentStatusKey) : ''}
       </span>
-      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
-        <DialogContent dir={i18n.dir()} size='sm'>
-          <DialogHeader>
-            <DialogTitle>{t('localDictation.title')}</DialogTitle>
-            <DialogDescription>{t('localDictation.description')}</DialogDescription>
-          </DialogHeader>
-          <div className='grid gap-3 py-2'>
-            <label htmlFor='local-asr-origin' className='grid gap-1 text-sm text-text-primary'>
-              {t('localDictation.apiAddress')}
-              <Input id='local-asr-origin' dir='ltr' autoComplete='url' value={originInput}
-                onChange={(event) => setOriginInput(event.target.value)} placeholder={DEFAULT_LOCAL_MEETING_ASR_ORIGIN} />
-            </label>
-            <label htmlFor='local-asr-token' className='grid gap-1 text-sm text-text-primary'>
-              {t('localDictation.apiToken')}
-              <Input id='local-asr-token' dir='ltr' type='password' autoComplete='off' value={tokenInput}
-                onChange={(event) => setTokenInput(event.target.value)} />
-            </label>
-            {models.length > 1 && (
-              <div className='grid gap-1 text-sm text-text-primary'>
-                <span>{t('localDictation.model')}</span>
-                <ChatGPTModelSelector modelName={models.find((model) => model.id === modelInput)?.name ?? modelInput}
-                  modelOptions={models.map((model) => ({ value: model.id, label: model.name }))} effortOptions={[]}
-                  selectedModel={modelInput} selectedEffort=''
-                  labels={{ ...getChatGPTModelSelectorLabels(t), model: t('localDictation.model'), dialog: t('localDictation.model') }}
-                  disabled={connecting} dir={i18n.dir()} modelOnly modelStatus='ready'
-                  onModelChange={setModelInput} onEffortChange={() => undefined}
-                  className='w-full max-w-[320px] align-middle' testId='local-asr-model' />
-              </div>
-            )}
-            <p className='text-xs text-text-secondary'>{t('localDictation.localOnly')}</p>
-            {errorKey && <p role='alert' className='text-sm text-text-error'>{t(errorKey)}</p>}
-          </div>
-          <div className='flex justify-end'>
-            <Button type='button' disabled={connecting} loading={connecting} onClick={() => void connect()}>
-              {t(connecting ? 'localDictation.connecting' : 'localDictation.connect')}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

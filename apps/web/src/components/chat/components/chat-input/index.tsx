@@ -307,7 +307,7 @@ export function ChatInput({ runtime }: { runtime: AssistantRuntime }) {
               disabled aria-label={t('chat.input.dictationUnavailable')} title={t('chat.input.dictationUnavailable')}>
               <Mic aria-hidden='true' className='h-5 w-5' />
             </Button>}
-            <LocalModelDictation onTranscript={handleLocalModelTranscript} disabled={questionSending || answerApplying}
+            <LocalModelDictation workspaceId={workspaceId} onTranscript={handleLocalModelTranscript} disabled={questionSending || answerApplying}
               size='icon' className='min-h-11 min-w-11' />
             {answerApplying ? (
               <Button

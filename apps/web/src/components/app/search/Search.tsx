@@ -198,7 +198,7 @@ export function Search({ mobileNav = false }: { mobileNav?: boolean } = {}) {
           type='button'
           aria-label={t('mobileNavigation.search')}
           onClick={() => setOpen(true)}
-          className='flex h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-none text-text-secondary hover:bg-fill-content-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-theme-thick'
+          className='flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-text-secondary hover:bg-fill-content-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-theme-thick'
         >
           <SearchIcon aria-hidden='true' className='h-5 w-5 shrink-0' />
           <span className='max-w-full truncate text-[11px] leading-4'>{t('mobileNavigation.search')}</span>

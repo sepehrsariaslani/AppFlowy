@@ -35,6 +35,7 @@ import { deleteMemory, listMemories, memorySources, saveMemory } from './agent-m
 import { listSkills, listSkillViews, saveSkillView, deleteSkillView, skillOptions, findSkillNames } from './skill-library.js';
 import { makeNativeSkillLibrary } from './native-skill-library.js';
 import { makeNativeDatabaseLibrary } from './native-database-library.js';
+import { makeLocalDictation, readDictationAudio } from './local-dictation.js';
 
 const kinds=['agent','skill','chat','connection','trigger','settings'];
 const terminal=['completed','failed','cancelled','uncertain','approval'];
@@ -106,6 +107,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
   const store=new Store(pool), auth=makeAuth({pool,secret:env.APPFLOWY_GOTRUE_JWT_SECRET,cloudUrl:env.APPFLOWY_CLOUD_BASE_URL,fetchImpl,logger});
   const nativeSkills=makeNativeSkillLibrary({pool,auth});
   const nativeDatabases=makeNativeDatabaseLibrary({pool,auth,origin});
+  const localDictation=makeLocalDictation({env,fetchImpl});
   // All skill consumers, including background runs and chat imports, see the
   // current native rows before they read the execution cache.
   for (const method of ['list','get','getMany']) {
@@ -253,6 +255,14 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
       const p=placementRoute ? await auth.authenticatePlacement(req.headers.authorization,parts[2])
         : await auth.authenticate(req.headers.authorization,parts[2]);
       const [, , ,resource, id, action] = parts;
+      if (resource==='local-dictation' && id==='capabilities' && !action && req.method==='GET')
+        return json(res,200,await localDictation.capabilities());
+      if (resource==='local-dictation' && id==='transcriptions' && !action && req.method==='POST') {
+        if (!localDictation.configured) throw new Problem(503,'dictation_not_configured');
+        const contentType=String(req.headers['content-type'] ?? '').split(';',1)[0].trim().toLowerCase();
+        const language=String(req.headers['x-audio-language'] ?? '');
+        return json(res,200,await localDictation.transcribe(await readDictationAudio(req),contentType,language));
+      }
       if (resource==='database-library' && id==='native' && !action && req.method==='POST') {
         return json(res,200,await nativeDatabases.open(p,await body(req,4096)));
       }

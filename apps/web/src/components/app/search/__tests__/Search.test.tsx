@@ -1,9 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import type { View } from '@/application/types';
+import MobileBottomNavigation from '@/components/_shared/mobile-topbar/MobileBottomNavigation';
 import { RAG_SOURCE_OWNERS_METADATA_KEY } from '@/components/ai-chat/rag-scope';
 import { Search } from '@/components/app/search/Search';
-import MobileBottomNavigation from '@/components/_shared/mobile-topbar/MobileBottomNavigation';
 
 import type { ChangeEvent, ReactNode } from 'react';
 
@@ -16,6 +16,7 @@ const mockChatRequest = jest.fn();
 const mockLoadRecentViews = jest.fn();
 const mockReadOverviews = jest.fn();
 const mockReadOverviewViews = jest.fn();
+const mockNavigate = jest.fn();
 const mockOutline: View[] = [];
 let mockWorkspaceId = 'workspace-id';
 let mockAccountId = 'member-a';
@@ -48,7 +49,10 @@ jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string, options?: { defaultValue?: string }) => options?.defaultValue || key }),
 }));
 
+jest.mock('react-router-dom', () => ({ ...jest.requireActual('react-router-dom'), useNavigate: () => mockNavigate }));
+
 jest.mock('@/components/app/app.hooks', () => ({
+  useCurrentWorkspaceIdOptional: () => mockWorkspaceId,
   useUserWorkspaceInfoOptional: () => ({ selectedWorkspace: { role: 'Member' } }),
   useAIEnabled: () => mockAIEnabled,
   useAppOperations: () => ({ addPage: mockAddPage }),
@@ -349,14 +353,17 @@ describe('workspace search', () => {
 
   it('distinguishes unresolved versus unavailable sources for a prepared AI overview', async () => {
     const overview = preparedOverview('Release checklist');
+
     overview.topics[0].summary.sources = ['available-source', 'unavailable-source', 'unavailable-source'];
     mockReadOverviews.mockResolvedValueOnce(overview);
     let resolveSources!: (value: View[]) => void;
+
     mockReadOverviewViews.mockReturnValueOnce(new Promise<View[]>((resolve) => { resolveSources = resolve; }));
 
     render(<Search />);
     fireEvent.click(screen.getByText('button.search'));
     const review = await screen.findByRole('button', { name: 'commandPalette.aiCheckRecentSources' });
+
     expect(mockReadOverviewViews).not.toHaveBeenCalled();
     fireEvent.click(review);
     expect(await screen.findByText('commandPalette.aiCheckingRecentSources')).toBeTruthy();
@@ -464,7 +471,7 @@ describe('workspace search', () => {
 
     Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
     try {
-      render(<MobileBottomNavigation onOpenHome={jest.fn()} />);
+      render(<MobileBottomNavigation onFolderOpenChange={jest.fn()} />);
       fireEvent.click(screen.getByRole('button', { name: 'mobileNavigation.search' }));
       const input = screen.getByRole('textbox');
 

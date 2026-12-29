@@ -1,11 +1,12 @@
-import { House } from 'lucide-react';
+import { Menu, MessageSquareText } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
 
 import { Role } from '@/application/types';
-import { useUserWorkspaceInfoOptional } from '@/components/app/app.hooks';
-import NewPage from '@/components/app/view-actions/NewPage';
+import { useCurrentWorkspaceIdOptional, useUserWorkspaceInfoOptional } from '@/components/app/app.hooks';
 import { Search } from '@/components/app/search';
+import NewPage from '@/components/app/view-actions/NewPage';
 import { NotificationBell } from '@/components/notifications';
 
 function useSoftKeyboardOpen() {
@@ -73,13 +74,15 @@ function isTextEntryFocused() {
 }
 
 function MobileBottomNavigation({
-  onOpenHome,
-  homeOpen = false,
+  onFolderOpenChange,
+  folderOpen = false,
 }: {
-  onOpenHome: () => void;
-  homeOpen?: boolean;
+  onFolderOpenChange: (open: boolean) => void;
+  folderOpen?: boolean;
 }) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const workspaceId = useCurrentWorkspaceIdOptional();
   const userWorkspaceInfo = useUserWorkspaceInfoOptional();
   const keyboardOpen = useSoftKeyboardOpen();
   const role = userWorkspaceInfo?.selectedWorkspace.role;
@@ -88,19 +91,33 @@ function MobileBottomNavigation({
   return (
     <nav
       aria-label={t('mobileNavigation.navigation')}
-      className='sticky bottom-0 z-[90] flex h-[calc(4rem+env(safe-area-inset-bottom))] shrink-0 items-center border-t border-border-primary bg-background-primary/95 backdrop-blur-md'
+      className='sticky bottom-2 z-[90] mx-3 flex h-[calc(4rem+env(safe-area-inset-bottom))] shrink-0 items-center gap-0.5 overflow-hidden rounded-full border border-border-primary bg-background-primary/95 p-1 shadow-md backdrop-blur-md [&_button]:rounded-full'
       style={{ paddingBottom: 'env(safe-area-inset-bottom)', display: keyboardOpen ? 'none' : undefined }}
       data-testid='mobile-bottom-navigation'
     >
       <button
         type='button'
-        aria-label={t('mobileNavigation.home')}
-        aria-expanded={homeOpen}
-        onClick={onOpenHome}
-        className='flex h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-none text-text-secondary hover:bg-fill-content-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-theme-thick'
+        aria-label={t('mobileNavigation.menu')}
+        aria-expanded={folderOpen}
+        onClick={() => onFolderOpenChange(!folderOpen)}
+        className={`flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-text-secondary hover:bg-fill-content-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-theme-thick ${folderOpen ? 'bg-fill-content-hover text-icon-primary' : ''}`}
       >
-        <House aria-hidden='true' className='h-5 w-5 shrink-0' />
-        <span className='max-w-full truncate text-[11px] leading-4'>{t('mobileNavigation.home')}</span>
+        <Menu aria-hidden='true' className='h-5 w-5 shrink-0' />
+        <span className='max-w-full truncate text-[11px] leading-4'>{t('mobileNavigation.menu')}</span>
+      </button>
+      <button
+        type='button'
+        aria-label={t('mobileNavigation.aiChat')}
+        onClick={() => {
+          if (!workspaceId) return;
+          onFolderOpenChange(false);
+          navigate(`/app/${encodeURIComponent(workspaceId)}?agents=chats&item=new`);
+        }}
+        disabled={!workspaceId}
+        className='flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-text-secondary hover:bg-fill-content-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-theme-thick disabled:opacity-50'
+      >
+        <MessageSquareText aria-hidden='true' className='h-5 w-5 shrink-0' />
+        <span className='max-w-full truncate text-[11px] leading-4'>{t('mobileNavigation.aiChat')}</span>
       </button>
       <Search mobileNav />
       <NotificationBell mobileNav />

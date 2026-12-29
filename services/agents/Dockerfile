@@ -42,6 +42,7 @@ COPY services/workers/examples/image-map /app/services/workers/examples/image-ma
 COPY services/local-mcp/*.js /app/services/local-mcp/
 COPY services/local-mcp/page-icons.json /app/services/local-mcp/page-icons.json
 COPY services/local-mcp/skills /app/services/local-mcp/skills
+COPY services/agents/local-dictation.js ./
 RUN node --input-type=module -e "await import('./tools.js'); await import('./search-console.js'); await import('./block-actions.js'); await import('./workers.js')"
 USER node
 EXPOSE 8030

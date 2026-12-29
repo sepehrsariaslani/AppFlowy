@@ -30,7 +30,7 @@ async function request(workspace: string, path: string, init: RequestInit = {}) 
 
   if (!current || current.user.id !== initial.user.id) throw new AgentError('session_expired');
   const response = await fetch('/agent-api/w/' + encodeURIComponent(workspace) + '/' + path, {
-    ...init, headers: { ...init.headers, Authorization: 'Bearer ' + current.access_token, 'Content-Type': 'application/json' },
+    ...init, headers: { 'Content-Type': 'application/json', ...init.headers, Authorization: 'Bearer ' + current.access_token },
     cache: 'no-store', credentials: 'same-origin',
   });
 
@@ -48,6 +48,15 @@ async function request(workspace: string, path: string, init: RequestInit = {}) 
 
 export async function agentApi<T>(workspace: string, path: string, method = 'GET', data?: unknown, signal?: AbortSignal): Promise<T> {
   const response = await request(workspace, path, { method, signal, ...(data === undefined ? {} : { body: JSON.stringify(data) }) });
+
+  return response.json() as Promise<T>;
+}
+
+export async function agentUpload<T>(workspace: string, path: string, blob: Blob, language: string, signal?: AbortSignal): Promise<T> {
+  const response = await request(workspace, path, {
+    method: 'POST', signal, body: blob,
+    headers: { 'Content-Type': blob.type || 'application/octet-stream', 'X-Audio-Language': language },
+  });
 
   return response.json() as Promise<T>;
 }
@@ -104,5 +113,6 @@ export async function loadSkillOptions(workspace: string, signal?: AbortSignal):
     if (page.nextOffset !== null && page.nextOffset <= offset) throw new AgentError('invalid_data');
     offset = page.nextOffset;
   }
+
   return [...items.values()];
 }
