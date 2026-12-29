@@ -152,6 +152,31 @@ CREATE TABLE IF NOT EXISTS hambaft_core.database_collaborations (
 CREATE INDEX IF NOT EXISTS hambaft_core_database_collaborations_workspace_updated_idx
   ON hambaft_core.database_collaborations (workspace_id, updated_at DESC);
 
+CREATE TABLE IF NOT EXISTS hambaft_core.database_collaboration_rows (
+  workspace_id UUID NOT NULL,
+  database_id UUID NOT NULL,
+  row_id UUID NOT NULL,
+  PRIMARY KEY (workspace_id, database_id, row_id),
+  FOREIGN KEY (workspace_id, database_id)
+    REFERENCES hambaft_core.database_collaborations (workspace_id, database_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS hambaft_core_database_collaboration_rows_row_idx
+  ON hambaft_core.database_collaboration_rows (workspace_id, row_id, database_id);
+
+CREATE TABLE IF NOT EXISTS hambaft_core.database_row_collaborations (
+  workspace_id UUID NOT NULL,
+  database_id UUID NOT NULL,
+  row_id UUID NOT NULL,
+  doc_state BYTEA NOT NULL,
+  revision BIGINT NOT NULL DEFAULT 0,
+  collab_version TEXT NOT NULL DEFAULT '1',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (workspace_id, database_id, row_id),
+  FOREIGN KEY (workspace_id, database_id, row_id)
+    REFERENCES hambaft_core.database_collaboration_rows (workspace_id, database_id, row_id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS hambaft_core.atomic_creation_requests (
   workspace_id UUID NOT NULL REFERENCES hambaft_core.workspaces(workspace_id) ON DELETE CASCADE,
   request_id UUID NOT NULL,

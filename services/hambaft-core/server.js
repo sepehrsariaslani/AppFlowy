@@ -10,6 +10,7 @@ import protobuf from 'protobufjs';
 import { AtomicDocumentError, createAtomicDocument } from './atomic-document.js';
 import { createAuthHandler, rateLimit } from './auth.js';
 import { createInitialDocumentState, mergeDocumentUpdate, readDocumentState } from './document-state.js';
+import { assertDatabaseRowIdentity, extractDatabaseRowIds } from './database-state.js';
 import { RealtimeGateway } from './realtime.js';
 
 const { Pool } = pg;
@@ -569,6 +570,43 @@ async function requireDatabase(userId, workspaceId, databaseId) {
     }
   }
   return null;
+}
+
+async function requireDatabaseRow(userId, workspaceId, rowId) {
+  const { rows } = await pool.query(
+    `SELECT database_id FROM hambaft_core.database_collaboration_rows
+      WHERE workspace_id = $1 AND row_id = $2 ORDER BY database_id`,
+    [workspaceId, rowId]
+  );
+  const accessible = [];
+  for (const row of rows) {
+    const database = await requireDatabase(userId, workspaceId, row.database_id);
+    if (database) accessible.push({ ...database, databaseId: row.database_id });
+  }
+  return accessible.length === 1 ? accessible[0] : null;
+}
+
+async function syncDatabaseRowIndex(queryable, workspaceId, databaseId, docState) {
+  const rowIds = extractDatabaseRowIds(docState);
+  if (rowIds.length) {
+    await queryable.query(
+      `DELETE FROM hambaft_core.database_collaboration_rows
+        WHERE workspace_id = $1 AND database_id = $2 AND row_id <> ALL($3::uuid[])`,
+      [workspaceId, databaseId, rowIds]
+    );
+    await queryable.query(
+      `INSERT INTO hambaft_core.database_collaboration_rows (workspace_id, database_id, row_id)
+       SELECT $1, $2, ids.row_id FROM unnest($3::uuid[]) AS ids(row_id)
+       ON CONFLICT (workspace_id, database_id, row_id) DO NOTHING`,
+      [workspaceId, databaseId, rowIds]
+    );
+  } else {
+    await queryable.query(
+      `DELETE FROM hambaft_core.database_collaboration_rows
+        WHERE workspace_id = $1 AND database_id = $2`,
+      [workspaceId, databaseId]
+    );
+  }
 }
 
 async function canReadPage(workspace, page) {
@@ -2285,6 +2323,7 @@ async function route(request, response) {
             WHERE workspace_id = $1 AND database_id = $2`,
           [workspaceId, databaseId, merged.docState]
         );
+        await syncDatabaseRowIndex(client, workspaceId, databaseId, merged.docState);
         await client.query(
           'SELECT pg_notify($1, $2)',
           ['hambaft_core_updates', JSON.stringify({ workspace_id: workspaceId, object_id: databaseId, collab_type: 1 })]
@@ -2312,8 +2351,14 @@ async function route(request, response) {
     catch { return sendJson(response, 400, failure('INVALID_REQUEST', 'The collaboration request is malformed.'), origin); }
     if (batch.items.length > 100) return sendJson(response, 400, failure('INVALID_REQUEST', 'The collaboration batch is too large.'), origin);
     const responseCompression = batch.responseCompression === 2 ? 2 : 0;
-    const results = [];
-    for (const item of batch.items) {
+    const results = new Array(batch.items.length);
+    const orderedItems = batch.items
+      .map((item, index) => ({ item, index }))
+      .sort((left, right) => {
+        const rank = (type) => type === 1 ? 0 : type === 4 ? 1 : 2;
+        return rank(left.item.collabType) - rank(right.item.collabType) || left.index - right.index;
+      });
+    for (const { item, index } of orderedItems) {
       const result = {
         objectId: item.objectId,
         collabType: item.collabType,
@@ -2323,13 +2368,16 @@ async function route(request, response) {
         collabVersion: '',
       };
       try {
-        if (![0, 1].includes(item.collabType) || !/^[0-9a-f-]{36}$/i.test(item.objectId)) {
+        if (![0, 1, 4].includes(item.collabType) || !/^[0-9a-f-]{36}$/i.test(item.objectId)) {
           throw Object.assign(new Error('Unsupported collaboration type or identity.'), { code: 'UNSUPPORTED_COLLAB' });
         }
         const isDatabaseCollab = item.collabType === 1;
+        const isDatabaseRowCollab = item.collabType === 4;
         const access = isDatabaseCollab
           ? await requireDatabase(user.auth_subject, workspaceId, item.objectId)
-          : await requirePage(user.auth_subject, workspaceId, item.objectId);
+          : isDatabaseRowCollab
+            ? await requireDatabaseRow(user.auth_subject, workspaceId, item.objectId)
+            : await requirePage(user.auth_subject, workspaceId, item.objectId);
         if (!access) throw Object.assign(new Error('The document is not available.'), { code: 'NOT_FOUND' });
         const decodePayload = (payload) => {
           if (item.compression === 0) return Buffer.from(payload);
@@ -2354,6 +2402,14 @@ async function route(request, response) {
                VALUES ($1, $2, decode('0000', 'hex')) ON CONFLICT (workspace_id, database_id) DO NOTHING`,
               [workspaceId, item.objectId]
             );
+          } else if (isDatabaseRowCollab && incomingUpdate.byteLength > 0) {
+            await client.query(
+              `INSERT INTO hambaft_core.database_row_collaborations
+                 (workspace_id, database_id, row_id, doc_state)
+               VALUES ($1, $2, $3, decode('0000', 'hex'))
+               ON CONFLICT (workspace_id, database_id, row_id) DO NOTHING`,
+              [workspaceId, access.databaseId, item.objectId]
+            );
           }
           const stored = isDatabaseCollab
             ? await client.query(
@@ -2362,7 +2418,14 @@ async function route(request, response) {
                 WHERE workspace_id = $1 AND database_id = $2 FOR UPDATE`,
               [workspaceId, item.objectId, access.page?.is_locked ?? false]
             )
-            : await client.query(
+            : isDatabaseRowCollab
+              ? await client.query(
+                `SELECT doc_state, revision, collab_version, $4::boolean AS is_locked
+                   FROM hambaft_core.database_row_collaborations
+                  WHERE workspace_id = $1 AND database_id = $2 AND row_id = $3 FOR UPDATE`,
+                [workspaceId, access.databaseId, item.objectId, access.page?.is_locked ?? false]
+              )
+              : await client.query(
               `SELECT document.doc_state, document.revision, document.collab_version, page.is_locked
                  FROM hambaft_core.page_documents document
                  JOIN hambaft_core.pages page ON page.view_id = document.view_id AND page.workspace_id = document.workspace_id
@@ -2376,6 +2439,7 @@ async function route(request, response) {
             throw Object.assign(new Error('This page is locked.'), { code: 'PAGE_LOCKED' });
           }
           const merged = mergeDocumentUpdate(stored.rows[0].doc_state, incomingUpdate, beforeStateVector);
+          if (isDatabaseRowCollab) assertDatabaseRowIdentity(merged.docState, item.objectId, access.databaseId);
           let messageId;
           if (incomingUpdate.byteLength > 0) {
             const saved = isDatabaseCollab
@@ -2386,13 +2450,22 @@ async function route(request, response) {
                   RETURNING revision`,
                 [workspaceId, item.objectId, merged.docState]
               )
-              : await client.query(
+              : isDatabaseRowCollab
+                ? await client.query(
+                  `UPDATE hambaft_core.database_row_collaborations
+                      SET doc_state = $4, revision = revision + 1, updated_at = now()
+                    WHERE workspace_id = $1 AND database_id = $2 AND row_id = $3
+                    RETURNING revision`,
+                  [workspaceId, access.databaseId, item.objectId, merged.docState]
+                )
+                : await client.query(
                 `UPDATE hambaft_core.page_documents
                     SET doc_state = $3, revision = revision + 1, updated_at = now()
                   WHERE workspace_id = $1 AND view_id = $2
                   RETURNING revision`,
                 [workspaceId, item.objectId, merged.docState]
               );
+            if (isDatabaseCollab) await syncDatabaseRowIndex(client, workspaceId, item.objectId, merged.docState);
             const revision = BigInt(saved.rows[0].revision);
             messageId = { timestamp: Date.now(), counter: Number(revision % 4294967296n) };
             await client.query(
@@ -2401,7 +2474,7 @@ async function route(request, response) {
                 workspace_id: workspaceId,
                 object_id: item.objectId,
                 collab_type: item.collabType,
-                ...(isDatabaseCollab ? {} : { view_id: item.objectId }),
+                ...(item.collabType === 0 ? { view_id: item.objectId } : {}),
               })]
             );
           }
@@ -2422,7 +2495,7 @@ async function route(request, response) {
         result.error = error?.code ?? 'COLLAB_SYNC_FAILED';
         result.compression = 0;
       }
-      results.push(result);
+      results[index] = result;
     }
     const encoded = CollabBatchSyncResponse.encode({ results, responseCompression: 0 }).finish();
     return sendBinary(response, 200, encoded, origin);
@@ -2431,25 +2504,33 @@ async function route(request, response) {
   const collabReadMatch = /^\/api\/workspace\/v1\/([0-9a-f-]{36})\/collab\/([0-9a-f-]{36})$/i.exec(path);
   if (request.method === 'GET' && collabReadMatch) {
     const collabType = Number(url.searchParams.get('collab_type') ?? 0);
-    if (![0, 1].includes(collabType)) {
+    if (![0, 1, 4].includes(collabType)) {
       return sendJson(response, 400, failure('INVALID_REQUEST', 'The collaboration type is not supported.'), origin);
     }
     const access = collabType === 1
       ? await requireDatabase(user.auth_subject, collabReadMatch[1], collabReadMatch[2])
-      : await requirePage(user.auth_subject, collabReadMatch[1], collabReadMatch[2]);
-    if (!access) return sendJson(response, 404, failure(collabType === 1 ? 'DATABASE_NOT_FOUND' : 'VIEW_NOT_FOUND', 'Document not found.'), origin);
+      : collabType === 4
+        ? await requireDatabaseRow(user.auth_subject, collabReadMatch[1], collabReadMatch[2])
+        : await requirePage(user.auth_subject, collabReadMatch[1], collabReadMatch[2]);
+    if (!access) return sendJson(response, 404, failure(collabType === 1 ? 'DATABASE_NOT_FOUND' : collabType === 4 ? 'DATABASE_ROW_NOT_FOUND' : 'VIEW_NOT_FOUND', 'Document not found.'), origin);
     const { rows } = collabType === 1
       ? await pool.query(
         `SELECT doc_state, revision, collab_version FROM hambaft_core.database_collaborations
           WHERE workspace_id = $1 AND database_id = $2`,
         [collabReadMatch[1], collabReadMatch[2]]
       )
-      : await pool.query(
-        `SELECT doc_state, revision, collab_version FROM hambaft_core.page_documents
-          WHERE workspace_id = $1 AND view_id = $2`,
-        [collabReadMatch[1], collabReadMatch[2]]
-      );
-    if (!rows[0]) return sendJson(response, 404, failure(collabType === 1 ? 'DATABASE_COLLAB_NOT_FOUND' : 'VIEW_NOT_FOUND', 'Document not found.'), origin);
+      : collabType === 4
+        ? await pool.query(
+          `SELECT doc_state, revision, collab_version FROM hambaft_core.database_row_collaborations
+            WHERE workspace_id = $1 AND database_id = $2 AND row_id = $3`,
+          [collabReadMatch[1], access.databaseId, collabReadMatch[2]]
+        )
+        : await pool.query(
+          `SELECT doc_state, revision, collab_version FROM hambaft_core.page_documents
+            WHERE workspace_id = $1 AND view_id = $2`,
+          [collabReadMatch[1], collabReadMatch[2]]
+        );
+    if (!rows[0]) return sendJson(response, 404, failure(collabType === 1 ? 'DATABASE_COLLAB_NOT_FOUND' : collabType === 4 ? 'DATABASE_ROW_COLLAB_NOT_FOUND' : 'VIEW_NOT_FOUND', 'Document not found.'), origin);
     const state = readDocumentState(rows[0].doc_state);
     try {
       return sendJson(response, 200, success({

@@ -5,6 +5,7 @@ import protobuf from 'protobufjs';
 import * as Y from 'yjs';
 import { WebSocket, WebSocketServer } from 'ws';
 
+import { assertDatabaseRowIdentity, extractDatabaseRowIds } from './database-state.js';
 import { mergeDocumentUpdate, readDocumentState } from './document-state.js';
 
 const MAX_UPDATE_BYTES = 16 * 1024 * 1024;
@@ -177,7 +178,7 @@ export class RealtimeGateway {
       try { payload = JSON.parse(message.payload ?? ''); } catch { return; }
       const collabType = Number(payload?.collab_type ?? 0);
       const objectId = payload?.object_id ?? payload?.view_id;
-      if (!payload || ![0, 1].includes(collabType) || !/^[0-9a-f-]{36}$/i.test(payload.workspace_id ?? '') || !/^[0-9a-f-]{36}$/i.test(objectId ?? '')) return;
+      if (!payload || ![0, 1, 4].includes(collabType) || !/^[0-9a-f-]{36}$/i.test(payload.workspace_id ?? '') || !/^[0-9a-f-]{36}$/i.test(objectId ?? '')) return;
       void this.enqueueDocument(payload.workspace_id, objectId, collabType, () => this.broadcastDocument(payload.workspace_id, objectId, collabType))
         .catch(() => process.stderr.write('Hambaft Core realtime notification failed.\n'));
     });
@@ -229,7 +230,7 @@ export class RealtimeGateway {
     if (!collabMessage) return;
     const context = this.socketUsers.get(socket);
     if (!context) return socket.close(1008, 'Authentication required');
-    if (![0, 1].includes(collabMessage.collabType) || !/^[0-9a-f-]{36}$/i.test(collabMessage.objectId ?? '')) {
+    if (![0, 1, 4].includes(collabMessage.collabType) || !/^[0-9a-f-]{36}$/i.test(collabMessage.objectId ?? '')) {
       return this.sendCollab(socket, {
         objectId: collabMessage.objectId ?? '',
         collabType: collabMessage.collabType ?? 0,
@@ -288,9 +289,56 @@ export class RealtimeGateway {
 
   async getCollaboration(client, workspaceId, objectId, userId, collabType = 0) {
     if (collabType === 0) return this.getDocument(client, workspaceId, objectId, userId);
+    if (collabType === 4) {
+      const { rows: mappings } = await client.query(
+        `SELECT database_id FROM hambaft_core.database_collaboration_rows
+          WHERE workspace_id = $1 AND row_id = $2 ORDER BY database_id`,
+        [workspaceId, objectId]
+      );
+      if (mappings.length !== 1) return null;
+      const databaseId = mappings[0].database_id;
+      const databaseAccess = await client.query(DATABASE_ACCESS_QUERY, [workspaceId, databaseId, userId]);
+      if (!databaseAccess.rows[0]) return null;
+      const { rows } = await client.query(
+        `SELECT doc_state, revision, collab_version, updated_at
+           FROM hambaft_core.database_row_collaborations
+          WHERE workspace_id = $1 AND database_id = $2 AND row_id = $3
+          FOR UPDATE`,
+        [workspaceId, databaseId, objectId]
+      );
+      return rows[0] ? {
+        ...rows[0],
+        database_id: databaseId,
+        role: databaseAccess.rows[0].role,
+        is_locked: databaseAccess.rows[0].is_locked,
+      } : null;
+    }
     if (collabType !== 1) return null;
     const { rows } = await client.query(DATABASE_ACCESS_QUERY, [workspaceId, objectId, userId]);
     return rows[0] ?? null;
+  }
+
+  async syncDatabaseRowIndex(client, workspaceId, databaseId, docState) {
+    const rowIds = extractDatabaseRowIds(docState);
+    if (!rowIds.length) {
+      await client.query(
+        `DELETE FROM hambaft_core.database_collaboration_rows
+          WHERE workspace_id = $1 AND database_id = $2`,
+        [workspaceId, databaseId]
+      );
+      return;
+    }
+    await client.query(
+      `DELETE FROM hambaft_core.database_collaboration_rows
+        WHERE workspace_id = $1 AND database_id = $2 AND row_id <> ALL($3::uuid[])`,
+      [workspaceId, databaseId, rowIds]
+    );
+    await client.query(
+      `INSERT INTO hambaft_core.database_collaboration_rows (workspace_id, database_id, row_id)
+       SELECT $1, $2, ids.row_id FROM unnest($3::uuid[]) AS ids(row_id)
+       ON CONFLICT (workspace_id, database_id, row_id) DO NOTHING`,
+      [workspaceId, databaseId, rowIds]
+    );
   }
 
   async syncSocket(socket, objectId, clientStateVector, collabType = 0) {
@@ -368,6 +416,15 @@ export class RealtimeGateway {
               SET doc_state = $3, revision = revision + 1, updated_at = now()
             WHERE workspace_id = $1 AND database_id = $2`,
           [context.workspaceId, collabMessage.objectId, merged.docState]
+        );
+        await this.syncDatabaseRowIndex(client, context.workspaceId, collabMessage.objectId, merged.docState);
+      } else if (collabType === 4) {
+        assertDatabaseRowIdentity(merged.docState, collabMessage.objectId, state.database_id);
+        await client.query(
+          `UPDATE hambaft_core.database_row_collaborations
+              SET doc_state = $4, revision = revision + 1, updated_at = now()
+            WHERE workspace_id = $1 AND database_id = $2 AND row_id = $3`,
+          [context.workspaceId, state.database_id, collabMessage.objectId, merged.docState]
         );
       } else {
         await client.query(

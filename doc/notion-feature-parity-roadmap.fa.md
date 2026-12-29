@@ -8,7 +8,7 @@
 
 ## backend مستقل هم‌بافت — ۲۰۲۶-۱۲-۲۹ (جزئی)
 
-API مستقل تازه در `services/hambaft-core` شروع شده و طرح هویتش سقف حساب ندارد. ایمیل/گذرواژه و کد OAuth گوگل با PKCE/state پیاده‌سازی شده‌اند؛ دکمهٔ Google تا تنظیم secretهای client خاموش می‌ماند. محدودکنندهٔ نرخ درخواست‌ها اکنون در PostgreSQL مشترک است، نه حافظهٔ یک پردازه. دو آزمون واحد موفق‌اند؛ روی PostgreSQL موقت واقعی نیز هشت حساب و workspace مستقل ساخته و ورود گذرواژه بررسی شد. ورود مرورگری و OAuth واقعی هنوز بررسی نشده‌اند. سرویس هنوز به رابط وب یا production وصل نیست. صفحه، دیتابیس، فایل، مجوزهای کامل و realtime باید در همان backend جایگزین شوند تا ثبت‌نام کاربر به استفادهٔ واقعی از محصول برسد. نتایج و گام بعد در [برنامهٔ اجرایی](notion-execution-plan.fa.md) و [طرح backend مستقل](hambaft-backend-replacement-plan.fa.md) آمده‌اند.
+API مستقل تازه در `services/hambaft-core` طرح هویتی بدون سقف حساب دارد. ایمیل/گذرواژه و کد OAuth گوگل با PKCE/state پیاده‌سازی شده‌اند؛ دکمهٔ Google تا تنظیم secretهای client خاموش می‌ماند. محدودکنندهٔ نرخ درخواست‌ها در PostgreSQL مشترک است. صفحه و Database/DatabaseRow در HTTP و WebSocket Yjs ذخیره و همگام می‌شوند؛ نگاشت ردیف از orderهای دیتابیس ساخته و ACL دیتابیس در خواندن/نوشتن دوباره بررسی می‌شود. PostgreSQL واقعی دو حساب، منع عضو از ردیف خصوصی و realtime دیتابیس/ردیف را پوشش می‌دهد: هسته ۱۳/۱۳ موفق و Docker build موفق است. API هنوز به رابط وب یا production وصل نیست؛ production همچنان AppFlowy Cloud خودمیزبان با سقف یک حساب است. CRUD مستقل ردیف/فیلد، فایل، باقی APIهای لازم وب، ورود مرورگری، Google واقعی و staging بازند. نتایج و گام بعد در [برنامهٔ اجرایی](notion-execution-plan.fa.md) و [طرح backend مستقل](hambaft-backend-replacement-plan.fa.md) آمده‌اند.
 
 ## هم‌ترازی داده و بازخورد پیش‌نمایش Worker MCP — ۲۰۲۶-۱۲-۲۷
 
