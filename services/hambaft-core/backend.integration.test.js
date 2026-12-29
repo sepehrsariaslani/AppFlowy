@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 import pg from 'pg';
 import protobuf from 'protobufjs';
+import { v5 as uuidv5 } from 'uuid';
 import * as Y from 'yjs';
 import { WebSocket } from 'ws';
 import test from 'node:test';
@@ -354,7 +355,12 @@ test('independent backend accepts separate accounts and persists an idempotent d
     try {
       const database = new Y.Map();
       database.set('id', publicDatabaseId);
-      database.set('fields', new Y.Map());
+      const titleField = new Y.Map();
+      titleField.set('id', 'title-field');
+      titleField.set('name', 'Title');
+      titleField.set('ty', 0);
+      titleField.set('is_primary', true);
+      database.set('fields', new Y.Map([['title-field', titleField]]));
       const databaseView = new Y.Map();
       const rowOrders = new Y.Array();
       rowOrders.push([{ id: publicRowId, height: 60 }]);
@@ -376,10 +382,13 @@ test('independent backend accepts separate accounts and persists an idempotent d
 
       const rowDocument = new Y.Doc({ guid: publicRowId });
       const row = new Y.Map();
+      const cells = new Y.Map();
+      cells.set('title-field', new Y.Map([['data', 'Shared roadmap']]));
       row.set('id', publicRowId);
       row.set('database_id', publicDatabaseId);
-      row.set('cells', new Y.Map());
+      row.set('cells', cells);
       rowDocument.getMap('data').set('data', row);
+      rowDocument.getMap('data').set('meta', new Y.Map([[uuidv5('is_document_empty', publicRowId), false]]));
       const rowBatch = CollabBatchSyncRequest.encode({
         items: [{ objectId: publicRowId, collabType: 4, compression: 0, docState: Y.encodeStateAsUpdate(rowDocument) }],
         responseCompression: 0,
@@ -390,6 +399,35 @@ test('independent backend accepts separate accounts and persists an idempotent d
       assert.equal(savedRow.status, 200);
       const rowBatchResponse = CollabBatchSyncResponse.decode(savedRow.data);
       assert.equal(rowBatchResponse.results[0].error, '');
+      const listedRows = await api(`/api/workspace/${firstWorkspace}/database/${publicDatabaseId}/row`, { token: invitedToken });
+      assert.equal(listedRows.status, 200, JSON.stringify(listedRows.data));
+      assert.deepEqual(listedRows.data.data, [{ id: publicRowId }]);
+      const listedFields = await api(`/api/workspace/${firstWorkspace}/database/${publicDatabaseId}/fields`, { token: invitedToken });
+      assert.equal(listedFields.status, 200, JSON.stringify(listedFields.data));
+      assert.deepEqual(listedFields.data.data, [
+        { id: 'title-field', name: 'Title', field_type: 'RichText', type_option: {}, is_primary: true },
+      ]);
+      const rowDetails = await api(
+        `/api/workspace/${firstWorkspace}/database/${publicDatabaseId}/row/detail?ids=${publicRowId}`,
+        { token: invitedToken }
+      );
+      assert.equal(rowDetails.status, 200, JSON.stringify(rowDetails.data));
+      assert.deepEqual(rowDetails.data.data, [{
+        id: publicRowId,
+        cells: { 'title-field': { data: 'Shared roadmap' } },
+        has_doc: true,
+        doc: null,
+      }]);
+      const invalidRowDetailId = await api(
+        `/api/workspace/${firstWorkspace}/database/${publicDatabaseId}/row/detail?ids=invalid`,
+        { token: invitedToken }
+      );
+      assert.equal(invalidRowDetailId.status, 400);
+      const unsupportedRowDocument = await api(
+        `/api/workspace/${firstWorkspace}/database/${publicDatabaseId}/row/detail?ids=${publicRowId}&with_doc=true`,
+        { token: invitedToken }
+      );
+      assert.equal(unsupportedRowDocument.status, 501);
       const readRow = await api(`/api/workspace/v1/${firstWorkspace}/collab/${publicRowId}?collab_type=4`, { token: invitedToken });
       assert.equal(readRow.status, 200, JSON.stringify(readRow.data));
       const persistedRow = new Y.Doc({ guid: publicRowId });
@@ -428,6 +466,10 @@ test('independent backend accepts separate accounts and persists an idempotent d
 
       const privateDatabaseRead = await api(`/api/workspace/v1/${firstWorkspace}/collab/${privateDatabaseId}?collab_type=1`, { token: invitedToken });
       assert.equal(privateDatabaseRead.status, 404);
+      const privateRows = await api(`/api/workspace/${firstWorkspace}/database/${privateDatabaseId}/row`, { token: invitedToken });
+      assert.equal(privateRows.status, 404);
+      const privateFields = await api(`/api/workspace/${firstWorkspace}/database/${privateDatabaseId}/fields`, { token: invitedToken });
+      assert.equal(privateFields.status, 404);
       const privateDatabase = new Y.Map();
       const privateView = new Y.Map();
       const privateRowOrders = new Y.Array();

@@ -1,11 +1,33 @@
 import * as Y from 'yjs';
+import { v5 as uuidv5 } from 'uuid';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const FIELD_TYPE_NAMES = [
+  'RichText', 'Number', 'DateTime', 'SingleSelect', 'MultiSelect', 'Checkbox', 'URL', 'Checklist',
+  'LastEditedTime', 'CreatedTime', 'Relation', 'Summary', 'Translate', 'Time', 'Media', 'Person',
+  'Rollup', 'CreatedBy', 'LastEditedBy', 'Formula',
+];
 
 function valueAt(value, key) {
   if (value instanceof Y.Map) return value.get(key);
   if (value && typeof value === 'object' && !Array.isArray(value)) return value[key];
   return undefined;
+}
+
+function jsonValue(value) {
+  if (value instanceof Y.Map || value instanceof Y.Array || value instanceof Y.Text) return value.toJSON();
+  return value;
+}
+
+function parseTypeOption(typeId, value) {
+  const option = jsonValue(value);
+  if (!option || typeof option !== 'object' || Array.isArray(option)) return {};
+  if (![3, 4, 14].includes(typeId)) return option;
+  return Object.fromEntries(Object.entries(option).flatMap(([key, item]) => {
+    if (typeof item !== 'string') return [[key, item]];
+    try { return [[key, JSON.parse(item)]]; }
+    catch { return []; }
+  }));
 }
 
 /** Read the authoritative row membership from an AppFlowy database Yjs update. */
@@ -33,6 +55,58 @@ export function extractDatabaseRowIds(docState) {
       }
     }
     return [...rowIds];
+  } finally {
+    doc.destroy();
+  }
+}
+
+/** Return the database's fields in the AppFlowy Cloud row/field read shape. */
+export function extractDatabaseFields(docState) {
+  const doc = new Y.Doc();
+  try {
+    Y.applyUpdate(doc, docState);
+    if (doc.store.pendingStructs || doc.store.pendingDs) throw new Error('Database state is incomplete');
+    const database = doc.getMap('data').get('database');
+    if (!(database instanceof Y.Map)) throw new Error('Database state has no database root');
+    const fields = valueAt(database, 'fields');
+    if (!(fields instanceof Y.Map)) return [];
+
+    return [...fields.entries()].map(([fieldId, field]) => {
+      const rawType = valueAt(field, 'ty');
+      const numericType = Number(rawType);
+      const typeId = Number.isInteger(numericType) ? numericType : -1;
+      const typeOptions = valueAt(field, 'type_option');
+      const activeOption = valueAt(typeOptions, String(typeId));
+      return {
+        id: valueAt(field, 'id') ?? fieldId,
+        name: typeof valueAt(field, 'name') === 'string' ? valueAt(field, 'name') : '',
+        field_type: FIELD_TYPE_NAMES[typeId] ?? (typeof rawType === 'string' ? rawType : 'Unknown'),
+        type_option: parseTypeOption(typeId, activeOption),
+        is_primary: valueAt(field, 'is_primary') === true,
+      };
+    });
+  } finally {
+    doc.destroy();
+  }
+}
+
+/** Return a persisted row using the legacy Cloud row detail response shape. */
+export function extractDatabaseRowDetail(docState, rowId, databaseId) {
+  assertDatabaseRowIdentity(docState, rowId, databaseId);
+  const doc = new Y.Doc();
+  try {
+    Y.applyUpdate(doc, docState);
+    const root = doc.getMap('data');
+    const row = root.get('data');
+    const cells = valueAt(row, 'cells');
+    const meta = root.get('meta');
+    const isDocumentEmpty = valueAt(meta, uuidv5('is_document_empty', rowId));
+    return {
+      id: rowId,
+      cells: cells instanceof Y.Map ? cells.toJSON() : {},
+      has_doc: isDocumentEmpty === false,
+      doc: null,
+    };
   } finally {
     doc.destroy();
   }

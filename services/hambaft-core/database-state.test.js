@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { v5 as uuidv5 } from 'uuid';
 
 import * as Y from 'yjs';
 import test from 'node:test';
 
-import { assertDatabaseRowIdentity, extractDatabaseRowIds } from './database-state.js';
+import { assertDatabaseRowIdentity, extractDatabaseFields, extractDatabaseRowDetail, extractDatabaseRowIds } from './database-state.js';
 
 test('database state extraction returns unique row ids from every database view', () => {
   const document = new Y.Doc();
@@ -70,4 +71,53 @@ test('database row state must identify the authorized row and database', () => {
   const wrongShapeState = Y.encodeStateAsUpdate(wrongShape);
   wrongShape.destroy();
   assert.throws(() => assertDatabaseRowIdentity(wrongShapeState, rowId, databaseId), /identity does not match/i);
+});
+
+test('database fields and row details retain the web Yjs values in Cloud response shapes', () => {
+  const rowId = 'c0e4568a-9b1c-4a2d-8e3f-0123456789ab';
+  const databaseId = 'd1f5679b-ac2d-4b3e-9f40-123456789abc';
+  const databaseDocument = new Y.Doc({ guid: databaseId });
+  const database = new Y.Map();
+  const fields = new Y.Map();
+  const titleField = new Y.Map();
+  titleField.set('id', 'title-field');
+  titleField.set('name', 'Title');
+  titleField.set('ty', 0);
+  titleField.set('is_primary', true);
+  titleField.set('type_option', new Y.Map([['0', new Y.Map([['placeholder', 'Write a title']])]]));
+  const selectField = new Y.Map();
+  selectField.set('id', 'status-field');
+  selectField.set('name', 'Status');
+  selectField.set('ty', 3);
+  selectField.set('type_option', new Y.Map([['3', new Y.Map([['options', JSON.stringify([{ id: 'todo', name: 'To do' }])]])]]));
+  fields.set('title-field', titleField);
+  fields.set('status-field', selectField);
+  database.set('id', databaseId);
+  database.set('fields', fields);
+  databaseDocument.getMap('data').set('database', database);
+  const databaseState = Y.encodeStateAsUpdate(databaseDocument);
+  databaseDocument.destroy();
+
+  const rowDocument = new Y.Doc({ guid: rowId });
+  const row = new Y.Map();
+  const cells = new Y.Map();
+  cells.set('title-field', new Y.Map([['data', 'Shared roadmap']]));
+  row.set('id', rowId);
+  row.set('database_id', databaseId);
+  row.set('cells', cells);
+  rowDocument.getMap('data').set('data', row);
+  rowDocument.getMap('data').set('meta', new Y.Map([[uuidv5('is_document_empty', rowId), false]]));
+  const rowState = Y.encodeStateAsUpdate(rowDocument);
+  rowDocument.destroy();
+
+  assert.deepEqual(extractDatabaseFields(databaseState), [
+    { id: 'title-field', name: 'Title', field_type: 'RichText', type_option: { placeholder: 'Write a title' }, is_primary: true },
+    { id: 'status-field', name: 'Status', field_type: 'SingleSelect', type_option: { options: [{ id: 'todo', name: 'To do' }] }, is_primary: false },
+  ]);
+  assert.deepEqual(extractDatabaseRowDetail(rowState, rowId, databaseId), {
+    id: rowId,
+    cells: { 'title-field': { data: 'Shared roadmap' } },
+    has_doc: true,
+    doc: null,
+  });
 });

@@ -10,7 +10,12 @@ import protobuf from 'protobufjs';
 import { AtomicDocumentError, createAtomicDocument } from './atomic-document.js';
 import { createAuthHandler, rateLimit } from './auth.js';
 import { createInitialDocumentState, mergeDocumentUpdate, readDocumentState } from './document-state.js';
-import { assertDatabaseRowIdentity, extractDatabaseRowIds } from './database-state.js';
+import {
+  assertDatabaseRowIdentity,
+  extractDatabaseFields,
+  extractDatabaseRowDetail,
+  extractDatabaseRowIds,
+} from './database-state.js';
 import { RealtimeGateway } from './realtime.js';
 
 const { Pool } = pg;
@@ -976,6 +981,64 @@ async function route(request, response) {
     }
     const catalog = await listDatabaseCatalog(workspace, user.auth_subject, offset, limit);
     return sendJson(response, 200, success(catalog), origin);
+  }
+
+  const databaseFieldsMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/database\/([0-9a-f-]{36})\/fields$/i.exec(path);
+  if (request.method === 'GET' && databaseFieldsMatch) {
+    const [, workspaceId, databaseId] = databaseFieldsMatch;
+    if (!await requireDatabase(user.auth_subject, workspaceId, databaseId)) {
+      return sendJson(response, 404, failure('DATABASE_NOT_FOUND', 'Database not found.'), origin);
+    }
+    const { rows } = await pool.query(
+      `SELECT doc_state FROM hambaft_core.database_collaborations
+        WHERE workspace_id = $1 AND database_id = $2`,
+      [workspaceId, databaseId]
+    );
+    if (!rows[0]) return sendJson(response, 404, failure('DATABASE_COLLAB_NOT_FOUND', 'Database content not found.'), origin);
+    return sendJson(response, 200, success(extractDatabaseFields(rows[0].doc_state)), origin);
+  }
+
+  const databaseRowDetailMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/database\/([0-9a-f-]{36})\/row\/detail$/i.exec(path);
+  if (request.method === 'GET' && databaseRowDetailMatch) {
+    const [, workspaceId, databaseId] = databaseRowDetailMatch;
+    if (!await requireDatabase(user.auth_subject, workspaceId, databaseId)) {
+      return sendJson(response, 404, failure('DATABASE_NOT_FOUND', 'Database not found.'), origin);
+    }
+    const rawIds = url.searchParams.get('ids') ?? '';
+    const requestedIds = rawIds ? [...new Set(rawIds.split(',').map((id) => id.trim().toLowerCase()))] : [];
+    if (requestedIds.length > 200 || requestedIds.some((id) => !isUuid(id))) {
+      return sendJson(response, 400, failure('INVALID_REQUEST', 'Database row IDs must be valid UUIDs, with at most 200 IDs per request.'), origin);
+    }
+    const withDoc = url.searchParams.get('with_doc');
+    if (withDoc !== null && !['true', 'false'].includes(withDoc)) {
+      return sendJson(response, 400, failure('INVALID_REQUEST', 'The with_doc value must be true or false.'), origin);
+    }
+    if (withDoc === 'true') {
+      return sendJson(response, 501, failure('ROW_DOCUMENTS_NOT_IMPLEMENTED', 'Row document content is not available in this backend yet.'), origin);
+    }
+    if (!requestedIds.length) return sendJson(response, 200, success([]), origin);
+    const { rows } = await pool.query(
+      `SELECT row_id, doc_state FROM hambaft_core.database_row_collaborations
+        WHERE workspace_id = $1 AND database_id = $2 AND row_id = ANY($3::uuid[])`,
+      [workspaceId, databaseId, requestedIds]
+    );
+    const detailsById = new Map(rows.map((row) => [row.row_id.toLowerCase(), extractDatabaseRowDetail(row.doc_state, row.row_id, databaseId)]));
+    return sendJson(response, 200, success(requestedIds.flatMap((id) => detailsById.has(id) ? [detailsById.get(id)] : [])), origin);
+  }
+
+  const databaseRowListMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/database\/([0-9a-f-]{36})\/row$/i.exec(path);
+  if (request.method === 'GET' && databaseRowListMatch) {
+    const [, workspaceId, databaseId] = databaseRowListMatch;
+    if (!await requireDatabase(user.auth_subject, workspaceId, databaseId)) {
+      return sendJson(response, 404, failure('DATABASE_NOT_FOUND', 'Database not found.'), origin);
+    }
+    const { rows } = await pool.query(
+      `SELECT doc_state FROM hambaft_core.database_collaborations
+        WHERE workspace_id = $1 AND database_id = $2`,
+      [workspaceId, databaseId]
+    );
+    if (!rows[0]) return sendJson(response, 404, failure('DATABASE_COLLAB_NOT_FOUND', 'Database content not found.'), origin);
+    return sendJson(response, 200, success(extractDatabaseRowIds(rows[0].doc_state).map((id) => ({ id }))), origin);
   }
 
   const workspaceInviteMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/invite$/i.exec(path);
