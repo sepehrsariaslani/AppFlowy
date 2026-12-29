@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { Button } from '@astryxdesign/core/Button';
+import { Card } from '@astryxdesign/core/Card';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
@@ -26,7 +27,9 @@ export type AdminDirectoryAction = {
   swap: string;
   confirmation: string;
   refreshSection: string;
+  refreshControlId: string;
   returnSection: string;
+  memberActionId: string;
 };
 
 export type AdminDirectoryCell = { html: string; value: string | number | null };
@@ -48,6 +51,9 @@ export type AdminDirectoryModel = {
   rows: AdminDirectoryRow[];
   hasActions: boolean;
   actionIndex: number;
+  formHtml: string;
+  refreshUrl: string;
+  headerActions: AdminDirectoryAction[];
   emptyMessage: string;
   paginationLabel: string;
   paginationText: string;
@@ -59,7 +65,7 @@ type AdminDirectoryProps = { copy: AdminDirectoryCopy; model: AdminDirectoryMode
 
 const actionMethods = ['hx-get', 'hx-post', 'hx-put', 'hx-patch', 'hx-delete'] as const;
 
-function parseAction(button: HTMLButtonElement, section: string, id: string, pagination = false): AdminDirectoryAction | null {
+function parseAction(button: HTMLButtonElement, section: string, id: string, pagination = false, refreshControlId = ''): AdminDirectoryAction | null {
   const method = actionMethods.find((name) => button.hasAttribute(name));
   const url = method ? button.getAttribute(method) ?? '' : '';
   if (!method || !url) return null;
@@ -84,8 +90,12 @@ function parseAction(button: HTMLButtonElement, section: string, id: string, pag
     target: returnsToSection ? '#sidebar-content' : removesUser ? '#none' : target,
     swap: removesUser ? 'none' : button.getAttribute('hx-swap') ?? '',
     confirmation: button.getAttribute('hx-confirm') ?? '',
-    refreshSection: method !== 'hx-get' ? section : '',
-    returnSection: pagination || returnsToSection ? section : '',
+    refreshSection: method !== 'hx-get' && ['users', 'invitations', 'guests'].includes(section) ? section : '',
+    refreshControlId: method !== 'hx-get' ? refreshControlId : '',
+    returnSection: pagination || returnsToSection
+      ? section === 'workspace-members' && method === 'hx-get' && !url.includes('/members') ? 'workspaces' : section
+      : '',
+    memberActionId: button.dataset.consoleMemberAction ?? '',
   };
 }
 
@@ -99,19 +109,23 @@ function dateSortValue(cell: Element): number | null {
 export function readAdminDirectory(sectionElement: HTMLElement, actionHeader: string): AdminDirectoryModel | null {
   const section = sectionElement.dataset.consoleSection;
   if (!section) return null;
+  const id = section === 'users' ? 'admin-users' : `admin-${section}`;
   const table = sectionElement.querySelector<HTMLTableElement>('table');
   if (!table) return null;
 
   const count = sectionElement.querySelector<HTMLElement>('.admin-users-count');
   const heading = sectionElement.querySelector<HTMLElement>(':scope > h2');
-  const title = table.querySelector('caption')?.textContent?.trim() || heading?.textContent?.trim() || '';
+  const title = table.querySelector('caption')?.textContent?.trim() || heading?.textContent?.trim() || sectionElement.getAttribute('aria-label')?.trim() || '';
   const description = [...sectionElement.children]
     .find((child) => child.tagName === 'P' && !child.classList.contains('admin-users-count'))?.textContent?.trim() ?? '';
   const searchHint = sectionElement.querySelector<HTMLElement>('[data-console-user-filter] small')?.textContent?.trim() ?? '';
+  const form = sectionElement.querySelector<HTMLFormElement>('form');
+  const refreshUrl = sectionElement.dataset.refreshUrl ?? '';
+  const refreshControlId = section === 'workspace-members' && refreshUrl ? `${id}-refresh` : '';
   const headers = [...(table.tHead?.rows[0]?.cells ?? [])].map((cell) => cell.textContent?.trim() ?? '');
   const rows = [...(table.tBodies[0]?.rows ?? [])].map((row, rowIndex): AdminDirectoryRow => {
     const actions = [...row.querySelectorAll<HTMLButtonElement>('button')]
-      .map((button, actionIndex) => parseAction(button, section, `${section}-${rowIndex}-${actionIndex}`))
+      .map((button, actionIndex) => parseAction(button, section, `${section}-${rowIndex}-${actionIndex}`, false, refreshControlId))
       .filter((action): action is AdminDirectoryAction => Boolean(action));
     const cells = [...row.cells].map((cell, cellIndex): AdminDirectoryCell => {
       const clone = cell.cloneNode(true) as HTMLElement;
@@ -150,14 +164,21 @@ export function readAdminDirectory(sectionElement: HTMLElement, actionHeader: st
   const pagination = [...(paginationNav?.querySelectorAll<HTMLButtonElement>('button') ?? [])]
     .map((button, index) => parseAction(button, section, `${section}-page-${index}`, true))
     .filter((action): action is AdminDirectoryAction => Boolean(action));
+  const headerActions = [...sectionElement.querySelectorAll<HTMLButtonElement>('button')]
+    .filter((button) => !table.contains(button) && !form?.contains(button) && !button.closest('.admin-workspace-pagination'))
+    .map((button, index) => parseAction(button, section, `${section}-header-${index}`))
+    .filter((action): action is AdminDirectoryAction => Boolean(action));
   const paginationText = [...(paginationNav?.children ?? [])]
     .find((child) => child.tagName !== 'BUTTON')?.textContent?.trim() ?? '';
-  const emptyMessage = [...sectionElement.querySelectorAll<HTMLElement>('p')]
-    .find((paragraph) => !paragraph.classList.contains('admin-users-count') && !paragraph.hasAttribute('data-console-user-filter-status'))
-    ?.textContent?.trim() ?? '';
+  const emptyHelp = sectionElement.querySelector<HTMLElement>('[data-console-users-empty-help]');
+  const emptyMessage = emptyHelp?.previousElementSibling?.textContent?.trim()
+    || [...sectionElement.children]
+      .filter((child) => child.tagName === 'P' && !child.classList.contains('admin-users-count'))
+      .at(-1)?.textContent?.trim()
+    || '';
 
   return {
-    id: section === 'users' ? 'admin-users' : `admin-${section}`,
+    id,
     section,
     title,
     description,
@@ -166,6 +187,9 @@ export function readAdminDirectory(sectionElement: HTMLElement, actionHeader: st
     rows,
     hasActions,
     actionIndex,
+    formHtml: form?.outerHTML ?? '',
+    refreshUrl,
+    headerActions,
     emptyMessage,
     paginationLabel: paginationNav?.getAttribute('aria-label') ?? '',
     paginationText,
@@ -182,7 +206,9 @@ function hiddenActionAttributes(action: AdminDirectoryAction): Record<string, st
     'hx-swap': action.swap || undefined,
     'hx-confirm': action.confirmation || undefined,
     'data-console-refresh-nav': action.refreshSection || undefined,
+    'data-console-refresh-control': action.refreshControlId || undefined,
     'data-console-return': action.returnSection || undefined,
+    'data-console-member-action': action.memberActionId || undefined,
   };
 }
 
@@ -191,14 +217,16 @@ function ActionControl({ action, copy }: { action: AdminDirectoryAction; copy: A
   return (
     <>
       <button hidden id={controlId} type="button" {...hiddenActionAttributes(action)} />
-      <Button
-        label={action.accessibleLabel || action.label || copy.actions}
-        onClick={() => document.getElementById(controlId)?.click()}
-        size="sm"
-        variant={action.kind === 'delete' ? 'destructive' : 'secondary'}
-      >
-        {action.label || action.accessibleLabel || copy.actions}
-      </Button>
+      <span data-console-member-action={action.memberActionId || undefined}>
+        <Button
+          label={action.accessibleLabel || action.label || copy.actions}
+          onClick={() => document.getElementById(controlId)?.click()}
+          size="sm"
+          variant={action.kind === 'delete' ? 'destructive' : 'secondary'}
+        >
+          {action.label || action.accessibleLabel || copy.actions}
+        </Button>
+      </span>
     </>
   );
 }
@@ -250,22 +278,31 @@ export function AdminDirectory({ copy, model }: AdminDirectoryProps) {
             {model.description && <Text color="secondary" type="body">{model.description}</Text>}
             {model.summaryHtml && <Text color="secondary" type="supporting"><span dangerouslySetInnerHTML={{ __html: model.summaryHtml }} /></Text>}
           </div>
+          {model.headerActions.length > 0 && <HStack gap={2}>{model.headerActions.map((action) => <ActionControl action={action} copy={copy} key={action.id} />)}</HStack>}
         </div>
+        {model.formHtml && (
+          <Card className="console-directory-form-card" padding={4}>
+            <div className="console-directory-form" dangerouslySetInnerHTML={{ __html: model.formHtml }} />
+          </Card>
+        )}
         <div {...rootProps}>
-          <div className="console-directory-search">
-            <TextInput
-              autoComplete="off"
-              enterKeyHint="search"
-              label={copy.search}
-              onChange={setQuery}
-              size="md"
-              type="search"
-              value={query}
-              width="100%"
-            />
-            <Text color="secondary" size="sm" type="supporting">{model.searchHint || copy.searchHint}</Text>
-            {query && <Button label={copy.clearSearch} onClick={() => setQuery('')} size="sm" variant="ghost" />}
-          </div>
+          {model.refreshUrl && <button hidden id={`${model.id}-refresh`} type="button" hx-get={model.refreshUrl} hx-target="#sidebar-content" hx-swap="innerHTML" />}
+          {model.section !== 'user-usage' && (
+            <div className="console-directory-search">
+              <TextInput
+                autoComplete="off"
+                enterKeyHint="search"
+                label={copy.search}
+                onChange={setQuery}
+                size="md"
+                type="search"
+                value={query}
+                width="100%"
+              />
+              <Text color="secondary" size="sm" type="supporting">{model.searchHint || copy.searchHint}</Text>
+              {query && <Button label={copy.clearSearch} onClick={() => setQuery('')} size="sm" variant="ghost" />}
+            </div>
+          )}
           {sortedData.length ? (
             <Table
               columns={columns}

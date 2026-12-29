@@ -82,13 +82,16 @@
     const panel = getPanel();
     if (!panel) return;
     syncCurrentSection();
-    if (memberActionFocusId && detail?.elt instanceof HTMLElement
-      && detail.elt.matches('[data-console-section="workspace-members"]')) {
+    if (memberActionFocusId && detail?.target === panel) {
       const members = panel.querySelector(':scope > [data-console-section="workspace-members"]');
       if (members) {
         const action = [...members.querySelectorAll('[data-console-member-action]')]
-          .find((button) => button.dataset.consoleMemberAction === memberActionFocusId);
-        (action || members).focus();
+          .find((control) => control.dataset.consoleMemberAction === memberActionFocusId
+            && (!(control instanceof HTMLButtonElement) || !control.hidden));
+        const focusTarget = action instanceof HTMLElement && action.matches('button, a, [tabindex]')
+          ? action
+          : action?.querySelector('button, a, [tabindex]');
+        (focusTarget instanceof HTMLElement ? focusTarget : members).focus();
         memberActionFocusId = undefined;
       }
     }

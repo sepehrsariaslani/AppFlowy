@@ -171,6 +171,36 @@ body {
   min-width: 0;
 }
 
+.console-health {
+  width: 100%;
+  min-width: 0;
+}
+
+.console-health-intro {
+  display: grid;
+  gap: var(--spacing-2);
+}
+
+.console-health-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: var(--spacing-3);
+}
+
+.console-health-card {
+  min-width: 0;
+}
+
+.console-health-card-heading {
+  display: grid;
+  gap: var(--spacing-1);
+  min-width: 0;
+}
+
+.console-health-card-heading > * {
+  margin: 0;
+}
+
 .console-directory-header {
   display: flex;
   align-items: flex-start;

@@ -12,6 +12,7 @@ import { neutralTheme } from '@astryxdesign/theme-neutral/built';
 
 import { AdminDashboard, type AdminMetric, type AdminService } from '../admin-dashboard/page';
 import { AdminDirectory, readAdminDirectory, type AdminDirectoryCopy } from '../admin-directory/page';
+import { AdminHealth, readAdminHealth } from '../admin-health/page';
 import { AdminTemplates, type AdminTemplateRow, type AdminTemplatesCopy } from '../admin-templates/page';
 
 export type AdminNavItem = { id: string; label: string; href: string };
@@ -84,7 +85,7 @@ export function AdminShell({
 
     const updateSelectedSection = () => {
       const section = panel.querySelector<HTMLElement>(':scope > [data-console-section]')?.dataset.consoleSection;
-      setSelectedSection(section ?? 'dashboard');
+      setSelectedSection(section === 'workspace-members' ? 'workspaces' : section ?? 'dashboard');
       if (section === 'dashboard' || section === 'tools') {
         const sectionElement = panel.querySelector<HTMLElement>(`:scope > [data-console-section="${section}"]`);
         const dashboardElement = section === 'dashboard' ? sectionElement : null;
@@ -132,7 +133,8 @@ export function AdminShell({
         return;
       }
 
-      if (section === 'users' || section === 'workspaces' || section === 'invitations' || section === 'guests') {
+      if (section === 'users' || section === 'workspaces' || section === 'invitations' || section === 'guests'
+        || section === 'workspace-members' || section === 'user-usage' || section === 'workspace-usage' || section === 'imports') {
         const directoryElement = panel.querySelector<HTMLElement>(`:scope > [data-console-section="${section}"]`);
         const directory = directoryElement ? readAdminDirectory(directoryElement, copy.directory.actions) : null;
         if (directory) {
@@ -140,6 +142,18 @@ export function AdminShell({
           const root = enhancedPanelRoot.current ?? createRoot(panel);
           enhancedPanelRoot.current = root;
           root.render(<AdminDirectory copy={copy.directory} model={directory} />);
+          return;
+        }
+      }
+
+      if (section === 'health') {
+        const healthElement = panel.querySelector<HTMLElement>(':scope > [data-console-section="health"]');
+        const health = healthElement ? readAdminHealth(healthElement) : null;
+        if (health) {
+          lastServerHtml = panel.innerHTML;
+          const root = enhancedPanelRoot.current ?? createRoot(panel);
+          enhancedPanelRoot.current = root;
+          root.render(<AdminHealth model={health} />);
           return;
         }
       }
@@ -177,7 +191,10 @@ export function AdminShell({
     const afterRequest = (event: Event) => {
       const detail = (event as CustomEvent<{ target?: Element; failed?: boolean; elt?: Element }>).detail;
       const refreshSection = detail?.elt instanceof HTMLElement ? detail.elt.dataset.consoleRefreshNav : undefined;
-      if (!detail?.failed && refreshSection) {
+      const refreshControl = detail?.elt instanceof HTMLElement ? detail.elt.dataset.consoleRefreshControl : undefined;
+      if (!detail?.failed && refreshControl) {
+        document.getElementById(refreshControl)?.click();
+      } else if (!detail?.failed && refreshSection) {
         document.getElementById(`console-legacy-nav-${refreshSection}`)?.click();
       }
       if (detail?.target === panel && detail.failed) {

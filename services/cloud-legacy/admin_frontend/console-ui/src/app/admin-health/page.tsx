@@ -1,0 +1,71 @@
+import { Card } from '@astryxdesign/core/Card';
+import { StatusDot } from '@astryxdesign/core/StatusDot';
+import { HStack, VStack } from '@astryxdesign/core/Stack';
+import { Heading, Text } from '@astryxdesign/core/Text';
+
+export type AdminHealthCheck = {
+  id: string;
+  name: string;
+  status: string;
+  detail: string;
+  responseTimeHtml: string;
+  isHealthy: boolean;
+};
+
+export type AdminHealthModel = {
+  title: string;
+  description: string;
+  checks: AdminHealthCheck[];
+};
+
+export function readAdminHealth(section: HTMLElement): AdminHealthModel | null {
+  if (section.dataset.consoleSection !== 'health') return null;
+  const heading = section.querySelector<HTMLElement>(':scope > h2');
+  if (!heading) return null;
+  const description = [...section.children]
+    .find((child) => child.tagName === 'P')?.textContent?.trim() ?? '';
+  const checks = [...section.querySelectorAll<HTMLLIElement>('.admin-health-list > li')]
+    .map((item, index): AdminHealthCheck => ({
+      id: `health-${index}`,
+      name: item.querySelector('.admin-health-heading h3')?.textContent?.trim() ?? '',
+      status: item.querySelector('.admin-health-status')?.textContent?.trim() ?? '',
+      detail: [...item.querySelectorAll('p')].find((paragraph) => !paragraph.classList.contains('admin-health-latency'))?.textContent?.trim() ?? '',
+      responseTimeHtml: item.querySelector('.admin-health-latency')?.innerHTML ?? '',
+      isHealthy: item.dataset.healthState === 'healthy',
+    }));
+  return { title: heading.textContent?.trim() ?? '', description, checks };
+}
+
+export function AdminHealth({ model }: { model: AdminHealthModel }) {
+  return (
+    <section aria-labelledby="admin-health-heading" className="console-health" data-console-section="health">
+      <VStack gap={5}>
+        <div className="console-health-intro">
+          <Heading accessibilityLevel={1} id="admin-health-heading" level={2}>{model.title}</Heading>
+          {model.description && <Text color="secondary" type="body">{model.description}</Text>}
+        </div>
+        <div aria-label={model.title} className="console-health-grid" role="list">
+          {model.checks.map((check) => (
+            <Card className="console-health-card" key={check.id} padding={4}>
+              <VStack gap={3}>
+                <HStack align="start" gap={2}>
+                  <StatusDot label={check.status} variant={check.isHealthy ? 'success' : 'error'} />
+                  <div className="console-health-card-heading">
+                    <Heading level={3}>{check.name}</Heading>
+                    <Text color="secondary" type="supporting">{check.status}</Text>
+                  </div>
+                </HStack>
+                {check.detail && <Text color="secondary" type="body">{check.detail}</Text>}
+                {check.responseTimeHtml && (
+                  <Text color="secondary" size="sm" type="supporting">
+                    <span dangerouslySetInnerHTML={{ __html: check.responseTimeHtml }} />
+                  </Text>
+                )}
+              </VStack>
+            </Card>
+          ))}
+        </div>
+      </VStack>
+    </section>
+  );
+}

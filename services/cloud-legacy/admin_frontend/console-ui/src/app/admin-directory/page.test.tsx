@@ -88,4 +88,47 @@ describe('admin directory table', () => {
       ['delete', '../../web-api/admin/workspaces/1/guests/2/remove', 'guests'],
     ]);
   });
+
+  it('keeps the workspace member invite form, role actions, and live refresh route', () => {
+    const model = parseSection(`
+      <section data-console-section="workspace-members" data-refresh-url="../../web/components/admin/workspaces/1/members?page=2&amp;page_size=50">
+        <h2>Workspace members</h2><p>Manage actual members.</p><p class="admin-users-count">Total: 1</p>
+        <button hx-get="../../web/components/admin/workspaces">Back to workspaces</button>
+        <form hx-post="../../web-api/admin/workspaces/1/invite" hx-target="#none"><label>Email <input name="email" required /></label><button type="submit">Invite</button></form>
+        <table><caption>Members</caption><thead><tr><th>Member</th><th>Role</th><th>Joined</th><th>Actions</th></tr></thead><tbody>
+          <tr><td>member@example.invalid</td><td>Member</td><td>Today</td><td>
+            <button data-console-member-action="user-2" hx-post="../../web-api/admin/workspaces/1/members/2/demote" hx-target="#none" hx-confirm="Demote?">Demote</button>
+            <button data-console-member-action="user-2" hx-delete="../../web-api/admin/workspaces/1/members/2" hx-target="#none" hx-confirm="Remove?">Remove</button>
+          </td></tr>
+        </tbody></table>
+        <nav class="admin-workspace-pagination" aria-label="Member pages"><button hx-get="../../web/components/admin/workspaces/1/members?page=3&amp;page_size=50">Next</button><span>Page 2 of 3</span></nav>
+      </section>`);
+
+    expect(model.formHtml).toContain('hx-post="../../web-api/admin/workspaces/1/invite"');
+    expect(model.headerActions[0]?.url).toBe('../../web/components/admin/workspaces');
+    expect(model.headerActions[0]?.returnSection).toBe('workspaces');
+    expect(model.rows[0]?.actions.map((action) => [action.kind, action.url, action.memberActionId, action.refreshControlId])).toEqual([
+      ['post', '../../web-api/admin/workspaces/1/members/2/demote', 'user-2', 'admin-workspace-members-refresh'],
+      ['delete', '../../web-api/admin/workspaces/1/members/2', 'user-2', 'admin-workspace-members-refresh'],
+    ]);
+    expect(model.pagination[0]?.url).toBe('../../web/components/admin/workspaces/1/members?page=3&page_size=50');
+  });
+
+  it('uses the server labels and rows for actual user and workspace quota tables', () => {
+    const userUsage = parseSection(`
+      <section data-console-section="user-usage" aria-label="User quota">
+        <table><thead><tr><th>Type</th><th>Current</th><th>Limit</th></tr></thead><tr><td>Workspaces</td><td>2</td><td>10</td></tr></table>
+      </section>`);
+    const workspaceUsage = parseSection(`
+      <section data-console-section="workspace-usage" aria-label="Workspace usage">
+        <table><thead><tr><th>Workspace</th><th>Members</th><th>Documents</th><th>Files</th></tr></thead><tbody>
+          <tr><td>Alpha</td><td>3</td><td>1024</td><td>2048</td></tr>
+        </tbody></table>
+      </section>`);
+
+    expect(userUsage.title).toBe('User quota');
+    expect(userUsage.rows[0]?.cells.map((cell) => cell.value)).toEqual(['Workspaces', '2', '10']);
+    expect(workspaceUsage.title).toBe('Workspace usage');
+    expect(workspaceUsage.rows[0]?.cells.map((cell) => cell.value)).toEqual(['Alpha', '3', '1024', '2048']);
+  });
 });
