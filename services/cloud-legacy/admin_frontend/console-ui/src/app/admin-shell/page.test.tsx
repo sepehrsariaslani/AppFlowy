@@ -41,6 +41,11 @@ const copy: AdminShellCopy = {
         last7Days: '7 days',
         last30Days: '30 days',
         last90Days: '90 days',
+        groupLabel: 'Group by',
+        groupRoute: 'Route',
+        groupPlacement: 'Placement',
+        groupControl: 'Control',
+        groupEvent: 'Event',
         pendingValue: 'Collection is not active',
         privacyTitle: 'Privacy and measurement',
         privacyDescription: 'Aggregated route and placement keys only.',
@@ -242,6 +247,7 @@ describe('admin console shell', () => {
     expect(await screen.findByRole('heading', { name: 'Product analytics' })).toBeTruthy();
     expect(screen.getAllByText('Collection is not active')).toHaveLength(2);
     expect(screen.getByRole('radio', { name: '30 days' }).getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('radio', { name: 'Control' }).getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByText('page_view')).toBeTruthy();
     expect(screen.getByText('placement_impression')).toBeTruthy();
     expect(screen.getByText('placement_click')).toBeTruthy();

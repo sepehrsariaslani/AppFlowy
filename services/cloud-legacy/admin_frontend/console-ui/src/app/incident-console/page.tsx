@@ -36,6 +36,11 @@ export type AdminAnalyticsConsoleCopy = {
   last7Days: string;
   last30Days: string;
   last90Days: string;
+  groupLabel: string;
+  groupRoute: string;
+  groupPlacement: string;
+  groupControl: string;
+  groupEvent: string;
   pendingValue: string;
   privacyTitle: string;
   privacyDescription: string;
@@ -180,18 +185,33 @@ export function AdminModuleStatus({ copy, section }: AdminModuleStatusProps) {
                   </VStack>
                   <StatusDot label={copy.status} variant="warning" />
                 </HStack>
-                <SegmentedControl
-                  disabledMessage={copy.status}
-                  isDisabled
-                  label={analyticsCopy.rangeLabel}
-                  onChange={() => undefined}
-                  size="sm"
-                  value="30d"
-                >
-                  <SegmentedControlItem label={analyticsCopy.last7Days} value="7d" />
-                  <SegmentedControlItem label={analyticsCopy.last30Days} value="30d" />
-                  <SegmentedControlItem label={analyticsCopy.last90Days} value="90d" />
-                </SegmentedControl>
+                <HStack align="center" gap={3} wrap="wrap">
+                  <SegmentedControl
+                    disabledMessage={copy.status}
+                    isDisabled
+                    label={analyticsCopy.rangeLabel}
+                    onChange={() => undefined}
+                    size="sm"
+                    value="30d"
+                  >
+                    <SegmentedControlItem label={analyticsCopy.last7Days} value="7d" />
+                    <SegmentedControlItem label={analyticsCopy.last30Days} value="30d" />
+                    <SegmentedControlItem label={analyticsCopy.last90Days} value="90d" />
+                  </SegmentedControl>
+                  <SegmentedControl
+                    disabledMessage={copy.status}
+                    isDisabled
+                    label={analyticsCopy.groupLabel}
+                    onChange={() => undefined}
+                    size="sm"
+                    value="route"
+                  >
+                    <SegmentedControlItem label={analyticsCopy.groupRoute} value="route" />
+                    <SegmentedControlItem label={analyticsCopy.groupPlacement} value="placement" />
+                    <SegmentedControlItem label={analyticsCopy.groupControl} value="control" />
+                    <SegmentedControlItem label={analyticsCopy.groupEvent} value="event" />
+                  </SegmentedControl>
+                </HStack>
               </VStack>
             </LayoutHeader>
           )}
