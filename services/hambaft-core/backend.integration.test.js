@@ -869,6 +869,55 @@ test('independent backend accepts separate accounts and persists an idempotent d
       databaseSecondSocket.close();
       databasePeer.destroy();
     }
+
+    const currentDatabaseState = await api(`/api/workspace/v1/${firstWorkspace}/collab/${publicDatabaseId}?collab_type=1`, { token: firstToken });
+    const currentRowState = await api(`/api/workspace/v1/${firstWorkspace}/collab/${publicRowId}?collab_type=4`, { token: firstToken });
+    assert.equal(currentDatabaseState.status, 200, JSON.stringify(currentDatabaseState.data));
+    assert.equal(currentRowState.status, 200, JSON.stringify(currentRowState.data));
+    const editableDatabaseState = new Y.Doc({ guid: publicDatabaseId });
+    const editableRowState = new Y.Doc({ guid: publicRowId });
+    try {
+      Y.applyUpdate(editableDatabaseState, Uint8Array.from(currentDatabaseState.data.data.doc_state));
+      const editableField = editableDatabaseState.getMap('data').get('database').get('fields').get('title-field');
+      const databaseStateVector = Y.encodeStateVector(editableDatabaseState);
+      editableField.set('name', 'Headline');
+      const databaseMutation = CollabBatchSyncRequest.encode({
+        items: [{ objectId: publicDatabaseId, collabType: 1, compression: 0,
+          sv: databaseStateVector, docState: Y.encodeStateAsUpdate(editableDatabaseState, databaseStateVector) }],
+        responseCompression: 0,
+      }).finish();
+      const savedFieldMutation = await api(`/api/workspace/v1/${firstWorkspace}/collab/full-sync/batch`, {
+        method: 'POST', token: invitedToken, raw: databaseMutation,
+      });
+      assert.equal(savedFieldMutation.status, 200);
+      assert.equal(CollabBatchSyncResponse.decode(savedFieldMutation.data).results[0].error, '');
+      const updatedFields = await api(`/api/workspace/${firstWorkspace}/database/${publicDatabaseId}/fields`, { token: firstToken });
+      assert.equal(updatedFields.data.data[0].name, 'Headline');
+
+      Y.applyUpdate(editableRowState, Uint8Array.from(currentRowState.data.data.doc_state));
+      const editableCell = editableRowState.getMap('data').get('data').get('cells').get('title-field');
+      const rowStateVector = Y.encodeStateVector(editableRowState);
+      editableCell.set('data', 'Updated by a workspace member');
+      const rowMutation = CollabBatchSyncRequest.encode({
+        items: [{ objectId: publicRowId, collabType: 4, compression: 0,
+          sv: rowStateVector, docState: Y.encodeStateAsUpdate(editableRowState, rowStateVector) }],
+        responseCompression: 0,
+      }).finish();
+      const savedRowMutation = await api(`/api/workspace/v1/${firstWorkspace}/collab/full-sync/batch`, {
+        method: 'POST', token: invitedToken, raw: rowMutation,
+      });
+      assert.equal(savedRowMutation.status, 200);
+      assert.equal(CollabBatchSyncResponse.decode(savedRowMutation.data).results[0].error, '');
+      const updatedRowDetails = await api(
+        `/api/workspace/${firstWorkspace}/database/${publicDatabaseId}/row/detail?ids=${publicRowId}`,
+        { token: firstToken }
+      );
+      assert.equal(updatedRowDetails.data.data[0].cells['title-field'].data, 'Updated by a workspace member');
+    } finally {
+      editableDatabaseState.destroy();
+      editableRowState.destroy();
+    }
+
     const crossAccountRead = await api(collabPath, { token: secondToken });
     assert.equal(crossAccountRead.status, 404);
     const forbiddenSocket = new WebSocket(`${baseUrl.replace('http:', 'ws:')}/ws/v2/${firstWorkspace}/?clientId=19&deviceId=${randomUUID()}&token=${encodeURIComponent(secondToken)}`);
