@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { render, screen } from '@testing-library/react';
 
-import { readAdminHealth } from './page';
+import { AdminHealth, readAdminHealth } from './page';
 
 describe('admin health cards', () => {
   it('uses only the live health checks and response details from the server fragment', () => {
@@ -26,5 +27,31 @@ describe('admin health cards', () => {
       ['Search', 'Not responding', false],
     ]);
     expect(model?.checks[0]?.responseTimeHtml).toContain('12 ms');
+  });
+
+  it('summarizes only the live health checks provided by the server', () => {
+    render(
+      <AdminHealth
+        copy={{ available: 'Available services', needsAttention: 'Need attention', checked: 'Services checked' }}
+        model={{
+          title: 'Service health',
+          description: 'Live checks.',
+          checks: [
+            { id: 'cloud', name: 'Cloud', status: 'Available', detail: 'Health check succeeded.', responseTimeHtml: '', isHealthy: true },
+            { id: 'search', name: 'Search', status: 'Not responding', detail: 'Health check failed.', responseTimeHtml: '', isHealthy: false },
+            { id: 'auth', name: 'Auth', status: 'Available', detail: 'Health check succeeded.', responseTimeHtml: '', isHealthy: true },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByText('Available services')).toBeTruthy();
+    expect(screen.getByText('Need attention')).toBeTruthy();
+    expect(screen.getByText('Services checked')).toBeTruthy();
+    expect(screen.getByText('3')).toBeTruthy();
+    expect(screen.getByText('2')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Cloud' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Search' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Auth' })).toBeTruthy();
   });
 });

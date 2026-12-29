@@ -18,6 +18,12 @@ export type AdminHealthModel = {
   checks: AdminHealthCheck[];
 };
 
+export type AdminHealthCopy = {
+  available: string;
+  needsAttention: string;
+  checked: string;
+};
+
 export function readAdminHealth(section: HTMLElement): AdminHealthModel | null {
   if (section.dataset.consoleSection !== 'health') return null;
   const heading = section.querySelector<HTMLElement>(':scope > h2');
@@ -36,7 +42,10 @@ export function readAdminHealth(section: HTMLElement): AdminHealthModel | null {
   return { title: heading.textContent?.trim() ?? '', description, checks };
 }
 
-export function AdminHealth({ model }: { model: AdminHealthModel }) {
+export function AdminHealth({ copy, model }: { copy: AdminHealthCopy; model: AdminHealthModel }) {
+  const availableCount = model.checks.filter((check) => check.isHealthy).length;
+  const needsAttentionCount = model.checks.length - availableCount;
+
   return (
     <section aria-labelledby="admin-health-heading" className="console-health" data-console-section="health">
       <VStack gap={5}>
@@ -44,6 +53,28 @@ export function AdminHealth({ model }: { model: AdminHealthModel }) {
           <Heading accessibilityLevel={1} id="admin-health-heading" level={2}>{model.title}</Heading>
           {model.description && <Text color="secondary" type="body">{model.description}</Text>}
         </div>
+        {model.checks.length > 0 && (
+          <div aria-label={model.title} className="console-health-summary" role="group">
+            <Card className="console-health-summary-card" padding={4}>
+              <VStack gap={2}>
+                <Text color="secondary" type="supporting">{copy.available}</Text>
+                <Heading className="console-health-summary-value" level={2}>{availableCount}</Heading>
+              </VStack>
+            </Card>
+            <Card className="console-health-summary-card" padding={4}>
+              <VStack gap={2}>
+                <Text color="secondary" type="supporting">{copy.needsAttention}</Text>
+                <Heading className="console-health-summary-value" level={2}>{needsAttentionCount}</Heading>
+              </VStack>
+            </Card>
+            <Card className="console-health-summary-card" padding={4}>
+              <VStack gap={2}>
+                <Text color="secondary" type="supporting">{copy.checked}</Text>
+                <Heading className="console-health-summary-value" level={2}>{model.checks.length}</Heading>
+              </VStack>
+            </Card>
+          </div>
+        )}
         <div aria-label={model.title} className="console-health-grid" role="list">
           {model.checks.map((check) => (
             <Card className="console-health-card" key={check.id} padding={4}>

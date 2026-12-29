@@ -187,6 +187,20 @@ body {
   gap: var(--spacing-3);
 }
 
+.console-health-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: var(--spacing-3);
+}
+
+.console-health-summary-card {
+  min-width: 0;
+}
+
+.console-health-summary-value {
+  font-variant-numeric: tabular-nums;
+}
+
 .console-health-card {
   min-width: 0;
 }

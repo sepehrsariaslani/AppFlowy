@@ -113,6 +113,11 @@ if (adminRoot && panelElement) {
       clearSearch: messages.adminDirectoryClearSearch,
       noResults: messages.adminDirectoryNoResults,
     },
+    health: {
+      available: messages.adminHealthSummaryAvailable,
+      needsAttention: messages.adminHealthSummaryAttention,
+      checked: messages.adminHealthSummaryChecked,
+    },
     userDetail: {
       copyEmpty: messages.adminUserInviteCopyEmpty,
       copied: messages.adminUserInviteCopied,

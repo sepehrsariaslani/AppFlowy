@@ -26,6 +26,7 @@ const copy: AdminShellCopy = {
     clearSearch: 'Clear search',
     noResults: 'No matching records.',
   },
+  health: { available: 'Available services', needsAttention: 'Need attention', checked: 'Services checked' },
   userDetail: {
     copyEmpty: 'No invitation link is available to copy yet.',
     copied: 'Invitation link copied.',
