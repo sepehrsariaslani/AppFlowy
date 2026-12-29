@@ -37,7 +37,7 @@ function fixture({kind='customView',placement='view',targetId=db,databaseBinding
   const views=new Map([[view,{view_id:view,parent_view_id:page,name:'Source',extra:{keep:'value'}}]]),
     draftRecords=new Map(), draftHistory=new Map(), previewRecords=new Map();
   let createdViewId='12345678-1234-4234-8234-123456789cc1', previewsMade=0, failExtraOnce=false,
-    failPageCreateAfterWrite=false, pageCreates=0, viewCreates=0;
+    failPageCreateAfterWrite=false, failDraftSave=false, pageCreates=0, viewCreates=0;
   const storeState={operations:{}};
   const store={read:async select=>select(structuredClone(storeState)),update:async mutate=>mutate(storeState)};
   const cloud=async (path,token,options={})=>{
@@ -89,6 +89,11 @@ function fixture({kind='customView',placement='view',targetId=db,databaseBinding
     if (path==='models') value=[{id:'model',isDefault:true}];
     else if (path==='worker-generation') value=componentPkg;
     else if (path==='workers/mcp-component-drafts' && options.method==='POST') {
+      if (failDraftSave) {
+        failDraftSave=false;
+        await new Promise(resolve=>setTimeout(resolve,20));
+        return Response.json({error:'database_not_found',token:'must-not-escape'},{status:404});
+      }
       value={id:body.id,revision:1,data:body.data,created_at:'now'}; draftRecords.set(body.id,value); draftHistory.set(body.id,[value]);
     } else if (path.startsWith('workers/mcp-component-drafts/') && options.method==='GET') {
       const parts=path.split('/').slice(1), row=draftRecords.get(parts[1]);
@@ -130,7 +135,8 @@ function fixture({kind='customView',placement='view',targetId=db,databaseBinding
   };
   const context={workspaceId:ws,userId:'owner',token:'access-token',cloud,store,origin:'https://app.hambaft.ir',agentsUrl:'http://hambaft_agents:8030'};
   return {context,fetchImpl,doc,blocks,children,views,calls,writes:()=>writes,viewCreates:()=>viewCreates,pageCreates:()=>pageCreates,
-    failExtraOnce:()=>{failExtraOnce=true;},failPageCreateAfterWrite:()=>{failPageCreateAfterWrite=true;},extra:()=>views.get(view).extra,
+    failExtraOnce:()=>{failExtraOnce=true;},failPageCreateAfterWrite:()=>{failPageCreateAfterWrite=true;},
+    failDraftSave:()=>{failDraftSave=true;},extra:()=>views.get(view).extra,
     setInstance:value=>{instanceId=value;},deny:()=>{writable=false;},lock:()=>{locked=true;},legacy:()=>{legacy=true;},
     run:(name,args,ctx=context)=>executeComponentTool(name,args,ctx,fetchImpl)};
 }
@@ -220,6 +226,21 @@ test('failed generation records a safe stage and missing binding aliases',async(
     assert.equal(result.error_code,'VALIDATION_ERROR');
     assert.deepEqual(result.details,{stage:'manifest_validation',missing_aliases:['tasks']});
     assert.equal(result.result,null);
+  } finally {f.doc.destroy();}
+});
+
+test('draft save failures expose the safe Agent error code with their generation stage',async()=>{
+  const f=fixture();
+  try {
+    f.failDraftSave();
+    const pending=await executeComponentTool('generate_worker_component',
+      {prompt:'نمای تازه',kind:'customView',placement:'view',database_id:db},f.context,f.fetchImpl,{generationWaitMs:0});
+    await new Promise(resolve=>setTimeout(resolve,50));
+    const result=await executeExtended('get_operation_result',{operation_id:pending.operation_id},f.context);
+    assert.equal(result.status,'failed');
+    assert.equal(result.error_code,'RESOURCE_NOT_FOUND');
+    assert.deepEqual(result.details,{stage:'save_draft',service_code:'database_not_found',service_status:404});
+    assert.equal(JSON.stringify(result).includes('must-not-escape'),false);
   } finally {f.doc.destroy();}
 });
 

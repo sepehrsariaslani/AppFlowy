@@ -535,7 +535,12 @@ function agentClient(config,token,workspace,fetchImpl) {
           data.diagnostic.length<=200) fail('BUILD_FAILED','ساخت پیش‌نویس ناموفق بود. پیش‌نویس را اصلاح و دوباره پیش‌نمایش کن.',{diagnostic:data.diagnostic});
       if (data?.error==='worker_build_failed') fail('UPSTREAM_ERROR','سرویس ساخت پاسخ قابل بررسی نداد.');
       if ([401,403].includes(response.status)) fail('PERMISSION_DENIED','مجوز ورکر یا منبع تأیید نشد.');
-      if (response.status===404) fail('RESOURCE_NOT_FOUND','پیش‌نویس، پیش‌نمایش یا منبع در دسترس نیست.');
+      if (response.status===404) {
+        const serviceCode=typeof data?.error==='string' && /^[a-z][a-z0-9_]{0,63}$/.test(data.error)
+          ? data.error : 'resource_not_found';
+        fail('RESOURCE_NOT_FOUND','پیش‌نویس، پیش‌نمایش یا منبع در دسترس نیست.',
+          {service_code:serviceCode,service_status:response.status});
+      }
       if (response.status===409) {
         if (['worker_conflict','version_conflict'].includes(data?.error))
           fail('VERSION_CONFLICT','نسخه یا جایگاه ورکر تغییر کرده است.');
@@ -740,7 +745,8 @@ export async function executeComponentTool(name,args,context,fetchImpl=fetch,{ge
               ? reported.code : 'UPSTREAM_ERROR';
             operation.error_details={stage,...(stage==='manifest_validation' && Array.isArray(reported?.details?.missing_aliases)
               ? {missing_aliases:reported.details.missing_aliases} : {}),
-              ...(typeof reported?.details?.service_code==='string' ? {service_code:reported.details.service_code} : {})};
+              ...(typeof reported?.details?.service_code==='string' ? {service_code:reported.details.service_code} : {}),
+              ...(Number.isInteger(reported?.details?.service_status) ? {service_status:reported.details.service_status} : {})};
           });
         } catch { /* The original generation error is more useful than a failed status write. */ }
         return {error:reported};
