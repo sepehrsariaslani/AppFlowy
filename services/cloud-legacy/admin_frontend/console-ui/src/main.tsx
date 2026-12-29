@@ -106,6 +106,13 @@ if (adminRoot && panelElement) {
     skipToContent: messages.consoleSkipToContent,
     loading: messages.consoleNavLoading,
     failed: messages.consoleNavFailed,
+    directory: {
+      actions: messages.adminDirectoryActions,
+      search: messages.adminDirectorySearch,
+      searchHint: messages.adminDirectorySearchHint,
+      clearSearch: messages.adminDirectoryClearSearch,
+      noResults: messages.adminDirectoryNoResults,
+    },
     templates: {
       title: messages.adminTemplatesTitle,
       description: messages.adminTemplatesDescription,

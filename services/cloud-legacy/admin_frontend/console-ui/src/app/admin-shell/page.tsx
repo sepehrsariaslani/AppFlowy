@@ -11,6 +11,7 @@ import { TopNav } from '@astryxdesign/core/TopNav';
 import { neutralTheme } from '@astryxdesign/theme-neutral/built';
 
 import { AdminDashboard, type AdminMetric, type AdminService } from '../admin-dashboard/page';
+import { AdminDirectory, readAdminDirectory, type AdminDirectoryCopy } from '../admin-directory/page';
 import { AdminTemplates, type AdminTemplateRow, type AdminTemplatesCopy } from '../admin-templates/page';
 
 export type AdminNavItem = { id: string; label: string; href: string };
@@ -31,6 +32,7 @@ export type AdminShellCopy = {
   skipToContent: string;
   loading: string;
   failed: string;
+  directory: AdminDirectoryCopy;
   templates: AdminTemplatesCopy;
 };
 
@@ -130,6 +132,18 @@ export function AdminShell({
         return;
       }
 
+      if (section === 'users' || section === 'workspaces' || section === 'invitations' || section === 'guests') {
+        const directoryElement = panel.querySelector<HTMLElement>(`:scope > [data-console-section="${section}"]`);
+        const directory = directoryElement ? readAdminDirectory(directoryElement, copy.directory.actions) : null;
+        if (directory) {
+          lastServerHtml = panel.innerHTML;
+          const root = enhancedPanelRoot.current ?? createRoot(panel);
+          enhancedPanelRoot.current = root;
+          root.render(<AdminDirectory copy={copy.directory} model={directory} />);
+          return;
+        }
+      }
+
       if (section !== 'templates') {
         releaseTemplateRoot();
         lastServerHtml = panel.innerHTML;
@@ -161,7 +175,11 @@ export function AdminShell({
       if (detail?.target === panel) releaseTemplateRoot();
     };
     const afterRequest = (event: Event) => {
-      const detail = (event as CustomEvent<{ target?: Element; failed?: boolean }>).detail;
+      const detail = (event as CustomEvent<{ target?: Element; failed?: boolean; elt?: Element }>).detail;
+      const refreshSection = detail?.elt instanceof HTMLElement ? detail.elt.dataset.consoleRefreshNav : undefined;
+      if (!detail?.failed && refreshSection) {
+        document.getElementById(`console-legacy-nav-${refreshSection}`)?.click();
+      }
       if (detail?.target === panel && detail.failed) {
         releaseTemplateRoot();
         panel.innerHTML = lastServerHtml;

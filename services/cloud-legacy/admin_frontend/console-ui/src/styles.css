@@ -166,6 +166,56 @@ body {
   min-width: 0;
 }
 
+.console-directory-page {
+  width: 100%;
+  min-width: 0;
+}
+
+.console-directory-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spacing-4);
+}
+
+.console-directory-header > div {
+  display: grid;
+  gap: var(--spacing-2);
+  min-width: 0;
+}
+
+.console-directory {
+  display: grid;
+  gap: var(--spacing-3);
+  min-width: 0;
+}
+
+.console-directory-users[role="region"] {
+  overflow: auto;
+}
+
+.console-directory-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--spacing-2);
+  width: min(100%, 42rem);
+}
+
+.console-directory-search > :nth-child(2) {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.console-directory-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+  padding-block-start: var(--spacing-2);
+}
+
 .console-templates-header {
   display: flex;
   align-items: flex-start;

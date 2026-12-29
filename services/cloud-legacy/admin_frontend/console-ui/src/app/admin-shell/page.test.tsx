@@ -19,6 +19,13 @@ const copy: AdminShellCopy = {
   skipToContent: 'Skip to main content',
   loading: 'Opening section…',
   failed: 'Section could not be opened.',
+  directory: {
+    actions: 'Actions',
+    search: 'Search this page',
+    searchHint: 'Search the loaded records.',
+    clearSearch: 'Clear search',
+    noResults: 'No matching records.',
+  },
   templates: {
     title: 'Published templates',
     description: 'Manage published templates.',
@@ -79,6 +86,7 @@ describe('admin console shell', () => {
 
   it('selects the section that HTMX actually placed in the panel', async () => {
     render(<AdminShell {...props} />);
+    expect(await screen.findByText('Overview from server')).toBeTruthy();
     const panel = document.getElementById('sidebar-content');
     if (!panel) throw new Error('admin panel was not rendered');
     panel.dispatchEvent(new CustomEvent('htmx:beforeSend', { bubbles: true, detail: { target: panel } }));
@@ -91,8 +99,48 @@ describe('admin console shell', () => {
     });
   });
 
+  it('enhances real user rows and keeps their server action routes in the Astryx table', async () => {
+    const process = vi.fn();
+    vi.stubGlobal('htmx', { process });
+    render(<AdminShell {...props} />);
+    expect(await screen.findByText('Overview from server')).toBeTruthy();
+    const panel = document.getElementById('sidebar-content');
+    if (!panel) throw new Error('admin panel was not rendered');
+    panel.dispatchEvent(new CustomEvent('htmx:beforeSend', { bubbles: true, detail: { target: panel } }));
+    panel.innerHTML = `
+      <div id="admin-users" data-console-section="users">
+        <p class="admin-users-count">Active users: <strong>1</strong></p>
+        <table><caption>Users</caption><thead><tr><th>Email</th><th>Created</th><th>Actions</th></tr></thead><tbody>
+          <tr><td data-console-user-email><bdi dir="ltr">admin@example.invalid</bdi></td><td>Today</td><td>
+            <button hx-get="../../web/components/admin/users/1" hx-target="#admin-users">Details</button>
+            <button hx-delete="../../web-api/admin/user/1" hx-target="closest tr" hx-swap="delete">Delete</button>
+          </td></tr>
+        </tbody></table>
+      </div>`;
+    fireEvent(panel, new Event('htmx:afterSettle', { bubbles: true }));
+
+    expect(await screen.findByRole('table')).toBeTruthy();
+    expect(document.querySelector('#admin-users bdi')?.textContent).toBe('admin@example.invalid');
+    expect(screen.getByRole('button', { name: 'Details' })).toBeTruthy();
+    const detailsControl = document.getElementById('console-directory-action-users-0-0');
+    expect(detailsControl?.getAttribute('hx-target')).toBe('#sidebar-content');
+    expect(document.getElementById('console-directory-action-users-0-1')?.getAttribute('hx-delete')).toBe('../../web-api/admin/user/1');
+    const click = vi.fn();
+    detailsControl?.addEventListener('click', click);
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    expect(click).toHaveBeenCalledOnce();
+    await waitFor(() => expect(process).toHaveBeenCalledWith(document.getElementById('admin-users')));
+    const deleteControl = document.getElementById('console-directory-action-users-0-1');
+    const usersNav = document.getElementById('console-legacy-nav-users');
+    const refresh = vi.fn();
+    usersNav?.addEventListener('click', refresh);
+    fireEvent(document.body, new CustomEvent('htmx:afterRequest', { bubbles: true, detail: { elt: deleteControl, failed: false } }));
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
   it('adapts the real Askama template fragment into the Astryx table without changing its URLs', async () => {
     render(<AdminShell {...props} />);
+    expect(await screen.findByText('Overview from server')).toBeTruthy();
     const panel = document.getElementById('sidebar-content');
     if (!panel) throw new Error('admin panel was not rendered');
     panel.dispatchEvent(new CustomEvent('htmx:beforeSend', { bubbles: true, detail: { target: panel } }));
