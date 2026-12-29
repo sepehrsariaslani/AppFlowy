@@ -300,6 +300,48 @@ CREATE TABLE IF NOT EXISTS hambaft_core.auth_action_codes (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS hambaft_core.file_blobs (
+  workspace_id UUID NOT NULL REFERENCES hambaft_core.workspaces(workspace_id) ON DELETE CASCADE,
+  parent_dir TEXT NOT NULL,
+  file_id TEXT NOT NULL,
+  file_type TEXT NOT NULL,
+  file_size BIGINT NOT NULL CHECK (file_size >= 0),
+  content BYTEA NOT NULL,
+  uploaded_by UUID REFERENCES hambaft_core.users(auth_subject) ON DELETE SET NULL,
+  modified_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (workspace_id, parent_dir, file_id),
+  CHECK (file_size = octet_length(content))
+);
+
+CREATE INDEX IF NOT EXISTS hambaft_core_file_blobs_workspace_idx
+  ON hambaft_core.file_blobs (workspace_id, modified_at DESC);
+
+CREATE TABLE IF NOT EXISTS hambaft_core.file_upload_sessions (
+  upload_id UUID PRIMARY KEY,
+  workspace_id UUID NOT NULL REFERENCES hambaft_core.workspaces(workspace_id) ON DELETE CASCADE,
+  parent_dir TEXT NOT NULL,
+  file_id TEXT NOT NULL,
+  file_type TEXT NOT NULL,
+  file_size BIGINT NOT NULL CHECK (file_size > 0),
+  uploaded_by UUID NOT NULL REFERENCES hambaft_core.users(auth_subject) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'completed')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL,
+  completed_at TIMESTAMPTZ,
+  UNIQUE (workspace_id, parent_dir, file_id, upload_id)
+);
+
+CREATE INDEX IF NOT EXISTS hambaft_core_file_upload_sessions_expiry_idx
+  ON hambaft_core.file_upload_sessions (expires_at);
+
+CREATE TABLE IF NOT EXISTS hambaft_core.file_upload_parts (
+  upload_id UUID NOT NULL REFERENCES hambaft_core.file_upload_sessions(upload_id) ON DELETE CASCADE,
+  part_number INTEGER NOT NULL CHECK (part_number > 0),
+  e_tag TEXT NOT NULL,
+  content BYTEA NOT NULL,
+  PRIMARY KEY (upload_id, part_number)
+);
+
 CREATE INDEX IF NOT EXISTS hambaft_core_auth_action_codes_lookup_idx
   ON hambaft_core.auth_action_codes (email, action_type, created_at DESC)
   WHERE used_at IS NULL;

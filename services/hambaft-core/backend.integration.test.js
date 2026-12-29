@@ -211,6 +211,77 @@ test('independent backend accepts separate accounts and persists an idempotent d
     const secondWorkspace = secondInfo.data.data.visiting_workspace.workspace_id;
     assert.notEqual(firstWorkspace, secondWorkspace);
 
+    const blobView = randomUUID();
+    const uploadedContent = Buffer.from('Hambaft attachment test');
+    const uploadedBlob = await api(`/api/file_storage/${firstWorkspace}/v1/blob/${blobView}`, {
+      method: 'PUT', token: firstToken, raw: uploadedContent,
+    });
+    assert.equal(uploadedBlob.status, 200, JSON.stringify(uploadedBlob.data));
+    const uploadedFileId = uploadedBlob.data.data.file_id;
+    assert.equal(typeof uploadedFileId, 'string');
+    const downloadedBlob = await api(`/api/file_storage/${firstWorkspace}/v1/blob/${blobView}/${uploadedFileId}`);
+    assert.equal(downloadedBlob.status, 200);
+    assert.deepEqual(downloadedBlob.data, uploadedContent);
+    const rangedBlob = await fetch(`${baseUrl}/api/file_storage/${firstWorkspace}/v1/blob/${blobView}/${uploadedFileId}`, {
+      headers: { range: 'bytes=0-6' },
+    });
+    assert.equal(rangedBlob.status, 206);
+    assert.equal(rangedBlob.headers.get('content-range'), `bytes 0-6/${uploadedContent.length}`);
+    assert.deepEqual(Buffer.from(await rangedBlob.arrayBuffer()), uploadedContent.subarray(0, 7));
+    const blobMetadata = await api(`/api/file_storage/${firstWorkspace}/v1/metadata/${blobView}/${uploadedFileId}`, { token: firstToken });
+    assert.equal(blobMetadata.status, 200);
+    assert.equal(blobMetadata.data.data.file_size, uploadedContent.length);
+    assert.equal(blobMetadata.data.data.file_type, 'application/octet-stream');
+    const unauthorizedBlobWrite = await api(`/api/file_storage/${firstWorkspace}/v1/blob/${blobView}`, {
+      method: 'PUT', token: secondToken, raw: Buffer.from('must not be stored'),
+    });
+    assert.equal(unauthorizedBlobWrite.status, 404);
+
+    const uploadView = randomUUID();
+    const uploadFileId = randomUUID();
+    const firstPart = Buffer.from('multipart ');
+    const secondPart = Buffer.from('attachment');
+    const uploadSession = await api(`/api/file_storage/${firstWorkspace}/create_upload`, {
+      method: 'POST', token: firstToken,
+      body: { file_id: uploadFileId, parent_dir: uploadView, content_type: 'text/plain', file_size: firstPart.length + secondPart.length },
+    });
+    assert.equal(uploadSession.status, 200, JSON.stringify(uploadSession.data));
+    const uploadId = uploadSession.data.data.upload_id;
+    const partOne = await api(`/api/file_storage/${firstWorkspace}/upload_part/${uploadView}/${uploadFileId}/${uploadId}/1`, {
+      method: 'PUT', token: firstToken, raw: firstPart,
+    });
+    const partTwo = await api(`/api/file_storage/${firstWorkspace}/upload_part/${uploadView}/${uploadFileId}/${uploadId}/2`, {
+      method: 'PUT', token: firstToken, raw: secondPart,
+    });
+    assert.equal(partOne.status, 200);
+    assert.equal(partTwo.status, 200);
+    const uploadedParts = await api(`/api/file_storage/${firstWorkspace}/upload_parts/${uploadView}/${uploadFileId}/${uploadId}`, { token: firstToken });
+    assert.equal(uploadedParts.data.data.parts.length, 2);
+    const multipartCompleteBody = {
+      file_id: uploadFileId, parent_dir: uploadView, upload_id: uploadId,
+      parts: uploadedParts.data.data.parts,
+    };
+    const completedUpload = await api(`/api/file_storage/${firstWorkspace}/complete_upload`, {
+      method: 'PUT', token: firstToken, body: multipartCompleteBody,
+    });
+    assert.equal(completedUpload.status, 200, JSON.stringify(completedUpload.data));
+    const completedBlob = await api(`/api/file_storage/${firstWorkspace}/v1/blob/${uploadView}/${uploadFileId}`);
+    assert.deepEqual(completedBlob.data, Buffer.concat([firstPart, secondPart]));
+    const completedUploadRetry = await api(`/api/file_storage/${firstWorkspace}/complete_upload`, {
+      method: 'PUT', token: firstToken, body: multipartCompleteBody,
+    });
+    assert.equal(completedUploadRetry.status, 200);
+    const workspaceFileUsage = await api(`/api/file_storage/${firstWorkspace}/usage`, { token: firstToken });
+    assert.equal(workspaceFileUsage.data.data.consumed_capacity, uploadedContent.length + firstPart.length + secondPart.length);
+    const workspaceBlobs = await api(`/api/file_storage/${firstWorkspace}/blobs`, { token: firstToken });
+    assert.equal(workspaceBlobs.data.data.length, 2);
+    const removedBlob = await api(`/api/file_storage/${firstWorkspace}/v1/blob/${blobView}/${uploadedFileId}`, {
+      method: 'DELETE', token: firstToken,
+    });
+    assert.equal(removedBlob.status, 200);
+    const missingBlob = await api(`/api/file_storage/${firstWorkspace}/v1/blob/${blobView}/${uploadedFileId}`);
+    assert.equal(missingBlob.status, 404);
+
     const members = await api(`/api/workspace/${firstWorkspace}/member`, { token: firstToken });
     assert.equal(members.status, 200, JSON.stringify(members.data));
     assert.equal(members.data.data.length, 1);
@@ -892,6 +963,8 @@ test('independent backend accepts separate accounts and persists an idempotent d
       const rowSyncState = await api(`/api/workspace/v1/${firstWorkspace}/collab/${publicRowId}?collab_type=4`, { token: firstToken });
       const rowPeer = new Y.Doc({ guid: publicRowId });
       Y.applyUpdate(rowPeer, Uint8Array.from(rowSyncState.data.data.doc_state));
+      const rowBroadcastProbe = new Y.Doc({ guid: publicRowId });
+      Y.applyUpdate(rowBroadcastProbe, Uint8Array.from(rowSyncState.data.data.doc_state));
       const requestRowSync = (socket) => {
         const syncRequest = RealtimeMessage.encode({
           collabMessage: {
@@ -910,7 +983,15 @@ test('independent backend accepts separate accounts and persists an idempotent d
       const rowUpdate = Y.encodeStateAsUpdate(rowPeer, beforeRowRealtime);
       const rowBroadcast = waitForProtocolMessage(
         databaseSecondSocket,
-        (message) => message.objectId === publicRowId && message.collabType === 4 && Boolean(message.update)
+        (message) => {
+          if (message.objectId !== publicRowId || message.collabType !== 4 || !message.update) return false;
+          try {
+            Y.applyUpdate(rowBroadcastProbe, Uint8Array.from(message.update.payload));
+            return rowBroadcastProbe.getMap('data').get('data').get('shared_value') === 'row update';
+          } catch {
+            return false;
+          }
+        }
       );
       databaseFirstSocket.send(RealtimeMessage.encode({
         collabMessage: {
@@ -929,6 +1010,7 @@ test('independent backend accepts separate accounts and persists an idempotent d
         assert.equal(persistedRowDoc.getMap('data').get('data').get('shared_value'), 'row update');
       } finally {
         persistedRowDoc.destroy();
+        rowBroadcastProbe.destroy();
         rowPeer.destroy();
       }
 

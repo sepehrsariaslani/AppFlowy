@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
@@ -42,6 +42,7 @@ import {
 } from './database-row-creation.js';
 import { databaseRowDocumentId } from './database-row-meta.js';
 import { resolveDatabaseRowDocument } from './database-row-document-access.js';
+import { fileIdForContent, fileMetadata, parseFileStorageRoute, validFileId, validFileType, validMultipartParts, validParentDir } from './file-storage.js';
 import { RealtimeGateway } from './realtime.js';
 
 const { Pool } = pg;
@@ -49,6 +50,7 @@ const databaseUrl = process.env.HAF_DATABASE_URL;
 const jwtSecret = process.env.HAF_AUTH_JWT_SECRET;
 const port = Number(process.env.PORT ?? 8080);
 const maxBodyBytes = 32 * 1024;
+const maxFileSizeBytes = Number(process.env.HAF_FILE_MAX_BYTES ?? 100 * 1024 * 1024);
 const allowedOrigins = new Set(
   (process.env.HAF_WEB_ORIGINS ?? '')
     .split(',')
@@ -60,6 +62,7 @@ const mailerAutoconfirm = process.env.HAF_MAILER_AUTOCONFIRM === 'true';
 if (!databaseUrl) throw new Error('HAF_DATABASE_URL is required');
 if (!jwtSecret || jwtSecret.length < 32) throw new Error('HAF_AUTH_JWT_SECRET must be at least 32 characters');
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be a valid TCP port');
+if (!Number.isSafeInteger(maxFileSizeBytes) || maxFileSizeBytes < 1 || maxFileSizeBytes > 2 ** 31) throw new Error('HAF_FILE_MAX_BYTES must be between 1 and 2147483648');
 
 const pool = new Pool({ connectionString: databaseUrl, max: Number(process.env.HAF_DATABASE_POOL_SIZE ?? 20) });
 const jwtKey = new TextEncoder().encode(jwtSecret);
@@ -110,6 +113,68 @@ function failure(code, message) {
 
 function localeName(request, persian, english) {
   return /^en(?:-|,|$)/i.test(request.headers['accept-language'] ?? '') ? english : persian;
+}
+
+function sendFileError(request, response, status, code, persian, english, origin) {
+  return sendJson(response, status, failure(code, localeName(request, persian, english)), origin);
+}
+
+function sendFileBlob(request, response, row, origin) {
+  const content = Buffer.from(row.content);
+  const etag = `"${createHash('sha256').update(content).digest('hex')}"`;
+  const modifiedAt = new Date(row.modified_at);
+  const modifiedHeader = modifiedAt.toUTCString();
+  const commonHeaders = {
+    'Content-Type': row.file_type,
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'public, max-age=3600',
+    'ETag': etag,
+    'Last-Modified': modifiedHeader,
+    'X-Content-Type-Options': 'nosniff',
+  };
+  const ifNoneMatch = request.headers['if-none-match'];
+  const ifModifiedSince = Date.parse(request.headers['if-modified-since'] ?? '');
+  if (ifNoneMatch === etag || (!ifNoneMatch && Number.isFinite(ifModifiedSince) && modifiedAt.getTime() <= ifModifiedSince)) {
+    setCorsHeaders(response, origin);
+    response.writeHead(304, commonHeaders);
+    return response.end();
+  }
+
+  const range = request.headers.range;
+  if (range) {
+    const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+    let start;
+    let end;
+    if (match && content.length > 0) {
+      if (match[1] === '') {
+        const suffixLength = Number(match[2]);
+        if (suffixLength > 0) {
+          start = Math.max(0, content.length - suffixLength);
+          end = content.length - 1;
+        }
+      } else {
+        start = Number(match[1]);
+        end = match[2] === '' ? content.length - 1 : Math.min(Number(match[2]), content.length - 1);
+      }
+    }
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start || start >= content.length) {
+      setCorsHeaders(response, origin);
+      response.writeHead(416, { ...commonHeaders, 'Content-Range': `bytes */${content.length}` });
+      return response.end();
+    }
+    const part = content.subarray(start, end + 1);
+    setCorsHeaders(response, origin);
+    response.writeHead(206, {
+      ...commonHeaders,
+      'Content-Length': part.length,
+      'Content-Range': `bytes ${start}-${end}/${content.length}`,
+    });
+    return response.end(part);
+  }
+
+  setCorsHeaders(response, origin);
+  response.writeHead(200, { ...commonHeaders, 'Content-Length': content.length });
+  return response.end(content);
 }
 
 const databaseViewErrorMessages = {
@@ -987,8 +1052,28 @@ async function route(request, response) {
 
   const url = new URL(request.url ?? '/', 'http://localhost');
   const path = url.pathname;
+  const fileRoute = parseFileStorageRoute(path);
 
   if (await authHandler(request, response, path, origin)) return;
+
+  if (
+    request.method === 'GET' &&
+    (fileRoute?.kind === 'blob-read' || fileRoute?.kind === 'legacy-blob')
+  ) {
+    const parentDir = fileRoute.parentDir ?? '';
+    const { rows } = await pool.query(
+      `SELECT file_type, file_size, content, modified_at
+         FROM hambaft_core.file_blobs
+        WHERE workspace_id = $1 AND parent_dir = $2 AND file_id = $3`,
+      [fileRoute.workspaceId, parentDir, fileRoute.fileId]
+    );
+    if (!rows[0]) return sendFileError(request, response, 404, 'FILE_NOT_FOUND', 'فایل پیدا نشد.', 'File not found.', origin);
+    return sendFileBlob(request, response, rows[0], origin);
+  }
+
+  if (request.method === 'GET' && fileRoute?.kind === 'public-blob-read') {
+    return sendFileError(request, response, 404, 'FILE_NOT_FOUND', 'فایل عمومی پیدا نشد.', 'Public file not found.', origin);
+  }
 
   if (request.method === 'GET' && path === '/healthz') {
     await pool.query('SELECT 1');
@@ -1021,6 +1106,234 @@ async function route(request, response) {
 
   const user = await upsertUser(claims);
   user.request = request;
+
+  if (fileRoute) {
+    const workspace = await requireWorkspaceMembership(user.auth_subject, fileRoute.workspaceId);
+    if (!workspace) return sendFileError(request, response, 404, 'WORKSPACE_NOT_FOUND', 'فضای کاری پیدا نشد.', 'Workspace not found.', origin);
+    const canWrite = workspaceAccessLevel(workspace) >= 30;
+    const writeKinds = new Set(['blob-upload', 'legacy-blob', 'create-upload', 'upload-part', 'abort-upload', 'complete-upload']);
+    const isWriteRequest = writeKinds.has(fileRoute.kind) || ((fileRoute.kind === 'blob-read') && request.method === 'DELETE');
+    if (isWriteRequest && !canWrite) {
+      return sendFileError(request, response, 403, 'FILE_WRITE_DENIED', 'مجوز بارگذاری یا حذف فایل را ندارید.', 'You do not have permission to upload or delete files.', origin);
+    }
+
+    if (request.method === 'PUT' && (fileRoute.kind === 'blob-upload' || fileRoute.kind === 'legacy-blob')) {
+      const content = await readBytes(request, maxFileSizeBytes);
+      const fileType = request.headers['content-type'] ?? 'application/octet-stream';
+      if (!validFileType(fileType)) return sendFileError(request, response, 400, 'INVALID_FILE_TYPE', 'نوع فایل معتبر نیست.', 'The file type is invalid.', origin);
+      const parentDir = fileRoute.parentDir ?? '';
+      const fileId = fileRoute.kind === 'legacy-blob' ? fileRoute.fileId : fileIdForContent(content);
+      await pool.query(
+        `INSERT INTO hambaft_core.file_blobs
+           (workspace_id, parent_dir, file_id, file_type, file_size, content, uploaded_by, modified_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+         ON CONFLICT (workspace_id, parent_dir, file_id)
+         DO UPDATE SET file_type = EXCLUDED.file_type, file_size = EXCLUDED.file_size,
+                       content = EXCLUDED.content, uploaded_by = EXCLUDED.uploaded_by, modified_at = now()`,
+        [fileRoute.workspaceId, parentDir, fileId, fileType, content.length, content, user.auth_subject]
+      );
+      return sendJson(response, 200, success({ file_id: fileId }), origin);
+    }
+
+    if (request.method === 'DELETE' && (fileRoute.kind === 'blob-read' || fileRoute.kind === 'legacy-blob')) {
+      const { rowCount } = await pool.query(
+        `DELETE FROM hambaft_core.file_blobs
+          WHERE workspace_id = $1 AND parent_dir = $2 AND file_id = $3`,
+        [fileRoute.workspaceId, fileRoute.parentDir ?? '', fileRoute.fileId]
+      );
+      if (!rowCount) return sendFileError(request, response, 404, 'FILE_NOT_FOUND', 'فایل پیدا نشد.', 'File not found.', origin);
+      return sendJson(response, 200, success(null), origin);
+    }
+
+    if (request.method === 'GET' && (fileRoute.kind === 'metadata' || fileRoute.kind === 'legacy-metadata')) {
+      const result = fileRoute.kind === 'metadata'
+        ? await pool.query(
+          `SELECT workspace_id, file_id, file_type, file_size, modified_at
+             FROM hambaft_core.file_blobs
+            WHERE workspace_id = $1 AND parent_dir = $2 AND file_id = $3`,
+          [fileRoute.workspaceId, fileRoute.parentDir, fileRoute.fileId]
+        )
+        : await pool.query(
+          `SELECT workspace_id, file_id, file_type, file_size, modified_at
+             FROM hambaft_core.file_blobs
+            WHERE workspace_id = $1 AND parent_dir = '' AND file_id = $2`,
+          [fileRoute.workspaceId, fileRoute.fileId]
+        );
+      if (!result.rows[0]) return sendFileError(request, response, 404, 'FILE_NOT_FOUND', 'فایل پیدا نشد.', 'File not found.', origin);
+      return sendJson(response, 200, success(fileMetadata(result.rows[0])), origin);
+    }
+
+    if (request.method === 'GET' && fileRoute.kind === 'usage') {
+      const { rows } = await pool.query(
+        `SELECT COALESCE(SUM(file_size), 0)::text AS consumed_capacity
+           FROM hambaft_core.file_blobs WHERE workspace_id = $1`,
+        [fileRoute.workspaceId]
+      );
+      return sendJson(response, 200, success({ consumed_capacity: Number(rows[0].consumed_capacity) }), origin);
+    }
+
+    if (request.method === 'GET' && fileRoute.kind === 'blobs') {
+      const { rows } = await pool.query(
+        `SELECT workspace_id, file_id, file_type, file_size, modified_at
+           FROM hambaft_core.file_blobs WHERE workspace_id = $1
+          ORDER BY modified_at DESC, parent_dir, file_id`,
+        [fileRoute.workspaceId]
+      );
+      return sendJson(response, 200, success(rows.map(fileMetadata)), origin);
+    }
+
+    if (request.method === 'POST' && fileRoute.kind === 'create-upload') {
+      const body = await readJson(request);
+      const parentDir = body.parent_dir;
+      const fileId = body.file_id || randomUUID();
+      const fileType = body.content_type || 'application/octet-stream';
+      const fileSize = body.file_size;
+      if (!validParentDir(parentDir) || !validFileId(fileId) || !validFileType(fileType) || !Number.isSafeInteger(fileSize) || fileSize < 1 || fileSize > maxFileSizeBytes) {
+        return sendFileError(request, response, 400, 'INVALID_UPLOAD', 'مشخصات بارگذاری فایل معتبر نیست یا اندازه از حد مجاز بیشتر است.', 'The upload details are invalid or the file exceeds the configured size limit.', origin);
+      }
+      await pool.query(
+        `DELETE FROM hambaft_core.file_upload_sessions
+          WHERE expires_at <= now() OR (status = 'completed' AND completed_at < now() - interval '30 days')`
+      );
+      const uploadId = randomUUID();
+      await pool.query(
+        `INSERT INTO hambaft_core.file_upload_sessions
+           (upload_id, workspace_id, parent_dir, file_id, file_type, file_size, uploaded_by, expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, now() + interval '24 hours')`,
+        [uploadId, fileRoute.workspaceId, parentDir, fileId, fileType, fileSize, user.auth_subject]
+      );
+      return sendJson(response, 200, success({ upload_id: uploadId, file_id: fileId }), origin);
+    }
+
+    if (request.method === 'PUT' && fileRoute.kind === 'upload-part') {
+      const content = await readBytes(request, maxBinaryBodyBytes);
+      if (content.length === 0) return sendFileError(request, response, 400, 'EMPTY_UPLOAD_PART', 'بخش فایل خالی است.', 'The file part is empty.', origin);
+      const etag = createHash('sha256').update(content).digest('hex');
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const { rows } = await client.query(
+          `SELECT upload_id FROM hambaft_core.file_upload_sessions
+            WHERE upload_id = $1 AND workspace_id = $2 AND parent_dir = $3 AND file_id = $4
+              AND uploaded_by = $5 AND status = 'open' AND expires_at > now()
+            FOR UPDATE`,
+          [fileRoute.uploadId, fileRoute.workspaceId, fileRoute.parentDir, fileRoute.fileId, user.auth_subject]
+        );
+        if (!rows[0]) {
+          await client.query('ROLLBACK');
+          return sendFileError(request, response, 404, 'UPLOAD_NOT_FOUND', 'نشست بارگذاری پیدا نشد یا منقضی شده است.', 'The upload session was not found or has expired.', origin);
+        }
+        await client.query(
+          `INSERT INTO hambaft_core.file_upload_parts (upload_id, part_number, e_tag, content)
+           VALUES ($1, $2, $3, $4)
+           ON CONFLICT (upload_id, part_number)
+           DO UPDATE SET e_tag = EXCLUDED.e_tag, content = EXCLUDED.content`,
+          [fileRoute.uploadId, fileRoute.partNumber, etag, content]
+        );
+        await client.query('COMMIT');
+        return sendJson(response, 200, success({ e_tag: etag, part_num: fileRoute.partNumber }), origin);
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
+    }
+
+    if (request.method === 'GET' && fileRoute.kind === 'upload-parts') {
+      const session = await pool.query(
+        `SELECT 1 FROM hambaft_core.file_upload_sessions
+          WHERE upload_id = $1 AND workspace_id = $2 AND parent_dir = $3 AND file_id = $4
+            AND uploaded_by = $5 AND expires_at > now()`,
+        [fileRoute.uploadId, fileRoute.workspaceId, fileRoute.parentDir, fileRoute.fileId, user.auth_subject]
+      );
+      if (!session.rows[0]) return sendFileError(request, response, 404, 'UPLOAD_NOT_FOUND', 'نشست بارگذاری پیدا نشد یا منقضی شده است.', 'The upload session was not found or has expired.', origin);
+      const { rows } = await pool.query(
+        `SELECT part_number, e_tag FROM hambaft_core.file_upload_parts
+          WHERE upload_id = $1 ORDER BY part_number`,
+        [fileRoute.uploadId]
+      );
+      return sendJson(response, 200, success({ file_id: fileRoute.fileId, upload_id: fileRoute.uploadId, parts: rows }), origin);
+    }
+
+    if (request.method === 'DELETE' && fileRoute.kind === 'abort-upload') {
+      await pool.query(
+        `DELETE FROM hambaft_core.file_upload_sessions
+          WHERE upload_id = $1 AND workspace_id = $2 AND parent_dir = $3 AND file_id = $4
+            AND uploaded_by = $5 AND status = 'open'`,
+        [fileRoute.uploadId, fileRoute.workspaceId, fileRoute.parentDir, fileRoute.fileId, user.auth_subject]
+      );
+      return sendJson(response, 200, success(null), origin);
+    }
+
+    if (request.method === 'PUT' && fileRoute.kind === 'complete-upload') {
+      const body = await readJson(request);
+      if (!validParentDir(body.parent_dir) || !validFileId(body.file_id) || !isUuidShape(body.upload_id) || !validMultipartParts(body.parts)) {
+        return sendFileError(request, response, 400, 'INVALID_UPLOAD', 'درخواست تکمیل بارگذاری معتبر نیست.', 'The upload completion request is invalid.', origin);
+      }
+      const requestedParts = [...body.parts].sort((a, b) => a.part_number - b.part_number);
+      if (requestedParts.some((part, index) => part.part_number !== index + 1)) {
+        return sendFileError(request, response, 400, 'INVALID_UPLOAD_PARTS', 'شمارهٔ بخش‌های فایل پیوسته نیست.', 'The upload parts are not sequential.', origin);
+      }
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const { rows: sessionRows } = await client.query(
+          `SELECT upload_id, file_type, file_size, status, expires_at
+             FROM hambaft_core.file_upload_sessions
+            WHERE upload_id = $1 AND workspace_id = $2 AND parent_dir = $3 AND file_id = $4
+              AND uploaded_by = $5
+            FOR UPDATE`,
+          [body.upload_id, fileRoute.workspaceId, body.parent_dir, body.file_id, user.auth_subject]
+        );
+        const session = sessionRows[0];
+        if (!session || (session.status !== 'completed' && new Date(session.expires_at).getTime() <= Date.now())) {
+          await client.query('ROLLBACK');
+          return sendFileError(request, response, 404, 'UPLOAD_NOT_FOUND', 'نشست بارگذاری پیدا نشد یا منقضی شده است.', 'The upload session was not found or has expired.', origin);
+        }
+        if (session.status === 'completed') {
+          await client.query('COMMIT');
+          return sendJson(response, 200, success(null), origin);
+        }
+        const { rows: storedParts } = await client.query(
+          `SELECT part_number, e_tag, content FROM hambaft_core.file_upload_parts
+            WHERE upload_id = $1 ORDER BY part_number FOR UPDATE`,
+          [body.upload_id]
+        );
+        if (storedParts.length !== requestedParts.length || storedParts.some((part, index) => part.part_number !== requestedParts[index].part_number || part.e_tag !== requestedParts[index].e_tag)) {
+          await client.query('ROLLBACK');
+          return sendFileError(request, response, 409, 'UPLOAD_PARTS_CHANGED', 'بخش‌های بارگذاری با وضعیت سرور یکسان نیستند.', 'The uploaded parts do not match the server state.', origin);
+        }
+        const content = Buffer.concat(storedParts.map((part) => Buffer.from(part.content)));
+        if (content.length !== Number(session.file_size)) {
+          await client.query('ROLLBACK');
+          return sendFileError(request, response, 400, 'UPLOAD_SIZE_MISMATCH', 'اندازهٔ فایل بارگذاری‌شده با مقدار اعلام‌شده برابر نیست.', 'The uploaded file size does not match the declared size.', origin);
+        }
+        await client.query(
+          `INSERT INTO hambaft_core.file_blobs
+             (workspace_id, parent_dir, file_id, file_type, file_size, content, uploaded_by, modified_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+           ON CONFLICT (workspace_id, parent_dir, file_id)
+           DO UPDATE SET file_type = EXCLUDED.file_type, file_size = EXCLUDED.file_size,
+                         content = EXCLUDED.content, uploaded_by = EXCLUDED.uploaded_by, modified_at = now()`,
+          [fileRoute.workspaceId, body.parent_dir, body.file_id, session.file_type, content.length, content, user.auth_subject]
+        );
+        await client.query(
+          `UPDATE hambaft_core.file_upload_sessions
+              SET status = 'completed', completed_at = now()
+            WHERE upload_id = $1`,
+          [body.upload_id]
+        );
+        await client.query('COMMIT');
+        return sendJson(response, 200, success(null), origin);
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
+    }
+  }
 
   if (request.method === 'GET' && path === '/api/user/profile') {
     const info = await ensureWorkspace(user, request);
