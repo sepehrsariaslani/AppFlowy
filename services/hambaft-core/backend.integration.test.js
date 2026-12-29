@@ -1036,11 +1036,82 @@ test('independent backend accepts separate accounts and persists an idempotent d
         database: { ...databaseCreationCommand.database, database_id: randomUUID(), view_id: randomUUID(), initial_row_ids: [randomUUID(), randomUUID(), randomUUID()] } },
     });
     assert.equal(privateParentCreate.status, 404);
+    const formDatabaseCommand = {
+      ...databaseCreationCommand,
+      request_id: randomUUID(),
+      container_id: randomUUID(),
+      database: {
+        ...databaseCreationCommand.database,
+        database_id: randomUUID(),
+        view_id: randomUUID(),
+        name: 'Form',
+        layout: 7,
+        responses_view_id: randomUUID(),
+        initial_row_ids: [],
+      },
+    };
+    const formDatabase = await api(databaseCreationPath, {
+      method: 'POST', token: firstToken, body: formDatabaseCommand,
+    });
+    assert.equal(formDatabase.status, 200, JSON.stringify(formDatabase.data));
+    const formPage = await api(`/api/workspace/${firstWorkspace}/view/${formDatabaseCommand.container_id}?depth=1`, { token: firstToken });
+    assert.equal(formPage.status, 200, JSON.stringify(formPage.data));
+    assert.deepEqual(formPage.data.data.children.map((child) => child.view_id).sort(),
+      [formDatabaseCommand.database.view_id, formDatabaseCommand.database.responses_view_id].sort());
+    assert.equal(formPage.data.data.children.find((child) => child.view_id === formDatabaseCommand.database.view_id).layout, 9);
+    assert.equal(formPage.data.data.children.find((child) => child.view_id === formDatabaseCommand.database.responses_view_id).layout, 1);
+    const formCollab = await api(
+      `/api/workspace/v1/${firstWorkspace}/collab/${formDatabaseCommand.database.database_id}?collab_type=1`, { token: firstToken }
+    );
+    const formDoc = new Y.Doc({ guid: formDatabaseCommand.database.database_id });
+    try {
+      Y.applyUpdate(formDoc, Uint8Array.from(formCollab.data.data.doc_state));
+      const formViews = formDoc.getMap('data').get('database').get('views');
+      assert.equal(Number(formViews.get(formDatabaseCommand.database.view_id).get('layout')), 7);
+      assert.equal(Number(formViews.get(formDatabaseCommand.database.responses_view_id).get('layout')), 0);
+    } finally { formDoc.destroy(); }
+
+    const boardDatabaseCommand = {
+      ...databaseCreationCommand,
+      request_id: randomUUID(),
+      container_id: randomUUID(),
+      database: {
+        ...databaseCreationCommand.database,
+        database_id: randomUUID(),
+        view_id: randomUUID(),
+        name: 'Board',
+        layout: 1,
+        initial_row_ids: [randomUUID(), randomUUID(), randomUUID()],
+      },
+    };
+    const boardDatabase = await api(databaseCreationPath, {
+      method: 'POST', token: firstToken, body: boardDatabaseCommand,
+    });
+    assert.equal(boardDatabase.status, 200, JSON.stringify(boardDatabase.data));
+    const boardPage = await api(`/api/workspace/${firstWorkspace}/view/${boardDatabaseCommand.container_id}?depth=1`, { token: firstToken });
+    assert.equal(boardPage.status, 200, JSON.stringify(boardPage.data));
+    assert.equal(boardPage.data.data.children[0].layout, 2);
+    const boardFields = await api(
+      `/api/workspace/${firstWorkspace}/database/${boardDatabaseCommand.database.database_id}/fields`, { token: firstToken }
+    );
+    assert.equal(boardFields.status, 200, JSON.stringify(boardFields.data));
+    const boardCollab = await api(
+      `/api/workspace/v1/${firstWorkspace}/collab/${boardDatabaseCommand.database.database_id}?collab_type=1`, { token: firstToken }
+    );
+    const boardDoc = new Y.Doc({ guid: boardDatabaseCommand.database.database_id });
+    try {
+      Y.applyUpdate(boardDoc, Uint8Array.from(boardCollab.data.data.doc_state));
+      const boardView = boardDoc.getMap('data').get('database').get('views').get(boardDatabaseCommand.database.view_id);
+      const group = boardView.get('groups').get(0);
+      assert.equal(Number(boardView.get('layout')), 1);
+      assert.ok(boardDoc.getMap('data').get('database').get('fields').has(group.get('field_id')));
+      assert.ok(group.get('groups').get(0).length > 0);
+    } finally { boardDoc.destroy(); }
+
     const unsupportedDatabaseLayout = await api(databaseCreationPath, {
       method: 'POST', token: firstToken,
       body: { ...databaseCreationCommand, request_id: randomUUID(), container_id: randomUUID(),
-        database: { ...databaseCreationCommand.database, database_id: randomUUID(), view_id: randomUUID(), layout: 7,
-          responses_view_id: randomUUID(), initial_row_ids: [], timezone_id: 'Asia/Tehran' } },
+        database: { ...databaseCreationCommand.database, database_id: randomUUID(), view_id: randomUUID(), layout: 9 } },
     });
     assert.equal(unsupportedDatabaseLayout.status, 501);
     const lockDatabaseParent = new Pool({ connectionString: databaseUrl });
