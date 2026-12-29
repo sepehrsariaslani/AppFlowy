@@ -6,6 +6,7 @@
 
 - نشست مدیر در `admin_frontend` سمت سرور نگه‌داری می‌شود. مرورگر نباید access token سرویس یا credential درگاه، پیامک و ایمیل را دریافت کند.
 - Commerce فعلی در Cloud endpointهای `/api/admin/hambaft-commerce/overview`, `/orders` و `/expenses` دارد. checkout و callback زرین‌پال موجودند و تعرفه‌های Plus/Business در `plan_price_rial` ثابت هستند.
+- داشبورد فعلی فقط شمار واقعی کاربران، فضاها، دعوت‌ها و مهمان‌ها را از `admin_home` می‌گیرد؛ نمودار رشد/فعال‌بودن زمانی یا مسیر تعامل هنوز منبع داده ندارد.
 - خواندن فهرست قالب، دسته و سازنده در Cloud موجود است. نوشتن آن‌ها علاوه بر JWT، نقش `supabase_admin` و محدودیت ایمیل مشخص دارد؛ این مجوز با نقش عمومی مدیر کنسول یکسان نیست و نباید در proxy دور زده شود.
 - endpointهای workspace با نام `page-view` برای سند و viewهای workspace هستند؛ این نام یا داده‌ها منبع تحلیل بازدید محصول نیستند.
 - Cloud اعلان ایمیلی می‌فرستد، ولی در کد فعلی API مدیریت provider، قالب و گزارش تحویل کنسول پیدا نشد.
@@ -23,6 +24,25 @@
 - APIهای Cloud نیز مستقل از UI نقش و دسترسی را دوباره بررسی می‌کنند. نبود مجوز باید پاسخ `403` و نبود سرویس پاسخ `503` بدهد؛ رابط نباید شکست را به دادهٔ خالی تعبیر کند.
 - فهرست‌ها صفحه‌بندی cursor یا page/size محدود دارند؛ mutationها شناسهٔ idempotency می‌پذیرند؛ زمان‌ها UTC و مبالغ مالی همراه واحد صریح هستند.
 - هر mutation مدیریتی به audit append-only با actor، action، object، زمان، نتیجه و request id نیاز دارد. secret، متن سند، ایمیل کامل و payload حساس در audit یا telemetry ذخیره نمی‌شوند.
+
+## نقش‌ها و دسترسی‌های پیشنهادی
+
+| نقش | محدودهٔ مجاز پیشنهادی |
+| --- | --- |
+| `console_owner` | همهٔ scopeها، مدیریت دسترسی مدیران و credentialهای provider |
+| `user_admin` | خواندن/مدیریت کاربران، فضاها، دعوت‌ها و SSO از endpointهای مجاز موجود |
+| `template_manager` | خواندن و ویرایش کاتالوگ قالب، دسته و سازنده |
+| `support_agent` | صف تیکت، پیام‌های کاربر و وضعیت رخدادهای پشتیبانی |
+| `finance_admin` | سفارش، هزینه، پلن، فاکتور، تراکنش و گزارش مغایرت |
+| `analytics_reader` | فقط خلاصه‌های تجمیعی محصول و KPIهای مجاز |
+| `communications_admin` | وضعیت provider، قالب و outbox؛ نوشتن secret فقط با scope جداگانه |
+| `ops_reader` | metrics، وضعیت سرویس، log پالایش‌شده، backup و audit خواندنی |
+| `ops_operator` | actionهای allowlistشدهٔ سرویس و ساخت backup؛ بدون restore |
+| `ops_restore` | restore تأییدشده پس از re-auth و بررسی checksum |
+
+- یک مدیر می‌تواند چند نقش داشته باشد. نقش‌ها در session امضاشدهٔ سمت سرور resolve می‌شوند؛ UI فقط ناوبری را بر اساس capability محدود می‌کند و مجوز هر درخواست را خود API دوباره بررسی می‌کند. هیچ roleی از ایمیل، query یا دادهٔ ارسالی مرورگر استنتاج نمی‌شود.
+- تغییر پلن/درگاه، نوشتن credential، حذف/قفل کاربر، restart سرویس و restore به reason، re-auth و audit نیاز دارند. scopeهای حساس پیش‌فرض deny هستند و ارتقای نقش فقط توسط `console_owner` انجام می‌شود.
+- این ماتریس پیشنهاد است؛ endpoint فعلی `require_admin` و محدودیت `supabase_admin` هنوز همین RBAC را پیاده نمی‌کنند. تا احراز هویت و migration مجوزهای scoped آزمایش نشوند، نقش تازه به API موجود map نمی‌شود.
 
 ## پشتیبانی کاربر و رخداد سرویس
 
