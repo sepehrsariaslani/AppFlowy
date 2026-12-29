@@ -18,6 +18,14 @@ import {
 import { createAuthHandler, rateLimit } from './auth.js';
 import { createInitialDocumentState, mergeDocumentUpdate, readDocumentState } from './document-state.js';
 import {
+  appendDatabaseField,
+  DatabaseMutationError,
+  legacyUpsertRowId,
+  mapLegacyCellsToFieldIds,
+  validateLegacyFieldRequest,
+  validateLegacyRowRequest,
+} from './database-mutations.js';
+import {
   assertDatabaseRowIdentity,
   extractDatabaseFields,
   extractDatabaseRowDetail,
@@ -114,6 +122,22 @@ const databaseViewErrorMessages = {
 function databaseViewFailure(request, code, fallback) {
   const [persian, english] = databaseViewErrorMessages[code] ?? [fallback, fallback];
   return failure(code, localeName(request, persian, english));
+}
+
+function databaseMutationFailure(request, error) {
+  const messages = {
+    INVALID_REQUEST: ['درخواست تغییر پایگاه داده معتبر نیست.', 'The database mutation request is invalid.'],
+    DATABASE_MUTATION_CONFLICT: ['پایگاه داده هنگام ذخیره تغییر کرده است؛ دوباره تلاش کنید.', 'The database changed while saving. Please retry.'],
+    DATABASE_NOT_FOUND: ['پایگاه داده در دسترس نیست.', 'Database not found.'],
+    DATABASE_COLLAB_NOT_FOUND: ['محتوای پایگاه داده در دسترس نیست.', 'Database content not found.'],
+    WORKSPACE_NOT_FOUND: ['فضای کاری در دسترس نیست.', 'Workspace not found.'],
+    DATABASE_VIEW_NOT_FOUND: ['نمای قابل‌ویرایش پایگاه داده در دسترس نیست.', 'No accessible database view is available.'],
+    ROW_CREATION_CONFLICT: ['ساخت یا به‌روزرسانی ردیف با وضعیت فعلی پایگاه داده سازگار نیست.', 'The row operation conflicts with the current database state.'],
+    PAGE_LOCKED: ['نمای پایگاه داده قفل است.', 'This database view is locked.'],
+    ROW_DOCUMENTS_NOT_IMPLEMENTED: ['متن سند ردیف هنوز در این سرویس پشتیبانی نمی‌شود.', 'Row document content is not available in this backend yet.'],
+  };
+  const [persian, english] = messages[error.code] ?? [error.message, error.message];
+  return failure(error.code ?? 'DATABASE_MUTATION_FAILED', localeName(request, persian, english));
 }
 
 async function readJson(request, { allowArray = false, maxBytes = maxBodyBytes } = {}) {
@@ -596,7 +620,8 @@ async function requireDatabase(userId, workspaceId, databaseId) {
             is_private, is_locked, position, created_at, last_edited_time
        FROM hambaft_core.pages
       WHERE workspace_id = $1 AND extra->>'database_id' = $2 AND deleted_at IS NULL
-      ORDER BY is_locked, position, created_at, view_id`,
+      ORDER BY CASE WHEN extra->>'is_database_container' = 'true' THEN 1 ELSE 0 END,
+               is_locked, position, created_at, view_id`,
     [workspaceId, databaseId]
   );
   for (const page of rows) {
@@ -653,6 +678,45 @@ async function canReadPage(workspace, page) {
       (workspace.role === 'Guest' && ancestor.permission_settings?.security?.disable_guests === true))) ||
     (ancestor.kind === 'page' && ancestor.is_private)
   ));
+}
+
+async function lockDatabaseViewForMutation(client, workspace, workspaceId, databaseId, viewIds) {
+  const candidates = [...new Set(viewIds.filter((viewId) => isUuid(viewId)))];
+  if (!candidates.length) throw new DatabaseMutationError(404, 'DATABASE_VIEW_NOT_FOUND', 'No database view is available.');
+  const { rows } = await client.query(
+    `SELECT view_id, workspace_id, parent_view_id, layout, name, extra,
+            is_private, is_locked, position, created_at, last_edited_time
+       FROM hambaft_core.pages
+      WHERE workspace_id = $1 AND view_id = ANY($2::uuid[]) AND extra->>'database_id' = $3
+        AND extra->>'is_database_container' IS DISTINCT FROM 'true' AND deleted_at IS NULL
+      ORDER BY is_locked, position, created_at, view_id
+      FOR UPDATE`,
+    [workspaceId, candidates, databaseId]
+  );
+  let accessibleLockedView = false;
+  for (const page of rows) {
+    if (!await canReadPage(workspace, page)) continue;
+    if (page.is_locked) {
+      accessibleLockedView = true;
+      continue;
+    }
+    return page;
+  }
+  if (accessibleLockedView) throw new DatabaseMutationError(423, 'PAGE_LOCKED', 'Every accessible database view is locked.');
+  throw new DatabaseMutationError(404, 'DATABASE_VIEW_NOT_FOUND', 'No accessible database view is available.');
+}
+
+async function lockWritableWorkspaceMembership(client, workspaceId, userId) {
+  const { rows } = await client.query(
+    `SELECT role FROM hambaft_core.workspace_members
+      WHERE workspace_id = $1 AND user_id = $2 FOR SHARE`,
+    [workspaceId, userId]
+  );
+  if (!rows[0]) throw new DatabaseMutationError(404, 'WORKSPACE_NOT_FOUND', 'Workspace not found.');
+  if (workspaceAccessLevel(rows[0]) < 30) {
+    throw new DatabaseMutationError(403, 'READ_ONLY', 'The current user cannot edit this database.');
+  }
+  return rows[0];
 }
 
 function canReadPageFromCatalog(workspace, page, pagesById, spacesById) {
@@ -1044,6 +1108,72 @@ async function route(request, response) {
     return sendJson(response, 200, success(extractDatabaseFields(rows[0].doc_state)), origin);
   }
 
+  if (request.method === 'POST' && databaseFieldsMatch) {
+    const workspaceId = databaseFieldsMatch[1].toLowerCase();
+    const databaseId = databaseFieldsMatch[2].toLowerCase();
+    const access = await requireDatabase(user.auth_subject, workspaceId, databaseId);
+    if (!access) return sendJson(response, 404, failure('DATABASE_NOT_FOUND', localeName(request, 'پایگاه داده در دسترس نیست.', 'Database not found.')), origin);
+    if (access.accessLevel < 30) return sendJson(response, 403, failure('READ_ONLY', localeName(request, 'اجازهٔ ویرایش این پایگاه داده را ندارید.', 'The current user cannot edit this database.')), origin);
+    if (!access.page) return sendJson(response, 501, failure('DATABASE_MUTATION_NOT_IMPLEMENTED', localeName(request, 'ویرایش این نوع پایگاه داده هنوز پشتیبانی نمی‌شود.', 'Mutations for this database type are not available yet.')), origin);
+
+    let fieldRequest;
+    try { fieldRequest = validateLegacyFieldRequest(await readJson(request)); }
+    catch (error) {
+      if (error instanceof DatabaseMutationError) return sendJson(response, error.status, databaseMutationFailure(request, error), origin);
+      throw error;
+    }
+    const fieldId = randomUUID();
+    const client = await pool.connect();
+    let databaseDoc;
+    try {
+      await client.query('BEGIN');
+      await lockWritableWorkspaceMembership(client, workspaceId, user.auth_subject);
+      const { rows } = await client.query(
+        `SELECT doc_state FROM hambaft_core.database_collaborations
+          WHERE workspace_id = $1 AND database_id = $2 FOR UPDATE`,
+        [workspaceId, databaseId]
+      );
+      if (!rows[0]) throw new DatabaseMutationError(404, 'DATABASE_COLLAB_NOT_FOUND', 'Database content not found.');
+
+      databaseDoc = new Y.Doc({ guid: databaseId });
+      try {
+        Y.applyUpdate(databaseDoc, rows[0].doc_state);
+        const database = databaseDoc.getMap('data').get('database');
+        const views = database instanceof Y.Map ? database.get('views') : undefined;
+        const viewIds = views instanceof Y.Map ? [...views.keys()] : [];
+        await lockDatabaseViewForMutation(client, access.workspace, workspaceId, databaseId, viewIds);
+        appendDatabaseField(databaseDoc, {
+          fieldId,
+          name: fieldRequest.name,
+          fieldType: fieldRequest.field_type,
+          typeOptionData: fieldRequest.type_option_data,
+        });
+      } catch (error) {
+        if (error instanceof DatabaseMutationError) throw error;
+        throw new DatabaseMutationError(409, 'DATABASE_MUTATION_CONFLICT', 'Database fields or views are not available.');
+      }
+      await client.query(
+        `UPDATE hambaft_core.database_collaborations
+            SET doc_state = $3, revision = revision + 1, updated_at = now()
+          WHERE workspace_id = $1 AND database_id = $2`,
+        [workspaceId, databaseId, Buffer.from(Y.encodeStateAsUpdate(databaseDoc))]
+      );
+      await client.query(
+        'SELECT pg_notify($1, $2)',
+        ['hambaft_core_updates', JSON.stringify({ workspace_id: workspaceId, object_id: databaseId, collab_type: 1 })]
+      );
+      await client.query('COMMIT');
+      return sendJson(response, 200, success(fieldId), origin);
+    } catch (error) {
+      await client.query('ROLLBACK');
+      if (error instanceof DatabaseMutationError) return sendJson(response, error.status, databaseMutationFailure(request, error), origin);
+      throw error;
+    } finally {
+      databaseDoc?.destroy();
+      client.release();
+    }
+  }
+
   const databaseRowDetailMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/database\/([0-9a-f-]{36})\/row\/detail$/i.exec(path);
   if (request.method === 'GET' && databaseRowDetailMatch) {
     const [, workspaceId, databaseId] = databaseRowDetailMatch;
@@ -1085,6 +1215,168 @@ async function route(request, response) {
     );
     if (!rows[0]) return sendJson(response, 404, failure('DATABASE_COLLAB_NOT_FOUND', 'Database content not found.'), origin);
     return sendJson(response, 200, success(extractDatabaseRowIds(rows[0].doc_state).map((id) => ({ id }))), origin);
+  }
+
+  if ((request.method === 'POST' || request.method === 'PUT') && databaseRowListMatch) {
+    const workspaceId = databaseRowListMatch[1].toLowerCase();
+    const databaseId = databaseRowListMatch[2].toLowerCase();
+    const access = await requireDatabase(user.auth_subject, workspaceId, databaseId);
+    if (!access) return sendJson(response, 404, failure('DATABASE_NOT_FOUND', localeName(request, 'پایگاه داده در دسترس نیست.', 'Database not found.')), origin);
+    if (access.accessLevel < 30) return sendJson(response, 403, failure('READ_ONLY', localeName(request, 'اجازهٔ ویرایش این پایگاه داده را ندارید.', 'The current user cannot edit this database.')), origin);
+    if (!access.page) return sendJson(response, 501, failure('DATABASE_MUTATION_NOT_IMPLEMENTED', localeName(request, 'ویرایش این نوع پایگاه داده هنوز پشتیبانی نمی‌شود.', 'Mutations for this database type are not available yet.')), origin);
+
+    let input;
+    try { input = validateLegacyRowRequest(await readJson(request)); }
+    catch (error) {
+      if (error instanceof DatabaseMutationError) return sendJson(response, error.status, databaseMutationFailure(request, error), origin);
+      throw error;
+    }
+    if (request.method === 'PUT' && input.pre_hash === undefined) {
+      const error = new DatabaseMutationError(400, 'INVALID_REQUEST', 'pre_hash is required for a row upsert.');
+      return sendJson(response, error.status, databaseMutationFailure(request, error), origin);
+    }
+    const rowId = request.method === 'POST'
+      ? randomUUID()
+      : legacyUpsertRowId(workspaceId, databaseId, input.pre_hash);
+    const client = await pool.connect();
+    let databaseDoc;
+    let rowDoc;
+    try {
+      await client.query('BEGIN');
+      await lockWritableWorkspaceMembership(client, workspaceId, user.auth_subject);
+      const { rows: databaseRows } = await client.query(
+        `SELECT doc_state FROM hambaft_core.database_collaborations
+          WHERE workspace_id = $1 AND database_id = $2 FOR UPDATE`,
+        [workspaceId, databaseId]
+      );
+      if (!databaseRows[0]) throw new DatabaseMutationError(404, 'DATABASE_COLLAB_NOT_FOUND', 'Database content not found.');
+      let cells;
+      try { cells = mapLegacyCellsToFieldIds(databaseRows[0].doc_state, input.cells); }
+      catch (error) {
+        if (error instanceof DatabaseMutationError) throw error;
+        throw new DatabaseMutationError(409, 'DATABASE_MUTATION_CONFLICT', 'Database fields are not available.');
+      }
+
+      databaseDoc = new Y.Doc({ guid: databaseId });
+      let sourceViewId;
+      try {
+        Y.applyUpdate(databaseDoc, databaseRows[0].doc_state);
+        const database = databaseDoc.getMap('data').get('database');
+        const views = database instanceof Y.Map ? database.get('views') : undefined;
+        const writableView = await lockDatabaseViewForMutation(
+          client,
+          access.workspace,
+          workspaceId,
+          databaseId,
+          views instanceof Y.Map ? [...views.keys()] : []
+        );
+        sourceViewId = writableView.view_id;
+      } catch (error) {
+        if (error instanceof DatabaseMutationError) throw error;
+        throw new DatabaseMutationError(409, 'DATABASE_MUTATION_CONFLICT', 'Database state is not available.');
+      }
+      const { rows: existingRows } = await client.query(
+        `SELECT doc_state FROM hambaft_core.database_row_collaborations
+          WHERE workspace_id = $1 AND database_id = $2 AND row_id = $3 FOR UPDATE`,
+        [workspaceId, databaseId, rowId]
+      );
+      if (existingRows[0]) {
+        rowDoc = new Y.Doc({ guid: rowId });
+        try {
+          Y.applyUpdate(rowDoc, existingRows[0].doc_state);
+          assertDatabaseRowIdentity(existingRows[0].doc_state, rowId, databaseId);
+          const row = rowDoc.getMap('data').get('data');
+          if (!(row instanceof Y.Map)) throw new Error('row data is missing');
+          let rowCells = row.get('cells');
+          if (!(rowCells instanceof Y.Map)) {
+            rowCells = new Y.Map();
+            row.set('cells', rowCells);
+          }
+          for (const [fieldId, cellValue] of Object.entries(cells)) {
+            let cell = rowCells.get(fieldId);
+            if (!(cell instanceof Y.Map)) {
+              cell = new Y.Map();
+              rowCells.set(fieldId, cell);
+            }
+            cell.set('data', cellValue.data);
+          }
+          row.set('last_modified', String(Math.floor(Date.now() / 1000)));
+        } catch (error) {
+          if (error instanceof DatabaseMutationError) throw error;
+          throw new DatabaseMutationError(409, 'DATABASE_MUTATION_CONFLICT', 'The existing row state is not available.');
+        }
+      } else {
+        rowDoc = createDefaultRowCollaboration({
+          row_id: rowId,
+          cells,
+          height: 60,
+          visibility: true,
+          presentation: { icon_url: null, cover: null },
+        }, databaseId);
+        try {
+          appendDefaultRowToDatabase(databaseDoc, {
+            schema_version: 'v1',
+            request_id: randomUUID(),
+            row_id: rowId,
+            database_restore_id: emptyRestoreId(),
+            source_view_id: sourceViewId,
+            cells,
+            height: 60,
+            visibility: true,
+            presentation: { icon_url: null, cover: null },
+            position: { kind: 'end' },
+          }, databaseId);
+        } catch (error) {
+          if (error instanceof DatabaseMutationError) throw error;
+          if (Number.isInteger(error?.status) && typeof error?.code === 'string') {
+            throw new DatabaseMutationError(error.status, error.code, error.message);
+          }
+          throw new DatabaseMutationError(409, 'DATABASE_MUTATION_CONFLICT', 'The database view could not accept this row.');
+        }
+        await client.query(
+          `UPDATE hambaft_core.database_collaborations
+              SET doc_state = $3, revision = revision + 1, updated_at = now()
+            WHERE workspace_id = $1 AND database_id = $2`,
+          [workspaceId, databaseId, Buffer.from(Y.encodeStateAsUpdate(databaseDoc))]
+        );
+        await syncDatabaseRowIndex(client, workspaceId, databaseId, Buffer.from(Y.encodeStateAsUpdate(databaseDoc)));
+        await client.query(
+          `INSERT INTO hambaft_core.database_row_collaborations
+             (workspace_id, database_id, row_id, doc_state)
+           VALUES ($1, $2, $3, $4)`,
+          [workspaceId, databaseId, rowId, Buffer.from(Y.encodeStateAsUpdate(rowDoc))]
+        );
+      }
+
+      if (existingRows[0]) {
+        await client.query(
+          `UPDATE hambaft_core.database_row_collaborations
+              SET doc_state = $4, revision = revision + 1, updated_at = now()
+            WHERE workspace_id = $1 AND database_id = $2 AND row_id = $3`,
+          [workspaceId, databaseId, rowId, Buffer.from(Y.encodeStateAsUpdate(rowDoc))]
+        );
+      }
+      await client.query(
+        'SELECT pg_notify($1, $2)',
+        ['hambaft_core_updates', JSON.stringify({ workspace_id: workspaceId, object_id: rowId, collab_type: 4 })]
+      );
+      if (!existingRows[0]) {
+        await client.query(
+          'SELECT pg_notify($1, $2)',
+          ['hambaft_core_updates', JSON.stringify({ workspace_id: workspaceId, object_id: databaseId, collab_type: 1 })]
+        );
+      }
+      await client.query('COMMIT');
+      return sendJson(response, 200, success(rowId), origin);
+    } catch (error) {
+      await client.query('ROLLBACK');
+      if (error instanceof DatabaseMutationError) return sendJson(response, error.status, databaseMutationFailure(request, error), origin);
+      throw error;
+    } finally {
+      databaseDoc?.destroy();
+      rowDoc?.destroy();
+      client.release();
+    }
   }
 
   const defaultRowCreationMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/v2\/database\/([0-9a-f-]{36})\/row\/default$/i.exec(path);

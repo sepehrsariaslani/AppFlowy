@@ -913,6 +913,97 @@ test('independent backend accepts separate accounts and persists an idempotent d
         { token: firstToken }
       );
       assert.equal(updatedRowDetails.data.data[0].cells['title-field'].data, 'Updated by a workspace member');
+
+      const createField = await api(`/api/workspace/${firstWorkspace}/database/${publicDatabaseId}/fields`, {
+        method: 'POST', token: invitedToken,
+        body: { name: 'Priority', field_type: 0, type_option_data: {} },
+      });
+      assert.equal(createField.status, 200, JSON.stringify(createField.data));
+      assert.match(createField.data.data, /^[0-9a-f-]{36}$/i);
+      const createdFieldId = createField.data.data;
+      const fieldsAfterCreate = await api(`/api/workspace/${firstWorkspace}/database/${publicDatabaseId}/fields`, { token: firstToken });
+      assert.ok(fieldsAfterCreate.data.data.some((field) => field.id === createdFieldId && field.name === 'Priority'));
+
+      const legacyRowPath = `/api/workspace/${firstWorkspace}/database/${publicDatabaseId}/row`;
+      const createLegacyRow = await api(legacyRowPath, {
+        method: 'POST', token: invitedToken,
+        body: { cells: { Headline: 'Created through the row API', [createdFieldId]: 'P1' }, document: '' },
+      });
+      assert.equal(createLegacyRow.status, 200, JSON.stringify(createLegacyRow.data));
+      const createdLegacyRowId = createLegacyRow.data.data;
+      const legacyRowDetail = await api(
+        `/api/workspace/${firstWorkspace}/database/${publicDatabaseId}/row/detail?ids=${createdLegacyRowId}`,
+        { token: firstToken }
+      );
+      assert.deepEqual(legacyRowDetail.data.data[0].cells, {
+        'title-field': { data: 'Created through the row API' },
+        [createdFieldId]: { data: 'P1' },
+      });
+
+      const upsertPayload = { pre_hash: 'hambaft-legacy-upsert-1', cells: { Headline: 'Before update' }, document: null };
+      const firstUpsert = await api(legacyRowPath, { method: 'PUT', token: invitedToken, body: upsertPayload });
+      assert.equal(firstUpsert.status, 200, JSON.stringify(firstUpsert.data));
+      const secondUpsert = await api(legacyRowPath, {
+        method: 'PUT', token: invitedToken,
+        body: { ...upsertPayload, cells: { Headline: 'After update' } },
+      });
+      assert.equal(secondUpsert.status, 200, JSON.stringify(secondUpsert.data));
+      assert.equal(secondUpsert.data.data, firstUpsert.data.data);
+      const upsertedRowDetail = await api(
+        `/api/workspace/${firstWorkspace}/database/${publicDatabaseId}/row/detail?ids=${firstUpsert.data.data}`,
+        { token: firstToken }
+      );
+      assert.equal(upsertedRowDetail.data.data[0].cells['title-field'].data, 'After update');
+
+      const unsupportedLegacyDocument = await api(legacyRowPath, {
+        method: 'POST', token: invitedToken,
+        body: { cells: {}, document: 'This document must not be silently discarded.' },
+      });
+      assert.equal(unsupportedLegacyDocument.status, 501);
+      assert.equal(unsupportedLegacyDocument.data.code, 'ROW_DOCUMENTS_NOT_IMPLEMENTED');
+
+      const makeInviteeGuest = await api(`/api/workspace/${firstWorkspace}/member`, {
+        method: 'PUT', token: firstToken, body: { email: invitedEmail, role: 'Guest' },
+      });
+      assert.equal(makeInviteeGuest.status, 200);
+      const guestFieldMutation = await api(`/api/workspace/${firstWorkspace}/database/${publicDatabaseId}/fields`, {
+        method: 'POST', token: invitedToken, body: { name: 'Guest field', field_type: 0 },
+      });
+      assert.equal(guestFieldMutation.status, 403);
+      const guestRowMutation = await api(legacyRowPath, {
+        method: 'POST', token: invitedToken, body: { cells: { Headline: 'Guest write' } },
+      });
+      assert.equal(guestRowMutation.status, 403);
+      const restoreInviteeMember = await api(`/api/workspace/${firstWorkspace}/member`, {
+        method: 'PUT', token: firstToken, body: { email: invitedEmail, role: 'Member' },
+      });
+      assert.equal(restoreInviteeMember.status, 200);
+
+      const lockDatabaseViewsPool = new Pool({ connectionString: databaseUrl });
+      try {
+        await lockDatabaseViewsPool.query(
+          `UPDATE hambaft_core.pages SET is_locked = true
+            WHERE workspace_id = $1 AND extra->>'database_id' = $2
+              AND extra->>'is_database_container' IS DISTINCT FROM 'true'`,
+          [firstWorkspace, publicDatabaseId]
+        );
+        const lockedFieldMutation = await api(`/api/workspace/${firstWorkspace}/database/${publicDatabaseId}/fields`, {
+          method: 'POST', token: invitedToken, body: { name: 'Locked field', field_type: 0 },
+        });
+        assert.equal(lockedFieldMutation.status, 423);
+        const lockedRowMutation = await api(legacyRowPath, {
+          method: 'POST', token: invitedToken, body: { cells: { Headline: 'Locked write' } },
+        });
+        assert.equal(lockedRowMutation.status, 423);
+      } finally {
+        await lockDatabaseViewsPool.query(
+          `UPDATE hambaft_core.pages SET is_locked = false
+            WHERE workspace_id = $1 AND extra->>'database_id' = $2
+              AND extra->>'is_database_container' IS DISTINCT FROM 'true'`,
+          [firstWorkspace, publicDatabaseId]
+        );
+        await lockDatabaseViewsPool.end();
+      }
     } finally {
       editableDatabaseState.destroy();
       editableRowState.destroy();
