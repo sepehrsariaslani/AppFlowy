@@ -16,11 +16,7 @@ export type AdminModuleCardCopy = {
   detail: string;
 };
 
-export type AdminModulePageCopy = {
-  title: string;
-  description: string;
-  status: string;
-  emptyTitle: string;
+export type AdminSupportConsoleCopy = {
   unavailableDescription: string;
   filterLabel: string;
   allStatuses: string;
@@ -28,7 +24,33 @@ export type AdminModulePageCopy = {
   resolvedStatus: string;
   createIncident: string;
   detailsHeading: string;
+};
+
+export type AdminAnalyticsEventCopy = {
+  name: string;
+  description: string;
+};
+
+export type AdminAnalyticsConsoleCopy = {
+  rangeLabel: string;
+  last7Days: string;
+  last30Days: string;
+  last90Days: string;
+  pendingValue: string;
+  privacyTitle: string;
+  privacyDescription: string;
+  eventsTitle: string;
+  events: AdminAnalyticsEventCopy[];
+};
+
+export type AdminModulePageCopy = {
+  title: string;
+  description: string;
+  status: string;
+  emptyTitle: string;
   cards: AdminModuleCardCopy[];
+  support?: AdminSupportConsoleCopy;
+  analytics?: AdminAnalyticsConsoleCopy;
 };
 
 type AdminModuleStatusProps = {
@@ -40,10 +62,11 @@ type AdminModuleStatusProps = {
 export function AdminModuleStatus({ copy, section }: AdminModuleStatusProps) {
   const isNarrow = useMediaQuery('(max-width: 1024px)');
 
-  if (section === 'support') {
+  if (section === 'support' && copy.support) {
+    const supportCopy = copy.support;
     const supportDetails = (
       <VStack gap={4}>
-        <Heading level={3}>{copy.detailsHeading}</Heading>
+        <Heading level={3}>{supportCopy.detailsHeading}</Heading>
         {copy.cards.map((card) => (
           <Card key={card.title} padding={3}>
             <VStack gap={2}>
@@ -74,16 +97,16 @@ export function AdminModuleStatus({ copy, section }: AdminModuleStatusProps) {
                   <SegmentedControl
                     disabledMessage={copy.status}
                     isDisabled
-                    label={copy.filterLabel}
+                    label={supportCopy.filterLabel}
                     onChange={() => undefined}
                     size="sm"
                     value="all"
                   >
-                    <SegmentedControlItem label={copy.allStatuses} value="all" />
-                    <SegmentedControlItem label={copy.activeStatus} value="active" />
-                    <SegmentedControlItem label={copy.resolvedStatus} value="resolved" />
+                    <SegmentedControlItem label={supportCopy.allStatuses} value="all" />
+                    <SegmentedControlItem label={supportCopy.activeStatus} value="active" />
+                    <SegmentedControlItem label={supportCopy.resolvedStatus} value="resolved" />
                   </SegmentedControl>
-                  <Button isDisabled label={copy.createIncident} size="sm" tooltip={copy.status} />
+                  <Button isDisabled label={supportCopy.createIncident} size="sm" tooltip={copy.status} />
                 </HStack>
               </VStack>
             </LayoutHeader>
@@ -92,7 +115,7 @@ export function AdminModuleStatus({ copy, section }: AdminModuleStatusProps) {
             <LayoutContent padding={4} role="main">
               <VStack gap={5}>
                 <EmptyState
-                  description={copy.unavailableDescription}
+                  description={supportCopy.unavailableDescription}
                   headingLevel={2}
                   title={copy.emptyTitle}
                 />
@@ -101,8 +124,88 @@ export function AdminModuleStatus({ copy, section }: AdminModuleStatusProps) {
             </LayoutContent>
           )}
           end={isNarrow ? undefined : (
-            <LayoutPanel label={copy.detailsHeading} padding={4} role="complementary">
+            <LayoutPanel label={supportCopy.detailsHeading} padding={4} role="complementary">
               {supportDetails}
+            </LayoutPanel>
+          )}
+        />
+      </section>
+    );
+  }
+
+  if (section === 'analytics' && copy.analytics) {
+    const analyticsCopy = copy.analytics;
+    const privacyDetails = (
+      <VStack gap={4}>
+        <VStack gap={2}>
+          <Heading level={3}>{analyticsCopy.privacyTitle}</Heading>
+          <Text color="secondary" type="body">{analyticsCopy.privacyDescription}</Text>
+        </VStack>
+        <VStack gap={2}>
+          <Heading level={4}>{analyticsCopy.eventsTitle}</Heading>
+          {analyticsCopy.events.map((event) => (
+            <Card key={event.name} padding={3}>
+              <VStack gap={1}>
+                <Text type="label"><code dir="ltr">{event.name}</code></Text>
+                <Text color="secondary" type="supporting">{event.description}</Text>
+              </VStack>
+            </Card>
+          ))}
+        </VStack>
+      </VStack>
+    );
+
+    return (
+      <section aria-labelledby={`admin-module-${section}-heading`} className="console-dashboard" data-console-section={section}>
+        <Layout
+          height="auto"
+          header={(
+            <LayoutHeader hasDivider>
+              <VStack gap={3}>
+                <HStack align="start" gap={3}>
+                  <VStack gap={1}>
+                    <Heading accessibilityLevel={1} id={`admin-module-${section}-heading`} level={2}>{copy.title}</Heading>
+                    <Text color="secondary" type="body">{copy.description}</Text>
+                  </VStack>
+                  <StatusDot label={copy.status} variant="warning" />
+                </HStack>
+                <SegmentedControl
+                  disabledMessage={copy.status}
+                  isDisabled
+                  label={analyticsCopy.rangeLabel}
+                  onChange={() => undefined}
+                  size="sm"
+                  value="30d"
+                >
+                  <SegmentedControlItem label={analyticsCopy.last7Days} value="7d" />
+                  <SegmentedControlItem label={analyticsCopy.last30Days} value="30d" />
+                  <SegmentedControlItem label={analyticsCopy.last90Days} value="90d" />
+                </SegmentedControl>
+              </VStack>
+            </LayoutHeader>
+          )}
+          content={(
+            <LayoutContent padding={4} role="main">
+              <VStack gap={5}>
+                <div aria-label={copy.title} className="console-dashboard-metrics" role="group">
+                  {copy.cards.map((card) => (
+                    <Card className="console-dashboard-metric" key={card.title} padding={4}>
+                      <VStack gap={2}>
+                        <Text color="secondary" type="supporting">{card.title}</Text>
+                        <Heading className="console-dashboard-metric-value" level={3}>{analyticsCopy.pendingValue}</Heading>
+                        <Text color="secondary" type="supporting">{card.description}</Text>
+                      </VStack>
+                    </Card>
+                  ))}
+                </div>
+                <EmptyState description={copy.cards.map((card) => card.detail).join(' ')} headingLevel={2} title={copy.emptyTitle} />
+                {isNarrow && privacyDetails}
+              </VStack>
+            </LayoutContent>
+          )}
+          end={isNarrow ? undefined : (
+            <LayoutPanel label={analyticsCopy.privacyTitle} padding={4} role="complementary">
+              {privacyDetails}
             </LayoutPanel>
           )}
         />

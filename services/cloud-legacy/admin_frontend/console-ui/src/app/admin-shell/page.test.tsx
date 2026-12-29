@@ -17,13 +17,15 @@ const copy: AdminShellCopy = {
       description: 'Review reports and incidents.',
       status: 'Server API required',
       emptyTitle: 'Data is not available yet',
-      unavailableDescription: 'Ticket and incident APIs are not connected.',
-      filterLabel: 'Filter incident status',
-      allStatuses: 'All',
-      activeStatus: 'Open',
-      resolvedStatus: 'Closed',
-      createIncident: 'Declare incident',
-      detailsHeading: 'Support areas',
+      support: {
+        unavailableDescription: 'Ticket and incident APIs are not connected.',
+        filterLabel: 'Filter incident status',
+        allStatuses: 'All',
+        activeStatus: 'Open',
+        resolvedStatus: 'Closed',
+        createIncident: 'Declare incident',
+        detailsHeading: 'Support areas',
+      },
       cards: [
         { title: 'Bug reports', description: 'User requests', detail: 'Ticket API is unavailable.' },
         { title: 'Service incidents', description: 'Incident details', detail: 'Incident API is unavailable.' },
@@ -34,13 +36,21 @@ const copy: AdminShellCopy = {
       description: 'First-party metrics.',
       status: 'Event API required',
       emptyTitle: 'Analytics are not collected yet',
-      unavailableDescription: 'Required API is not connected.',
-      filterLabel: 'Filter status',
-      allStatuses: 'All',
-      activeStatus: 'Open',
-      resolvedStatus: 'Closed',
-      createIncident: 'Declare incident',
-      detailsHeading: 'Analytics areas',
+      analytics: {
+        rangeLabel: 'Reporting period',
+        last7Days: '7 days',
+        last30Days: '30 days',
+        last90Days: '90 days',
+        pendingValue: 'Collection is not active',
+        privacyTitle: 'Privacy and measurement',
+        privacyDescription: 'Aggregated route and placement keys only.',
+        eventsTitle: 'Proposed allowed events',
+        events: [
+          { name: 'page_view', description: 'An allowlisted route was opened.' },
+          { name: 'placement_impression', description: 'A named placement was shown.' },
+          { name: 'placement_click', description: 'An allowlisted control was clicked.' },
+        ],
+      },
       cards: [
         { title: 'Page views', description: 'Visits and impressions', detail: 'No event API.' },
         { title: 'Clicks', description: 'Interaction funnels', detail: 'No aggregation API.' },
@@ -51,13 +61,6 @@ const copy: AdminShellCopy = {
       description: 'Delivery tools.',
       status: 'Management API required',
       emptyTitle: 'Console management is not ready',
-      unavailableDescription: 'Required API is not connected.',
-      filterLabel: 'Filter status',
-      allStatuses: 'All',
-      activeStatus: 'Open',
-      resolvedStatus: 'Closed',
-      createIncident: 'Declare incident',
-      detailsHeading: 'Communication areas',
       cards: [
         { title: 'SMS', description: 'Provider and delivery', detail: 'No SMS API.' },
         { title: 'Email', description: 'Provider and delivery', detail: 'No admin API.' },
@@ -219,6 +222,22 @@ describe('admin console shell', () => {
     expect(await screen.findByText('Ticket API is unavailable.')).toBeTruthy();
     expect(document.querySelector('#sidebar-content .astryx-layout-panel')).toBeNull();
     expect(screen.getByRole('heading', { name: 'Support areas' })).toBeTruthy();
+  });
+
+  it('shows the first-party analytics shape without inventing metric values', async () => {
+    render(<AdminShell {...props} />);
+    await screen.findByText('Overview from server');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Analytics' }));
+
+    expect(await screen.findByRole('heading', { name: 'Product analytics' })).toBeTruthy();
+    expect(screen.getAllByText('Collection is not active')).toHaveLength(2);
+    expect(screen.getByRole('radio', { name: '30 days' }).getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByText('page_view')).toBeTruthy();
+    expect(screen.getByText('placement_impression')).toBeTruthy();
+    expect(screen.getByText('placement_click')).toBeTruthy();
+    expect(screen.getByText('Aggregated route and placement keys only.')).toBeTruthy();
+    expect(screen.queryByText('Google Search Console')).toBeNull();
   });
 
   it('enhances real user rows and keeps their server action routes in the Astryx table', async () => {
