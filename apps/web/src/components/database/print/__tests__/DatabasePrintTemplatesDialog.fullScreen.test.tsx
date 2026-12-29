@@ -14,6 +14,15 @@ jest.mock('@/components/main/app.hooks', () => ({
   useCurrentUserOptional: () => ({ uid: 'user' }),
 }));
 
+jest.mock('@/application/database-print-template-api', () => ({
+  listRemoteDatabasePrintTemplates: () => Promise.resolve([]),
+  mergeDatabasePrintTemplateRecords: (local: unknown[]) => local,
+  getRemoteDatabasePrintTemplate: jest.fn(),
+  createRemoteDatabasePrintTemplate: jest.fn(),
+  updateRemoteDatabasePrintTemplate: jest.fn(),
+  deleteRemoteDatabasePrintTemplate: jest.fn(),
+}));
+
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string) => key === 'databasePrint.designerLabels' ? mockDesignerLabels : key,
@@ -26,11 +35,12 @@ describe('DatabasePrintTemplatesDialog editor layout', () => {
     localStorage.clear();
   });
 
-  it('uses the full viewport and gives the designer all remaining height', () => {
+  it('uses the full viewport and gives the designer all remaining height', async () => {
     render(<DatabasePrintTemplatesDialog open onOpenChange={jest.fn()} />);
 
     expect(screen.getByText('databasePrint.settingsTitle')).toBeTruthy();
     expect(screen.getByTestId('database-print-templates-dialog').className).toContain('sm:max-w-[900px]');
+    await waitFor(() => expect(screen.getByTestId('database-print-template-create').disabled).toBe(false));
 
     fireEvent.click(screen.getByTestId('database-print-template-create'));
 
@@ -47,8 +57,9 @@ describe('DatabasePrintTemplatesDialog editor layout', () => {
     expect(designer.className).not.toContain('min-h-[420px]');
   });
 
-  it('opens the defaults tab, previews an invoice and opens the designer', () => {
+  it('opens the defaults tab, previews an invoice and opens the designer', async () => {
     render(<DatabasePrintTemplatesDialog open onOpenChange={jest.fn()} />);
+    await waitFor(() => expect(screen.getByTestId('database-print-template-create').disabled).toBe(false));
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'databasePrint.presets.defaultsTab' }), { button: 0 });
     expect(screen.getByRole('img', { name: 'databasePrint.presets.labels.salesInvoice' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'databasePrint.presets.use' }));
@@ -57,6 +68,7 @@ describe('DatabasePrintTemplatesDialog editor layout', () => {
 
   it('sends Persian labels and the selected app language to the isolated editor', async () => {
     render(<DatabasePrintTemplatesDialog open onOpenChange={jest.fn()} />);
+    await waitFor(() => expect(screen.getByTestId('database-print-template-create').disabled).toBe(false));
     fireEvent.click(screen.getByTestId('database-print-template-create'));
 
     const frame = screen.getByTestId('database-print-designer-frame');

@@ -50,9 +50,13 @@ TO hambaft_agents_runtime;
 ```sql
 GRANT SELECT, INSERT, UPDATE, DELETE ON
   hambaft_workers.mcp_component_drafts,
-  hambaft_workers.mcp_component_draft_versions
+  hambaft_workers.mcp_component_draft_versions,
+  hambaft_workers.print_templates,
+  hambaft_workers.idempotency
 TO hambaft_agents_runtime;
 ```
+
+قالب‌های چاپ شخصی در `hambaft_workers.print_templates` و پاسخ‌های تکرارناپذیر MCP در `hambaft_workers.idempotency` ذخیره می‌شوند. پس از migration، نقش runtime باید روی هر دو جدول مجوز داشته باشد؛ بدون آن ابزارهای فهرست، ساخت، ویرایش و حذف قالب چاپ در دسترس می‌مانند اما ذخیره‌سازی با خطای پایگاه رد می‌شود.
 
 برای ویرایش درجا، `POST /agent-api/w/{workspace}/workers/instances/{instance}/update` نسخهٔ منتشرشده، نسخهٔ مورد انتظار، اتصال‌ها و تنظیمات قبلی/تازه را می‌گیرد. مسیر مالکیت تعریف، مجوز نوشتن مقصد و منابع، قفل صفحه و ساختار اتصال‌ها را دوباره بررسی می‌کند. فقط نمونهٔ همان کاربر تغییر می‌کند؛ تأییدگر جاری روی دامنهٔ جدید ثبت می‌شود و سایر کاربران در صورت تغییر دامنه باید مجوز تازه بدهند. برای retry پس از پاسخ نامطمئن، همان نسخه و اتصال تازه را بفرستید تا اگر همان تغییر قبلاً ثبت شده، نتیجهٔ موجود برگردد. این endpoint به migration تازه نیاز ندارد.
 ```

@@ -36,6 +36,14 @@ CREATE TABLE IF NOT EXISTS hambaft_workers.mcp_component_drafts (
 );
 CREATE INDEX IF NOT EXISTS worker_mcp_component_drafts_owner
   ON hambaft_workers.mcp_component_drafts(workspace_id,owner_id,updated_at DESC);
+CREATE TABLE IF NOT EXISTS hambaft_workers.print_templates (
+  id text PRIMARY KEY CHECK (id ~ '^[A-Za-z0-9_-]{1,128}$'),
+  workspace_id uuid NOT NULL, owner_id uuid NOT NULL, database_id uuid NOT NULL,
+  revision integer NOT NULL CHECK (revision > 0), data jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS worker_print_templates_owner_database
+  ON hambaft_workers.print_templates(workspace_id,owner_id,database_id,updated_at DESC);
 CREATE TABLE IF NOT EXISTS hambaft_workers.mcp_component_draft_versions (
   draft_id uuid NOT NULL, workspace_id uuid NOT NULL, owner_id uuid NOT NULL,
   revision integer NOT NULL, data jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),

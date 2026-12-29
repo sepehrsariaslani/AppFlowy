@@ -26,6 +26,7 @@ import { addNativeField, changeRowOrders, configureNativeChart, configureNativeD
 import { formulaDependencies, formulaFunctions, previewFormula, validateFormula } from './formula-validator.js';
 import { computeNativeRollup, resolveRollupTarget, rollupCalculations, rollupSelectOptions, validateNativeComputedGraph, validateRollupDisplay } from './native-rollup.js';
 import { moveNativeViewRow, setNativeViewFilterTree, setNativeViewLayout, validateNativeViewLayout } from './native-database.js';
+import { executePrintTemplateTool, isPrintTemplateTool, printTemplateDefinitions } from './print-templates.js';
 
 const string = (maxLength = 256) => ({ type: 'string', minLength: 1, maxLength });
 // Private, request-scoped snapshots for a single recalculation page.
@@ -1113,6 +1114,7 @@ for (const [name, property, schema] of [
   database_id: uuid, view_id: uuid, field_id: fieldId, expected_revision: revisionSchema, [property]: schema,
 }, ['database_id', 'view_id', 'field_id', 'expected_revision', property]), 'write');
 
+specs.push(...printTemplateDefinitions);
 export const extendedDefinitions = specs;
 const byName = new Map(specs.map((spec) => [spec.name, spec]));
 
@@ -2933,6 +2935,7 @@ export async function executeExtended(name, args, context) {
       ...(operation === 'create_button' ? { trigger: 'manual', conditions: [] } : {}) };
   }
   const { cloud, token, workspaceId, userId, store } = context;
+  if (isPrintTemplateTool(name)) return executePrintTemplateTool(name,args,context,context.agentsFetch ?? fetch);
   const base = '/api/workspace/' + workspaceId;
   // The worker host opts in only for a resource-scoped placement. Guest access
   // still requires Cloud authorization for the specific resource on every call.
@@ -6894,7 +6897,7 @@ export async function runAudited(name, args, context, execute) {
       await assertPageWritable(cloud, token, base, args.parent_id);
       for (const id of args.view_ids) await assertPageWritable(cloud, token, base, id);
     }
-    if (args.database_id) await databaseAccess(cloud, token, base, args.database_id, true);
+    if (args.database_id) await databaseAccess(cloud, token, base, args.database_id, !isPrintTemplateTool(name));
     if (['set_database_icon', 'set_database_icon_color'].includes(name)) {
       const current = await databaseIconPage(cloud, token, base, args.database_id, true);
       if (current.view_id !== previous.result.page_id) throw new ToolError('VERSION_CONFLICT', 'صفحه اصلی پایگاه تغییر کرده است.');

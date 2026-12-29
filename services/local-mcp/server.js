@@ -28,7 +28,7 @@ import {
   verifyPkce,
 } from './oauth.js';
 
-const MAX_BODY_BYTES = 1024 * 1024;
+const MAX_BODY_BYTES = 3 * 1024 * 1024;
 const ACCESS_TTL_SECONDS = 15 * 60;
 const REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60;
 const CODE_TTL_SECONDS = 120;
@@ -1178,7 +1178,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
               capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } },
               serverInfo: { name: compact ? 'hambaft-agent-mcp' : management ? 'hambaft-management-mcp' : 'hambaft-local-mcp',
                 title: compact ? 'عامل هم‌بافت' : management ? 'مدیریت ساختار هم‌بافت' : 'هم‌بافت', version: '1.73.0' },
-              instructions: 'برای ساخت پایگاه از create_database، نمای استاندارد از create_database_view و داشبورد از create_dashboard استفاده کنید. برای مؤلفه پویا ابتدا شِمای پایگاه‌ها را بخوانید و در صورت نیاز چند اتصال معنایی را با database_bindings بدهید، سپس generate_worker_component و preview_worker_component را اجرا کنید. پس از تأیید متناسب با مقصد create_custom_block، create_html_element، create_custom_page، create_custom_view یا create_custom_database_view را فراخوانی کنید. اندازهٔ بلوک نصب‌شده را با get_worker_component_location بخوانید و با set_custom_block_size و نسخهٔ جاری سند تغییر دهید یا به اندازهٔ محتوا برگردانید. برای ویرایش همان نمونه از edit_custom_component استفاده کنید. ساختار را با get_database_schema و نسخه را با include_revision بخوانید. راهنمای زیرجدول، آیکون و مؤلفه را با get_skill یا prompts/get دریافت کنید. برای آیکون صفحه و پایگاه، list_page_icons را به کار ببرید و به‌طور پیش‌فرض آیکون کتابخانه را انتخاب کنید. نوشتن به idempotency_key نیاز دارد.',
+              instructions: 'برای ساخت پایگاه از create_database، نمای استاندارد از create_database_view و داشبورد از create_dashboard استفاده کنید. برای طراحی قالب چاپ، ابتدا get_database_schema را بخوانید؛ سپس با create_database_print_template یا update_database_print_template قالب PDF از نوع pdfme را با basePdf و schemas ذخیره کنید و شناسهٔ هر فیلد را در appflowyFieldId بگذارید. قالب‌ها شخصی و پایدارند و در ویرایشگر چاپ وب قابل ویرایش و پیش‌نمایش هستند. برای بازخوانی، اصلاح یا حذف از get_database_print_template، list_database_print_templates و delete_database_print_template استفاده کنید. برای مؤلفه پویا ابتدا شِمای پایگاه‌ها را بخوانید و در صورت نیاز چند اتصال معنایی را با database_bindings بدهید، سپس generate_worker_component و preview_worker_component را اجرا کنید. پس از تأیید متناسب با مقصد create_custom_block، create_html_element، create_custom_page، create_custom_view یا create_custom_database_view را فراخوانی کنید. اندازهٔ بلوک نصب‌شده را با get_worker_component_location بخوانید و با set_custom_block_size و نسخهٔ جاری سند تغییر دهید یا به اندازهٔ محتوا برگردانید. برای ویرایش همان نمونه از edit_custom_component استفاده کنید. ساختار را با get_database_schema و نسخه را با include_revision بخوانید. راهنمای زیرجدول، آیکون و مؤلفه را با get_skill یا prompts/get دریافت کنید. برای آیکون صفحه و پایگاه، list_page_icons را به کار ببرید و به‌طور پیش‌فرض آیکون کتابخانه را انتخاب کنید. نوشتن به idempotency_key نیاز دارد.',
             },
           });
           return;

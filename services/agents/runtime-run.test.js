@@ -391,7 +391,8 @@ test('always-allow mode skips approval while preserving the workspace tool scope
 
 test('loads matching built-in guidance only when its required MCP tools are granted', async () => {
   const pool=makePool(), requests=[];
-  const agent={id:'agent-id',version:1,data:{name:'Agent',instructions:'',skills:[],connections:['mcp'],tools:[],
+  const agent={id:'agent-id',version:1,data:{name:'Agent',instructions:'',skills:[],connections:['mcp'],
+    tools:['mcp_search','mcp_describe','mcp_read','mcp_write'],
     sources:[],workspaceAccess:true,autoSkills:true,memoryEnabled:false}};
   const store={async get(_p,kind){return kind==='agent' ? agent : null;},async list(){return [];},
     async activeChatgpt(){return 'connection-id';},async active(){return true;},async event(){},async transition(){return true;}};
@@ -399,6 +400,7 @@ test('loads matching built-in guidance only when its required MCP tools are gran
     'create_subtable_field','set_subtable_relation','list_subtable_rows'];
   const run=async(available)=>{
     const runtime=makeRuntime({pool,store,auth:{async workspace(){}},oauth:{async credentials(){return {token:'access-token'};}},
+      mcp:{async execute(){}},
       integrations:{async catalog(){return available.map((name,index)=>({name:'ext_'+index,remoteName:name,connection:'mcp',
         description:name,parameters:{type:'object',properties:{},required:[]},write:true}));}},
       codex:{async isActive(){return false;}},fetchImpl:async(_url,init)=>{requests.push(JSON.parse(init.body));return streamedAnswer();}});
@@ -408,6 +410,7 @@ test('loads matching built-in guidance only when its required MCP tools are gran
   };
   const withTools=await run(names);
   assert.match(requests.at(-1).instructions,/Skill ارتباط‌ها و زیرجدول‌ها/);
+  assert.match(requests.at(-1).instructions,/When the user asks for a print layout/);
   assert.equal(withTools.builtinSkillVersions[0][0],'subtable-designer');
   const withoutTools=await run(names.slice(0,-1));
   assert.doesNotMatch(requests.at(-1).instructions,/Skill ارتباط‌ها و زیرجدول‌ها/);

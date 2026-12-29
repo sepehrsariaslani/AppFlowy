@@ -8,7 +8,12 @@ import {
   getDatabasePrintTemplateStorage,
   readDatabasePrintTemplates,
 } from '@/application/database-print-templates';
-import type { DatabasePrintTemplate } from '@/application/database-print-templates';
+import {
+  getRemoteDatabasePrintTemplate,
+  listRemoteDatabasePrintTemplates,
+  mergeDatabasePrintTemplateRecords,
+} from '@/application/database-print-template-api';
+import type { DatabasePrintTemplateRecord } from '@/application/database-print-templates';
 import {
   useDatabase,
   useDatabaseContextOptional,
@@ -35,10 +40,11 @@ export default function DatabaseRowPrintAction({
   const storageKey = databasePrintTemplatesStorageKey(context?.workspaceId, currentUser?.uid, databaseId);
   const storage = getDatabasePrintTemplateStorage();
   const [open, setOpen] = useState(false);
-  const [templates, setTemplates] = useState<DatabasePrintTemplate[]>([]);
+  const [templates, setTemplates] = useState<DatabasePrintTemplateRecord[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState('');
+  const [remoteUnavailable, setRemoteUnavailable] = useState(false);
 
   const selectedTemplate = useMemo(() => templates.find((item) => item.id === selectedId), [selectedId, templates]);
 
@@ -48,13 +54,29 @@ export default function DatabaseRowPrintAction({
 
     setTemplates(saved);
     setSelectedId((previous) => saved.some((item) => item.id === previous) ? previous : saved[0]?.id || '');
+    setRemoteUnavailable(false);
     setError('');
-  }, [open, storage, storageKey]);
+    if (!databaseId || !context.workspaceId) return;
+
+    let cancelled = false;
+
+    void listRemoteDatabasePrintTemplates(context.workspaceId, databaseId).then((remote) => {
+      if (cancelled) return;
+
+      const merged = mergeDatabasePrintTemplateRecords(saved, remote);
+      setTemplates(merged);
+      setSelectedId((previous) => merged.some((item) => item.id === previous) ? previous : merged[0]?.id || '');
+    }).catch(() => {
+      if (!cancelled) setRemoteUnavailable(true);
+    });
+
+    return () => { cancelled = true; };
+  }, [context.workspaceId, databaseId, open, storage, storageKey]);
 
   if (!context?.databasePageId || !context.workspaceId || context.variant === UIVariant.Publish) return null;
 
   const printRow = async () => {
-    if (!selectedTemplate || !row || !database) {
+    if (!selectedTemplate || !row || !database || !databaseId || !context.workspaceId) {
       setError(t('databasePrint.printUnavailable'));
       return;
     }
@@ -78,8 +100,14 @@ export default function DatabaseRowPrintAction({
         return;
       }
 
+      const template = selectedTemplate.revision
+        ? (await getRemoteDatabasePrintTemplate(context.workspaceId, databaseId, selectedTemplate.id)).template
+        : selectedTemplate.template;
+
+      if (!template) throw new Error('print_template_content_missing');
+
       const fieldValues = await buildDatabasePrintRowValues(
-        selectedTemplate.template,
+        template,
         database,
         row,
         context,
@@ -91,7 +119,7 @@ export default function DatabaseRowPrintAction({
       );
 
       const pdfModule = await import('@/application/database-print-pdf');
-      const bytes = await pdfModule.generateDatabaseRowPdf(selectedTemplate.template, fieldValues);
+      const bytes = await pdfModule.generateDatabaseRowPdf(template, fieldValues);
       const url = pdfModule.createPdfObjectUrl(bytes);
 
       tab.location.replace(url);
@@ -99,7 +127,7 @@ export default function DatabaseRowPrintAction({
       setOpen(false);
     } catch {
       tab.close();
-      setError(t('databasePrint.generateFailed'));
+      setError(remoteUnavailable ? t('databasePrint.remoteUnavailable') : t('databasePrint.generateFailed'));
     } finally {
       setGenerating(false);
     }
@@ -142,6 +170,9 @@ export default function DatabaseRowPrintAction({
             </label>
           )}
           {error ? <p className='text-sm text-text-error' role='alert'>{error}</p> : null}
+          {remoteUnavailable && templates.length > 0 ? (
+            <p className='text-sm text-text-error' role='status'>{t('databasePrint.remoteUnavailable')}</p>
+          ) : null}
           <div className='mt-4 flex justify-end gap-2'>
             <Button onClick={() => setOpen(false)} variant='outline'>{t('databasePrint.cancel')}</Button>
             <Button disabled={!selectedTemplate || generating} loading={generating} onClick={() => void printRow()}>

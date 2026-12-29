@@ -34,6 +34,8 @@ export const MANAGEMENT_TOOLS = [
   'replace_row_document_blocks', 'batch_update_row_documents',
   'create_database_row_template', 'get_database_row_template', 'list_database_row_templates', 'update_database_row_template',
   'set_default_database_row_template', 'apply_database_row_template', 'delete_database_row_template',
+  'list_database_print_templates', 'get_database_print_template', 'create_database_print_template',
+  'update_database_print_template', 'delete_database_print_template',
   'convert_row_fields_to_blocks', 'bulk_convert_row_fields_to_blocks',
   'list_row_comments', 'create_row_comment', 'update_row_comment', 'resolve_row_comment', 'delete_row_comment',
   'list_databases', 'list_database_fields', 'get_database',

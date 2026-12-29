@@ -129,6 +129,15 @@ node apps/web/scripts/prepare-release.mjs "$BUILD/dist" "$NEW" "$NEW_INVENTORY" 
 
 مهاجرت‌های افزایشی `services/agents/schema.sql`، `services/agents/workers-schema.sql` و `services/agents/agent-studio-schema.sql` را با نقش مالک schema اجرا کنید. نقش `hambaft_agents` به `USAGE` روی schemaها، دسترسی خواندن و نوشتن جدول‌ها، استفاده از sequenceها و اجرای `hambaft_agents.valid_session(uuid,uuid)` نیاز دارد. برای قفل‌ها مهلت کوتاه بگذارید. اعتبار index هم‌زمان `message_sender_latest` را طبق `services/agents/migrate.js` بررسی کنید.
 
+برای ابزارهای قالب چاپ MCP، دسترسی نقش runtime به جدول تازه و جدول کلیدهای تکرارناپذیری را نیز پس از migration بررسی کنید:
+
+```sql
+GRANT SELECT, INSERT, UPDATE, DELETE ON
+  hambaft_workers.print_templates,
+  hambaft_workers.idempotency
+TO hambaft_agents_runtime;
+```
+
 قبل از بازسازی Agent، تعداد اجراهای در صف یا در حال اجرا را بررسی کنید. پس از تغییر تصویر در `hambaft.stage.yml`، با فرمان Compose زیر پیکربندی را اعتبارسنجی و فقط سرویس موردنظر را بازسازی کنید.
 
 ```sh

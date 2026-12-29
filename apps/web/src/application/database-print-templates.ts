@@ -94,6 +94,15 @@ export interface DatabasePrintTemplate {
   updatedAt: number;
 }
 
+export interface DatabasePrintTemplateRecord {
+  id: string;
+  name: string;
+  template?: Template;
+  revision?: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface DatabasePrintTemplateStorage {
   getItem: (key: string) => string | null;
   setItem: (key: string, value: string) => void;
@@ -185,7 +194,7 @@ export function readDatabasePrintTemplates(
   }
 }
 
-function encodeTemplateBinary(template: Template): Template {
+export function encodeDatabasePrintTemplate(template: Template): Template {
   const basePdf = template.basePdf;
 
   if (basePdf instanceof ArrayBuffer) {
@@ -226,7 +235,7 @@ export function writeDatabasePrintTemplates(
   try {
     const encoded = JSON.stringify({
       version: DATABASE_PRINT_TEMPLATES_VERSION,
-      templates: templates.map((item) => ({ ...item, template: encodeTemplateBinary(item.template) })),
+      templates: templates.map((item) => ({ ...item, template: encodeDatabasePrintTemplate(item.template) })),
     });
 
     if (new TextEncoder().encode(encoded).byteLength > DATABASE_PRINT_TEMPLATES_STORAGE_LIMIT_BYTES) return false;

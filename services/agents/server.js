@@ -352,7 +352,9 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
           const result=await workers.oauth.connect(p,provider,browser,input.workerId);
           return json(res,200,result,{'set-cookie':workerCookie+'='+browser+'; Max-Age=600'+cookieFlags});
         }
-        const input=['POST','PUT','DELETE','GET'].includes(req.method) && req.method!=='GET' ? await body(req) :
+        const workerRoute=parts.slice(4);
+        const bodyLimit=workerRoute[0]==='print-templates' ? 3*1024*1024 : undefined;
+        const input=['POST','PUT','DELETE','GET'].includes(req.method) && req.method!=='GET' ? await body(req,bodyLimit) :
           Object.fromEntries(url.searchParams);
         const result=await workers.handle(p,parts.slice(4),req.method,input);
         if (id==='run' && result?.result?.queued || id==='webhook-deliveries' && req.method==='POST') tickWorkers();

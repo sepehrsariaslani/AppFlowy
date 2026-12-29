@@ -26,6 +26,7 @@ import { makeWorkerDatabasePages } from './worker-database-pages.js';
 import { pageSnapshot } from './worker-page-metadata.js';
 import { makeComponentDrafts } from './worker-component-drafts.js';
 import { makeWorkerMcpDrafts } from './worker-mcp-drafts.js';
+import { makeWorkerPrintTemplates } from './worker-print-templates.js';
 import { makeWorkerPublishCredentials } from './worker-publish-credentials.js';
 import { PUBLICATION_PAGE_SIZE, publicationCursor, publicationPage } from './worker-publication-page.js';
 import { makeWorkerSharing } from './worker-sharing.js';
@@ -894,7 +895,7 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
     const [resource,id,action] = route;
     if (resource === 'workspace-admin') return admin.handle(p,route.slice(1),method,input);
     // Keep history, credentials revocation and pausing available while workers are disabled.
-    const readOnly = method === 'GET' && ['definitions','projects','jobs','runs','secrets','secret-scopes','creation-access','webhook-deliveries','mcp-component-drafts'].includes(resource) ||
+    const readOnly = method === 'GET' && ['definitions','projects','jobs','runs','secrets','secret-scopes','creation-access','webhook-deliveries','mcp-component-drafts','print-templates'].includes(resource) ||
       method === 'GET' && resource === 'oauth' && id === 'connections';
     const revoke = ['secrets','secret-scopes'].includes(resource) && method === 'DELETE' ||
       resource==='definitions' && action==='secret-access' && method==='POST' && Array.isArray(input.users) && input.users.length===0 ||
@@ -905,12 +906,14 @@ export function makeWorkers({ pool, auth, vault, env, fetchImpl=fetch, oauthFetc
       resource === 'definitions' && action === 'share' && method === 'POST' && input.shared===false ||
       resource === 'definitions' && action === 'share-source' && method === 'POST' && input.shared===false ||
       resource === 'jobs' && id && !action && method === 'POST' && input.enabled === false;
-    if (!readOnly && !revoke) await policy.requireEnabled(p);
+    if (!readOnly && !revoke && resource!=='print-templates') await policy.requireEnabled(p);
     if (resource==='build' && route.length===1 && method==='POST') return buildWorker(p,packageValue(input));
     if (resource==='component-drafts' && id && action)
       return makeComponentDrafts({pool,authorizePage:(p,id)=>target(p,'page',id,true)})(p,route.slice(1),method,input);
     if (resource==='mcp-component-drafts')
       return makeWorkerMcpDrafts({pool,authorizeDatabase:(p,id,write)=>target(p,'database',id,write)})(p,route.slice(1),method,input);
+    if (resource==='print-templates')
+      return makeWorkerPrintTemplates({pool,authorizeDatabase:(p,id)=>target(p,'database',id,false)})(p,route.slice(1),method,input);
     if (resource === 'creation-access' && route.length === 1 && method === 'GET') return policy.creationAccess(p);
     if (resource === 'projects' && id === 'build' && route.length === 2 && method === 'POST') return projects.build(p,input);
     if (resource === 'projects' && route.length === 1 && method === 'GET') return projects.list(p);

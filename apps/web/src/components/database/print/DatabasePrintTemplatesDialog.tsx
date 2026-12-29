@@ -15,6 +15,15 @@ import {
   readDatabasePrintTemplates,
   writeDatabasePrintTemplates,
 } from '@/application/database-print-templates';
+import {
+  createRemoteDatabasePrintTemplate,
+  deleteRemoteDatabasePrintTemplate,
+  getRemoteDatabasePrintTemplate,
+  listRemoteDatabasePrintTemplates,
+  mergeDatabasePrintTemplateRecords,
+  updateRemoteDatabasePrintTemplate,
+} from '@/application/database-print-template-api';
+import type { DatabasePrintTemplate, DatabasePrintTemplateRecord } from '@/application/database-print-templates';
 import { FieldType, useDatabase, useDatabaseContext } from '@/application/database-yjs';
 import { readRelatedSubtable, readRelatedSubtableFields } from '@/application/database-yjs/related-subtables';
 import { AccessLevel, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
@@ -76,7 +85,7 @@ export default function DatabasePrintTemplatesDialog({
 
   assetStorageKeyRef.current = storageKey ? `${storageKey}:assets` : null;
   const storage = getDatabasePrintTemplateStorage();
-  const [templates, setTemplates] = useState<ReturnType<typeof readDatabasePrintTemplates>>([]);
+  const [templates, setTemplates] = useState<DatabasePrintTemplateRecord[]>([]);
   const [templateTab, setTemplateTab] = useState('personal');
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [designerStatus, setDesignerStatus] = useState<DesignerStatus>('loading');
@@ -84,6 +93,8 @@ export default function DatabasePrintTemplatesDialog({
   const [error, setError] = useState('');
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [remoteUnavailable, setRemoteUnavailable] = useState(false);
+  const [loadingTemplates, setLoadingTemplates] = useState(false);
   const [sourceCatalog, setSourceCatalog] = useState<PrintSourceCatalog>({ fields: [], subtables: [], loading: false });
   const hostStateRef = useRef({ designerStatus, isSaving, error, designerError });
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -228,12 +239,32 @@ export default function DatabasePrintTemplatesDialog({
 
   useEffect(() => {
     if (!open) return;
-    setTemplates(readDatabasePrintTemplates(storage, storageKey));
+    const localTemplates = readDatabasePrintTemplates(storage, storageKey);
+
+    setTemplates(localTemplates);
+    setRemoteUnavailable(false);
+    setLoadingTemplates(Boolean(databaseId && context.workspaceId));
     setTemplateTab('personal');
     setEditor(null);
     setError('');
     setDeleteConfirmId(null);
-  }, [open, storage, storageKey]);
+    if (!databaseId || !context.workspaceId) return;
+
+    let cancelled = false;
+
+    void listRemoteDatabasePrintTemplates(context.workspaceId, databaseId).then((remote) => {
+      if (cancelled) return;
+      setTemplates(mergeDatabasePrintTemplateRecords(localTemplates, remote));
+      setLoadingTemplates(false);
+    }).catch(() => {
+      if (!cancelled) {
+        setRemoteUnavailable(true);
+        setLoadingTemplates(false);
+      }
+    });
+
+    return () => { cancelled = true; };
+  }, [context.workspaceId, databaseId, open, storage, storageKey]);
 
   useEffect(() => {
     const handleEditorMessage = (event: MessageEvent<unknown>) => {
@@ -366,8 +397,8 @@ export default function DatabasePrintTemplatesDialog({
   }, [editor, sourceCatalog]);
 
   const beginNewTemplate = () => {
-    if (!storage || !storageKey) {
-      setError(t('databasePrint.personalStorageUnavailable'));
+    if (!databaseId || !context.workspaceId) {
+      setError(t('databasePrint.saveFailed'));
       return;
     }
 
@@ -383,14 +414,27 @@ export default function DatabasePrintTemplatesDialog({
     setEditor({ id: null, name: t('databasePrint.defaultTemplateName'), template, createdAt: now });
   };
 
-  const beginEditTemplate = (item: (typeof templates)[number]) => {
+  const beginEditTemplate = async (item: DatabasePrintTemplateRecord) => {
     setDesignerStatus('loading');
     setDesignerError('');
-    setEditor({ id: item.id, name: item.name, template: item.template, createdAt: item.createdAt });
+    setError('');
+
+    try {
+      const current = item.revision && databaseId && context.workspaceId
+        ? await getRemoteDatabasePrintTemplate(context.workspaceId, databaseId, item.id)
+        : item;
+
+      if (!current.template) throw new Error('print_template_content_missing');
+      setEditor({ id: item.id, name: current.name, template: current.template, createdAt: current.createdAt });
+      setTemplates((previous) => previous.map((entry) => entry.id === item.id ? { ...current } : entry));
+    } catch {
+      setError(t(item.template ? 'databasePrint.loadRemoteFailed' : 'databasePrint.loadFailed'));
+      if (item.template) setEditor({ id: item.id, name: item.name, template: item.template, createdAt: item.createdAt });
+    }
   };
 
   const beginPreset = (name: string, template: Template) => {
-    if (!storage || !storageKey || templates.length >= DATABASE_PRINT_TEMPLATES_LIMIT) return;
+    if (!databaseId || !context.workspaceId || templates.length >= DATABASE_PRINT_TEMPLATES_LIMIT) return;
     setDesignerStatus('loading');
     setDesignerError('');
     setError('');
@@ -398,7 +442,7 @@ export default function DatabasePrintTemplatesDialog({
   };
 
   const saveTemplate = async () => {
-    if (!storage || !storageKey || !editor || designerStatus !== 'ready' || saveInFlightRef.current) return;
+    if (!databaseId || !context.workspaceId || !editor || designerStatus !== 'ready' || saveInFlightRef.current) return;
 
     const name = editor.name.trim();
 
@@ -428,26 +472,45 @@ export default function DatabasePrintTemplatesDialog({
       const now = Date.now();
       const id = editor.id || nanoid();
       const previous = templates.find((item) => item.id === id);
-      const nextItem = {
+      const nextItem: DatabasePrintTemplate = {
         id,
         name,
         template,
         createdAt: previous?.createdAt || editor.createdAt,
         updatedAt: now,
       };
-      const next = previous
-        ? templates.map((item) => item.id === id ? nextItem : item)
-        : [...templates, nextItem];
+      let remoteRevision: number | undefined;
 
-      if (!writeDatabasePrintTemplates(storage, storageKey, next)) {
+      try {
+        const remote = previous?.revision
+          ? await updateRemoteDatabasePrintTemplate(context.workspaceId, databaseId, nextItem, previous.revision)
+          : await createRemoteDatabasePrintTemplate(context.workspaceId, databaseId, nextItem);
+
+        remoteRevision = remote.revision;
+        setRemoteUnavailable(false);
+      } catch {
+        setRemoteUnavailable(false);
+      }
+
+      const savedItem: DatabasePrintTemplate & { revision?: number } = {
+        ...nextItem,
+        ...(remoteRevision === undefined ? {} : { revision: remoteRevision }),
+      };
+      const cached = templates.filter((item): item is DatabasePrintTemplateRecord & { template: Template } => Boolean(item.template))
+        .map((item) => item.id === id ? savedItem : item);
+
+      if (!cached.some((item) => item.id === id)) cached.push(savedItem);
+      const localSaved = writeDatabasePrintTemplates(storage, storageKey, cached);
+
+      if (remoteRevision === undefined && !localSaved) {
         setError(t('databasePrint.saveFailed'));
         return;
       }
 
-      setTemplates(next);
+      setTemplates((current) => [savedItem, ...current.filter((item) => item.id !== id)]);
       setEditor(null);
       setTemplateTab('personal');
-      setError('');
+      setError(remoteRevision === undefined ? t('databasePrint.savedLocallyOnly') : '');
     } catch {
       setError(t('databasePrint.saveFailed'));
     } finally {
@@ -458,16 +521,26 @@ export default function DatabasePrintTemplatesDialog({
 
   saveTemplateRef.current = saveTemplate;
 
-  const deleteTemplate = (id: string) => {
-    if (!storage || !storageKey) return;
-    const next = templates.filter((item) => item.id !== id);
+  const deleteTemplate = async (id: string) => {
+    const item = templates.find((entry) => entry.id === id);
 
-    if (!writeDatabasePrintTemplates(storage, storageKey, next)) {
-      setError(t('databasePrint.saveFailed'));
-      return;
+    if (!item) return;
+
+    if (item.revision && databaseId && context.workspaceId) {
+      try {
+        await deleteRemoteDatabasePrintTemplate(context.workspaceId, databaseId, id, item.revision);
+      } catch {
+        setError(t('databasePrint.deleteRemoteFailed'));
+        return;
+      }
     }
 
-    setTemplates(next);
+    const next = templates.filter((entry) => entry.id !== id)
+      .filter((entry): entry is DatabasePrintTemplateRecord & { template: Template } => Boolean(entry.template));
+
+    writeDatabasePrintTemplates(storage, storageKey, next);
+
+    setTemplates((current) => current.filter((entry) => entry.id !== id));
     setDeleteConfirmId(null);
     setError('');
   };
@@ -515,7 +588,7 @@ export default function DatabasePrintTemplatesDialog({
                 <Button
                   className='min-h-10 shrink-0 gap-2'
                   data-testid='database-print-template-create'
-                  disabled={!storage || !storageKey || templates.length >= DATABASE_PRINT_TEMPLATES_LIMIT}
+                  disabled={loadingTemplates || !databaseId || !context.workspaceId || templates.length >= DATABASE_PRINT_TEMPLATES_LIMIT}
                   onClick={beginNewTemplate}
                 >
                   <FilePlus2 aria-hidden='true' className='h-4 w-4' />
@@ -533,9 +606,14 @@ export default function DatabasePrintTemplatesDialog({
                 <FileText aria-hidden='true' className='mt-0.5 h-4 w-4 shrink-0' />
                 <p>{t('databasePrint.supportedTypesNotice')}</p>
               </div>
-              {!storage || !storageKey ? (
+              {!databaseId || !context.workspaceId ? (
                 <p className='mb-4 rounded-lg bg-surface-layer-01 px-3 py-2 text-sm text-text-error' role='alert'>
-                  {t('databasePrint.personalStorageUnavailable')}
+                  {t('databasePrint.accountStorageUnavailable')}
+                </p>
+              ) : null}
+              {remoteUnavailable ? (
+                <p className='mb-4 rounded-lg bg-surface-layer-01 px-3 py-2 text-sm text-text-error' role='alert'>
+                  {t('databasePrint.remoteUnavailable')}
                 </p>
               ) : null}
               {error ? <p className='mb-4 text-sm text-text-error' role='alert'>{error}</p> : null}
@@ -548,7 +626,7 @@ export default function DatabasePrintTemplatesDialog({
                   <Button
                     className='mt-5 min-h-11 gap-2 px-5'
                     data-testid='database-print-template-create'
-                    disabled={!storage || !storageKey}
+                    disabled={loadingTemplates || !databaseId || !context.workspaceId}
                     onClick={beginNewTemplate}
                   >
                     <FilePlus2 aria-hidden='true' className='h-4 w-4' />
@@ -565,14 +643,16 @@ export default function DatabasePrintTemplatesDialog({
                         </span>
                         <div className='min-w-0 flex-1'>
                           <p className='truncate font-medium text-text-primary'>{item.name}</p>
-                          <p className='mt-1 line-clamp-2 text-xs leading-5 text-text-tertiary'>{t('databasePrint.savedLocally')}</p>
+                          <p className='mt-1 line-clamp-2 text-xs leading-5 text-text-tertiary'>
+                            {item.revision ? t('databasePrint.savedToAccount') : t('databasePrint.savedLocally')}
+                          </p>
                         </div>
                       </div>
                       {deleteConfirmId === item.id ? (
                         <div className='mt-4 space-y-3 rounded-lg bg-surface-layer-01 p-3' role='alert'>
                           <p className='text-sm text-text-secondary'>{t('databasePrint.deleteConfirm')}</p>
                           <div className='flex items-center gap-2'>
-                            <Button className='min-h-10' onClick={() => deleteTemplate(item.id)} size='sm' variant='destructive'>
+                            <Button className='min-h-10' disabled={loadingTemplates} onClick={() => void deleteTemplate(item.id)} size='sm' variant='destructive'>
                               {t('databasePrint.delete')}
                             </Button>
                             <Button className='min-h-10' onClick={() => setDeleteConfirmId(null)} size='sm' variant='outline'>
@@ -585,7 +665,8 @@ export default function DatabasePrintTemplatesDialog({
                           <Button
                             className='min-h-10 flex-1 gap-2'
                             data-testid={`database-print-template-edit-${item.id}`}
-                            onClick={() => beginEditTemplate(item)}
+                            disabled={loadingTemplates}
+                            onClick={() => void beginEditTemplate(item)}
                             size='sm'
                             variant='outline'
                           >
@@ -607,7 +688,7 @@ export default function DatabasePrintTemplatesDialog({
             </TabsContent>
             <TabsContent value='defaults' className='min-h-0 overflow-y-auto p-4 sm:p-6'>
               <DatabasePrintPresetGallery fields={printableFields} subtables={sourceCatalog.subtables}
-                disabled={!storage || !storageKey || templates.length >= DATABASE_PRINT_TEMPLATES_LIMIT} onUse={beginPreset} />
+                disabled={loadingTemplates || !databaseId || !context.workspaceId || templates.length >= DATABASE_PRINT_TEMPLATES_LIMIT} onUse={beginPreset} />
               {templates.length >= DATABASE_PRINT_TEMPLATES_LIMIT && <p className='mt-3 text-sm text-text-secondary'>
                 {t('databasePrint.templateLimitReached')}
               </p>}
