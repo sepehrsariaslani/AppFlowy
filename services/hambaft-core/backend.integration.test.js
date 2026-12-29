@@ -153,6 +153,8 @@ test('independent backend accepts separate accounts and persists an idempotent d
   };
   const migration = spawnSync(process.execPath, ['migrate.js'], { cwd: serviceDirectory, env: environment, encoding: 'utf8' });
   assert.equal(migration.status, 0, migration.stderr || migration.stdout);
+  const repeatMigration = spawnSync(process.execPath, ['migrate.js'], { cwd: serviceDirectory, env: environment, encoding: 'utf8' });
+  assert.equal(repeatMigration.status, 0, repeatMigration.stderr || repeatMigration.stdout);
 
   const backend = spawn(process.execPath, ['server.js'], { cwd: serviceDirectory, env: environment, stdio: ['ignore', 'ignore', 'pipe'] });
   let serverLog = '';
@@ -300,6 +302,7 @@ test('independent backend accepts separate accounts and persists an idempotent d
     const privateDatabaseId = randomUUID();
     const publicContainerId = randomUUID();
     const publicGridId = randomUUID();
+    const publicFormId = randomUUID();
     const privateContainerId = randomUUID();
     const privateGridId = randomUUID();
     const seedPool = new Pool({ connectionString: databaseUrl });
@@ -316,6 +319,7 @@ test('independent backend accepts separate accounts and persists an idempotent d
         );
       await seedPage(publicContainerId, firstWorkspace, 0, 'Public database', publicDatabaseId, true, false, -200);
       await seedPage(publicGridId, publicContainerId, 1, 'Grid', publicDatabaseId, false, false, -100);
+      await seedPage(publicFormId, publicContainerId, 9, 'Form', publicDatabaseId, false, false, -90);
       await seedPage(privateContainerId, firstWorkspace, 0, 'Private database', privateDatabaseId, true, true, -50);
       await seedPage(privateGridId, privateContainerId, 1, 'Private grid', privateDatabaseId, false, true, -25);
     } finally {
@@ -325,7 +329,8 @@ test('independent backend accepts separate accounts and persists an idempotent d
     assert.equal(databasePageOne.status, 200, JSON.stringify(databasePageOne.data));
     assert.equal(databasePageOne.data.data.databases.length, 1);
     assert.equal(databasePageOne.data.data.databases[0].database_id, publicDatabaseId);
-    assert.deepEqual(databasePageOne.data.data.databases[0].views.map((view) => view.is_container), [true, false]);
+    assert.deepEqual(databasePageOne.data.data.databases[0].views.map((view) => view.is_container), [true, false, false]);
+    assert.equal(databasePageOne.data.data.databases[0].views.some((view) => view.layout === 9), true);
     assert.equal(databasePageOne.data.data.has_more, true);
     const databasePageTwo = await api(`/api/workspace/${firstWorkspace}/database?offset=1&limit=1`, { token: firstToken });
     assert.equal(databasePageTwo.status, 200, JSON.stringify(databasePageTwo.data));

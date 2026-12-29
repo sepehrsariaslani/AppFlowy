@@ -109,6 +109,21 @@ CREATE TABLE IF NOT EXISTS hambaft_core.pages (
   deleted_at TIMESTAMPTZ
 );
 
+ALTER TABLE hambaft_core.pages
+  DROP CONSTRAINT IF EXISTS pages_layout_check;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conrelid = 'hambaft_core.pages'::regclass
+       AND conname = 'hambaft_core_pages_layout_range'
+  ) THEN
+    ALTER TABLE hambaft_core.pages
+      ADD CONSTRAINT hambaft_core_pages_layout_range CHECK (layout BETWEEN 0 AND 11);
+  END IF;
+END $$;
+
 CREATE INDEX IF NOT EXISTS hambaft_core_pages_workspace_parent_idx
   ON hambaft_core.pages (workspace_id, parent_view_id, position, created_at)
   WHERE deleted_at IS NULL;
