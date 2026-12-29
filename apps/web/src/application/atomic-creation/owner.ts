@@ -5,6 +5,8 @@ import { getConfigValue } from '@/utils/runtime-config';
 import { getSameOriginBaseURL } from '@/utils/runtime-config-value';
 import { getServerInfoSnapshot } from '@/utils/server-info';
 
+import type { AtomicCreationKind } from './types';
+
 export interface AtomicCreationOwner {
   readonly serverUrl: string;
   readonly userId: string;
@@ -49,20 +51,18 @@ export function captureAtomicCreationOwner(workspaceId: string, checkCurrent?: (
   return Object.freeze(owner);
 }
 
-export function assertAtomicCreationSupported(): void {
+export function assertAtomicCreationSupported(kind?: AtomicCreationKind): void {
   const state = getServerInfoSnapshot();
+  const fullAtomicCreation = state.info.enable_atomic_creation === true && state.info.enable_atomic_creation_defaults === true;
+  const documentOnly = kind === 'document' && state.info.enable_atomic_document_creation === true;
 
-  if (
-    state.status !== 'available' ||
-    state.info.enable_atomic_creation !== true ||
-    state.info.enable_atomic_creation_defaults !== true
-  ) {
+  if (state.status !== 'available' || (!fullAtomicCreation && !documentOnly)) {
     throw new ClientValidationError('ATOMIC_CREATION_SERVER_UPGRADE');
   }
 }
 
-export function assertAtomicCreationAvailable(owner: AtomicCreationOwner): void {
+export function assertAtomicCreationAvailable(owner: AtomicCreationOwner, kind?: AtomicCreationKind): void {
   owner.assertCurrent();
   if (typeof navigator !== 'undefined' && !navigator.onLine) throw new ClientValidationError('ATOMIC_CREATION_OFFLINE');
-  assertAtomicCreationSupported();
+  assertAtomicCreationSupported(kind);
 }

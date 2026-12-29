@@ -1,0 +1,390 @@
+import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+
+import protobuf from 'protobufjs';
+import * as Y from 'yjs';
+import { WebSocket, WebSocketServer } from 'ws';
+
+import { mergeDocumentUpdate, readDocumentState } from './document-state.js';
+
+const MAX_UPDATE_BYTES = 16 * 1024 * 1024;
+const MAX_SOCKET_PAYLOAD_BYTES = MAX_UPDATE_BYTES + 1024 * 1024;
+const NOTIFY_CHANNEL = 'hambaft_core_updates';
+const proto = protobuf.loadSync(fileURLToPath(new URL('./collab-sync.proto', import.meta.url))).resolveAll();
+const RealtimeMessage = proto.lookupType('collab.RealtimeMessage');
+
+function writeUint32(bytes, value) {
+  bytes.push(value & 0xff, (value >>> 8) & 0xff, (value >>> 16) & 0xff, (value >>> 24) & 0xff);
+}
+
+function writeUint64(bytes, value) {
+  writeUint32(bytes, value >>> 0);
+  writeUint32(bytes, Math.floor(value / 0x100000000) >>> 0);
+}
+
+function writeVarUint(bytes, value) {
+  let rest = value;
+  while (rest > 0x7f) {
+    bytes.push((rest & 0x7f) | 0x80);
+    rest = Math.floor(rest / 0x80);
+  }
+  bytes.push(rest & 0x7f);
+}
+
+/** Matches the web client's canonical delete-set digest. */
+export function deleteSetDigest(doc) {
+  const clients = Array.from(Y.snapshot(doc).ds.clients).sort(([left], [right]) => left - right);
+  const bytes = [];
+  writeUint64(bytes, clients.length);
+  for (const [clientId, ranges] of clients) {
+    const encodedRanges = [];
+    writeVarUint(encodedRanges, ranges.length);
+    for (const range of ranges) {
+      writeVarUint(encodedRanges, range.clock);
+      writeVarUint(encodedRanges, range.len);
+    }
+    writeUint64(bytes, clientId);
+    writeUint64(bytes, encodedRanges.length);
+    for (const byte of encodedRanges) bytes.push(byte);
+  }
+  return createHash('sha256').update(Buffer.from(bytes)).digest();
+}
+
+function isEmptyUpdate(update) {
+  return update.byteLength === 2 && update[0] === 0 && update[1] === 0;
+}
+
+function decodeUpdate(update) {
+  const payload = Buffer.from(update.payload ?? []);
+  if (update.flags === 0) return payload;
+  if (update.flags !== 1) throw new Error('Unsupported Yjs update encoding');
+
+  const doc = new Y.Doc();
+  try {
+    Y.applyUpdateV2(doc, payload);
+    if (doc.store.pendingStructs || doc.store.pendingDs) throw new Error('Yjs update has missing dependencies');
+    return Buffer.from(Y.encodeStateAsUpdate(doc));
+  } finally {
+    doc.destroy();
+  }
+}
+
+function writeError(socket, status, message) {
+  if (socket.destroyed) return;
+  socket.write(`HTTP/1.1 ${status} ${message}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+  socket.destroy();
+}
+
+const DOCUMENT_ACCESS_QUERY = `
+  WITH RECURSIVE page_path AS (
+    SELECT page.view_id, page.parent_view_id, page.is_private, 0 AS depth
+      FROM hambaft_core.pages page
+     WHERE page.workspace_id = $1 AND page.view_id = $2 AND page.deleted_at IS NULL
+    UNION ALL
+    SELECT parent.view_id, parent.parent_view_id, parent.is_private, child.depth + 1
+      FROM hambaft_core.pages parent
+      JOIN page_path child ON child.parent_view_id = parent.view_id
+     WHERE parent.workspace_id = $1 AND parent.deleted_at IS NULL AND child.depth < 64
+  )
+  SELECT document.doc_state, document.revision, document.collab_version, document.updated_at,
+         page.is_locked, member.role
+    FROM hambaft_core.page_documents document
+    JOIN hambaft_core.pages page
+      ON page.view_id = document.view_id AND page.workspace_id = document.workspace_id
+    JOIN hambaft_core.workspace_members member ON member.workspace_id = document.workspace_id
+   WHERE document.workspace_id = $1 AND document.view_id = $2 AND member.user_id = $3
+     AND page.deleted_at IS NULL
+     AND (member.role = 'Owner' OR (
+       NOT EXISTS (SELECT 1 FROM page_path WHERE is_private)
+       AND NOT EXISTS (
+         SELECT 1 FROM page_path
+         JOIN hambaft_core.spaces space
+           ON space.space_id = page_path.parent_view_id AND space.workspace_id = $1
+          WHERE space.visibility <> 'public'
+       )
+     ))
+   LIMIT 1
+   FOR UPDATE OF document, page`;
+
+export class RealtimeGateway {
+  constructor({ server, pool, allowedOrigins, verifyAccessToken }) {
+    this.server = server;
+    this.pool = pool;
+    this.allowedOrigins = allowedOrigins;
+    this.verifyAccessToken = verifyAccessToken;
+    this.wss = new WebSocketServer({ noServer: true, maxPayload: MAX_SOCKET_PAYLOAD_BYTES, perMessageDeflate: false });
+    this.subscribers = new Map();
+    this.socketSubscriptions = new WeakMap();
+    this.socketUsers = new WeakMap();
+    this.documentQueues = new Map();
+    this.listener = null;
+    this.onUpgrade = (request, socket, head) => { void this.handleUpgrade(request, socket, head); };
+    this.server.on('upgrade', this.onUpgrade);
+    this.wss.on('connection', (socket, request, context) => this.handleConnection(socket, request, context));
+  }
+
+  async start() {
+    const listener = await this.pool.connect();
+    this.listener = listener;
+    listener.on('notification', (message) => {
+      if (message.channel !== NOTIFY_CHANNEL) return;
+      let payload;
+      try { payload = JSON.parse(message.payload ?? ''); } catch { return; }
+      if (!payload || !/^[0-9a-f-]{36}$/i.test(payload.workspace_id ?? '') || !/^[0-9a-f-]{36}$/i.test(payload.view_id ?? '')) return;
+      void this.enqueueDocument(payload.workspace_id, payload.view_id, () => this.broadcastDocument(payload.workspace_id, payload.view_id))
+        .catch(() => process.stderr.write('Hambaft Core realtime notification failed.\n'));
+    });
+    listener.on('error', () => process.stderr.write('Hambaft Core realtime listener connection failed.\n'));
+    await listener.query(`LISTEN ${NOTIFY_CHANNEL}`);
+  }
+
+  async handleUpgrade(request, socket, head) {
+    let url;
+    try { url = new URL(request.url ?? '/', 'http://localhost'); } catch { return writeError(socket, 400, 'Bad Request'); }
+    const match = /^\/ws\/v2\/([0-9a-f-]{36})\/?$/i.exec(url.pathname);
+    if (!match) return writeError(socket, 404, 'Not Found');
+    const origin = request.headers.origin;
+    if (origin && this.allowedOrigins.size > 0 && !this.allowedOrigins.has(origin)) return writeError(socket, 403, 'Forbidden');
+    const token = url.searchParams.get('token') ?? '';
+    if (!token || token.length > 8192) return writeError(socket, 401, 'Unauthorized');
+    const claims = await this.verifyAccessToken(token);
+    if (!claims) return writeError(socket, 401, 'Unauthorized');
+    const { rows } = await this.pool.query(
+      `SELECT role FROM hambaft_core.workspace_members WHERE workspace_id = $1 AND user_id = $2`,
+      [match[1], claims.sub]
+    );
+    if (!rows[0]) return writeError(socket, 404, 'Not Found');
+
+    this.wss.handleUpgrade(request, socket, head, (webSocket) => {
+      this.wss.emit('connection', webSocket, request, { workspaceId: match[1], userId: claims.sub, role: rows[0].role });
+    });
+  }
+
+  handleConnection(socket, _request, context) {
+    this.socketUsers.set(socket, context);
+    this.socketSubscriptions.set(socket, new Map());
+    socket.on('message', (data, isBinary) => {
+      if (!isBinary) {
+        if (data.toString() === 'echo' && socket.readyState === WebSocket.OPEN) socket.send('echo');
+        return;
+      }
+      void this.handleBinaryMessage(socket, data).catch(() => {
+        if (socket.readyState === WebSocket.OPEN) socket.close(1011, 'Realtime operation failed');
+      });
+    });
+    socket.on('close', () => this.removeSocket(socket));
+    socket.on('error', () => this.removeSocket(socket));
+  }
+
+  async handleBinaryMessage(socket, data) {
+    const message = RealtimeMessage.decode(data);
+    const collabMessage = message.collabMessage;
+    if (!collabMessage) return;
+    const context = this.socketUsers.get(socket);
+    if (!context) return socket.close(1008, 'Authentication required');
+    if (collabMessage.collabType !== 0 || !/^[0-9a-f-]{36}$/i.test(collabMessage.objectId ?? '')) {
+      return this.sendCollab(socket, {
+        objectId: collabMessage.objectId ?? '',
+        collabType: collabMessage.collabType ?? 0,
+        accessChanged: { canRead: false, canWrite: false, reason: 0 },
+      });
+    }
+
+    const objectId = collabMessage.objectId;
+    const workspaceId = context.workspaceId;
+    const queueKey = `${workspaceId}:${objectId}`;
+    if (collabMessage.syncRequest) {
+      const stateVector = Buffer.from(collabMessage.syncRequest.stateVector ?? []);
+      this.subscribe(socket, queueKey, { objectId, workspaceId, stateVector });
+      await this.enqueueDocument(workspaceId, objectId, () => this.syncSocket(socket, objectId, stateVector));
+      return;
+    }
+    if (collabMessage.update) {
+      await this.enqueueDocument(workspaceId, objectId, () => this.persistUpdate(socket, collabMessage));
+      return;
+    }
+    if (collabMessage.awarenessUpdate) {
+      this.broadcastAwareness(socket, queueKey, collabMessage);
+    }
+  }
+
+  subscribe(socket, key, subscription) {
+    const current = this.socketSubscriptions.get(socket);
+    if (!current) return;
+    current.set(key, subscription);
+    let sockets = this.subscribers.get(key);
+    if (!sockets) {
+      sockets = new Set();
+      this.subscribers.set(key, sockets);
+    }
+    sockets.add(socket);
+  }
+
+  removeSocket(socket) {
+    const current = this.socketSubscriptions.get(socket);
+    if (!current) return;
+    for (const key of current.keys()) {
+      const sockets = this.subscribers.get(key);
+      sockets?.delete(socket);
+      if (sockets?.size === 0) this.subscribers.delete(key);
+    }
+    current.clear();
+    this.socketSubscriptions.delete(socket);
+    this.socketUsers.delete(socket);
+  }
+
+  async getDocument(client, workspaceId, objectId, userId) {
+    const { rows } = await client.query(DOCUMENT_ACCESS_QUERY, [workspaceId, objectId, userId]);
+    return rows[0] ?? null;
+  }
+
+  async syncSocket(socket, objectId, clientStateVector) {
+    if (socket.readyState !== WebSocket.OPEN) return;
+    const context = this.socketUsers.get(socket);
+    if (!context) return;
+    const state = await this.getDocument(this.pool, context.workspaceId, objectId, context.userId);
+    if (!state) return this.denyRead(socket, objectId);
+    const { doc } = readDocumentState(state.doc_state);
+    try {
+      const serverStateVector = Y.encodeStateVector(doc);
+      const version = state.collab_version ?? '';
+      const revision = Number(state.revision);
+      const messageId = { timestamp: state.updated_at.getTime(), counter: revision % 4294967296 };
+      this.sendCollab(socket, {
+        objectId,
+        collabType: 0,
+        syncRequest: {
+          lastMessageId: messageId,
+          stateVector: serverStateVector,
+          version,
+          deleteSet: { digest: deleteSetDigest(doc) },
+        },
+      });
+      const missingUpdate = Y.encodeStateAsUpdate(doc, clientStateVector.length ? clientStateVector : undefined);
+      if (!isEmptyUpdate(missingUpdate)) {
+        this.sendCollab(socket, {
+          objectId,
+          collabType: 0,
+          update: { messageId, flags: 0, payload: missingUpdate, version },
+        });
+      }
+      const subscription = this.socketSubscriptions.get(socket)?.get(`${context.workspaceId}:${objectId}`);
+      if (subscription) subscription.stateVector = serverStateVector;
+      if (state.role === 'Guest' || state.is_locked) {
+        this.sendCollab(socket, { objectId, collabType: 0, accessChanged: { canRead: true, canWrite: false, reason: 0 } });
+      }
+    } finally {
+      doc.destroy();
+    }
+  }
+
+  async persistUpdate(socket, collabMessage) {
+    const context = this.socketUsers.get(socket);
+    if (!context) return this.denyRead(socket, collabMessage.objectId);
+    const update = decodeUpdate(collabMessage.update);
+    if (update.byteLength > MAX_UPDATE_BYTES) return socket.close(1009, 'Update is too large');
+    if (isEmptyUpdate(update)) return;
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const state = await this.getDocument(client, context.workspaceId, collabMessage.objectId, context.userId);
+      if (!state) {
+        await client.query('ROLLBACK');
+        return this.denyRead(socket, collabMessage.objectId);
+      }
+      if (state.role === 'Guest' || state.is_locked) {
+        await client.query('ROLLBACK');
+        this.sendCollab(socket, { objectId: collabMessage.objectId, collabType: 0, accessChanged: { canRead: true, canWrite: false, reason: 0 } });
+        return;
+      }
+      if (collabMessage.update.version && collabMessage.update.version !== (state.collab_version ?? '')) {
+        await client.query('ROLLBACK');
+        const stateVector = this.socketSubscriptions.get(socket)?.get(`${context.workspaceId}:${collabMessage.objectId}`)?.stateVector ?? Buffer.alloc(0);
+        return this.syncSocket(socket, collabMessage.objectId, stateVector);
+      }
+      const beforeStateVector = collabMessage.update.beforeStateVector?.length
+        ? Buffer.from(collabMessage.update.beforeStateVector)
+        : undefined;
+      const merged = mergeDocumentUpdate(state.doc_state, update, beforeStateVector);
+      await client.query(
+        `UPDATE hambaft_core.page_documents
+            SET doc_state = $3, revision = revision + 1, updated_at = now()
+          WHERE workspace_id = $1 AND view_id = $2`,
+        [context.workspaceId, collabMessage.objectId, merged.docState]
+      );
+      await client.query(
+        'SELECT pg_notify($1, $2)',
+        [NOTIFY_CHANNEL, JSON.stringify({ workspace_id: context.workspaceId, view_id: collabMessage.objectId })]
+      );
+      await client.query('COMMIT');
+      const subscription = this.socketSubscriptions.get(socket)?.get(`${context.workspaceId}:${collabMessage.objectId}`);
+      if (subscription) subscription.stateVector = merged.stateVector;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async broadcastDocument(workspaceId, objectId) {
+    const key = `${workspaceId}:${objectId}`;
+    const sockets = this.subscribers.get(key);
+    if (!sockets?.size) return;
+    await Promise.all(Array.from(sockets, (socket) => {
+      const subscription = this.socketSubscriptions.get(socket)?.get(key);
+      if (!subscription) return Promise.resolve();
+      return this.syncSocket(socket, objectId, subscription.stateVector).catch(() => {
+        if (socket.readyState === WebSocket.OPEN) socket.close(1011, 'Realtime sync failed');
+      });
+    }));
+  }
+
+  broadcastAwareness(source, key, collabMessage) {
+    const payload = RealtimeMessage.encode({ collabMessage }).finish();
+    for (const socket of this.subscribers.get(key) ?? []) {
+      if (socket !== source && socket.readyState === WebSocket.OPEN) socket.send(payload, { binary: true });
+    }
+  }
+
+  denyRead(socket, objectId) {
+    this.unsubscribe(socket, objectId);
+    this.sendCollab(socket, { objectId, collabType: 0, accessChanged: { canRead: false, canWrite: false, reason: 0 } });
+  }
+
+  unsubscribe(socket, objectId) {
+    const context = this.socketUsers.get(socket);
+    if (!context) return;
+    const key = `${context.workspaceId}:${objectId}`;
+    this.socketSubscriptions.get(socket)?.delete(key);
+    const sockets = this.subscribers.get(key);
+    sockets?.delete(socket);
+    if (sockets?.size === 0) this.subscribers.delete(key);
+  }
+
+  sendCollab(socket, collabMessage) {
+    if (socket.readyState !== WebSocket.OPEN) return;
+    socket.send(RealtimeMessage.encode({ collabMessage }).finish(), { binary: true });
+  }
+
+  enqueueDocument(workspaceId, objectId, operation) {
+    const key = `${workspaceId}:${objectId}`;
+    const previous = this.documentQueues.get(key) ?? Promise.resolve();
+    const current = previous.catch(() => undefined).then(operation);
+    this.documentQueues.set(key, current);
+    return current.finally(() => {
+      if (this.documentQueues.get(key) === current) this.documentQueues.delete(key);
+    });
+  }
+
+  async close() {
+    this.server.off('upgrade', this.onUpgrade);
+    for (const socket of this.wss.clients) socket.close(1001, 'Server shutting down');
+    await new Promise((resolve) => this.wss.close(() => resolve()));
+    if (this.listener) {
+      const listener = this.listener;
+      this.listener = null;
+      listener.release();
+    }
+  }
+}

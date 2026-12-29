@@ -7,10 +7,39 @@ import { fileURLToPath } from 'node:url';
 
 import protobuf from 'protobufjs';
 import * as Y from 'yjs';
+import { WebSocket } from 'ws';
 import test from 'node:test';
 
 const serviceDirectory = fileURLToPath(new URL('.', import.meta.url));
 const databaseUrl = process.env.HAF_TEST_DATABASE_URL;
+
+function waitForProtocolMessage(socket, predicate) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => finish(new Error('Timed out waiting for a realtime protocol message')), 5_000);
+    const finish = (error, value) => {
+      clearTimeout(timer);
+      socket.off('message', onMessage);
+      socket.off('error', onError);
+      socket.off('close', onClose);
+      if (error) reject(error);
+      else resolve(value);
+    };
+    const onMessage = (data, isBinary) => {
+      if (!isBinary) return;
+      let decoded;
+      try { decoded = RealtimeMessage.decode(data).collabMessage; } catch { return; }
+      if (decoded && predicate(decoded)) finish(null, decoded);
+    };
+    const onError = (error) => finish(error);
+    const onClose = () => finish(new Error('Realtime socket closed before the expected message'));
+    socket.on('message', onMessage);
+    socket.once('error', onError);
+    socket.once('close', onClose);
+  });
+}
+
+const proto = protobuf.loadSync(new URL('./collab-sync.proto', import.meta.url).pathname).resolveAll();
+const RealtimeMessage = proto.lookupType('collab.RealtimeMessage');
 
 function availablePort() {
   return new Promise((resolve, reject) => {
@@ -84,6 +113,7 @@ test('independent backend accepts separate accounts and persists an idempotent d
     assert.equal(serverInfo.status, 200);
     assert.equal(serverInfo.data.data.self_hosted, true);
     assert.equal(serverInfo.data.data.limit, undefined);
+    assert.equal(serverInfo.data.data.enable_atomic_document_creation, true);
     const providers = await api('/api/server-info/auth-providers');
     assert.deepEqual(providers.data.data.providers, ['email']);
     const signup = async (name) => {
@@ -157,8 +187,85 @@ test('independent backend accepts separate accounts and persists an idempotent d
     const reopened = new Y.Doc();
     Y.applyUpdate(reopened, new Uint8Array(refreshed.data.data.doc_state));
     assert.equal(reopened.getText('acceptance').toString(), 'saved update');
+
+    const socketUrl = `${baseUrl.replace('http:', 'ws:')}/ws/v2/${firstWorkspace}/?clientId=17&deviceId=${randomUUID()}&token=${encodeURIComponent(firstToken)}`;
+    const firstSocket = new WebSocket(socketUrl);
+    const secondSocket = new WebSocket(`${baseUrl.replace('http:', 'ws:')}/ws/v2/${firstWorkspace}/?clientId=18&deviceId=${randomUUID()}&token=${encodeURIComponent(firstToken)}`);
+    const opened = (socket) => new Promise((resolve, reject) => {
+      socket.once('open', resolve);
+      socket.once('error', reject);
+    });
+    try {
+      await Promise.all([opened(firstSocket), opened(secondSocket)]);
+      const requestSync = (socket) => {
+        const syncRequest = RealtimeMessage.encode({
+          collabMessage: {
+            objectId: command.view_id,
+            collabType: 0,
+            syncRequest: { stateVector: Y.encodeStateVector(reopened), version: '1', lastMessageId: { timestamp: 0, counter: 0 } },
+          },
+        }).finish();
+        const response = waitForProtocolMessage(socket, (message) => Boolean(message.syncRequest));
+        socket.send(syncRequest);
+        return response;
+      };
+      const [firstManifest, secondManifest] = await Promise.all([requestSync(firstSocket), requestSync(secondSocket)]);
+      assert.equal(firstManifest.syncRequest.version, '1');
+      assert.equal(secondManifest.syncRequest.version, '1');
+
+      const peer = new Y.Doc();
+      Y.applyUpdate(peer, new Uint8Array(refreshed.data.data.doc_state));
+      const beforeRealtime = Y.encodeStateVector(peer);
+      peer.getText('realtime').insert(0, 'two sessions');
+      const realtimeUpdate = Y.encodeStateAsUpdate(peer, beforeRealtime);
+      const secondUpdate = waitForProtocolMessage(secondSocket, (message) => Boolean(message.update));
+      firstSocket.send(RealtimeMessage.encode({
+        collabMessage: {
+          objectId: command.view_id,
+          collabType: 0,
+          update: { flags: 0, payload: realtimeUpdate, beforeStateVector: beforeRealtime, version: '1' },
+        },
+      }).finish());
+      const broadcast = await secondUpdate;
+      const secondDocument = new Y.Doc();
+      Y.applyUpdate(secondDocument, new Uint8Array(refreshed.data.data.doc_state));
+      Y.applyUpdate(secondDocument, broadcast.update.payload);
+      assert.equal(secondDocument.getText('realtime').toString(), 'two sessions');
+      const realtimePersisted = await api(collabPath, { token: firstToken });
+      const persistedRealtimeDoc = new Y.Doc();
+      Y.applyUpdate(persistedRealtimeDoc, new Uint8Array(realtimePersisted.data.data.doc_state));
+      assert.equal(persistedRealtimeDoc.getText('realtime').toString(), 'two sessions');
+      peer.destroy();
+      secondDocument.destroy();
+      persistedRealtimeDoc.destroy();
+    } finally {
+      firstSocket.close();
+      secondSocket.close();
+    }
     const crossAccountRead = await api(collabPath, { token: secondToken });
     assert.equal(crossAccountRead.status, 404);
+    const forbiddenSocket = new WebSocket(`${baseUrl.replace('http:', 'ws:')}/ws/v2/${firstWorkspace}/?clientId=19&deviceId=${randomUUID()}&token=${encodeURIComponent(secondToken)}`);
+    const forbiddenSocketStatus = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        forbiddenSocket.terminate();
+        reject(new Error('Timed out waiting for cross-account WebSocket rejection'));
+      }, 5_000);
+      forbiddenSocket.once('unexpected-response', (_request, response) => {
+        clearTimeout(timer);
+        response.resume();
+        resolve(response.statusCode);
+      });
+      forbiddenSocket.once('open', () => {
+        clearTimeout(timer);
+        forbiddenSocket.close();
+        reject(new Error('Cross-account WebSocket unexpectedly opened'));
+      });
+      forbiddenSocket.once('error', (error) => {
+        clearTimeout(timer);
+        reject(error);
+      });
+    });
+    assert.equal(forbiddenSocketStatus, 404);
     doc.destroy();
     reopened.destroy();
   } finally {

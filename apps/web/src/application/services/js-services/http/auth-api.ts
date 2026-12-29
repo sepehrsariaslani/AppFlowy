@@ -31,6 +31,8 @@ export interface ServerInfo {
   /** Both flags must be literal true before a compact atomic command is submitted. */
   enable_atomic_creation?: boolean;
   enable_atomic_creation_defaults?: boolean;
+  /** Hambaft Core supports idempotent default document creation without exposing database creation. */
+  enable_atomic_document_creation?: boolean;
   /** Database aggregate snapshots and the complete web history contract. Absent means disabled. */
   enable_database_history?: boolean;
   /**

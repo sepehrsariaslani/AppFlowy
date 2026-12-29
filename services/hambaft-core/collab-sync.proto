@@ -45,3 +45,61 @@ message CollabBatchSyncResponse {
   repeated CollabBatchSyncResult results = 1;
   PayloadCompressionType response_compression = 2;
 }
+
+message DeleteSetMetadata {
+  bytes digest = 1;
+  bytes delete_set_v1 = 2;
+}
+
+message SyncRequest {
+  Rid last_message_id = 1;
+  bytes state_vector = 2;
+  string version = 3;
+  DeleteSetMetadata delete_set = 4;
+  reserved 5;
+  optional string database_restore_id = 6;
+}
+
+message Update {
+  Rid message_id = 1;
+  uint32 flags = 2;
+  bytes payload = 3;
+  string version = 4;
+  bytes before_state_vector = 5;
+  bytes after_state_vector = 6;
+  optional string database_restore_id = 7;
+}
+
+message AwarenessUpdate {
+  bytes payload = 1;
+}
+
+message AccessChanged {
+  bool can_read = 1;
+  bool can_write = 2;
+  int32 reason = 3;
+}
+
+message UpdateAck {
+  Rid message_id = 1;
+  optional string database_restore_id = 2;
+}
+
+message CollabMessage {
+  string object_id = 1;
+  int32 collab_type = 2;
+  oneof data {
+    SyncRequest sync_request = 3;
+    Update update = 4;
+    AwarenessUpdate awareness_update = 5;
+    AccessChanged access_changed = 6;
+    UpdateAck update_ack = 7;
+  }
+}
+
+// The outer message is wire-compatible with messages.Message in the web client.
+message RealtimeMessage {
+  oneof payload {
+    CollabMessage collab_message = 1;
+  }
+}

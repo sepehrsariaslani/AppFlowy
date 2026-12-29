@@ -168,9 +168,9 @@ async function recover<K extends AtomicCreationKind, T>(options: RecoveryOptions
       receipt = JSON.parse(record.receiptJson ?? 'null') as AtomicCreationReceipt<K>;
       validateAtomicCreationReceipt(record.kind, request, record.logicalTarget, receipt);
     } else {
-      assertAtomicCreationAvailable(owner);
+      assertAtomicCreationAvailable(owner, record.kind);
       await beforeSubmit?.(owner);
-      assertAtomicCreationAvailable(owner);
+      assertAtomicCreationAvailable(owner, record.kind);
       receipt = await postAtomicCreation(owner, record.kind, record.requestJson, signal);
       validateAtomicCreationReceipt(record.kind, request, record.logicalTarget, receipt);
       const receiptJson = JSON.stringify(receipt);
@@ -231,7 +231,7 @@ export async function runAtomicCreation<K extends AtomicCreationKind, T>(options
   const { owner, kind, request, logicalTarget } = options;
 
   assertNotCancelled(options.signal);
-  assertAtomicCreationAvailable(owner);
+  assertAtomicCreationAvailable(owner, kind);
   const requestJson = JSON.stringify(request);
   const record: AtomicCreationRecord<K> = {
     id: recordId(owner, kind, logicalTarget),

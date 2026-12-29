@@ -8,6 +8,7 @@ import { postAtomicCreation } from '@/application/services/js-services/http/atom
 import { getAxios, initAPIService } from '@/application/services/js-services/http/core';
 import { getTokenParsed, invalidToken, saveGoTrueAuth } from '@/application/session/token';
 import { updateServerInfo } from '@/utils/server-info';
+import { assertAtomicCreationSupported } from '../owner';
 
 import {
   atomicRead,
@@ -101,6 +102,17 @@ beforeEach(async () => {
   getAxios()!.defaults.adapter = send;
 });
 afterAll(() => db.close());
+
+it('allows Hambaft document creation without enabling database creation', () => {
+  updateServerInfo(server, {
+    status: 'available',
+    info: { enable_atomic_document_creation: true },
+  });
+
+  expect(() => assertAtomicCreationSupported('document')).not.toThrow();
+  expect(() => assertAtomicCreationSupported('database')).toThrow();
+  expect(() => assertAtomicCreationSupported()).toThrow();
+});
 
 it('persists exact bytes before POST, hydrates only after ACK, and removes only after activation', async () => {
   const owner = captureAtomicCreationOwner('workspace');

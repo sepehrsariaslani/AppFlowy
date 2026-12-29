@@ -10,6 +10,7 @@ import protobuf from 'protobufjs';
 import { AtomicDocumentError, createAtomicDocument } from './atomic-document.js';
 import { createAuthHandler } from './auth.js';
 import { createInitialDocumentState, mergeDocumentUpdate, readDocumentState } from './document-state.js';
+import { RealtimeGateway } from './realtime.js';
 
 const { Pool } = pg;
 const databaseUrl = process.env.HAF_DATABASE_URL;
@@ -550,7 +551,11 @@ async function route(request, response) {
   }
 
   if (request.method === 'GET' && path === '/api/server-info') {
-    return sendJson(response, 200, success({ version: '0.1.0', self_hosted: true }), origin);
+    return sendJson(response, 200, success({
+      version: '0.1.0',
+      self_hosted: true,
+      enable_atomic_document_creation: true,
+    }), origin);
   }
 
   if (request.method === 'GET' && path === '/api/server-info/auth-providers') {
@@ -1009,6 +1014,10 @@ async function route(request, response) {
             );
             const revision = BigInt(saved.rows[0].revision);
             messageId = { timestamp: Date.now(), counter: Number(revision % 4294967296n) };
+            await client.query(
+              'SELECT pg_notify($1, $2)',
+              ['hambaft_core_updates', JSON.stringify({ workspace_id: workspaceId, view_id: item.objectId })]
+            );
           }
           await client.query('COMMIT');
           const missingUpdate = responseCompression === 2 ? gzipSync(merged.missingUpdate) : Buffer.from(merged.missingUpdate);
@@ -1075,11 +1084,15 @@ const server = createServer((request, response) => {
   });
 });
 
+const realtime = new RealtimeGateway({ server, pool, allowedOrigins, verifyAccessToken });
+await realtime.start();
+
 server.listen(port, '0.0.0.0', () => {
   process.stdout.write(`Hambaft Core listening on port ${port}.\n`);
 });
 
 async function shutdown() {
+  await realtime.close();
   server.close(async () => {
     await pool.end();
     process.exit(0);
