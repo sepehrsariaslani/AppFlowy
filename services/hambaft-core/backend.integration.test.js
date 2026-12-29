@@ -190,17 +190,23 @@ test('independent backend accepts separate accounts and persists an idempotent d
     assert.equal(serverInfo.data.data.enable_atomic_document_creation, true);
     const providers = await api('/api/server-info/auth-providers');
     assert.deepEqual(providers.data.data.providers, ['email']);
-    const signup = async (name, email = `${randomUUID()}@example.test`) => {
+    assert.equal(providers.data.data.signup_disabled, false);
+    const signup = async (name, email = `${randomUUID()}@example.test`, workspaceName = `${name} workspace`) => {
       const response = await api('/gotrue/signup', {
         method: 'POST',
-        body: { email, password: 'a-valid-test-password-2026', data: { full_name: name } },
+        body: {
+          email,
+          password: 'a-valid-test-password-2026',
+          data: { name, hambaft_onboarding: { version: 1, workspace_name: workspaceName } },
+        },
       });
       assert.equal(response.status, 200, JSON.stringify(response.data));
       assert.equal(typeof response.data.access_token, 'string');
       return response.data.access_token;
     };
 
-    const firstToken = await signup('First User');
+    const firstWorkspaceName = 'First User workspace';
+    const firstToken = await signup('First User', `${randomUUID()}@example.test`, firstWorkspaceName);
     const secondEmail = `${randomUUID()}@example.test`;
     const secondToken = await signup('Second User', secondEmail);
     const firstInfo = await api('/api/user/workspace', { token: firstToken });
@@ -210,6 +216,23 @@ test('independent backend accepts separate accounts and persists an idempotent d
     const firstWorkspace = firstInfo.data.data.visiting_workspace.workspace_id;
     const secondWorkspace = secondInfo.data.data.visiting_workspace.workspace_id;
     assert.notEqual(firstWorkspace, secondWorkspace);
+    const registeredProfile = await api('/api/user/profile', { token: firstToken });
+    assert.equal(registeredProfile.data.data.name, 'First User');
+    assert.equal(registeredProfile.data.data.metadata.hambaft_onboarding.workspace_name, firstWorkspaceName);
+    const workspaceRename = await api('/api/workspace', {
+      method: 'PATCH', token: firstToken,
+      body: { workspace_id: firstWorkspace, workspace_name: firstWorkspaceName },
+    });
+    assert.equal(workspaceRename.status, 200);
+    const completedOnboarding = await api('/api/user/update', {
+      method: 'POST', token: firstToken,
+      body: { name: 'First User', metadata: { hambaft_onboarding: { version: 1, complete: true } } },
+    });
+    assert.equal(completedOnboarding.status, 200);
+    const finalizedProfile = await api('/api/user/profile', { token: firstToken });
+    assert.equal(finalizedProfile.data.data.metadata.hambaft_onboarding.complete, true);
+    const finalizedWorkspace = await api('/api/user/workspace', { token: firstToken });
+    assert.equal(finalizedWorkspace.data.data.visiting_workspace.workspace_name, firstWorkspaceName);
 
     const blobView = randomUUID();
     const uploadedContent = Buffer.from('Hambaft attachment test');
