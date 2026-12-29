@@ -1,7 +1,7 @@
 import * as Y from 'yjs';
-import { v5 as uuidv5 } from 'uuid';
+import { databaseRowMetaId } from './database-row-meta.js';
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FIELD_TYPE_NAMES = [
   'RichText', 'Number', 'DateTime', 'SingleSelect', 'MultiSelect', 'Checkbox', 'URL', 'Checklist',
   'LastEditedTime', 'CreatedTime', 'Relation', 'Summary', 'Translate', 'Time', 'Media', 'Person',
@@ -48,7 +48,7 @@ export function extractDatabaseRowIds(docState) {
       if (!(rowOrders instanceof Y.Array)) continue;
       for (const order of rowOrders.toArray()) {
         const rowId = valueAt(order, 'id');
-        if (typeof rowId !== 'string' || !UUID_PATTERN.test(rowId)) {
+        if (typeof rowId !== 'string' || !UUID_SHAPE.test(rowId)) {
           throw new Error('Database row order contains an invalid row id');
         }
         rowIds.add(rowId.toLowerCase());
@@ -100,7 +100,7 @@ export function extractDatabaseRowDetail(docState, rowId, databaseId) {
     const row = root.get('data');
     const cells = valueAt(row, 'cells');
     const meta = root.get('meta');
-    const isDocumentEmpty = valueAt(meta, uuidv5('is_document_empty', rowId));
+    const isDocumentEmpty = valueAt(meta, databaseRowMetaId(rowId, 'is_document_empty'));
     return {
       id: rowId,
       cells: cells instanceof Y.Map ? cells.toJSON() : {},

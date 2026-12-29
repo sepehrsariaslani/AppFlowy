@@ -951,6 +951,10 @@ function isUuid(value) {
   return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
+function isUuidShape(value) {
+  return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
 async function route(request, response) {
   const origin = request.headers.origin;
   if (origin && allowedOrigins.size > 0 && !allowedOrigins.has(origin)) {
@@ -1182,7 +1186,7 @@ async function route(request, response) {
     }
     const rawIds = url.searchParams.get('ids') ?? '';
     const requestedIds = rawIds ? [...new Set(rawIds.split(',').map((id) => id.trim().toLowerCase()))] : [];
-    if (requestedIds.length > 200 || requestedIds.some((id) => !isUuid(id))) {
+    if (requestedIds.length > 200 || requestedIds.some((id) => !isUuidShape(id))) {
       return sendJson(response, 400, failure('INVALID_REQUEST', 'Database row IDs must be valid UUIDs, with at most 200 IDs per request.'), origin);
     }
     const withDoc = url.searchParams.get('with_doc');
@@ -1200,6 +1204,35 @@ async function route(request, response) {
     );
     const detailsById = new Map(rows.map((row) => [row.row_id.toLowerCase(), extractDatabaseRowDetail(row.doc_state, row.row_id, databaseId)]));
     return sendJson(response, 200, success(requestedIds.flatMap((id) => detailsById.has(id) ? [detailsById.get(id)] : [])), origin);
+  }
+
+  const databaseRowUpdatedMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/database\/([0-9a-f-]{36})\/row\/updated$/i.exec(path);
+  if (request.method === 'GET' && databaseRowUpdatedMatch) {
+    const [, workspaceId, databaseId] = databaseRowUpdatedMatch;
+    if (!await requireDatabase(user.auth_subject, workspaceId, databaseId)) {
+      return sendJson(response, 404, failure('DATABASE_NOT_FOUND', 'Database not found.'), origin);
+    }
+    const rawAfter = url.searchParams.get('after');
+    const after = rawAfter === null ? new Date(Date.now() - 60 * 60 * 1000) : new Date(rawAfter);
+    const isRfc3339 = rawAfter === null || /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i.test(rawAfter);
+    if (!isRfc3339 || !Number.isFinite(after.getTime())) {
+      return sendJson(response, 400, failure('INVALID_REQUEST', 'The after value must be a valid timestamp.'), origin);
+    }
+    const { rows } = await pool.query(
+      `SELECT row_collab.row_id::text AS row_id, row_collab.updated_at
+         FROM hambaft_core.database_row_collaborations row_collab
+         JOIN hambaft_core.database_collaboration_rows indexed
+           ON indexed.workspace_id = row_collab.workspace_id
+          AND indexed.database_id = row_collab.database_id
+          AND indexed.row_id = row_collab.row_id
+        WHERE row_collab.workspace_id = $1 AND row_collab.database_id = $2 AND row_collab.updated_at > $3
+        ORDER BY row_collab.updated_at, row_collab.row_id`,
+      [workspaceId, databaseId, after]
+    );
+    return sendJson(response, 200, success(rows.map((row) => ({
+      row_id: row.row_id,
+      updated_at: row.updated_at.toISOString(),
+    }))), origin);
   }
 
   const databaseRowListMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/database\/([0-9a-f-]{36})\/row$/i.exec(path);

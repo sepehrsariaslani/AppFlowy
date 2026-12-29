@@ -1,5 +1,5 @@
 import * as Y from 'yjs';
-import { v5 as uuidv5 } from 'uuid';
+import { databaseRowMetaId } from './database-row-meta.js';
 
 const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 const MAX_REQUEST_BYTES = 1024 * 1024;
@@ -174,9 +174,9 @@ export function createDefaultRowCollaboration(request, databaseId) {
   row.set('created_at', now);
   row.set('last_modified', now);
   row.set('cells', cells);
-  meta.set(uuidv5(META_NAMESPACE_KEYS.documentEmpty, request.row_id), true);
-  if (request.presentation.icon_url) meta.set(uuidv5(META_NAMESPACE_KEYS.icon, request.row_id), request.presentation.icon_url);
-  if (request.presentation.cover) meta.set(uuidv5(META_NAMESPACE_KEYS.cover, request.row_id), JSON.stringify(request.presentation.cover));
+  meta.set(databaseRowMetaId(request.row_id, META_NAMESPACE_KEYS.documentEmpty), true);
+  if (request.presentation.icon_url) meta.set(databaseRowMetaId(request.row_id, META_NAMESPACE_KEYS.icon), request.presentation.icon_url);
+  if (request.presentation.cover) meta.set(databaseRowMetaId(request.row_id, META_NAMESPACE_KEYS.cover), JSON.stringify(request.presentation.cover));
   doc.getMap('data').set('data', row);
   doc.getMap('data').set('meta', meta);
   return doc;

@@ -955,6 +955,25 @@ test('independent backend accepts separate accounts and persists an idempotent d
       );
       assert.equal(upsertedRowDetail.data.data[0].cells['title-field'].data, 'After update');
 
+      const updatedRows = await api(
+        `/api/workspace/${firstWorkspace}/database/${publicDatabaseId}/row/updated?after=2000-01-01T00%3A00%3A00.000Z`,
+        { token: invitedToken }
+      );
+      assert.equal(updatedRows.status, 200, JSON.stringify(updatedRows.data));
+      assert.ok(updatedRows.data.data.some((row) => row.row_id === createdLegacyRowId));
+      assert.ok(updatedRows.data.data.some((row) => row.row_id === firstUpsert.data.data));
+      assert.ok(updatedRows.data.data.every((row) => typeof row.updated_at === 'string'));
+      const invalidUpdatedRows = await api(
+        `/api/workspace/${firstWorkspace}/database/${publicDatabaseId}/row/updated?after=not-a-date`,
+        { token: invitedToken }
+      );
+      assert.equal(invalidUpdatedRows.status, 400);
+      const missingTimezoneUpdatedRows = await api(
+        `/api/workspace/${firstWorkspace}/database/${publicDatabaseId}/row/updated?after=2000-01-01T00%3A00%3A00`,
+        { token: invitedToken }
+      );
+      assert.equal(missingTimezoneUpdatedRows.status, 400);
+
       const unsupportedLegacyDocument = await api(legacyRowPath, {
         method: 'POST', token: invitedToken,
         body: { cells: {}, document: 'This document must not be silently discarded.' },

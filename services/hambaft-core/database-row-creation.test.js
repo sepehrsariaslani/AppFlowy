@@ -106,6 +106,14 @@ test('default row creation persists the AppFlowy Web row shape and emits a valid
   doc.destroy();
 });
 
+test('default row metadata accepts legacy hash UUIDs with non-RFC version bits', () => {
+  const legacyRowId = '00000000-0000-0000-0000-000000000001';
+  const doc = createDefaultRowCollaboration(command({ row_id: legacyRowId }), databaseId);
+  const meta = doc.getMap('data').get('meta');
+  assert.equal(meta.get('afd7c4e9-2f47-537f-bc2e-6dbccdb4f900'), true);
+  doc.destroy();
+});
+
 test('default row insertion fails closed for fields outside the database and missing anchors', () => {
   const doc = databaseDocument();
   assert.throws(() => appendDefaultRowToDatabase(doc, validateDefaultRowRequest(command({ cells: { unknown: { data: 'x' } } })), databaseId), /not in this database/i);
