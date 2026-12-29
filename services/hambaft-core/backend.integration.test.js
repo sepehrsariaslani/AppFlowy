@@ -951,6 +951,120 @@ test('independent backend accepts separate accounts and persists an idempotent d
     const initialDocument = await api(`/api/workspace/v1/${firstWorkspace}/collab/${atomicSpacePageId}?collab_type=0`, { token: firstToken });
     assert.equal(initialDocument.status, 200, JSON.stringify(initialDocument.data));
 
+    const databaseCreationCommand = {
+      schema_version: 'v1',
+      request_id: randomUUID(),
+      parent_view_id: firstWorkspace,
+      container_id: randomUUID(),
+      name: 'جدول آزمایشی',
+      position: { kind: 'end' },
+      is_favorite: true,
+      database: {
+        database_id: randomUUID(),
+        view_id: randomUUID(),
+        name: 'Grid',
+        layout: 0,
+        embedded: false,
+        responses_view_id: null,
+        initial_row_ids: [randomUUID(), randomUUID(), randomUUID()],
+        timezone_id: null,
+      },
+    };
+    const databaseCreationPath = `/api/workspace/${firstWorkspace}/v2/page-view/database/default`;
+    const concurrentDatabaseCreates = await Promise.all([
+      api(databaseCreationPath, { method: 'POST', token: firstToken, body: databaseCreationCommand }),
+      api(databaseCreationPath, { method: 'POST', token: firstToken, body: databaseCreationCommand }),
+    ]);
+    assert.deepEqual(concurrentDatabaseCreates.map((result) => result.status), [200, 200]);
+    const databaseReceipts = concurrentDatabaseCreates.map((result) => result.data.data);
+    assert.deepEqual(databaseReceipts.map((receipt) => receipt.outcome).sort(), ['already_applied', 'applied']);
+    const databaseReceipt = databaseReceipts.find((receipt) => receipt.outcome === 'applied');
+    assert.deepEqual(databaseReceipt.result, {
+      view_id: databaseCreationCommand.container_id,
+      database_id: databaseCreationCommand.database.database_id,
+    });
+    const createdDatabasePage = await api(`/api/workspace/${firstWorkspace}/view/${databaseCreationCommand.container_id}?depth=1`, { token: firstToken });
+    assert.equal(createdDatabasePage.status, 200, JSON.stringify(createdDatabasePage.data));
+    assert.equal(createdDatabasePage.data.data.extra.is_database_container, true);
+    assert.equal(createdDatabasePage.data.data.children[0].view_id, databaseCreationCommand.database.view_id);
+    assert.equal(createdDatabasePage.data.data.children[0].layout, 1);
+    assert.equal(createdDatabasePage.data.data.is_favorite, true);
+    const createdDatabaseRows = await api(
+      `/api/workspace/${firstWorkspace}/database/${databaseCreationCommand.database.database_id}/row`, { token: firstToken }
+    );
+    assert.deepEqual(createdDatabaseRows.data.data.map((row) => row.id), databaseCreationCommand.database.initial_row_ids);
+    const createdDatabaseFields = await api(
+      `/api/workspace/${firstWorkspace}/database/${databaseCreationCommand.database.database_id}/fields`, { token: firstToken }
+    );
+    assert.equal(createdDatabaseFields.status, 200, JSON.stringify(createdDatabaseFields.data));
+    assert.deepEqual(createdDatabaseFields.data.data.map((field) => field.name), ['Name', 'Type', 'Done']);
+    assert.equal(createdDatabaseFields.data.data.filter((field) => field.is_primary).length, 1);
+    const createdInitialRow = await api(
+      `/api/workspace/v1/${firstWorkspace}/collab/${databaseCreationCommand.database.initial_row_ids[0]}?collab_type=4`, { token: invitedToken }
+    );
+    assert.equal(createdInitialRow.status, 200, JSON.stringify(createdInitialRow.data));
+    const initialRowDoc = new Y.Doc({ guid: databaseCreationCommand.database.initial_row_ids[0] });
+    try {
+      Y.applyUpdate(initialRowDoc, Uint8Array.from(createdInitialRow.data.data.doc_state));
+      assert.equal(initialRowDoc.getMap('data').get('data').get('database_id'), databaseCreationCommand.database.database_id);
+    } finally {
+      initialRowDoc.destroy();
+    }
+    const createdDatabaseCollab = await api(
+      `/api/workspace/v1/${firstWorkspace}/collab/${databaseCreationCommand.database.database_id}?collab_type=1`, { token: invitedToken }
+    );
+    assert.equal(createdDatabaseCollab.status, 200, JSON.stringify(createdDatabaseCollab.data));
+    const createdDatabaseDoc = new Y.Doc({ guid: databaseCreationCommand.database.database_id });
+    try {
+      Y.applyUpdate(createdDatabaseDoc, Uint8Array.from(createdDatabaseCollab.data.data.doc_state));
+      assert.equal(createdDatabaseDoc.getMap('data').get('database').get('id'), databaseCreationCommand.database.database_id);
+    } finally {
+      createdDatabaseDoc.destroy();
+    }
+    const replayedDatabase = await api(databaseCreationPath, {
+      method: 'POST', token: firstToken, body: databaseCreationCommand,
+    });
+    assert.equal(replayedDatabase.data.data.outcome, 'already_applied');
+    const conflictingDatabase = await api(databaseCreationPath, {
+      method: 'POST', token: firstToken,
+      body: { ...databaseCreationCommand, name: 'درخواست متفاوت' },
+    });
+    assert.equal(conflictingDatabase.status, 409);
+    const privateParentCreate = await api(databaseCreationPath, {
+      method: 'POST', token: invitedToken,
+      body: { ...databaseCreationCommand, request_id: randomUUID(), container_id: randomUUID(), parent_view_id: privateGridId,
+        database: { ...databaseCreationCommand.database, database_id: randomUUID(), view_id: randomUUID(), initial_row_ids: [randomUUID(), randomUUID(), randomUUID()] } },
+    });
+    assert.equal(privateParentCreate.status, 404);
+    const unsupportedDatabaseLayout = await api(databaseCreationPath, {
+      method: 'POST', token: firstToken,
+      body: { ...databaseCreationCommand, request_id: randomUUID(), container_id: randomUUID(),
+        database: { ...databaseCreationCommand.database, database_id: randomUUID(), view_id: randomUUID(), layout: 7,
+          responses_view_id: randomUUID(), initial_row_ids: [], timezone_id: 'Asia/Tehran' } },
+    });
+    assert.equal(unsupportedDatabaseLayout.status, 501);
+    const lockDatabaseParent = new Pool({ connectionString: databaseUrl });
+    try {
+      await lockDatabaseParent.query(
+        'UPDATE hambaft_core.pages SET is_locked = true WHERE workspace_id = $1 AND view_id = $2',
+        [firstWorkspace, databaseCreationCommand.container_id]
+      );
+      const lockedDatabaseParent = await api(databaseCreationPath, {
+        method: 'POST', token: firstToken,
+        body: { ...databaseCreationCommand, request_id: randomUUID(), parent_view_id: databaseCreationCommand.container_id,
+          container_id: randomUUID(), database: { ...databaseCreationCommand.database, database_id: randomUUID(), view_id: randomUUID(),
+            embedded: true, initial_row_ids: [randomUUID(), randomUUID(), randomUUID()] } },
+      });
+      assert.equal(lockedDatabaseParent.status, 423);
+      assert.equal(lockedDatabaseParent.data.code, 'PAGE_LOCKED');
+    } finally {
+      await lockDatabaseParent.query(
+        'UPDATE hambaft_core.pages SET is_locked = false WHERE workspace_id = $1 AND view_id = $2',
+        [firstWorkspace, databaseCreationCommand.container_id]
+      );
+      await lockDatabaseParent.end();
+    }
+
     doc.destroy();
     reopened.destroy();
   } finally {

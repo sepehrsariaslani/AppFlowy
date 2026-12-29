@@ -9,6 +9,7 @@ import protobuf from 'protobufjs';
 import * as Y from 'yjs';
 
 import { AtomicDocumentError, createAtomicDocument } from './atomic-document.js';
+import { AtomicDatabaseError, createAtomicDatabase, validateDefaultDatabaseRequest } from './atomic-database.js';
 import { createAuthHandler, rateLimit } from './auth.js';
 import { createInitialDocumentState, mergeDocumentUpdate, readDocumentState } from './document-state.js';
 import {
@@ -2084,6 +2085,68 @@ async function route(request, response) {
       await client.query('ROLLBACK');
       if (error instanceof AtomicDocumentError) {
         return sendJson(response, 409, failure(error.code, error.message), origin);
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  const atomicDatabaseCreateMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/v2\/page-view\/database\/default$/i.exec(path);
+  if (request.method === 'POST' && atomicDatabaseCreateMatch) {
+    const workspace = await requireWorkspaceMembership(user.auth_subject, atomicDatabaseCreateMatch[1]);
+    if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
+    if (workspace.role === 'Guest') return sendJson(response, 403, failure('ACCESS_DENIED', 'Guests cannot create databases.'), origin);
+    const body = validateDefaultDatabaseRequest(await readJson(request));
+    if (!await parentIsVisible(workspace, user.auth_subject, body.parent_view_id)) {
+      return sendJson(response, 404, failure('VIEW_NOT_FOUND', 'The parent view is not available.'), origin);
+    }
+    const parentPage = body.parent_view_id === workspace.workspace_id
+      ? null
+      : await requirePage(user.auth_subject, workspace.workspace_id, body.parent_view_id);
+    if (parentPage?.page?.is_locked) return sendJson(response, 423, failure('PAGE_LOCKED', 'The parent page is locked.'), origin);
+    if (Boolean(parentPage?.page && Number(parentPage.page.layout) === 0) !== body.database.embedded) {
+      return sendJson(response, 400, failure('INVALID_REQUEST', 'The embedded database setting does not match its parent.'), origin);
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        'SELECT workspace_id FROM hambaft_core.workspaces WHERE workspace_id = $1 FOR UPDATE',
+        [workspace.workspace_id]
+      );
+      if (body.parent_view_id !== workspace.workspace_id) {
+        const { rows: lockedParents } = await client.query(
+          `SELECT view_id, workspace_id, parent_view_id, is_private, is_locked
+             FROM hambaft_core.pages
+            WHERE workspace_id = $1 AND view_id = $2 AND deleted_at IS NULL FOR UPDATE`,
+          [workspace.workspace_id, body.parent_view_id]
+        );
+        if (parentPage && !lockedParents[0]) {
+          await client.query('ROLLBACK');
+          return sendJson(response, 404, failure('VIEW_NOT_FOUND', 'The parent page is not available.'), origin);
+        }
+        if (lockedParents[0]?.is_locked) {
+          await client.query('ROLLBACK');
+          return sendJson(response, 423, failure('PAGE_LOCKED', 'The parent page is locked.'), origin);
+        }
+        if (lockedParents[0] && !await canReadPage(workspace, lockedParents[0])) {
+          await client.query('ROLLBACK');
+          return sendJson(response, 404, failure('VIEW_NOT_FOUND', 'The parent page is not available.'), origin);
+        }
+      }
+      const receipt = await createAtomicDatabase(client, {
+        workspaceId: workspace.workspace_id,
+        userId: user.auth_subject,
+        request: body,
+      });
+      await client.query('COMMIT');
+      return sendJson(response, 200, success(receipt), origin);
+    } catch (error) {
+      await client.query('ROLLBACK');
+      if (error instanceof AtomicDatabaseError) {
+        return sendJson(response, error.status, failure(error.code, error.message), origin);
       }
       throw error;
     } finally {
