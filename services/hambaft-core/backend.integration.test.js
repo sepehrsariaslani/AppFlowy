@@ -1,0 +1,171 @@
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { createServer } from 'node:net';
+import { fileURLToPath } from 'node:url';
+
+import protobuf from 'protobufjs';
+import * as Y from 'yjs';
+import test from 'node:test';
+
+const serviceDirectory = fileURLToPath(new URL('.', import.meta.url));
+const databaseUrl = process.env.HAF_TEST_DATABASE_URL;
+
+function availablePort() {
+  return new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const { port } = probe.address();
+      probe.close((error) => error ? reject(error) : resolve(port));
+    });
+  });
+}
+
+async function waitForServer(baseUrl, process, getLog) {
+  const timeout = Date.now() + 10_000;
+  while (Date.now() < timeout) {
+    if (process.exitCode !== null) throw new Error(`Backend exited before readiness: ${getLog()}`);
+    try {
+      const response = await fetch(`${baseUrl}/healthz`);
+      if (response.ok) return;
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  }
+  throw new Error(`Backend did not become ready: ${getLog()}`);
+}
+
+test('independent backend accepts separate accounts and persists an idempotent document sync', {
+  skip: databaseUrl ? false : 'Set HAF_TEST_DATABASE_URL to an isolated disposable PostgreSQL database.',
+}, async () => {
+  const port = await availablePort();
+  const jwtSecret = randomBytes(48).toString('base64url');
+  const environment = {
+    ...process.env,
+    HAF_DATABASE_URL: databaseUrl,
+    HAF_AUTH_JWT_SECRET: jwtSecret,
+    HAF_AUTH_JWT_ISSUER: `http://127.0.0.1:${port}/gotrue`,
+    HAF_AUTH_JWT_AUDIENCE: 'authenticated',
+    HAF_AUTH_GOOGLE_CLIENT_ID: '',
+    HAF_AUTH_GOOGLE_CLIENT_SECRET: '',
+    HAF_AUTH_GOOGLE_REDIRECT_URI: '',
+    HAF_MAILER_AUTOCONFIRM: 'true',
+    HAF_WEB_ORIGINS: '',
+    PORT: String(port),
+  };
+  const migration = spawnSync(process.execPath, ['migrate.js'], { cwd: serviceDirectory, env: environment, encoding: 'utf8' });
+  assert.equal(migration.status, 0, migration.stderr || migration.stdout);
+
+  const backend = spawn(process.execPath, ['server.js'], { cwd: serviceDirectory, env: environment, stdio: ['ignore', 'ignore', 'pipe'] });
+  let serverLog = '';
+  backend.stderr.setEncoding('utf8');
+  backend.stderr.on('data', (chunk) => { serverLog = `${serverLog}${chunk}`.slice(-4000); });
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  const api = async (path, { method = 'GET', token, body, raw } = {}) => {
+    const response = await fetch(`${baseUrl}${path}`, {
+      method,
+      headers: {
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...(body ? { 'content-type': 'application/json' } : {}),
+        ...(raw ? { 'content-type': 'application/octet-stream' } : {}),
+      },
+      body: raw ?? (body ? JSON.stringify(body) : undefined),
+    });
+    const contentType = response.headers.get('content-type') ?? '';
+    return { status: response.status, data: contentType.includes('json') ? await response.json() : Buffer.from(await response.arrayBuffer()) };
+  };
+
+  try {
+    await waitForServer(baseUrl, backend, () => serverLog);
+    const serverInfo = await api('/api/server-info');
+    assert.equal(serverInfo.status, 200);
+    assert.equal(serverInfo.data.data.self_hosted, true);
+    assert.equal(serverInfo.data.data.limit, undefined);
+    const providers = await api('/api/server-info/auth-providers');
+    assert.deepEqual(providers.data.data.providers, ['email']);
+    const signup = async (name) => {
+      const response = await api('/gotrue/signup', {
+        method: 'POST',
+        body: { email: `${randomUUID()}@example.test`, password: 'a-valid-test-password-2026', data: { full_name: name } },
+      });
+      assert.equal(response.status, 200, JSON.stringify(response.data));
+      assert.equal(typeof response.data.access_token, 'string');
+      return response.data.access_token;
+    };
+
+    const firstToken = await signup('First User');
+    const secondToken = await signup('Second User');
+    const firstInfo = await api('/api/user/workspace', { token: firstToken });
+    const secondInfo = await api('/api/user/workspace', { token: secondToken });
+    assert.equal(firstInfo.status, 200, JSON.stringify(firstInfo.data));
+    assert.equal(secondInfo.status, 200, JSON.stringify(secondInfo.data));
+    const firstWorkspace = firstInfo.data.data.visiting_workspace.workspace_id;
+    const secondWorkspace = secondInfo.data.data.visiting_workspace.workspace_id;
+    assert.notEqual(firstWorkspace, secondWorkspace);
+
+    const root = await api(`/api/workspace/${firstWorkspace}/view/${firstWorkspace}?depth=2`, { token: firstToken });
+    assert.equal(root.status, 200, JSON.stringify(root.data));
+    const command = {
+      schema_version: 'v1',
+      request_id: randomUUID(),
+      view_id: randomUUID(),
+      parent_view_id: root.data.data.children[0].view_id,
+      name: 'سند آزمایشی',
+      position: { kind: 'end' },
+      is_favorite: true,
+    };
+    const createPath = `/api/workspace/${firstWorkspace}/v2/page-view/document/default`;
+    const created = await api(createPath, { method: 'POST', token: firstToken, body: command });
+    assert.equal(created.status, 200, JSON.stringify(created.data));
+    assert.equal(created.data.data.outcome, 'applied');
+    const replay = await api(createPath, { method: 'POST', token: firstToken, body: command });
+    assert.equal(replay.status, 200, JSON.stringify(replay.data));
+    assert.equal(replay.data.data.outcome, 'already_applied');
+    const conflictingReplay = await api(createPath, {
+      method: 'POST', token: firstToken, body: { ...command, name: 'درخواست متفاوت' },
+    });
+    assert.equal(conflictingReplay.status, 409);
+
+    const page = await api(`/api/workspace/${firstWorkspace}/page-view/${command.view_id}`, { token: firstToken });
+    assert.equal(page.status, 200, JSON.stringify(page.data));
+    assert.equal(page.data.data.view.is_favorite, true);
+    const collabPath = `/api/workspace/v1/${firstWorkspace}/collab/${command.view_id}?collab_type=0`;
+    const collab = await api(collabPath, { token: firstToken });
+    assert.equal(collab.status, 200, JSON.stringify(collab.data));
+
+    const doc = new Y.Doc();
+    Y.applyUpdate(doc, new Uint8Array(collab.data.data.doc_state));
+    const before = Y.encodeStateVector(doc);
+    doc.getText('acceptance').insert(0, 'saved update');
+    const update = Y.encodeStateAsUpdate(doc, before);
+    const proto = protobuf.loadSync(new URL('./collab-sync.proto', import.meta.url).pathname).resolveAll();
+    const RequestType = proto.lookupType('collab.CollabBatchSyncRequest');
+    const ResponseType = proto.lookupType('collab.CollabBatchSyncResponse');
+    const encoded = RequestType.encode({ items: [{ objectId: command.view_id, collabType: 0, compression: 0, sv: before, docState: update }] }).finish();
+    const batch = await api(`/api/workspace/v1/${firstWorkspace}/collab/full-sync/batch`, {
+      method: 'POST', token: firstToken, raw: Buffer.from(encoded),
+    });
+    assert.equal(batch.status, 200);
+    const result = ResponseType.decode(batch.data).results[0];
+    assert.equal(result.error, '');
+    assert.ok(result.messageId);
+
+    const refreshed = await api(collabPath, { token: firstToken });
+    const reopened = new Y.Doc();
+    Y.applyUpdate(reopened, new Uint8Array(refreshed.data.data.doc_state));
+    assert.equal(reopened.getText('acceptance').toString(), 'saved update');
+    const crossAccountRead = await api(collabPath, { token: secondToken });
+    assert.equal(crossAccountRead.status, 404);
+    doc.destroy();
+    reopened.destroy();
+  } finally {
+    if (backend.exitCode === null) {
+      const exited = once(backend, 'exit').catch(() => undefined);
+      backend.kill('SIGTERM');
+      await exited;
+    }
+  }
+});

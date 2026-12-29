@@ -1,0 +1,47 @@
+syntax = "proto3";
+
+package collab;
+
+// Subset used by the browser's /collab/full-sync/batch REST contract.
+// Keep field numbers and names aligned with apps/web/src/proto/collab.proto.
+message Rid {
+  fixed64 timestamp = 1;
+  uint32 counter = 2;
+}
+
+enum PayloadCompressionType {
+  COMPRESSION_NONE = 0;
+  COMPRESSION_ZSTD = 1;
+  COMPRESSION_GZIP = 2;
+}
+
+message CollabDocStateParams {
+  string object_id = 1;
+  int32 collab_type = 2;
+  PayloadCompressionType compression = 3;
+  bytes sv = 4;
+  bytes doc_state = 5;
+  string collab_version = 6;
+  optional string database_restore_id = 7;
+}
+
+message CollabBatchSyncRequest {
+  repeated CollabDocStateParams items = 1;
+  PayloadCompressionType response_compression = 2;
+}
+
+message CollabBatchSyncResult {
+  string object_id = 1;
+  int32 collab_type = 2;
+  PayloadCompressionType compression = 3;
+  bytes missing_update = 4;
+  string error = 5;
+  bytes server_state_vector = 6;
+  string collab_version = 7;
+  Rid message_id = 8;
+}
+
+message CollabBatchSyncResponse {
+  repeated CollabBatchSyncResult results = 1;
+  PayloadCompressionType response_compression = 2;
+}

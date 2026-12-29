@@ -1,10 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
+import { gunzipSync, gzipSync } from 'node:zlib';
+import { fileURLToPath } from 'node:url';
 
 import { jwtVerify } from 'jose';
 import pg from 'pg';
+import protobuf from 'protobufjs';
 
+import { AtomicDocumentError, createAtomicDocument } from './atomic-document.js';
 import { createAuthHandler } from './auth.js';
+import { createInitialDocumentState, mergeDocumentUpdate, readDocumentState } from './document-state.js';
 
 const { Pool } = pg;
 const databaseUrl = process.env.HAF_DATABASE_URL;
@@ -25,14 +30,22 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT m
 
 const pool = new Pool({ connectionString: databaseUrl, max: Number(process.env.HAF_DATABASE_POOL_SIZE ?? 20) });
 const jwtKey = new TextEncoder().encode(jwtSecret);
+const collabProto = protobuf.loadSync(fileURLToPath(new URL('./collab-sync.proto', import.meta.url))).resolveAll();
+const CollabBatchSyncRequest = collabProto.lookupType('collab.CollabBatchSyncRequest');
+const CollabBatchSyncResponse = collabProto.lookupType('collab.CollabBatchSyncResponse');
+const maxBinaryBodyBytes = 50 * 1024 * 1024;
 
-function sendJson(response, status, payload, origin) {
+function setCorsHeaders(response, origin) {
   if (origin && allowedOrigins.has(origin)) {
     response.setHeader('Access-Control-Allow-Origin', origin);
     response.setHeader('Vary', 'Origin');
     response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
     response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
   }
+}
+
+function sendJson(response, status, payload, origin) {
+  setCorsHeaders(response, origin);
 
   response.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
@@ -40,6 +53,16 @@ function sendJson(response, status, payload, origin) {
     'X-Content-Type-Options': 'nosniff',
   });
   response.end(JSON.stringify(payload));
+}
+
+function sendBinary(response, status, payload, origin) {
+  setCorsHeaders(response, origin);
+  response.writeHead(status, {
+    'Content-Type': 'application/octet-stream',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  response.end(payload);
 }
 
 function success(data) {
@@ -84,6 +107,21 @@ async function readJson(request) {
     throw error;
   }
   return body;
+}
+
+async function readBytes(request, maxBytes = maxBinaryBodyBytes) {
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of request) {
+    bytes += chunk.length;
+    if (bytes > maxBytes) {
+      const error = new Error('Request body is too large');
+      error.status = 413;
+      throw error;
+    }
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
 }
 
 async function authenticate(request) {
@@ -269,6 +307,208 @@ async function listSpaces(workspaceId) {
   return rows;
 }
 
+async function listPages(workspaceId, userId) {
+  const { rows } = await pool.query(
+    `SELECT page.view_id, page.workspace_id, page.parent_view_id, page.layout, page.name,
+            page.icon, page.extra, page.is_published, page.is_private, page.is_locked,
+            page.position, page.created_at, page.last_edited_time,
+            creator.uid::text AS created_by_uid, editor.uid::text AS last_edited_by_uid,
+            EXISTS (
+              SELECT 1 FROM hambaft_core.page_favorites favorite
+               WHERE favorite.user_id = $2 AND favorite.view_id = page.view_id
+            ) AS is_favorite
+       FROM hambaft_core.pages page
+       JOIN hambaft_core.users creator ON creator.auth_subject = page.created_by
+       JOIN hambaft_core.users editor ON editor.auth_subject = page.last_edited_by
+      WHERE page.workspace_id = $1 AND page.deleted_at IS NULL
+      ORDER BY page.position, page.created_at, page.view_id`,
+    [workspaceId, userId]
+  );
+  return rows;
+}
+
+function workspaceAccessLevel(workspace) {
+  if (workspace.role === 'Owner') return 50;
+  if (workspace.role === 'Member') return 30;
+  return 10;
+}
+
+function pageView(row, children, accessLevel) {
+  return {
+    view_id: row.view_id,
+    parent_view_id: row.parent_view_id,
+    name: row.name,
+    icon: row.icon,
+    layout: Number(row.layout),
+    extra: row.extra,
+    children,
+    has_children: children.length > 0,
+    is_space: false,
+    is_published: row.is_published,
+    is_private: row.is_private,
+    is_favorite: row.is_favorite === true,
+    is_locked: row.is_locked,
+    created_at: row.created_at.toISOString(),
+    last_edited_time: row.last_edited_time.toISOString(),
+    created_by: row.created_by_uid,
+    last_edited_by: row.last_edited_by_uid,
+    access_level: accessLevel,
+    workspace_id: row.workspace_id,
+  };
+}
+
+function spaceView(row, workspaceId, children, accessLevel) {
+  return {
+    view_id: row.space_id,
+    parent_view_id: workspaceId,
+    name: row.name,
+    icon: row.icon ? { ty: 0, value: row.icon } : null,
+    layout: 0,
+    extra: {
+      is_space: true,
+      space_created_at: Math.floor(row.created_at.getTime() / 1000),
+      space_icon: row.icon,
+      space_icon_color: row.icon_color,
+      space_permission: row.visibility === 'private' ? 1 : 0,
+    },
+    children,
+    has_children: children.length > 0,
+    is_space: true,
+    is_published: false,
+    is_private: row.visibility === 'private',
+    is_favorite: false,
+    created_at: row.created_at.toISOString(),
+    access_level: accessLevel,
+    workspace_id: workspaceId,
+  };
+}
+
+async function getWorkspaceView(workspace, userId, requestedViewId, depth) {
+  const [spaces, pages] = await Promise.all([
+    listSpaces(workspace.workspace_id),
+    listPages(workspace.workspace_id, userId),
+  ]);
+  const pagesById = new Map(pages.map((page) => [page.view_id, page]));
+  const pagesByParent = new Map();
+  for (const page of pages) {
+    const siblings = pagesByParent.get(page.parent_view_id) ?? [];
+    siblings.push(page);
+    pagesByParent.set(page.parent_view_id, siblings);
+  }
+
+  const accessLevel = workspaceAccessLevel(workspace);
+  const visibleSpaces = spaces.filter((space) => workspace.role === 'Owner' || space.visibility === 'public');
+  const buildPages = (parentId, remaining) => {
+    const siblings = (pagesByParent.get(parentId) ?? []).filter((page) => workspace.role === 'Owner' || !page.is_private);
+    return siblings.map((page) => pageView(
+      page,
+      remaining > 0 ? buildPages(page.view_id, remaining - 1) : [],
+      accessLevel
+    ));
+  };
+  const buildSpace = (space, remaining) => spaceView(
+    space,
+    workspace.workspace_id,
+    remaining > 0 ? buildPages(space.space_id, remaining - 1) : [],
+    accessLevel
+  );
+  const boundedDepth = Number.isInteger(depth) ? Math.min(Math.max(depth, 0), 10) : 6;
+
+  if (requestedViewId === workspace.workspace_id) {
+    return {
+      view_id: workspace.workspace_id,
+      name: workspace.workspace_name,
+      icon: null,
+      layout: 0,
+      extra: { is_space: false },
+      children: [
+        ...visibleSpaces.map((space) => buildSpace(space, boundedDepth)),
+        ...buildPages(workspace.workspace_id, boundedDepth),
+      ],
+      has_children: visibleSpaces.length > 0 || (pagesByParent.get(workspace.workspace_id)?.length ?? 0) > 0,
+      is_space: false,
+      is_published: false,
+      is_private: false,
+      is_favorite: false,
+      workspace_id: workspace.workspace_id,
+    };
+  }
+  const space = visibleSpaces.find((item) => item.space_id === requestedViewId);
+  if (space) return buildSpace(space, boundedDepth);
+  const page = pagesById.get(requestedViewId);
+  if (page) {
+    const ancestors = await pageAncestors(workspace.workspace_id, page);
+    if (!ancestors || (workspace.role !== 'Owner' && (page.is_private || ancestors.some((ancestor) =>
+      (ancestor.kind === 'space' && ancestor.visibility !== 'public') || (ancestor.kind === 'page' && ancestor.is_private)
+    )))) return null;
+    return pageView(page, buildPages(page.view_id, boundedDepth), accessLevel);
+  }
+  return null;
+}
+
+async function pageAncestors(workspaceId, startingPage) {
+  const ancestors = [];
+  let parentId = startingPage.parent_view_id;
+  for (let depth = 0; depth < 64; depth += 1) {
+    if (parentId === workspaceId) return ancestors;
+    const { rows: spaces } = await pool.query(
+      `SELECT visibility FROM hambaft_core.spaces
+        WHERE space_id = $1 AND workspace_id = $2`,
+      [parentId, workspaceId]
+    );
+    if (spaces[0]) return [...ancestors, { kind: 'space', visibility: spaces[0].visibility }];
+    const { rows: pages } = await pool.query(
+      `SELECT view_id, parent_view_id, is_private FROM hambaft_core.pages
+        WHERE view_id = $1 AND workspace_id = $2 AND deleted_at IS NULL`,
+      [parentId, workspaceId]
+    );
+    if (!pages[0]) return null;
+    ancestors.push({ kind: 'page', is_private: pages[0].is_private });
+    parentId = pages[0].parent_view_id;
+  }
+  return null;
+}
+
+async function requirePage(userId, workspaceId, viewId) {
+  const workspace = await requireWorkspaceMembership(userId, workspaceId);
+  if (!workspace) return null;
+  const { rows } = await pool.query(
+    `SELECT page.view_id, page.workspace_id, page.parent_view_id, page.layout, page.name,
+            page.icon, page.extra, page.is_published, page.is_private, page.is_locked,
+            page.position, page.created_at, page.last_edited_time,
+            creator.uid::text AS created_by_uid, editor.uid::text AS last_edited_by_uid,
+            EXISTS (
+              SELECT 1 FROM hambaft_core.page_favorites favorite
+               WHERE favorite.user_id = $3 AND favorite.view_id = page.view_id
+            ) AS is_favorite
+       FROM hambaft_core.pages page
+       JOIN hambaft_core.users creator ON creator.auth_subject = page.created_by
+       JOIN hambaft_core.users editor ON editor.auth_subject = page.last_edited_by
+      WHERE page.view_id = $1 AND page.workspace_id = $2 AND page.deleted_at IS NULL`,
+    [viewId, workspaceId, userId]
+  );
+  const page = rows[0];
+  if (!page) return null;
+  if (workspace.role !== 'Owner') {
+    const ancestors = await pageAncestors(workspaceId, page);
+    if (!ancestors || page.is_private || ancestors.some((ancestor) =>
+      (ancestor.kind === 'space' && ancestor.visibility !== 'public') || (ancestor.kind === 'page' && ancestor.is_private)
+    )) return null;
+  }
+  return { workspace, page, accessLevel: workspaceAccessLevel(workspace) };
+}
+
+async function parentIsVisible(workspace, userId, parentViewId) {
+  if (parentViewId === workspace.workspace_id) return true;
+  const { rows: spaces } = await pool.query(
+    `SELECT visibility FROM hambaft_core.spaces WHERE space_id = $1 AND workspace_id = $2`,
+    [parentViewId, workspace.workspace_id]
+  );
+  if (spaces[0]) return workspace.role === 'Owner' || spaces[0].visibility === 'public';
+  const page = await requirePage(userId, workspace.workspace_id, parentViewId);
+  return Boolean(page);
+}
+
 function spacePermission() {
   return {
     visibility: 'private',
@@ -434,51 +674,387 @@ async function route(request, response) {
   if (request.method === 'GET' && spacesMatch) {
     const workspace = await requireWorkspaceMembership(user.auth_subject, spacesMatch[1]);
     if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
-    const spaces = await listSpaces(workspace.workspace_id);
+    const spaces = (await listSpaces(workspace.workspace_id)).filter((space) => workspace.role === 'Owner' || space.visibility === 'public');
     return sendJson(response, 200, success({ spaces: spaces.map((space) => ({
       space_id: space.space_id,
       name: space.name,
-      permission: spacePermission(),
-      current_user_access_level: 50,
+      permission: { ...spacePermission(), visibility: space.visibility },
+      current_user_access_level: workspaceAccessLevel(workspace),
       explicit_member_count: 0,
       is_explicit_member: true,
       can_leave: workspace.role !== 'Owner',
     })) }), origin);
   }
 
-  const folderMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/view\/([0-9a-f-]{36})$/i.exec(path);
+  const viewsMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/views$/i.exec(path);
+  if (viewsMatch && (request.method === 'GET' || request.method === 'POST')) {
+    const workspace = await requireWorkspaceMembership(user.auth_subject, viewsMatch[1]);
+    if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
+    const body = request.method === 'POST' ? await readJson(request) : {};
+    const rawIds = request.method === 'POST' ? body.view_ids : url.searchParams.get('view_ids')?.split(',');
+    const viewIds = Array.isArray(rawIds) ? [...new Set(rawIds.filter((id) => typeof id === 'string'))] : [];
+    if (viewIds.length > 100 || viewIds.some((id) => !/^[0-9a-f-]{36}$/i.test(id))) {
+      return sendJson(response, 400, failure('INVALID_REQUEST', 'The requested view list is invalid.'), origin);
+    }
+    const rawDepth = request.method === 'POST' ? body.depth : url.searchParams.get('depth');
+    const depth = rawDepth === undefined || rawDepth === null ? 2 : Number(rawDepth);
+    if (!Number.isInteger(depth) || depth < 0 || depth > 10) {
+      return sendJson(response, 400, failure('INVALID_REQUEST', 'View depth must be between 0 and 10.'), origin);
+    }
+    const views = [];
+    for (const viewId of viewIds) {
+      const view = await getWorkspaceView(workspace, user.auth_subject, viewId, depth);
+      if (view) views.push(view);
+    }
+    return sendJson(response, 200, success({ views }), origin);
+  }
+
+  const folderMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/view\/([0-9a-f-]{36})(?:\/navigation)?$/i.exec(path);
   if (request.method === 'GET' && folderMatch) {
     const workspace = await requireWorkspaceMembership(user.auth_subject, folderMatch[1]);
-    if (!workspace || workspace.workspace_id !== folderMatch[2]) {
-      return sendJson(response, 404, failure('VIEW_NOT_FOUND', 'Workspace view not found.'), origin);
+    if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
+    const rawDepth = url.searchParams.get('depth');
+    const depth = rawDepth === null ? 6 : Number(rawDepth);
+    if (!Number.isInteger(depth) || depth < 0 || depth > 10) {
+      return sendJson(response, 400, failure('INVALID_REQUEST', 'View depth must be between 0 and 10.'), origin);
     }
-    const spaces = await listSpaces(workspace.workspace_id);
+    const view = await getWorkspaceView(workspace, user.auth_subject, folderMatch[2], depth);
+    if (!view) return sendJson(response, 404, failure('VIEW_NOT_FOUND', 'Workspace view not found.'), origin);
+    return sendJson(response, 200, success(view), origin);
+  }
+
+  const atomicDocumentCreateMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/v2\/page-view\/document\/default$/i.exec(path);
+  if (request.method === 'POST' && atomicDocumentCreateMatch) {
+    const workspace = await requireWorkspaceMembership(user.auth_subject, atomicDocumentCreateMatch[1]);
+    if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
+    if (workspace.role === 'Guest') return sendJson(response, 403, failure('ACCESS_DENIED', 'Guests cannot create pages.'), origin);
+    const body = await readJson(request);
+    const isUuid = (value) => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+    const position = body.position;
+    const icon = body.icon;
+    const extra = body.extra;
+    if (body.schema_version !== 'v1' || !isUuid(body.request_id) || !isUuid(body.view_id) || !isUuid(body.parent_view_id) ||
+        typeof body.name !== 'string' || body.name.length > 120 ||
+        (position !== undefined && (!position || typeof position !== 'object' || Array.isArray(position) ||
+          !['start', 'end', 'index', 'after'].includes(position.kind) ||
+          (position.kind === 'index' && (!Number.isInteger(position.index) || position.index < 0)) ||
+          (position.kind === 'after' && !isUuid(position.view_id)))) ||
+        (icon !== undefined && icon !== null && (!icon || typeof icon !== 'object' || Array.isArray(icon) ||
+          !Number.isInteger(icon.ty) || ![0, 1, 2].includes(icon.ty) || typeof icon.value !== 'string' || icon.value.length > 2048)) ||
+        (extra !== undefined && extra !== null && (!extra || typeof extra !== 'object' || Array.isArray(extra))) ||
+        (body.is_favorite !== undefined && typeof body.is_favorite !== 'boolean')) {
+      return sendJson(response, 400, failure('INVALID_REQUEST', 'The document creation request is invalid.'), origin);
+    }
+    if (!await parentIsVisible(workspace, user.auth_subject, body.parent_view_id)) {
+      return sendJson(response, 404, failure('VIEW_NOT_FOUND', 'The parent view is not available.'), origin);
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      // Serialize placement changes for one workspace. The request journal and
+      // page writes commit together, so retries cannot leave an orphan document.
+      await client.query(
+        'SELECT workspace_id FROM hambaft_core.workspaces WHERE workspace_id = $1 FOR UPDATE',
+        [workspace.workspace_id]
+      );
+      const receipt = await createAtomicDocument(client, {
+        workspaceId: workspace.workspace_id,
+        userId: user.auth_subject,
+        request: body,
+      });
+      await client.query('COMMIT');
+      return sendJson(response, 200, success(receipt), origin);
+    } catch (error) {
+      await client.query('ROLLBACK');
+      if (error instanceof AtomicDocumentError) {
+        return sendJson(response, 409, failure(error.code, error.message), origin);
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  const pageCreateMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/page-view$/i.exec(path);
+  if (request.method === 'POST' && pageCreateMatch) {
+    const workspace = await requireWorkspaceMembership(user.auth_subject, pageCreateMatch[1]);
+    if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
+    if (workspace.role === 'Guest') return sendJson(response, 403, failure('ACCESS_DENIED', 'Guests cannot create pages.'), origin);
+    const body = await readJson(request);
+    if (Number(body.layout) !== 0) {
+      return sendJson(response, 501, failure('ROUTE_NOT_IMPLEMENTED', 'Only document pages are supported by this backend slice.'), origin);
+    }
+    if (body.page_data !== undefined && body.page_data !== null) {
+      return sendJson(response, 501, failure('ROUTE_NOT_IMPLEMENTED', 'Custom initial page data is not supported by this backend slice.'), origin);
+    }
+    const parentViewId = typeof body.parent_view_id === 'string' ? body.parent_view_id : '';
+    if (!/^[0-9a-f-]{36}$/i.test(parentViewId) || !await parentIsVisible(workspace, user.auth_subject, parentViewId)) {
+      return sendJson(response, 404, failure('VIEW_NOT_FOUND', 'The parent view is not available.'), origin);
+    }
+    const viewId = typeof body.view_id === 'string' ? body.view_id : randomUUID();
+    const collabId = typeof body.collab_id === 'string' ? body.collab_id : viewId;
+    const name = typeof body.name === 'string' ? body.name.trim() : localeName(request, 'صفحهٔ بدون عنوان', 'Untitled');
+    if (!/^[0-9a-f-]{36}$/i.test(viewId) || collabId !== viewId || name.length < 1 || name.length > 120) {
+      return sendJson(response, 400, failure('INVALID_REQUEST', 'The page identity or name is invalid.'), origin);
+    }
+    const initialState = createInitialDocumentState(viewId);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const positionResult = body.prev_view_id === undefined || body.prev_view_id === null
+        ? await client.query(
+          `SELECT COALESCE(MIN(position), 0) - 100 AS position
+             FROM hambaft_core.pages
+            WHERE workspace_id = $1 AND parent_view_id = $2 AND deleted_at IS NULL`,
+          [workspace.workspace_id, parentViewId]
+        )
+        : await client.query(
+          `SELECT position + 1 AS position
+             FROM hambaft_core.pages
+            WHERE workspace_id = $1 AND parent_view_id = $2 AND view_id = $3 AND deleted_at IS NULL`,
+          [workspace.workspace_id, parentViewId, body.prev_view_id]
+        );
+      if (!positionResult.rows[0]) {
+        await client.query('ROLLBACK');
+        return sendJson(response, 409, failure('RECORD_ALREADY_EXISTS', 'The previous sibling is no longer available.'), origin);
+      }
+      const inserted = await client.query(
+        `INSERT INTO hambaft_core.pages
+           (view_id, workspace_id, parent_view_id, layout, name, position, created_by, last_edited_by)
+         VALUES ($1, $2, $3, 0, $4, $5, $6, $6)
+         ON CONFLICT (view_id) DO NOTHING
+         RETURNING view_id`,
+        [viewId, workspace.workspace_id, parentViewId, name, positionResult.rows[0].position, user.auth_subject]
+      );
+      if (!inserted.rows[0]) {
+        const existing = await client.query(
+          `SELECT view_id FROM hambaft_core.pages
+            WHERE view_id = $1 AND workspace_id = $2 AND parent_view_id = $3 AND deleted_at IS NULL`,
+          [viewId, workspace.workspace_id, parentViewId]
+        );
+        if (!existing.rows[0]) {
+          await client.query('ROLLBACK');
+          return sendJson(response, 409, failure('RECORD_ALREADY_EXISTS', 'A page with this identity already exists.'), origin);
+        }
+        await client.query('COMMIT');
+        return sendJson(response, 200, success({ view_id: viewId }), origin);
+      }
+      await client.query(
+        `INSERT INTO hambaft_core.page_documents (workspace_id, view_id, doc_state)
+         VALUES ($1, $2, $3)`,
+        [workspace.workspace_id, viewId, initialState]
+      );
+      await client.query('COMMIT');
+      return sendJson(response, 200, success({ view_id: viewId }), origin);
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  const pageMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/page-view\/([0-9a-f-]{36})(?:\/(update-name|update-icon|remove-icon|update-extra|update-extra-if-unchanged))?$/i.exec(path);
+  if (pageMatch && request.method === 'GET') {
+    const access = await requirePage(user.auth_subject, pageMatch[1], pageMatch[2]);
+    if (!access) return sendJson(response, 404, failure('VIEW_NOT_FOUND', 'Page not found.'), origin);
+    const { rows } = await pool.query(
+      `SELECT doc_state FROM hambaft_core.page_documents
+        WHERE workspace_id = $1 AND view_id = $2`,
+      [pageMatch[1], pageMatch[2]]
+    );
+    if (!rows[0]) return sendJson(response, 404, failure('VIEW_NOT_FOUND', 'Page content not found.'), origin);
     return sendJson(response, 200, success({
-      view_id: workspace.workspace_id,
-      name: workspace.workspace_name,
-      icon: null,
-      is_space: false,
-      is_private: false,
-      workspace_id: workspace.workspace_id,
-      extra: { is_space: false, space_created_at: 0, space_icon: '', space_icon_color: '', space_permission: 0 },
-      children: spaces.map((space) => ({
-        view_id: space.space_id,
-        name: space.name,
-        icon: space.icon || null,
-        is_space: true,
-        is_private: space.visibility === 'private',
-        workspace_id: workspace.workspace_id,
-        access_level: 50,
-        extra: {
-          is_space: true,
-          space_created_at: Math.floor(space.created_at.getTime() / 1000),
-          space_icon: space.icon,
-          space_icon_color: space.icon_color,
-          space_permission: space.visibility === 'private' ? 1 : 0,
-        },
-        children: [],
-      })),
+      view: pageView(access.page, [], access.accessLevel),
+      data: { encoded_collab: [...rows[0].doc_state], row_data: {} },
     }), origin);
+  }
+  if (pageMatch && (request.method === 'PATCH' || request.method === 'POST')) {
+    const access = await requirePage(user.auth_subject, pageMatch[1], pageMatch[2]);
+    if (!access) return sendJson(response, 404, failure('VIEW_NOT_FOUND', 'Page not found.'), origin);
+    const body = await readJson(request);
+    const action = pageMatch[3];
+    let update = {};
+    if (action === 'update-name') update = { name: body.name };
+    else if (action === 'update-icon') update = { icon: body.icon };
+    else if (action === 'remove-icon') update = { icon: null };
+    else if (action === 'update-extra') {
+      try { update = { extra: typeof body.extra === 'string' ? JSON.parse(body.extra) : body.extra }; }
+      catch { return sendJson(response, 400, failure('INVALID_REQUEST', 'Page metadata must be valid JSON.'), origin); }
+    } else if (action === 'update-extra-if-unchanged') {
+      if (!body.expected_extra || typeof body.expected_extra !== 'object' || Array.isArray(body.expected_extra) ||
+          !body.extra || typeof body.extra !== 'object' || Array.isArray(body.extra)) {
+        return sendJson(response, 400, failure('INVALID_REQUEST', 'Page metadata must be objects.'), origin);
+      }
+      const changed = await pool.query(
+        `UPDATE hambaft_core.pages
+            SET extra = extra || $4::jsonb, last_edited_by = $3, last_edited_time = now()
+          WHERE workspace_id = $1 AND view_id = $2 AND extra = $5::jsonb AND deleted_at IS NULL`,
+        [pageMatch[1], pageMatch[2], user.auth_subject, JSON.stringify(body.extra), JSON.stringify(body.expected_extra)]
+      );
+      return changed.rowCount
+        ? sendJson(response, 200, success(null), origin)
+        : sendJson(response, 409, failure('RECORD_ALREADY_EXISTS', 'Page metadata changed in another session.'), origin);
+    } else {
+      update = body;
+    }
+
+    const currentPage = access.page;
+    if (update.name !== undefined && (typeof update.name !== 'string' || !update.name.trim() || update.name.trim().length > 120)) {
+      return sendJson(response, 400, failure('INVALID_REQUEST', 'Page name must contain 1 to 120 characters.'), origin);
+    }
+    if (update.icon !== undefined && update.icon !== null &&
+        (!update.icon || !Number.isInteger(update.icon.ty) || ![0, 1, 2].includes(update.icon.ty) ||
+         typeof update.icon.value !== 'string' || update.icon.value.length > 2048)) {
+      return sendJson(response, 400, failure('INVALID_REQUEST', 'Page icon is invalid.'), origin);
+    }
+    if (update.extra !== undefined && (!update.extra || typeof update.extra !== 'object' || Array.isArray(update.extra))) {
+      return sendJson(response, 400, failure('INVALID_REQUEST', 'Page metadata must be an object.'), origin);
+    }
+    if (update.is_locked !== undefined && (typeof update.is_locked !== 'boolean' || access.workspace.role !== 'Owner')) {
+      return sendJson(response, 403, failure('ACCESS_DENIED', 'Only workspace owners can change page locks.'), origin);
+    }
+    if (currentPage.is_locked && access.workspace.role !== 'Owner') {
+      return sendJson(response, 423, failure('PAGE_LOCKED', 'This page is locked.'), origin);
+    }
+
+    const assignments = [];
+    const values = [pageMatch[1], pageMatch[2], user.auth_subject];
+    const addAssignment = (column, value, cast = '') => {
+      values.push(value);
+      assignments.push(`${column} = $${values.length}${cast}`);
+    };
+    if (update.name !== undefined) addAssignment('name', update.name.trim());
+    if (update.icon !== undefined) addAssignment('icon', update.icon === null ? null : JSON.stringify(update.icon), '::jsonb');
+    if (update.extra !== undefined) addAssignment('extra', JSON.stringify(update.extra), '::jsonb');
+    if (update.is_locked !== undefined) addAssignment('is_locked', update.is_locked);
+    if (!assignments.length) return sendJson(response, 200, success(null), origin);
+    assignments.push('last_edited_by = $3', 'last_edited_time = now()');
+    const updated = await pool.query(
+      `UPDATE hambaft_core.pages SET ${assignments.join(', ')}
+        WHERE workspace_id = $1 AND view_id = $2 AND deleted_at IS NULL`,
+      values
+    );
+    if (!updated.rowCount) return sendJson(response, 404, failure('VIEW_NOT_FOUND', 'Page not found.'), origin);
+    return sendJson(response, 200, success(null), origin);
+  }
+
+  const collabBatchMatch = /^\/api\/workspace\/v1\/([0-9a-f-]{36})\/collab\/full-sync\/batch$/i.exec(path);
+  if (request.method === 'POST' && collabBatchMatch) {
+    const workspaceId = collabBatchMatch[1];
+    const workspace = await requireWorkspaceMembership(user.auth_subject, workspaceId);
+    if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
+    const requestBytes = await readBytes(request);
+    let batch;
+    try { batch = CollabBatchSyncRequest.decode(requestBytes); }
+    catch { return sendJson(response, 400, failure('INVALID_REQUEST', 'The collaboration request is malformed.'), origin); }
+    if (batch.items.length > 100) return sendJson(response, 400, failure('INVALID_REQUEST', 'The collaboration batch is too large.'), origin);
+    const responseCompression = batch.responseCompression === 2 ? 2 : 0;
+    const results = [];
+    for (const item of batch.items) {
+      const result = {
+        objectId: item.objectId,
+        collabType: item.collabType,
+        compression: responseCompression,
+        missingUpdate: Buffer.alloc(0),
+        serverStateVector: Buffer.alloc(0),
+        collabVersion: '',
+      };
+      try {
+        if (item.collabType !== 0 || !/^[0-9a-f-]{36}$/i.test(item.objectId)) {
+          throw Object.assign(new Error('Unsupported collaboration type or identity.'), { code: 'UNSUPPORTED_COLLAB' });
+        }
+        const access = await requirePage(user.auth_subject, workspaceId, item.objectId);
+        if (!access) throw Object.assign(new Error('The document is not available.'), { code: 'NOT_FOUND' });
+        const decodePayload = (payload) => {
+          if (item.compression === 0) return Buffer.from(payload);
+          if (item.compression === 2) return gunzipSync(Buffer.from(payload));
+          throw Object.assign(new Error('This collaboration compression is not supported.'), { code: 'UNSUPPORTED_COMPRESSION' });
+        };
+        const incomingUpdate = decodePayload(item.docState ?? Buffer.alloc(0));
+        const beforeStateVector = item.sv?.length ? decodePayload(item.sv) : Buffer.from([0]);
+        if (incomingUpdate.byteLength > 16 * 1024 * 1024) {
+          throw Object.assign(new Error('The document update is too large.'), { code: 'UPDATE_TOO_LARGE' });
+        }
+        if (incomingUpdate.byteLength > 0 && access.accessLevel < 30) {
+          throw Object.assign(new Error('The current user cannot edit this document.'), { code: 'READ_ONLY' });
+        }
+
+        const client = await pool.connect();
+        try {
+          await client.query('BEGIN');
+          const stored = await client.query(
+            `SELECT document.doc_state, document.revision, document.collab_version, page.is_locked
+               FROM hambaft_core.page_documents document
+               JOIN hambaft_core.pages page ON page.view_id = document.view_id AND page.workspace_id = document.workspace_id
+               JOIN hambaft_core.workspace_members member ON member.workspace_id = document.workspace_id AND member.user_id = $3
+              WHERE document.workspace_id = $1 AND document.view_id = $2 AND page.deleted_at IS NULL
+              FOR UPDATE OF document, page`,
+            [workspaceId, item.objectId, user.auth_subject]
+          );
+          if (!stored.rows[0]) throw Object.assign(new Error('The document is not available.'), { code: 'NOT_FOUND' });
+          if (stored.rows[0].is_locked && incomingUpdate.byteLength > 0) {
+            throw Object.assign(new Error('This page is locked.'), { code: 'PAGE_LOCKED' });
+          }
+          const merged = mergeDocumentUpdate(stored.rows[0].doc_state, incomingUpdate, beforeStateVector);
+          let messageId;
+          if (incomingUpdate.byteLength > 0) {
+            const saved = await client.query(
+              `UPDATE hambaft_core.page_documents
+                  SET doc_state = $3, revision = revision + 1, updated_at = now()
+                WHERE workspace_id = $1 AND view_id = $2
+                RETURNING revision`,
+              [workspaceId, item.objectId, merged.docState]
+            );
+            const revision = BigInt(saved.rows[0].revision);
+            messageId = { timestamp: Date.now(), counter: Number(revision % 4294967296n) };
+          }
+          await client.query('COMMIT');
+          const missingUpdate = responseCompression === 2 ? gzipSync(merged.missingUpdate) : Buffer.from(merged.missingUpdate);
+          const serverStateVector = responseCompression === 2 ? gzipSync(merged.stateVector) : Buffer.from(merged.stateVector);
+          result.missingUpdate = missingUpdate;
+          result.serverStateVector = serverStateVector;
+          result.collabVersion = stored.rows[0].collab_version;
+          if (messageId) result.messageId = messageId;
+        } catch (error) {
+          await client.query('ROLLBACK');
+          throw error;
+        } finally {
+          client.release();
+        }
+      } catch (error) {
+        result.error = error?.code ?? 'COLLAB_SYNC_FAILED';
+        result.compression = 0;
+      }
+      results.push(result);
+    }
+    const encoded = CollabBatchSyncResponse.encode({ results, responseCompression: 0 }).finish();
+    return sendBinary(response, 200, encoded, origin);
+  }
+
+  const collabReadMatch = /^\/api\/workspace\/v1\/([0-9a-f-]{36})\/collab\/([0-9a-f-]{36})$/i.exec(path);
+  if (request.method === 'GET' && collabReadMatch) {
+    const access = await requirePage(user.auth_subject, collabReadMatch[1], collabReadMatch[2]);
+    if (!access) return sendJson(response, 404, failure('VIEW_NOT_FOUND', 'Document not found.'), origin);
+    const { rows } = await pool.query(
+      `SELECT doc_state, revision, collab_version FROM hambaft_core.page_documents
+        WHERE workspace_id = $1 AND view_id = $2`,
+      [collabReadMatch[1], collabReadMatch[2]]
+    );
+    if (!rows[0]) return sendJson(response, 404, failure('VIEW_NOT_FOUND', 'Document not found.'), origin);
+    const state = readDocumentState(rows[0].doc_state);
+    try {
+      return sendJson(response, 200, success({
+        object_id: collabReadMatch[2],
+        doc_state: [...rows[0].doc_state],
+        state_vector: [...state.stateVector],
+        version: 0,
+        collab_version: rows[0].collab_version,
+      }), origin);
+    } finally {
+      state.doc.destroy();
+    }
   }
 
   return sendJson(response, 404, failure('ROUTE_NOT_IMPLEMENTED', 'This Hambaft API route is not implemented yet.'), origin);

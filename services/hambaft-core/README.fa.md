@@ -2,7 +2,7 @@
 
 این سرویس نخستین برش مستقل هم‌بافت است. APIهای ایمیل/گذرواژه با قرارداد GoTrue سازگارند، اما هویت، گذرواژه، کد تأیید و نشست‌ها را خود سرویس در PostgreSQL نگه می‌دارد. رمزها با scrypt هش می‌شوند، refresh tokenها چرخانده می‌شوند و جدول یا تنظیم سقف تعداد حساب وجود ندارد.
 
-در این مرحله ورود، ثبت‌نام، تأیید ایمیل، بازیابی گذرواژه، اطلاعات حساب، ساخت/فهرست فضای کاری، بازکردن فضای کاری و نمای درختی فضای اصلی پیاده‌سازی شده‌اند. صفحه، دیتابیس، فایل، مجوزهای اشتراک و همگام‌سازی realtime هنوز در این سرویس نیستند؛ بنابراین این image را به وب یا سایت زنده وصل نکنید.
+در این مرحله ورود، ثبت‌نام، تأیید ایمیل، بازیابی گذرواژه، اطلاعات حساب، ساخت/فهرست فضای کاری، درخت صفحه و ساخت/خواندن/همگام‌سازی HTTP یک سند Yjs پیاده‌سازی شده‌اند. ساخت سند پیش‌فرض تراکنشی و idempotent است. WebSocket/realtime، دیتابیس، فایل، مجوزهای کامل اشتراک و همهٔ APIهای مصرفی وب هنوز آماده نیستند؛ این image را به وب یا سایت زنده وصل نکنید.
 
 ## تنظیمات
 
@@ -27,9 +27,9 @@
 - عمومی: `GET /healthz`, `GET /api/server-info`, `GET /api/server-info/auth-providers`, مسیرهای GoTrue-compatible زیر `/gotrue`.
 - هویت: `POST /gotrue/signup`, `POST /gotrue/token`, `POST /gotrue/resend`, `POST /gotrue/verify`, `POST /gotrue/recover`, `GET/PUT /gotrue/user`, `GET /gotrue/user/auth-info`, و مسیر OAuth گوگل در `/gotrue/authorize` و `/gotrue/callback`.
 - تأیید نشست اپ: `GET /api/user/verify/:access-token`.
-- نیازمند JWT: `GET /api/user/profile`, `POST /api/user/update`, `GET /api/user/workspace`, `GET/POST /api/workspace`, `PATCH /api/workspace`, `PUT /api/workspace/:id/open`, `GET /api/workspace/:id/spaces`, `GET /api/workspace/:id/view/:id`.
+- نیازمند JWT: `GET /api/user/profile`, `POST /api/user/update`, `GET /api/user/workspace`, `GET/POST /api/workspace`, `PATCH /api/workspace`, `PUT /api/workspace/:id/open`, `GET /api/workspace/:id/spaces`, `GET /api/workspace/:id/view/:id`, `GET/POST /api/workspace/:id/views`, `POST /api/workspace/:id/v2/page-view/document/default`, `GET/PATCH /api/workspace/:id/page-view/:view_id`, و GET/POST سندهای Document در `/api/workspace/v1/:id/collab/...`.
 - همهٔ queryها پارامتری‌اند؛ مسیرهای workspace عضویت کاربر را در backend بررسی می‌کنند.
 
 ## پذیرش و انتشار
 
-پذیرش چندحسابی با PostgreSQL واقعی، اتصال به رابط وب، مسیرهای سند/دیتابیس/فایل و realtime و مهاجرت داده هنوز انجام نشده‌اند. دو آزمون واحد محدودکنندهٔ نرخ با pool شبیه‌سازی‌شده موفق‌اند؛ این‌ها جای آزمون PostgreSQL را نمی‌گیرند. کد ورود Google آماده است، اما فعال‌سازی واقعی به Client ID/Secret و ثبت callback نیاز دارد. تا تکمیل این موارد، سرویس از production و پایگاه فعلی جدا بماند.
+آزمون PostgreSQL واقعی دو حساب و فضای کاری جدا، ساخت و replay سند، ذخیره/بازخوانی update و منع دسترسی متقاطع را تأیید کرده است؛ آزمون واحد ۴/۴ موفق است و تست یکپارچه بدون `HAF_TEST_DATABASE_URL` اجرا نمی‌شود. Build Docker و audit با صفر آسیب‌پذیری موفق شدند. اتصال به رابط وب، WebSocket/realtime چند نشست، مسیرهای دیتابیس/فایل و مهاجرت داده هنوز انجام نشده‌اند. ورود Google در کد آماده است، اما فعال‌سازی واقعی به Client ID/Secret و ثبت callback نیاز دارد. تا تکمیل و پذیرش این موارد، سرویس از production و پایگاه فعلی جدا بماند.

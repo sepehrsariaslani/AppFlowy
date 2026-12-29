@@ -52,6 +52,58 @@ CREATE TABLE IF NOT EXISTS hambaft_core.spaces (
 CREATE INDEX IF NOT EXISTS hambaft_core_spaces_workspace_idx
   ON hambaft_core.spaces (workspace_id, position, created_at);
 
+CREATE TABLE IF NOT EXISTS hambaft_core.pages (
+  view_id UUID PRIMARY KEY,
+  workspace_id UUID NOT NULL REFERENCES hambaft_core.workspaces(workspace_id) ON DELETE CASCADE,
+  parent_view_id UUID NOT NULL,
+  layout SMALLINT NOT NULL CHECK (layout BETWEEN 0 AND 4),
+  name TEXT NOT NULL DEFAULT '',
+  icon JSONB,
+  extra JSONB NOT NULL DEFAULT '{}'::jsonb,
+  is_published BOOLEAN NOT NULL DEFAULT false,
+  is_private BOOLEAN NOT NULL DEFAULT false,
+  is_locked BOOLEAN NOT NULL DEFAULT false,
+  position BIGINT NOT NULL DEFAULT 0,
+  created_by UUID NOT NULL REFERENCES hambaft_core.users(auth_subject),
+  last_edited_by UUID NOT NULL REFERENCES hambaft_core.users(auth_subject),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_edited_time TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deleted_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS hambaft_core_pages_workspace_parent_idx
+  ON hambaft_core.pages (workspace_id, parent_view_id, position, created_at)
+  WHERE deleted_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS hambaft_core.page_documents (
+  workspace_id UUID NOT NULL REFERENCES hambaft_core.workspaces(workspace_id) ON DELETE CASCADE,
+  view_id UUID NOT NULL REFERENCES hambaft_core.pages(view_id) ON DELETE CASCADE,
+  doc_state BYTEA NOT NULL,
+  revision BIGINT NOT NULL DEFAULT 0,
+  collab_version TEXT NOT NULL DEFAULT '1',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (workspace_id, view_id)
+);
+
+CREATE TABLE IF NOT EXISTS hambaft_core.atomic_creation_requests (
+  workspace_id UUID NOT NULL REFERENCES hambaft_core.workspaces(workspace_id) ON DELETE CASCADE,
+  request_id UUID NOT NULL,
+  user_id UUID NOT NULL REFERENCES hambaft_core.users(auth_subject) ON DELETE CASCADE,
+  request_body JSONB NOT NULL,
+  receipt JSONB,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (workspace_id, request_id)
+);
+
+CREATE TABLE IF NOT EXISTS hambaft_core.page_favorites (
+  user_id UUID NOT NULL REFERENCES hambaft_core.users(auth_subject) ON DELETE CASCADE,
+  workspace_id UUID NOT NULL REFERENCES hambaft_core.workspaces(workspace_id) ON DELETE CASCADE,
+  view_id UUID NOT NULL REFERENCES hambaft_core.pages(view_id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, view_id)
+);
+
 CREATE TABLE IF NOT EXISTS hambaft_core.auth_accounts (
   user_id UUID PRIMARY KEY,
   email TEXT NOT NULL UNIQUE,
