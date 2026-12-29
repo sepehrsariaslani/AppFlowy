@@ -182,6 +182,12 @@ if (adminRoot && panelElement) {
       available: messages.adminHealthSummaryAvailable,
       needsAttention: messages.adminHealthSummaryAttention,
       checked: messages.adminHealthSummaryChecked,
+      unavailableTitle: messages.adminHealthUnavailableTitle,
+      unavailableStatus: messages.adminHealthUnavailableStatus,
+      hostMetricsTitle: messages.adminHealthHostMetricsTitle,
+      hostMetricsDescription: messages.adminHealthHostMetricsDescription,
+      auditTitle: messages.adminHealthAuditTitle,
+      auditDescription: messages.adminHealthAuditDescription,
     },
     userDetail: {
       copyEmpty: messages.adminUserInviteCopyEmpty,
@@ -208,6 +214,19 @@ if (adminRoot && panelElement) {
       needsDescriptionLabel: messages.adminTemplatesNeedsDescriptionLabel,
       describedGroup: messages.adminTemplatesDescribedGroup,
       needsDescriptionGroup: messages.adminTemplatesNeedsDescriptionGroup,
+    },
+    commerce: {
+      search: messages.adminDirectorySearch,
+      searchHint: messages.adminDirectorySearchHint,
+      clearSearch: messages.adminDirectoryClearSearch,
+      noResults: messages.adminDirectoryNoResults,
+      capabilitiesTitle: messages.adminCommerceCapabilitiesTitle,
+      capabilitiesStatus: messages.adminCommerceCapabilitiesStatus,
+      capabilities: [
+        { title: messages.adminCommercePricingTitle, description: messages.adminCommercePricingDescription },
+        { title: messages.adminCommerceInvoiceTitle, description: messages.adminCommerceInvoiceDescription },
+        { title: messages.adminCommerceZibalTitle, description: messages.adminCommerceZibalDescription },
+      ],
     },
   };
   const email = adminRoot.dataset.consoleProfileEmail ?? '';

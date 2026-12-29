@@ -58,7 +58,12 @@ const copy: AdminShellCopy = {
     clearSearch: 'Clear search',
     noResults: 'No matching records.',
   },
-  health: { available: 'Available services', needsAttention: 'Need attention', checked: 'Services checked' },
+  health: {
+    available: 'Available services', needsAttention: 'Need attention', checked: 'Services checked',
+    unavailableTitle: 'Unavailable host data', unavailableStatus: 'Server API required',
+    hostMetricsTitle: 'Host metrics', hostMetricsDescription: 'CPU, memory, and disk data is not available.',
+    auditTitle: 'Admin change history', auditDescription: 'No admin audit API is available.',
+  },
   userDetail: {
     copyEmpty: 'No invitation link is available to copy yet.',
     copied: 'Invitation link copied.',
@@ -84,6 +89,15 @@ const copy: AdminShellCopy = {
     needsDescriptionLabel: 'Need descriptions',
     describedGroup: 'Descriptions complete',
     needsDescriptionGroup: 'Needs review',
+  },
+  commerce: {
+    search: 'Search', searchHint: 'Search loaded records.', clearSearch: 'Clear search', noResults: 'No results.',
+    capabilitiesTitle: 'Other finance tools', capabilitiesStatus: 'Server API required',
+    capabilities: [
+      { title: 'Plan pricing', description: 'Fixed prices; no admin API.' },
+      { title: 'Invoices', description: 'No separate invoice API.' },
+      { title: 'Zibal', description: 'Current checkout uses Zarinpal.' },
+    ],
   },
 };
 

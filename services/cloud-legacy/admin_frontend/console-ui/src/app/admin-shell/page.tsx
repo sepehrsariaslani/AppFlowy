@@ -12,7 +12,7 @@ import { neutralTheme } from '@astryxdesign/theme-neutral/built';
 
 import { AdminDashboard, type AdminMetric, type AdminService } from '../admin-dashboard/page';
 import { AdminDirectory, readAdminDirectory, type AdminDirectoryCopy } from '../admin-directory/page';
-import { AdminCommerce, readAdminCommerce } from '../admin-commerce/page';
+import { AdminCommerce, readAdminCommerce, type AdminCommerceCopy } from '../admin-commerce/page';
 import { AdminHealth, readAdminHealth, type AdminHealthCopy } from '../admin-health/page';
 import { AdminInvite, readAdminInvite, type AdminInviteCopy } from '../admin-invite/page';
 import { AdminSsoDetail, readAdminSsoDetail } from '../admin-sso-detail/page';
@@ -45,6 +45,7 @@ export type AdminShellCopy = {
   userDetail: AdminUserDetailCopy;
   invite: AdminInviteCopy;
   templates: AdminTemplatesCopy;
+  commerce: AdminCommerceCopy;
 };
 
 type AdminShellProps = {
@@ -244,7 +245,7 @@ export function AdminShell({
           lastServerHtml = panel.innerHTML;
           const root = enhancedPanelRoot.current ?? createRoot(panel);
           enhancedPanelRoot.current = root;
-          root.render(<AdminCommerce copy={copy.directory} model={commerce} />);
+          root.render(<AdminCommerce copy={copy.commerce} model={commerce} />);
           return;
         }
       }

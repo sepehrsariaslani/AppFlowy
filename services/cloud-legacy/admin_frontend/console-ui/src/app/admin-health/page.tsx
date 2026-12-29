@@ -22,6 +22,12 @@ export type AdminHealthCopy = {
   available: string;
   needsAttention: string;
   checked: string;
+  unavailableTitle: string;
+  unavailableStatus: string;
+  hostMetricsTitle: string;
+  hostMetricsDescription: string;
+  auditTitle: string;
+  auditDescription: string;
 };
 
 export function readAdminHealth(section: HTMLElement): AdminHealthModel | null {
@@ -96,6 +102,26 @@ export function AdminHealth({ copy, model }: { copy: AdminHealthCopy; model: Adm
             </Card>
           ))}
         </div>
+        <section aria-labelledby="admin-health-unavailable-heading" className="console-health-limitations">
+          <div className="console-health-intro">
+            <Heading id="admin-health-unavailable-heading" level={3}>{copy.unavailableTitle}</Heading>
+            <Text color="secondary" type="body">{copy.unavailableStatus}</Text>
+          </div>
+          <div className="console-health-grid" role="list">
+            <Card className="console-health-card" padding={4} role="listitem">
+              <VStack gap={2}>
+                <Heading level={4}>{copy.hostMetricsTitle}</Heading>
+                <Text color="secondary" type="body">{copy.hostMetricsDescription}</Text>
+              </VStack>
+            </Card>
+            <Card className="console-health-card" padding={4} role="listitem">
+              <VStack gap={2}>
+                <Heading level={4}>{copy.auditTitle}</Heading>
+                <Text color="secondary" type="body">{copy.auditDescription}</Text>
+              </VStack>
+            </Card>
+          </div>
+        </section>
       </VStack>
     </section>
   );

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { render, screen } from '@testing-library/react';
 
-import { readAdminCommerce } from './page';
+import { AdminCommerce, readAdminCommerce } from './page';
 
 describe('admin commerce data adapter', () => {
   it('keeps only server metrics, enabled state, creation forms, and real finance records', () => {
@@ -37,5 +38,30 @@ describe('admin commerce data adapter', () => {
       ['Expenses', 1, ''],
     ]);
     expect(model?.tables[2]?.rows[0]?.cells[1]?.html).toContain('../../web-api/admin/commerce/expenses/7/void');
+  });
+
+  it('states that pricing, invoices, and Zibal need server support', () => {
+    render(
+      <AdminCommerce
+        copy={{
+          search: 'Search', searchHint: 'Search loaded records.', clearSearch: 'Clear search', noResults: 'No results.',
+          capabilitiesTitle: 'Other finance tools', capabilitiesStatus: 'Server API required',
+          capabilities: [
+            { title: 'Plan pricing', description: 'Fixed prices; no admin API.' },
+            { title: 'Invoices', description: 'No separate invoice API.' },
+            { title: 'Zibal', description: 'Current checkout uses Zarinpal.' },
+          ],
+        }}
+        model={{
+          title: 'Payments', description: '', checkoutNotice: '', refreshUrl: '', metrics: [], formsHtml: '', tables: [],
+        }}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Other finance tools' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Plan pricing' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Invoices' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Zibal' })).toBeTruthy();
+    expect(screen.getByText('Current checkout uses Zarinpal.')).toBeTruthy();
   });
 });

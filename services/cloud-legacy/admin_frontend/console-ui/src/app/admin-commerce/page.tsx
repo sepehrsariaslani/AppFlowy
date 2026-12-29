@@ -24,7 +24,16 @@ export type AdminCommerceModel = {
   tables: AdminCommerceTable[];
 };
 
-type AdminCommerceCopy = { search: string; searchHint: string; clearSearch: string; noResults: string };
+export type AdminCommerceCapability = { title: string; description: string };
+export type AdminCommerceCopy = {
+  search: string;
+  searchHint: string;
+  clearSearch: string;
+  noResults: string;
+  capabilitiesTitle: string;
+  capabilitiesStatus: string;
+  capabilities: AdminCommerceCapability[];
+};
 type AdminCommerceProps = { copy: AdminCommerceCopy; model: AdminCommerceModel };
 
 export function readAdminCommerce(section: HTMLElement): AdminCommerceModel | null {
@@ -139,6 +148,22 @@ export function AdminCommerce({ copy, model }: AdminCommerceProps) {
             <div className="console-commerce-forms" dangerouslySetInnerHTML={{ __html: model.formsHtml }} />
           </Card>
         )}
+        <section aria-labelledby="admin-commerce-capabilities-heading" className="console-commerce-capabilities">
+          <div className="console-commerce-section-heading">
+            <Heading id="admin-commerce-capabilities-heading" level={3}>{copy.capabilitiesTitle}</Heading>
+            <Text color="secondary" type="supporting">{copy.capabilitiesStatus}</Text>
+          </div>
+          <div className="console-dashboard-service-grid">
+            {copy.capabilities.map((capability) => (
+              <Card className="console-dashboard-service" key={capability.title} padding={4}>
+                <VStack gap={2}>
+                  <Heading level={4}>{capability.title}</Heading>
+                  <Text color="secondary" type="body">{capability.description}</Text>
+                </VStack>
+              </Card>
+            ))}
+          </div>
+        </section>
         <VStack gap={5}>
           {model.tables.map((table) => <CommerceTable copy={copy} key={table.id} table={table} />)}
         </VStack>

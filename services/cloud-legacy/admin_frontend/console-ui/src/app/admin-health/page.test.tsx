@@ -32,7 +32,12 @@ describe('admin health cards', () => {
   it('summarizes only the live health checks provided by the server', () => {
     render(
       <AdminHealth
-        copy={{ available: 'Available services', needsAttention: 'Need attention', checked: 'Services checked' }}
+        copy={{
+          available: 'Available services', needsAttention: 'Need attention', checked: 'Services checked',
+          unavailableTitle: 'Unavailable host data', unavailableStatus: 'Server API required',
+          hostMetricsTitle: 'Host metrics', hostMetricsDescription: 'CPU, memory, and disk data is not available.',
+          auditTitle: 'Admin change history', auditDescription: 'No admin audit API is available.',
+        }}
         model={{
           title: 'Service health',
           description: 'Live checks.',
@@ -53,5 +58,8 @@ describe('admin health cards', () => {
     expect(screen.getByRole('heading', { name: 'Cloud' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Search' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Auth' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Host metrics' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Admin change history' })).toBeTruthy();
+    expect(screen.getByText('CPU, memory, and disk data is not available.')).toBeTruthy();
   });
 });
