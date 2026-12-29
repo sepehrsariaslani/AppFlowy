@@ -10,6 +10,11 @@ import * as Y from 'yjs';
 
 import { AtomicDocumentError, createAtomicDocument } from './atomic-document.js';
 import { AtomicDatabaseError, createAtomicDatabase, validateDefaultDatabaseRequest } from './atomic-database.js';
+import {
+  AtomicDatabaseViewError,
+  createAtomicDatabaseView,
+  validateDefaultDatabaseViewRequest,
+} from './atomic-database-view.js';
 import { createAuthHandler, rateLimit } from './auth.js';
 import { createInitialDocumentState, mergeDocumentUpdate, readDocumentState } from './document-state.js';
 import {
@@ -93,6 +98,22 @@ function failure(code, message) {
 
 function localeName(request, persian, english) {
   return /^en(?:-|,|$)/i.test(request.headers['accept-language'] ?? '') ? english : persian;
+}
+
+const databaseViewErrorMessages = {
+  INVALID_REQUEST: ['درخواست ساخت نمای پایگاه داده معتبر نیست.', 'The database view request is invalid.'],
+  DATABASE_LAYOUT_NOT_IMPLEMENTED: ['ساخت این چیدمان نمای پایگاه داده هنوز پشتیبانی نمی‌شود.', 'This database view layout is not supported yet.'],
+  REQUEST_TOO_LARGE: ['درخواست ساخت نمای پایگاه داده بیش از حد بزرگ است.', 'The database view request is too large.'],
+  DATABASE_VIEW_CREATION_CONFLICT: ['وضعیت نمای پایگاه داده تغییر کرده است؛ دوباره تلاش کنید.', 'The database view changed while this request was running.'],
+  DATABASE_VIEW_NOT_FOUND: ['نمای منبع پایگاه داده در دسترس نیست.', 'The source database view is not available.'],
+  DATABASE_STATE_INVALID: ['وضعیت پایگاه داده قابل استفاده نیست.', 'The database state is not available.'],
+  DATABASE_RESTORE_UNSUPPORTED: ['این نسخهٔ بازگردانی پایگاه داده هنوز پشتیبانی نمی‌شود.', 'This database restore generation is not supported yet.'],
+  DATABASE_NOT_FOUND: ['پایگاه داده در دسترس نیست.', 'The database is not available.'],
+};
+
+function databaseViewFailure(request, code, fallback) {
+  const [persian, english] = databaseViewErrorMessages[code] ?? [fallback, fallback];
+  return failure(code, localeName(request, persian, english));
 }
 
 async function readJson(request, { allowArray = false, maxBytes = maxBodyBytes } = {}) {
@@ -2147,6 +2168,103 @@ async function route(request, response) {
       await client.query('ROLLBACK');
       if (error instanceof AtomicDatabaseError) {
         return sendJson(response, error.status, failure(error.code, error.message), origin);
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  const atomicDatabaseViewCreateMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/v2\/page-view\/database-view\/default$/i.exec(path);
+  if (request.method === 'POST' && atomicDatabaseViewCreateMatch) {
+    const workspace = await requireWorkspaceMembership(user.auth_subject, atomicDatabaseViewCreateMatch[1]);
+    if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', localeName(request, 'فضای کاری پیدا نشد.', 'Workspace not found.')), origin);
+    if (workspace.role === 'Guest') return sendJson(response, 403, failure('ACCESS_DENIED', localeName(request, 'مهمان‌ها اجازهٔ ساخت نمای پایگاه داده را ندارند.', 'Guests cannot create database views.')), origin);
+    let body;
+    try {
+      body = validateDefaultDatabaseViewRequest(await readJson(request));
+    } catch (error) {
+      if (!(error instanceof AtomicDatabaseViewError)) throw error;
+      return sendJson(response, error.status, databaseViewFailure(request, error.code, error.message), origin);
+    }
+    if (!await parentIsVisible(workspace, user.auth_subject, body.view.parent_view_id)) {
+      return sendJson(response, 404, failure('VIEW_NOT_FOUND', localeName(request, 'صفحهٔ والد در دسترس نیست.', 'The parent view is not available.')), origin);
+    }
+    const parentPage = body.view.parent_view_id === workspace.workspace_id
+      ? null
+      : await requirePage(user.auth_subject, workspace.workspace_id, body.view.parent_view_id);
+    if (parentPage?.page?.is_locked) return sendJson(response, 423, failure('PAGE_LOCKED', localeName(request, 'صفحهٔ والد قفل است.', 'The parent page is locked.')), origin);
+    const parentIsDocument = Boolean(parentPage?.page && Number(parentPage.page.layout) === 0 &&
+      parentPage.page.extra?.is_database_container !== true);
+    if (parentIsDocument !== body.view.embedded) {
+      return sendJson(response, 400, databaseViewFailure(request, 'INVALID_REQUEST', 'The embedded database view setting does not match its parent.'), origin);
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        'SELECT workspace_id FROM hambaft_core.workspaces WHERE workspace_id = $1 FOR UPDATE',
+        [workspace.workspace_id]
+      );
+      if (body.view.parent_view_id !== workspace.workspace_id) {
+        const { rows: lockedParents } = await client.query(
+          `SELECT view_id, workspace_id, parent_view_id, is_private, is_locked, layout, extra
+             FROM hambaft_core.pages
+            WHERE workspace_id = $1 AND view_id = $2 AND deleted_at IS NULL FOR UPDATE`,
+          [workspace.workspace_id, body.view.parent_view_id]
+        );
+        if (parentPage && !lockedParents[0]) {
+          await client.query('ROLLBACK');
+          return sendJson(response, 404, failure('VIEW_NOT_FOUND', localeName(request, 'صفحهٔ والد در دسترس نیست.', 'The parent view is not available.')), origin);
+        }
+        if (lockedParents[0]?.is_locked) {
+          await client.query('ROLLBACK');
+          return sendJson(response, 423, failure('PAGE_LOCKED', localeName(request, 'صفحهٔ والد قفل است.', 'The parent page is locked.')), origin);
+        }
+        if (lockedParents[0] && !await canReadPage(workspace, lockedParents[0])) {
+          await client.query('ROLLBACK');
+          return sendJson(response, 404, failure('VIEW_NOT_FOUND', localeName(request, 'صفحهٔ والد در دسترس نیست.', 'The parent view is not available.')), origin);
+        }
+        const lockedParentIsDocument = Boolean(lockedParents[0] && Number(lockedParents[0].layout) === 0 &&
+          lockedParents[0].extra?.is_database_container !== true);
+        if (lockedParentIsDocument !== body.view.embedded) {
+          await client.query('ROLLBACK');
+          return sendJson(response, 400, databaseViewFailure(request, 'INVALID_REQUEST', 'The embedded database view setting does not match its parent.'), origin);
+        }
+      }
+
+      const sourceResult = await client.query(
+        `SELECT view_id, workspace_id, parent_view_id, is_private, is_locked, layout, extra
+           FROM hambaft_core.pages
+          WHERE workspace_id = $1 AND extra->>'database_id' = $2
+            AND ($3::uuid IS NULL OR view_id = $3::uuid)
+            AND extra->>'is_database_container' IS DISTINCT FROM 'true'
+            AND deleted_at IS NULL
+          ORDER BY created_at, view_id LIMIT 1 FOR UPDATE`,
+        [workspace.workspace_id, body.view.database_id, body.view.source_view_id]
+      );
+      const sourcePage = sourceResult.rows[0];
+      if (!sourcePage || !await canReadPage(workspace, sourcePage)) {
+        await client.query('ROLLBACK');
+        return sendJson(response, 404, databaseViewFailure(request, 'DATABASE_VIEW_NOT_FOUND', 'The source database view is not available.'), origin);
+      }
+      if (sourcePage.is_locked) {
+        await client.query('ROLLBACK');
+        return sendJson(response, 423, failure('PAGE_LOCKED', localeName(request, 'نمای منبع پایگاه داده قفل است.', 'The source database view is locked.')), origin);
+      }
+
+      const receipt = await createAtomicDatabaseView(client, {
+        workspaceId: workspace.workspace_id,
+        userId: user.auth_subject,
+        request: body,
+      });
+      await client.query('COMMIT');
+      return sendJson(response, 200, success(receipt), origin);
+    } catch (error) {
+      await client.query('ROLLBACK');
+      if (error instanceof AtomicDatabaseViewError) {
+        return sendJson(response, error.status, databaseViewFailure(request, error.code, error.message), origin);
       }
       throw error;
     } finally {

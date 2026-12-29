@@ -166,11 +166,12 @@ test('independent backend accepts separate accounts and persists an idempotent d
   backend.stderr.on('data', (chunk) => { serverLog = `${serverLog}${chunk}`.slice(-4000); });
   const baseUrl = `http://127.0.0.1:${port}`;
 
-  const api = async (path, { method = 'GET', token, body, raw } = {}) => {
+  const api = async (path, { method = 'GET', token, body, raw, acceptLanguage } = {}) => {
     const response = await fetch(`${baseUrl}${path}`, {
       method,
       headers: {
         ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...(acceptLanguage ? { 'accept-language': acceptLanguage } : {}),
         ...(body ? { 'content-type': 'application/json' } : {}),
         ...(raw ? { 'content-type': 'application/octet-stream' } : {}),
       },
@@ -1108,6 +1109,83 @@ test('independent backend accepts separate accounts and persists an idempotent d
       assert.ok(group.get('groups').get(0).length > 0);
     } finally { boardDoc.destroy(); }
 
+    const databaseViewCreationPath = `/api/workspace/${firstWorkspace}/v2/page-view/database-view/default`;
+    const calendarViewCommand = {
+      schema_version: 'v1',
+      request_id: randomUUID(),
+      database_restore_id: '00000000-0000-0000-0000-000000000000',
+      view: {
+        database_id: databaseCreationCommand.database.database_id,
+        view_id: randomUUID(),
+        parent_view_id: databaseCreationCommand.container_id,
+        source_view_id: databaseCreationCommand.database.view_id,
+        name: 'نمای تقویمی',
+        layout: 2,
+        embedded: false,
+        responses_view_id: null,
+        timezone_id: 'Asia/Tehran',
+      },
+      position: { kind: 'end' },
+      icon: null,
+      extra: null,
+    };
+    const concurrentDatabaseViewCreates = await Promise.all([
+      api(databaseViewCreationPath, { method: 'POST', token: firstToken, body: calendarViewCommand }),
+      api(databaseViewCreationPath, { method: 'POST', token: firstToken, body: calendarViewCommand }),
+    ]);
+    assert.deepEqual(concurrentDatabaseViewCreates.map((result) => result.status), [200, 200],
+      `${JSON.stringify(concurrentDatabaseViewCreates.map((result) => result.data))}\n${serverLog}`);
+    assert.deepEqual(concurrentDatabaseViewCreates.map((result) => result.data.data.outcome).sort(), ['already_applied', 'applied']);
+    const calendarFolder = await api(`/api/workspace/${firstWorkspace}/view/${calendarViewCommand.view.view_id}?depth=0`, { token: firstToken });
+    assert.equal(calendarFolder.status, 200, JSON.stringify(calendarFolder.data));
+    assert.equal(calendarFolder.data.data.parent_view_id, databaseCreationCommand.container_id);
+    assert.equal(calendarFolder.data.data.layout, 3);
+    const calendarCollab = await api(
+      `/api/workspace/v1/${firstWorkspace}/collab/${databaseCreationCommand.database.database_id}?collab_type=1`, { token: firstToken }
+    );
+    const calendarDoc = new Y.Doc({ guid: databaseCreationCommand.database.database_id });
+    try {
+      Y.applyUpdate(calendarDoc, Uint8Array.from(calendarCollab.data.data.doc_state));
+      const database = calendarDoc.getMap('data').get('database');
+      const calendarView = database.get('views').get(calendarViewCommand.view.view_id);
+      const calendarDateFieldId = calendarView.get('layout_settings').get('2').get('field_id');
+      const calendarDateField = database.get('fields').get(calendarDateFieldId);
+      assert.equal(Number(calendarView.get('layout')), 2);
+      assert.equal(calendarDateField.get('type_option').get('2').get('timezone_id'), 'Asia/Tehran');
+      assert.deepEqual(calendarView.get('row_orders').toArray().map((row) => row.id),
+        databaseCreationCommand.database.initial_row_ids);
+    } finally { calendarDoc.destroy(); }
+
+    const responsesViewId = randomUUID();
+    const formViewCommand = {
+      ...calendarViewCommand,
+      request_id: randomUUID(),
+      view: {
+        ...calendarViewCommand.view,
+        view_id: randomUUID(),
+        name: 'نمای فرم',
+        layout: 7,
+        responses_view_id: responsesViewId,
+        timezone_id: null,
+      },
+    };
+    const createdFormView = await api(databaseViewCreationPath, { method: 'POST', token: firstToken, body: formViewCommand });
+    assert.equal(createdFormView.status, 200, JSON.stringify(createdFormView.data));
+    assert.deepEqual(createdFormView.data.data.result.view_ids, [formViewCommand.view.view_id, responsesViewId]);
+    const responsesFolder = await api(`/api/workspace/${firstWorkspace}/view/${responsesViewId}?depth=0`, { token: firstToken });
+    assert.equal(responsesFolder.status, 200, JSON.stringify(responsesFolder.data));
+    assert.equal(responsesFolder.data.data.parent_view_id, databaseCreationCommand.container_id);
+    assert.equal(responsesFolder.data.data.layout, 1);
+
+    const inaccessibleDatabaseView = await api(databaseViewCreationPath, {
+      method: 'POST', token: invitedToken, acceptLanguage: 'fa-IR',
+      body: { ...calendarViewCommand, request_id: randomUUID(), view: { ...calendarViewCommand.view,
+        database_id: privateDatabaseId, view_id: randomUUID(), parent_view_id: firstWorkspace,
+        source_view_id: privateGridId } },
+    });
+    assert.equal(inaccessibleDatabaseView.status, 404);
+    assert.match(inaccessibleDatabaseView.data.message, /نمای منبع پایگاه داده/);
+
     const unsupportedDatabaseLayout = await api(databaseCreationPath, {
       method: 'POST', token: firstToken,
       body: { ...databaseCreationCommand, request_id: randomUUID(), container_id: randomUUID(),
@@ -1128,6 +1206,13 @@ test('independent backend accepts separate accounts and persists an idempotent d
       });
       assert.equal(lockedDatabaseParent.status, 423);
       assert.equal(lockedDatabaseParent.data.code, 'PAGE_LOCKED');
+      const lockedDatabaseViewParent = await api(databaseViewCreationPath, {
+        method: 'POST', token: firstToken,
+        body: { ...calendarViewCommand, request_id: randomUUID(), view: { ...calendarViewCommand.view,
+          view_id: randomUUID(), parent_view_id: databaseCreationCommand.container_id } },
+      });
+      assert.equal(lockedDatabaseViewParent.status, 423);
+      assert.equal(lockedDatabaseViewParent.data.code, 'PAGE_LOCKED');
     } finally {
       await lockDatabaseParent.query(
         'UPDATE hambaft_core.pages SET is_locked = false WHERE workspace_id = $1 AND view_id = $2',
