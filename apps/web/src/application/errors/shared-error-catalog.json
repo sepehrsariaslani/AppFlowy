@@ -717,7 +717,20 @@
     "over_email_send_rate_limit": "RATE_LIMITED",
     "over_request_rate_limit": "RATE_LIMITED",
     "over_sms_send_rate_limit": "RATE_LIMITED",
-    "current_password_mismatch": "CURRENT_PASSWORD_INCORRECT"
+    "current_password_mismatch": "CURRENT_PASSWORD_INCORRECT",
+    "provider_not_configured": "GOOGLE_SIGN_IN_CONFIG_REQUIRED",
+    "google_token_exchange_failed": "GOOGLE_SIGN_IN_FAILED",
+    "google_profile_invalid": "GOOGLE_EMAIL_REQUIRED",
+    "google_identity_conflict": "GOOGLE_ACCOUNT_LINKED",
+    "identity_already_exists": "GOOGLE_ACCOUNT_LINKED",
+    "server_error": "GOOGLE_SIGN_IN_FAILED",
+    "access_denied": "GOOGLE_SIGN_IN_CANCELLED",
+    "invalid_oauth_state": "VERIFICATION_EXPIRED",
+    "redirect_to_not_allowed": "SIGN_IN_REDIRECT_NOT_ALLOWED",
+    "email_delivery_unavailable": "EMAIL_DELIVERY_PROBLEM",
+    "email_delivery_failed": "EMAIL_DELIVERY_PROBLEM",
+    "rate_limit_exceeded": "RATE_LIMITED",
+    "email_address_invalid": "IDENTIFIER_INVALID"
   },
   "gotrue_legacy_messages": {
     "New password should be different from the old password.": "NEW_PASSWORD_UNCHANGED",

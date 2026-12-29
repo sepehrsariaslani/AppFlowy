@@ -1,0 +1,19 @@
+{
+  "name": "hambaft-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "migrate": "node migrate.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "jose": "^6.3.1",
+    "nodemailer": "^11.4.1",
+    "pg": "^8.23.1"
+  }
+}

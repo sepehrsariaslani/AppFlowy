@@ -1,3 +1,11 @@
+## backend مستقل هم‌بافت — ۲۰۲۶-۱۲-۲۹ (در حال انجام)
+
+- API عمومی هنوز نسخهٔ AppFlowy Cloud `0.22.2` و سقف `max_users: 1` را می‌دهد. استقرار تولید تغییر نکرده است.
+- `services/hambaft-core` از صفر به‌عنوان سرویس مستقل شروع شده است: schema هویت و workspace بدون فیلد سقف کاربر، ورود/ثبت‌نام ایمیلی، تأیید و بازیابی ایمیلی، refresh چرخان، OAuth گوگل با PKCE/state یک‌بارمصرف و تأیید توکن مطابق قرارداد وب. دکمهٔ Google فقط وقتی سه مقدار client id/secret/callback در secretهای سرویس باشد نمایش داده می‌شود.
+- فایل‌های این برش: `services/hambaft-core/{auth.js,server.js,schema.sql,migrate.js,Dockerfile,package.json,package-lock.json,README.fa.md,.env.example,rate-limit.test.js}`، `apps/web/src/application/errors/shared-error-catalog.json`، ترجمه‌های `en.json` و `fa.json` و `doc/hambaft-backend-replacement-plan.fa.md` هستند. محدودکنندهٔ نرخ از حافظه به upsert اتمی PostgreSQL منتقل شد؛ شناسهٔ ایمیل و IP خام در جدول نوشته نمی‌شود. `node --check` برای auth/server/migration، parse فایل‌های JSON، `npm ls --omit=dev --depth=0`، دو آزمون واحد محدودکننده و `git diff --check` موفق شدند. PostgreSQL واقعی، SMTP، مرورگر، OAuth واقعی و پذیرش چندحسابی اجرا نشده‌اند.
+- مسیرهای صفحه، دیتابیس، فایل، مجوزهای کامل و WebSocket/Yjs هنوز پیاده نشده‌اند؛ بنابراین کلاینت وب به این سرویس وصل و نسخهٔ تولید منتشر نشده است. OAuth واقعی نیز Client ID/Secret و ثبت `https://app.hambaft.ir/gotrue/callback` در Google Cloud لازم دارد.
+- گام بعد: تکمیل قراردادهای workspace و اولین سند، بعد storage و realtime، و اتصال آزمایشی به کپی جدا از داده؛ سپس بررسی کاربرهای متعدد و Google OAuth. هیچ فایل مجوزی از استقرار فعال پاک یا دور زده نشده است.
+
 ## هم‌ترازی داده، مجوز و پیش‌نمایش Worker MCP — ۲۰۲۶-۱۲-۲۷
 
 - Runtime ورکر هنگام تبدیل `database.query` گزینهٔ `include_relations` را حذف می‌کرد. این گزینه اکنون با اعتبارسنجی نوع تا `query_database` و `get_database_row` می‌رسد؛ شناسه‌های رابطه در `row.relations[fieldId]` می‌مانند و ابزار MCP مجوز پایگاه مقصد را دوباره می‌سنجد.

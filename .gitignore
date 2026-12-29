@@ -13,6 +13,7 @@
 **/temp/**
 .ruby-version
 package-lock.json
+!services/hambaft-core/package-lock.json
 yarn.lock
 node_modules
 **/.proto_cache

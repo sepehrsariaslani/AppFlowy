@@ -8527,7 +8527,13 @@
     "SIGN_UP_DISABLED": "Sign-ups are disabled. Contact your administrator to request access.",
     "SIGN_UP_RESTRICTED": "Sign-up is not allowed for this email address. Contact your administrator to request access.",
     "ACCOUNT_SUSPENDED": "Your account is suspended. Contact support for help.",
-    "CURRENT_PASSWORD_INCORRECT": "Your current password is incorrect. Try again."
+    "CURRENT_PASSWORD_INCORRECT": "Your current password is incorrect. Try again.",
+    "GOOGLE_SIGN_IN_CONFIG_REQUIRED": "Google sign-in isn't configured on this server yet.",
+    "GOOGLE_SIGN_IN_FAILED": "Google sign-in couldn't be completed. Try again.",
+    "GOOGLE_SIGN_IN_CANCELLED": "Google sign-in was cancelled. If you didn't cancel it, try again.",
+    "GOOGLE_EMAIL_REQUIRED": "Google didn't return a verified email for this account. Try another account.",
+    "GOOGLE_ACCOUNT_LINKED": "This Google account is already linked to another Hambaft account.",
+    "SIGN_IN_REDIRECT_NOT_ALLOWED": "This sign-in destination isn't allowed. Start again from your Hambaft address."
   },
   "userErrorDetail": {
     "withCode": "Error {{code}}: {{message}}",
