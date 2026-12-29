@@ -38,6 +38,21 @@ CREATE TABLE IF NOT EXISTS hambaft_core.workspace_members (
 CREATE INDEX IF NOT EXISTS hambaft_core_workspace_members_user_idx
   ON hambaft_core.workspace_members (user_id, joined_at DESC);
 
+CREATE TABLE IF NOT EXISTS hambaft_core.workspace_member_profiles (
+  workspace_id UUID NOT NULL,
+  user_id UUID NOT NULL,
+  name TEXT NOT NULL,
+  avatar_url TEXT,
+  cover_image_url TEXT,
+  custom_image_url TEXT,
+  description TEXT,
+  last_mentioned_at TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (workspace_id, user_id),
+  FOREIGN KEY (workspace_id, user_id)
+    REFERENCES hambaft_core.workspace_members (workspace_id, user_id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS hambaft_core.spaces (
   space_id UUID PRIMARY KEY,
   workspace_id UUID NOT NULL REFERENCES hambaft_core.workspaces(workspace_id) ON DELETE CASCADE,
@@ -103,6 +118,17 @@ CREATE TABLE IF NOT EXISTS hambaft_core.page_favorites (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, view_id)
 );
+
+CREATE TABLE IF NOT EXISTS hambaft_core.page_recent_views (
+  user_id UUID NOT NULL REFERENCES hambaft_core.users(auth_subject) ON DELETE CASCADE,
+  workspace_id UUID NOT NULL REFERENCES hambaft_core.workspaces(workspace_id) ON DELETE CASCADE,
+  view_id UUID NOT NULL REFERENCES hambaft_core.pages(view_id) ON DELETE CASCADE,
+  accessed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, workspace_id, view_id)
+);
+
+CREATE INDEX IF NOT EXISTS hambaft_core_page_recent_views_order_idx
+  ON hambaft_core.page_recent_views (user_id, workspace_id, accessed_at DESC);
 
 CREATE TABLE IF NOT EXISTS hambaft_core.auth_accounts (
   user_id UUID PRIMARY KEY,

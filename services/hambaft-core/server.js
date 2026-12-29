@@ -220,6 +220,41 @@ async function workspaceSummaries(queryable, userId) {
   }));
 }
 
+async function workspacePeople(workspaceId) {
+  const { rows } = await pool.query(
+    `SELECT member.user_id, member.role, member.joined_at,
+            person.uid::text AS uid, person.email,
+            COALESCE(profile.name, person.name) AS name,
+            COALESCE(profile.avatar_url, person.avatar_url) AS avatar_url,
+            profile.cover_image_url, profile.custom_image_url, profile.description,
+            profile.last_mentioned_at
+       FROM hambaft_core.workspace_members member
+       JOIN hambaft_core.users person ON person.auth_subject = member.user_id
+       LEFT JOIN hambaft_core.workspace_member_profiles profile
+         ON profile.workspace_id = member.workspace_id AND profile.user_id = member.user_id
+      WHERE member.workspace_id = $1
+      ORDER BY member.joined_at, person.uid`,
+    [workspaceId]
+  );
+  return rows;
+}
+
+function mentionablePerson(person) {
+  return {
+    uid: person.uid,
+    avatar_url: person.avatar_url ?? null,
+    cover_image_url: person.cover_image_url ?? null,
+    custom_image_url: person.custom_image_url ?? null,
+    description: person.description ?? null,
+    email: person.email,
+    name: person.name,
+    role: person.role === 'Guest' ? 2 : 1,
+    person_id: person.user_id,
+    invited: false,
+    last_mentioned_at: person.last_mentioned_at?.toISOString() ?? null,
+  };
+}
+
 async function createWorkspace(queryable, user, name) {
   const workspaceId = randomUUID();
   const storageId = randomUUID();
@@ -235,6 +270,11 @@ async function createWorkspace(queryable, user, name) {
     `INSERT INTO hambaft_core.workspace_members (workspace_id, user_id, role)
      VALUES ($1, $2, 'Owner')`,
     [workspaceId, user.auth_subject]
+  );
+  await queryable.query(
+    `INSERT INTO hambaft_core.workspace_member_profiles (workspace_id, user_id, name, avatar_url)
+     VALUES ($1, $2, $3, $4)`,
+    [workspaceId, user.auth_subject, user.name || user.email.split('@')[0], user.avatar_url ?? null]
   );
   await queryable.query(
     `INSERT INTO hambaft_core.spaces (space_id, workspace_id, name, position)
@@ -523,6 +563,10 @@ function spacePermission() {
   };
 }
 
+function isUuid(value) {
+  return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
 async function route(request, response) {
   const origin = request.headers.origin;
   if (origin && allowedOrigins.size > 0 && !allowedOrigins.has(origin)) {
@@ -667,6 +711,83 @@ async function route(request, response) {
     return sendJson(response, 200, success(null), origin);
   }
 
+  const workspaceMembersMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/member$/i.exec(path);
+  if (request.method === 'GET' && workspaceMembersMatch) {
+    const workspace = await requireWorkspaceMembership(user.auth_subject, workspaceMembersMatch[1]);
+    if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
+    const members = await workspacePeople(workspace.workspace_id);
+    return sendJson(response, 200, success(members.map((member) => ({
+      uid: member.uid,
+      name: member.name,
+      email: member.email,
+      avatar_url: member.avatar_url ?? '',
+      role: member.role,
+      joined_at: member.joined_at.toISOString(),
+      is_pending_invitation: false,
+    }))), origin);
+  }
+
+  const mentionablePeopleMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/mentionable-person$/i.exec(path);
+  if (request.method === 'GET' && mentionablePeopleMatch) {
+    const workspace = await requireWorkspaceMembership(user.auth_subject, mentionablePeopleMatch[1]);
+    if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
+    const persons = await workspacePeople(workspace.workspace_id);
+    return sendJson(response, 200, success({ persons: persons.map(mentionablePerson) }), origin);
+  }
+
+  const workspaceProfileMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/workspace-profile$/i.exec(path);
+  if (request.method === 'GET' && workspaceProfileMatch) {
+    const workspace = await requireWorkspaceMembership(user.auth_subject, workspaceProfileMatch[1]);
+    if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
+    const person = (await workspacePeople(workspace.workspace_id)).find((candidate) => candidate.user_id === user.auth_subject);
+    if (!person) return sendJson(response, 404, failure('MEMBER_NOT_FOUND', 'Workspace member not found.'), origin);
+    return sendJson(response, 200, success(mentionablePerson(person)), origin);
+  }
+
+  const updateMemberProfileMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/update-member-profile$/i.exec(path);
+  if (request.method === 'PUT' && updateMemberProfileMatch) {
+    const workspace = await requireWorkspaceMembership(user.auth_subject, updateMemberProfileMatch[1]);
+    if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
+    const body = await readJson(request);
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    if (name.length < 1 || name.length > 120) {
+      return sendJson(response, 400, failure('INVALID_NAME', 'Name must contain 1 to 120 characters.'), origin);
+    }
+    const fields = ['avatar_url', 'cover_image_url', 'custom_image_url', 'description'];
+    for (const field of fields) {
+      const value = body[field];
+      const maxLength = field === 'description' ? 2000 : 2048;
+      if (Object.hasOwn(body, field) && value !== null && (typeof value !== 'string' || value.length > maxLength)) {
+        return sendJson(response, 400, failure('INVALID_PROFILE_FIELD', `The ${field} field is invalid.`), origin);
+      }
+    }
+    const result = await pool.query(
+      `INSERT INTO hambaft_core.workspace_member_profiles
+         (workspace_id, user_id, name, avatar_url, cover_image_url, custom_image_url, description)
+       SELECT member.workspace_id, member.user_id, $3, $4, $5, $6, $7
+         FROM hambaft_core.workspace_members member
+        WHERE member.workspace_id = $1 AND member.user_id = $2
+       ON CONFLICT (workspace_id, user_id) DO UPDATE
+         SET name = EXCLUDED.name,
+             avatar_url = EXCLUDED.avatar_url,
+             cover_image_url = EXCLUDED.cover_image_url,
+             custom_image_url = EXCLUDED.custom_image_url,
+             description = EXCLUDED.description,
+             updated_at = now()`,
+      [
+        workspace.workspace_id,
+        user.auth_subject,
+        name,
+        body.avatar_url ?? null,
+        body.cover_image_url ?? null,
+        body.custom_image_url ?? null,
+        body.description ?? null,
+      ]
+    );
+    if (!result.rowCount) return sendJson(response, 404, failure('MEMBER_NOT_FOUND', 'Workspace member not found.'), origin);
+    return sendJson(response, 200, success(null), origin);
+  }
+
   const openMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/open$/i.exec(path);
   if (request.method === 'PUT' && openMatch) {
     const workspace = await requireWorkspaceMembership(user.auth_subject, openMatch[1]);
@@ -720,12 +841,84 @@ async function route(request, response) {
     if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
     const rawDepth = url.searchParams.get('depth');
     const depth = rawDepth === null ? 6 : Number(rawDepth);
-    if (!Number.isInteger(depth) || depth < 0 || depth > 10) {
-      return sendJson(response, 400, failure('INVALID_REQUEST', 'View depth must be between 0 and 10.'), origin);
+    if (!Number.isInteger(depth) || depth < 0 || depth > 50) {
+      return sendJson(response, 400, failure('INVALID_REQUEST', 'View depth must be between 0 and 50.'), origin);
     }
     const view = await getWorkspaceView(workspace, user.auth_subject, folderMatch[2], depth);
     if (!view) return sendJson(response, 404, failure('VIEW_NOT_FOUND', 'Workspace view not found.'), origin);
     return sendJson(response, 200, success(view), origin);
+  }
+
+  const favoritesMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/favorite$/i.exec(path);
+  if (request.method === 'GET' && favoritesMatch) {
+    const workspace = await requireWorkspaceMembership(user.auth_subject, favoritesMatch[1]);
+    if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
+    const { rows } = await pool.query(
+      `SELECT view_id FROM hambaft_core.page_favorites
+        WHERE workspace_id = $1 AND user_id = $2
+        ORDER BY created_at DESC, view_id`,
+      [workspace.workspace_id, user.auth_subject]
+    );
+    const views = [];
+    for (const row of rows) {
+      const view = await getWorkspaceView(workspace, user.auth_subject, row.view_id, 0);
+      if (view) views.push(view);
+    }
+    return sendJson(response, 200, success({ views }), origin);
+  }
+
+  const recentViewsMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/recent$/i.exec(path);
+  if (request.method === 'GET' && recentViewsMatch) {
+    const workspace = await requireWorkspaceMembership(user.auth_subject, recentViewsMatch[1]);
+    if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
+    const { rows } = await pool.query(
+      `SELECT view_id FROM hambaft_core.page_recent_views
+        WHERE workspace_id = $1 AND user_id = $2
+        ORDER BY accessed_at DESC, view_id
+        LIMIT 100`,
+      [workspace.workspace_id, user.auth_subject]
+    );
+    const views = [];
+    for (const row of rows) {
+      const view = await getWorkspaceView(workspace, user.auth_subject, row.view_id, 0);
+      if (view) views.push(view);
+    }
+    return sendJson(response, 200, success({ views }), origin);
+  }
+
+  const addRecentViewsMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/add-recent-pages$/i.exec(path);
+  if (request.method === 'POST' && addRecentViewsMatch) {
+    const workspace = await requireWorkspaceMembership(user.auth_subject, addRecentViewsMatch[1]);
+    if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
+    const body = await readJson(request);
+    const viewIds = body.recent_view_ids;
+    if (!Array.isArray(viewIds) || viewIds.length > 100 || viewIds.some((viewId) => !isUuid(viewId))) {
+      return sendJson(response, 400, failure('INVALID_REQUEST', 'recent_view_ids must be an array of up to 100 view IDs.'), origin);
+    }
+    const uniqueViewIds = [...new Set(viewIds)];
+    for (const viewId of uniqueViewIds) {
+      const view = await getWorkspaceView(workspace, user.auth_subject, viewId, 0);
+      if (!view) return sendJson(response, 404, failure('VIEW_NOT_FOUND', 'Workspace view not found.'), origin);
+    }
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      for (const viewId of uniqueViewIds) {
+        await client.query(
+        `INSERT INTO hambaft_core.page_recent_views (user_id, workspace_id, view_id, accessed_at)
+         VALUES ($1, $2, $3, now())
+         ON CONFLICT (user_id, workspace_id, view_id) DO UPDATE SET accessed_at = EXCLUDED.accessed_at`,
+          [user.auth_subject, workspace.workspace_id, viewId]
+        );
+      }
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+    return sendJson(response, 200, success(null), origin);
   }
 
   const atomicDocumentCreateMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/v2\/page-view\/document\/default$/i.exec(path);
@@ -734,7 +927,6 @@ async function route(request, response) {
     if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
     if (workspace.role === 'Guest') return sendJson(response, 403, failure('ACCESS_DENIED', 'Guests cannot create pages.'), origin);
     const body = await readJson(request);
-    const isUuid = (value) => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
     const position = body.position;
     const icon = body.icon;
     const extra = body.extra;

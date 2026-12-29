@@ -136,8 +136,39 @@ test('independent backend accepts separate accounts and persists an idempotent d
     const secondWorkspace = secondInfo.data.data.visiting_workspace.workspace_id;
     assert.notEqual(firstWorkspace, secondWorkspace);
 
+    const members = await api(`/api/workspace/${firstWorkspace}/member`, { token: firstToken });
+    assert.equal(members.status, 200, JSON.stringify(members.data));
+    assert.equal(members.data.data.length, 1);
+    assert.equal(members.data.data[0].role, 'Owner');
+    assert.equal(members.data.data[0].uid, firstInfo.data.data.visiting_workspace.owner_uid);
+    const forbiddenMembers = await api(`/api/workspace/${firstWorkspace}/member`, { token: secondToken });
+    assert.equal(forbiddenMembers.status, 404);
+    const mentionable = await api(`/api/workspace/${firstWorkspace}/mentionable-person`, { token: firstToken });
+    assert.equal(mentionable.status, 200, JSON.stringify(mentionable.data));
+    assert.equal(mentionable.data.data.persons[0].person_id, firstInfo.data.data.user_profile.uuid);
+    const workspaceProfile = await api(`/api/workspace/${firstWorkspace}/workspace-profile`, { token: firstToken });
+    assert.equal(workspaceProfile.status, 200, JSON.stringify(workspaceProfile.data));
+    const updateProfile = await api(`/api/workspace/${firstWorkspace}/update-member-profile`, {
+      method: 'PUT', token: firstToken,
+      body: { name: 'Updated Workspace Profile', avatar_url: 'https://example.test/avatar.png', description: 'Profile details' },
+    });
+    assert.equal(updateProfile.status, 200, JSON.stringify(updateProfile.data));
+    const updatedProfile = await api(`/api/workspace/${firstWorkspace}/workspace-profile`, { token: firstToken });
+    assert.equal(updatedProfile.data.data.name, 'Updated Workspace Profile');
+    assert.equal(updatedProfile.data.data.avatar_url, 'https://example.test/avatar.png');
+    assert.equal(updatedProfile.data.data.description, 'Profile details');
+    const clearProfileFields = await api(`/api/workspace/${firstWorkspace}/update-member-profile`, {
+      method: 'PUT', token: firstToken, body: { name: 'Updated Workspace Profile' },
+    });
+    assert.equal(clearProfileFields.status, 200, JSON.stringify(clearProfileFields.data));
+    const clearedProfile = await api(`/api/workspace/${firstWorkspace}/workspace-profile`, { token: firstToken });
+    assert.equal(clearedProfile.data.data.avatar_url, null);
+    assert.equal(clearedProfile.data.data.description, null);
+
     const root = await api(`/api/workspace/${firstWorkspace}/view/${firstWorkspace}?depth=2`, { token: firstToken });
     assert.equal(root.status, 200, JSON.stringify(root.data));
+    const deepRoot = await api(`/api/workspace/${firstWorkspace}/view/${firstWorkspace}?depth=50`, { token: firstToken });
+    assert.equal(deepRoot.status, 200, JSON.stringify(deepRoot.data));
     const command = {
       schema_version: 'v1',
       request_id: randomUUID(),
@@ -162,6 +193,18 @@ test('independent backend accepts separate accounts and persists an idempotent d
     const page = await api(`/api/workspace/${firstWorkspace}/page-view/${command.view_id}`, { token: firstToken });
     assert.equal(page.status, 200, JSON.stringify(page.data));
     assert.equal(page.data.data.view.is_favorite, true);
+    const favorites = await api(`/api/workspace/${firstWorkspace}/favorite`, { token: firstToken });
+    assert.equal(favorites.status, 200, JSON.stringify(favorites.data));
+    assert.ok(favorites.data.data.views.some((view) => view.view_id === command.view_id));
+    const addRecent = await api(`/api/workspace/${firstWorkspace}/add-recent-pages`, {
+      method: 'POST', token: firstToken, body: { recent_view_ids: [command.view_id] },
+    });
+    assert.equal(addRecent.status, 200, JSON.stringify(addRecent.data));
+    const recent = await api(`/api/workspace/${firstWorkspace}/recent`, { token: firstToken });
+    assert.equal(recent.status, 200, JSON.stringify(recent.data));
+    assert.ok(recent.data.data.views.some((view) => view.view_id === command.view_id));
+    const forbiddenRecent = await api(`/api/workspace/${firstWorkspace}/recent`, { token: secondToken });
+    assert.equal(forbiddenRecent.status, 404);
     const collabPath = `/api/workspace/v1/${firstWorkspace}/collab/${command.view_id}?collab_type=0`;
     const collab = await api(collabPath, { token: firstToken });
     assert.equal(collab.status, 200, JSON.stringify(collab.data));
