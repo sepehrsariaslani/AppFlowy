@@ -1,3 +1,10 @@
+## انتشار ابزارهای داخلی قالب چاپ Agent — ۲۰۲۶-۱۲-۲۹
+
+- از commit `a16a70a09` image `hambaft/agents:main-a16a70a09` ساخته و فقط `hambaft_agents` بازسازی شد. MCP `hambaft/local-mcp:main-2055902fc` و وب `/srv/hambaft/web-main-2055902fc-print-20261229` تغییری نکردند. image پیشین Agent `main-99bfe9161` و پشتیبان تنظیم مرحله `/root/.local/state/hambaft/agent-print-ai-release-a16a70a09/hambaft.stage.yml` برای بازگشت نگه داشته شدند.
+- پیش از بازسازی صف اجرای Agent و ورکر خالی بود؛ migration تازه‌ای لازم نشد. Agent و MCP پس از بازسازی healthy و `/health` هر دو ۲۰۰ هستند. image فعال Agent هر پنج ابزار داخلی چاپ را در `toolCatalog` دارد.
+- اجرای نهایی آزمون‌های MCP و Agent برابر ۵۹/۵۹ موفق است. فهرست MCP در profileهای کامل، مدیریت و agent بررسی شد؛ ابزارهای profile جمع‌وجور از راه enum گروه‌های خواندن/نوشتن/حذف حاضرند. ورودی‌های عمومی وب با دارایی‌های نسخهٔ فعال تطبیق داده شده‌اند.
+- ساخت و ویرایش قالب با نشست واقعی یا نصب Custom View روی workspace آزمایشی انجام نشد؛ این میزبان ابزار انتشار نشست کاربر ندارد و دادهٔ واقعی کاربر برای آزمون تغییر داده نشد. همین آزمون نشست‌دار گام بعد پذیرش است.
+
 ## انتشار قالب‌های چاپ MCP و وب — ۲۰۲۶-۱۲-۲۹
 
 - از `main` نسخهٔ `2055902fc` منتشر شد. سرویس MCP با `hambaft/local-mcp:main-2055902fc`، Agent با `hambaft/agents:main-99bfe9161` و وب در `/srv/hambaft/web-main-2055902fc-print-20261229` فعال‌اند. تصویر قبلی MCP `main-4a720cd1b`، تصویر قبلی Agent `main-09b09101d` و وب قبلی `/srv/hambaft/web-main-09b09101d-mobile-nav-20261229` نگه داشته شدند.
