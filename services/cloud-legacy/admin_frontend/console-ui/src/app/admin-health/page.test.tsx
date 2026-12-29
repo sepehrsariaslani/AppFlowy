@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 
 import { AdminHealth, readAdminHealth } from './page';
 
@@ -55,6 +55,8 @@ describe('admin health cards', () => {
     expect(screen.getByText('Available services')).toBeTruthy();
     expect(screen.getByText('Need attention')).toBeTruthy();
     expect(screen.getByText('Services checked')).toBeTruthy();
+    expect(within(screen.getByRole('group', { name: 'Service health' }))
+      .getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual(['2', '1', '3']);
     expect(screen.getByText('3')).toBeTruthy();
     expect(screen.getByText('2')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Cloud' })).toBeTruthy();
