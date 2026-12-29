@@ -135,7 +135,7 @@ node apps/web/scripts/prepare-release.mjs "$BUILD/dist" "$NEW" "$NEW_INVENTORY" 
 GRANT SELECT, INSERT, UPDATE, DELETE ON
   hambaft_workers.print_templates,
   hambaft_workers.idempotency
-TO hambaft_agents_runtime;
+TO hambaft_agents;
 ```
 
 قبل از بازسازی Agent، تعداد اجراهای در صف یا در حال اجرا را بررسی کنید. پس از تغییر تصویر در `hambaft.stage.yml`، با فرمان Compose زیر پیکربندی را اعتبارسنجی و فقط سرویس موردنظر را بازسازی کنید.
