@@ -379,7 +379,7 @@ test('independent backend accepts separate accounts and persists an idempotent d
       row.set('id', publicRowId);
       row.set('database_id', publicDatabaseId);
       row.set('cells', new Y.Map());
-      rowDocument.getMap('data').set('database_row', row);
+      rowDocument.getMap('data').set('data', row);
       const rowBatch = CollabBatchSyncRequest.encode({
         items: [{ objectId: publicRowId, collabType: 4, compression: 0, docState: Y.encodeStateAsUpdate(rowDocument) }],
         responseCompression: 0,
@@ -395,7 +395,7 @@ test('independent backend accepts separate accounts and persists an idempotent d
       const persistedRow = new Y.Doc({ guid: publicRowId });
       try {
         Y.applyUpdate(persistedRow, Uint8Array.from(readRow.data.data.doc_state));
-        assert.equal(persistedRow.getMap('data').get('database_row').get('database_id'), publicDatabaseId);
+        assert.equal(persistedRow.getMap('data').get('data').get('database_id'), publicDatabaseId);
       } finally {
         persistedRow.destroy();
         rowDocument.destroy();
@@ -717,7 +717,7 @@ test('independent backend accepts separate accounts and persists an idempotent d
       };
       await Promise.all([requestRowSync(databaseFirstSocket), requestRowSync(databaseSecondSocket)]);
       const beforeRowRealtime = Y.encodeStateVector(rowPeer);
-      rowPeer.getMap('data').get('database_row').set('shared_value', 'row update');
+      rowPeer.getMap('data').get('data').set('shared_value', 'row update');
       const rowUpdate = Y.encodeStateAsUpdate(rowPeer, beforeRowRealtime);
       const rowBroadcast = waitForProtocolMessage(databaseSecondSocket, (message) => message.collabType === 4 && Boolean(message.update));
       databaseFirstSocket.send(RealtimeMessage.encode({
@@ -733,7 +733,7 @@ test('independent backend accepts separate accounts and persists an idempotent d
       try {
         Y.applyUpdate(persistedRowDoc, Uint8Array.from(persistedRowState.data.data.doc_state));
         Y.applyUpdate(persistedRowDoc, deliveredRowUpdate.update.payload);
-        assert.equal(persistedRowDoc.getMap('data').get('database_row').get('shared_value'), 'row update');
+        assert.equal(persistedRowDoc.getMap('data').get('data').get('shared_value'), 'row update');
       } finally {
         persistedRowDoc.destroy();
         rowPeer.destroy();

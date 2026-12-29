@@ -55,10 +55,19 @@ test('database row state must identify the authorized row and database', () => {
   const row = new Y.Map();
   row.set('id', rowId);
   row.set('database_id', databaseId);
-  document.getMap('data').set('database_row', row);
+  document.getMap('data').set('data', row);
   const state = Y.encodeStateAsUpdate(document);
   document.destroy();
 
   assert.equal(assertDatabaseRowIdentity(state, rowId, databaseId), true);
   assert.throws(() => assertDatabaseRowIdentity(state, rowId, 'e2a678ac-bd3e-4c4f-8051-23456789abcd'), /identity does not match/i);
+
+  const wrongShape = new Y.Doc({ guid: rowId });
+  const misplacedRow = new Y.Map();
+  misplacedRow.set('id', rowId);
+  misplacedRow.set('database_id', databaseId);
+  wrongShape.getMap('data').set('database_row', misplacedRow);
+  const wrongShapeState = Y.encodeStateAsUpdate(wrongShape);
+  wrongShape.destroy();
+  assert.throws(() => assertDatabaseRowIdentity(wrongShapeState, rowId, databaseId), /identity does not match/i);
 });

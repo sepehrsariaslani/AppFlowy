@@ -44,7 +44,8 @@ export function assertDatabaseRowIdentity(docState, rowId, databaseId) {
   try {
     Y.applyUpdate(doc, docState);
     if (doc.store.pendingStructs || doc.store.pendingDs) throw new Error('Database row state is incomplete');
-    const root = doc.getMap('data').get('database_row');
+    // AppFlowy Web's YjsEditorKey.database_row resolves to the shared key "data".
+    const root = doc.getMap('data').get('data');
     if (!(root instanceof Y.Map) || root.get('id') !== rowId || root.get('database_id') !== databaseId) {
       throw new Error('Database row identity does not match its database');
     }
