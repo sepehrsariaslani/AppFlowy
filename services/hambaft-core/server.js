@@ -35,6 +35,7 @@ const collabProto = protobuf.loadSync(fileURLToPath(new URL('./collab-sync.proto
 const CollabBatchSyncRequest = collabProto.lookupType('collab.CollabBatchSyncRequest');
 const CollabBatchSyncResponse = collabProto.lookupType('collab.CollabBatchSyncResponse');
 const maxBinaryBodyBytes = 50 * 1024 * 1024;
+const databaseViewLayouts = new Set([1, 2, 3, 5, 6, 7, 8, 9, 10, 11]);
 
 function setCorsHeaders(response, origin) {
   if (origin && allowedOrigins.has(origin)) {
@@ -543,15 +544,79 @@ async function requirePage(userId, workspaceId, viewId) {
   );
   const page = rows[0];
   if (!page) return null;
-  if (workspace.role !== 'Owner') {
-    const ancestors = await pageAncestors(workspaceId, page);
-    if (!ancestors || page.is_private || ancestors.some((ancestor) =>
-      (ancestor.kind === 'space' && (ancestor.visibility !== 'public' ||
-        (workspace.role === 'Guest' && ancestor.permission_settings?.security?.disable_guests === true))) ||
-      (ancestor.kind === 'page' && ancestor.is_private)
-    )) return null;
-  }
+  if (!await canReadPage(workspace, page)) return null;
   return { workspace, page, accessLevel: workspaceAccessLevel(workspace) };
+}
+
+async function canReadPage(workspace, page) {
+  if (workspace.role === 'Owner') return true;
+  if (page.is_private) return false;
+  const ancestors = await pageAncestors(workspace.workspace_id, page);
+  return Boolean(ancestors && !ancestors.some((ancestor) =>
+    (ancestor.kind === 'space' && (ancestor.visibility !== 'public' ||
+      (workspace.role === 'Guest' && ancestor.permission_settings?.security?.disable_guests === true))) ||
+    (ancestor.kind === 'page' && ancestor.is_private)
+  ));
+}
+
+function canReadPageFromCatalog(workspace, page, pagesById, spacesById) {
+  if (workspace.role === 'Owner') return true;
+  if (page.is_private) return false;
+
+  let parentId = page.parent_view_id;
+  for (let depth = 0; depth < 64; depth += 1) {
+    if (parentId === workspace.workspace_id) return true;
+    const space = spacesById.get(parentId);
+    if (space) return canAccessSpace(space, workspace.role);
+    const ancestor = pagesById.get(parentId);
+    if (!ancestor || ancestor.is_private) return false;
+    parentId = ancestor.parent_view_id;
+  }
+  return false;
+}
+
+async function listDatabaseCatalog(workspace, userId, offset, limit) {
+  const pages = await listPages(workspace.workspace_id, userId);
+  const spaces = workspace.role === 'Owner' ? [] : await listSpaces(workspace.workspace_id);
+  const pagesById = new Map(pages.map((page) => [page.view_id, page]));
+  const spacesById = new Map(spaces.map((space) => [space.space_id, space]));
+  const grouped = new Map();
+
+  for (const page of pages) {
+    const extra = page.extra && typeof page.extra === 'object' && !Array.isArray(page.extra) ? page.extra : {};
+    const databaseId = extra.database_id;
+    const isContainer = extra.is_database_container === true;
+    if (!isUuid(databaseId) || (!isContainer && !databaseViewLayouts.has(Number(page.layout)))) continue;
+    if (!canReadPageFromCatalog(workspace, page, pagesById, spacesById)) continue;
+
+    let database = grouped.get(databaseId);
+    if (!database) {
+      database = { database_id: databaseId, views: [] };
+      grouped.set(databaseId, database);
+    }
+    database.views.push({
+      view_id: page.view_id,
+      layout: Number(page.layout),
+      is_container: isContainer,
+      embedded: extra.embedded === true,
+      name: page.name,
+      icon: page.icon,
+      parent_view_id: page.parent_view_id,
+      ...(typeof extra.dashboard_owner === 'string' ? { dashboard_owner: extra.dashboard_owner } : {}),
+    });
+  }
+
+  const databases = [...grouped.values()]
+    .map((database) => ({
+      ...database,
+      views: database.views.sort((left, right) => Number(right.is_container) - Number(left.is_container)),
+    }))
+    .filter((database) => database.views.length > 0);
+
+  return {
+    databases: databases.slice(offset, offset + limit),
+    has_more: offset + limit < databases.length,
+  };
 }
 
 async function purgeTrashedPages(queryable, workspaceId, rootViewId = null) {
@@ -831,6 +896,25 @@ async function route(request, response) {
   if (request.method === 'GET' && path === '/api/workspace') {
     const workspaces = await workspaceSummaries(pool, user.auth_subject);
     return sendJson(response, 200, success(workspaces), origin);
+  }
+
+  const databaseListMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/database$/i.exec(path);
+  if (request.method === 'GET' && databaseListMatch) {
+    const workspace = await requireWorkspaceMembership(user.auth_subject, databaseListMatch[1]);
+    if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
+    const rawOffset = url.searchParams.get('offset');
+    const rawLimit = url.searchParams.get('limit');
+    const validInteger = (value) => value === null || /^(0|[1-9][0-9]{0,5})$/.test(value);
+    if (!validInteger(rawOffset) || !validInteger(rawLimit)) {
+      return sendJson(response, 400, failure('INVALID_REQUEST', 'Database pagination values must be non-negative integers.'), origin);
+    }
+    const offset = rawOffset === null ? 0 : Number(rawOffset);
+    const limit = rawLimit === null ? 200 : Number(rawLimit);
+    if (limit < 1 || limit > 200) {
+      return sendJson(response, 400, failure('INVALID_REQUEST', 'Database page size must be between 1 and 200.'), origin);
+    }
+    const catalog = await listDatabaseCatalog(workspace, user.auth_subject, offset, limit);
+    return sendJson(response, 200, success(catalog), origin);
   }
 
   const workspaceInviteMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/invite$/i.exec(path);

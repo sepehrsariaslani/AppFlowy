@@ -5,6 +5,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 
+import pg from 'pg';
 import protobuf from 'protobufjs';
 import * as Y from 'yjs';
 import { WebSocket } from 'ws';
@@ -12,6 +13,7 @@ import test from 'node:test';
 
 const serviceDirectory = fileURLToPath(new URL('.', import.meta.url));
 const databaseUrl = process.env.HAF_TEST_DATABASE_URL;
+const { Pool } = pg;
 
 function waitForProtocolMessage(socket, predicate) {
   return new Promise((resolve, reject) => {
@@ -289,6 +291,55 @@ test('independent backend accepts separate accounts and persists an idempotent d
     const reusedAcceptedInvitation = await api(`/api/workspace/accept-invite/${inviteId}`, { method: 'POST', token: invitedToken });
     assert.equal(reusedAcceptedInvitation.status, 409);
     assert.equal(reusedAcceptedInvitation.data.code, 1068);
+    const rejoinMember = await api(`/api/workspace/${firstWorkspace}/member`, {
+      method: 'PUT', token: firstToken, body: { email: invitedEmail, role: 'Member' },
+    });
+    assert.equal(rejoinMember.status, 200, JSON.stringify(rejoinMember.data));
+
+    const publicDatabaseId = randomUUID();
+    const privateDatabaseId = randomUUID();
+    const publicContainerId = randomUUID();
+    const publicGridId = randomUUID();
+    const privateContainerId = randomUUID();
+    const privateGridId = randomUUID();
+    const seedPool = new Pool({ connectionString: databaseUrl });
+    try {
+      const ownerId = firstInfo.data.data.user_profile.uuid;
+      const seedPage = (viewId, parentViewId, layout, name, databaseId, isContainer, isPrivate, position) =>
+        seedPool.query(
+          `INSERT INTO hambaft_core.pages
+             (view_id, workspace_id, parent_view_id, layout, name, extra, is_private, position, created_by, last_edited_by)
+           VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $9)`,
+          [viewId, firstWorkspace, parentViewId, layout, name,
+            JSON.stringify({ database_id: databaseId, is_database_container: isContainer, embedded: false }),
+            isPrivate, position, ownerId]
+        );
+      await seedPage(publicContainerId, firstWorkspace, 0, 'Public database', publicDatabaseId, true, false, -200);
+      await seedPage(publicGridId, publicContainerId, 1, 'Grid', publicDatabaseId, false, false, -100);
+      await seedPage(privateContainerId, firstWorkspace, 0, 'Private database', privateDatabaseId, true, true, -50);
+      await seedPage(privateGridId, privateContainerId, 1, 'Private grid', privateDatabaseId, false, true, -25);
+    } finally {
+      await seedPool.end();
+    }
+    const databasePageOne = await api(`/api/workspace/${firstWorkspace}/database?offset=0&limit=1`, { token: firstToken });
+    assert.equal(databasePageOne.status, 200, JSON.stringify(databasePageOne.data));
+    assert.equal(databasePageOne.data.data.databases.length, 1);
+    assert.equal(databasePageOne.data.data.databases[0].database_id, publicDatabaseId);
+    assert.deepEqual(databasePageOne.data.data.databases[0].views.map((view) => view.is_container), [true, false]);
+    assert.equal(databasePageOne.data.data.has_more, true);
+    const databasePageTwo = await api(`/api/workspace/${firstWorkspace}/database?offset=1&limit=1`, { token: firstToken });
+    assert.equal(databasePageTwo.status, 200, JSON.stringify(databasePageTwo.data));
+    assert.equal(databasePageTwo.data.data.databases[0].database_id, privateDatabaseId);
+    assert.equal(databasePageTwo.data.data.has_more, false);
+    const memberDatabaseCatalog = await api(`/api/workspace/${firstWorkspace}/database?offset=0&limit=200`, { token: invitedToken });
+    assert.equal(memberDatabaseCatalog.status, 200, JSON.stringify(memberDatabaseCatalog.data));
+    assert.deepEqual(memberDatabaseCatalog.data.data.databases.map((database) => database.database_id), [publicDatabaseId]);
+    assert.equal(memberDatabaseCatalog.data.data.has_more, false);
+    const invalidDatabasePageSize = await api(`/api/workspace/${firstWorkspace}/database?offset=0&limit=201`, { token: firstToken });
+    assert.equal(invalidDatabasePageSize.status, 400);
+    const unauthenticatedDatabaseCatalog = await api(`/api/workspace/${firstWorkspace}/database?offset=0&limit=1`);
+    assert.equal(unauthenticatedDatabaseCatalog.status, 401);
+
     const mentionable = await api(`/api/workspace/${firstWorkspace}/mentionable-person`, { token: firstToken });
     assert.equal(mentionable.status, 200, JSON.stringify(mentionable.data));
     assert.equal(mentionable.data.data.persons[0].person_id, firstInfo.data.data.user_profile.uuid);
