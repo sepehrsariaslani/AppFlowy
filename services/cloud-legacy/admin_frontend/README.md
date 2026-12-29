@@ -4,6 +4,22 @@
 
 Use the repository root as the build context with `admin_frontend/Dockerfile.monorepo`. This keeps the Rust workspace under `services/cloud-legacy` and makes the Persian and English translation JSON files under `frontend/resources/translations` available to the compile-time includes.
 
+## بازطراحی رابط کنسول هم‌بافت
+
+ورود، پوستهٔ مدیریت و فهرست قالب‌ها در `console-ui` با bundle جداگانهٔ React 19 و اجزای Astryx نسخهٔ ثابت `0.7.27` ساخته می‌شوند. template سمت سرور فقط تنظیمات مجاز ورود، مقصد بازگشت و ارائه‌دهنده‌های OAuth پیکربندی‌شده را می‌دهد؛ ارسال ورود و ثبت‌نام همچنان از مسیرهای موجود HTMX انجام می‌شود. `AppShell` از fragmentهای فعلی کنسول استفاده می‌کند و فهرست قالب‌ها فقط داده و URLهای واقعی API فعلی را می‌نمایاند. متن‌های رابط در `frontend/resources/translations/{fa,en-US}.json` نگهداری می‌شوند و build همان کلیدها را بررسی می‌کند. دسته‌بندی و CRUD قالب‌های داخلی، helpdesk، آمار first-party، صورتحساب Zibal و SMS/email تا فراهم‌شدن API و مجوز سمت سرور، قابلیت فعال محسوب نمی‌شوند.
+
+در ریشهٔ مخزن، برای توسعه و بررسی رابط:
+
+```sh
+cd services/cloud-legacy/admin_frontend/console-ui
+pnpm install --frozen-lockfile
+pnpm run typecheck
+pnpm test
+pnpm run build
+```
+
+ساخت monorepo، bundle خروجی را در مرحلهٔ Node می‌سازد و آن را به `assets/console-ui` تصویر نهایی می‌برد. فایل‌های `dist` در مخزن نگهداری نمی‌شوند. preview و انتشار سایت با این دستورهای محلی انجام نمی‌شوند.
+
 ## Partial Local Environment
 
 - Go to source root folder of `AppFlowy-Cloud`

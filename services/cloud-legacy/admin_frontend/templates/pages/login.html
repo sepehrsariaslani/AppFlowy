@@ -8,155 +8,31 @@
 
 <!-- prettier-ignore -->
 {% block head %}
-<link href="../assets/login.css" rel="stylesheet" />
-<link href="../assets/google/logo.css" rel="stylesheet" />
+<link href="{{ path_prefix }}/assets/console-ui/assets/console-app.css" rel="stylesheet" />
+<link rel="icon" type="image/svg+xml" href="{{ path_prefix }}/assets/hambaft-console-mark.svg" />
+<script type="module" src="{{ path_prefix }}/assets/console-ui/assets/console-app.js"></script>
 {% endblock %}
 
 <!-- prettier-ignore -->
 {% block content %}
-<div id="login-parent">
-  <div id="login-signin">
-    <div id="login-splash">
-      <img src="../assets/hambaft-console-mark.svg" width="40" height="40" alt="" />
-      <h2 style="padding: 16px">هم‌بافت</h2>
-    </div>
-
-    <h3>ورود با ایمیل</h3>
-    <form>
-      <table style="width: 100%">
-        {% if let Some(redirect_to) = redirect_to %}
-        <input type="hidden" name="redirect_to" value="{{ redirect_to }}" />
-        {% endif %}
-
-        <tr>
-          <td><label for="email">ایمیل</label></td>
-          <td>
-            <input
-              class="input"
-              style="width: 100%"
-              type="text"
-              id="email"
-              dir="ltr"
-              name="email"
-              placeholder="user@example.com"
-            />
-          </td>
-        </tr>
-        <tr>
-          <td><label for="password">گذرواژه</label></td>
-          <td>
-            <input
-              class="input"
-              style="width: 100%"
-              type="password"
-              id="password"
-              name="password"
-              aria-describedby="legacy-login-password-help"
-              placeholder="اختیاری"
-            />
-          </td>
-        </tr>
-      </table>
-
-      <small id="legacy-login-password-help" style="color: #888"
-        ><i>
-          اگر گذرواژه وارد نکنید، پیوند ورود به ایمیلتان فرستاده می‌شود.
-        </i></small
-      >
-      <div style="display: flex; margin: 8px 0px">
-        <button
-          hx-post="../web-api/signin"
-          hx-target="#none"
-          class="button cyan"
-          type="submit"
-          style="width: 100%; padding: 8px 8px"
-        >
-          ورود
-        </button>
-        <button
-          hx-post="../web-api/signup"
-          hx-target="#none"
-          class="button purple"
-          type="submit"
-          style="width: 100%; padding: 8px 8px; color: white"
-        >
-          ثبت‌نام
-        </button>
-      </div>
-    </form>
-
-    <!-- Load OAuth Providers if configured -->
-    {% if oauth_providers.len() > 0 %}
-    <br />
-    <table style="width: 100%; border-collapse: collapse">
-      <tr style="display: flex; align-items: center">
-        <td style="width: 100%; margin: auto">
-          <hr class="divider" />
-        </td>
-        <td style="flex: 1; text-align: center">یا</td>
-        <td style="width: 100%; margin: auto">
-          <hr class="divider" />
-        </td>
-      </tr>
-    </table>
-
-    <h3>ورود با حساب دیگر</h3>
-    <div id="oauth-container">
-      <div
-        style="
-          display: flex;
-          flex-wrap: wrap;
-          align-items: center;
-          justify-content: center;
-        "
-      >
-        {% for provider in oauth_providers %}
-        <a
-          href="/gotrue/authorize?provider={{ provider|escape }}&redirect_to={{ oauth_redirect_to|escape }}"
-          style="text-decoration: none; color: inherit"
-        >
-          <div
-            style="
-              display: flex;
-              align-items: center;
-              border: 1px solid #384967;
-              margin: 4px;
-              border-radius: 4px;
-              height: 64px;
-            "
-          >
-            <bdi lang="en" dir="ltr">{{ provider }}</bdi>
-            <div class="oauth-icon">
-              <div
-                hx-get="../assets/{{ provider|escape }}/logo.html"
-                hx-trigger="load"
-                hx-swap="outerHTML"
-              ></div>
-            </div>
-          </div>
-        </a>
-        {% endfor %}
-      </div>
-    </div>
+<div id="console-login-root">
+  <div
+    data-login-config
+    data-asset-base="{{ path_prefix }}/assets"
+    data-sign-in-url="{{ path_prefix }}/web-api/signin"
+    data-sign-up-url="{{ path_prefix }}/web-api/signup"
+  >
+    {% if let Some(redirect_to) = redirect_to %}
+    <input data-login-redirect type="hidden" name="redirect_to" value="{{ redirect_to|escape }}" />
     {% endif %}
 
-    <span> &nbsp </span>
-    <div style="max-width: 256px; display: flex; align-items: center">
-      <img
-        src="https://cdn.prod.website-files.com/5c14e387dab576fe667689cf/61e1116779fc0a9bd5bdbcc7_Frame%206.png"
-        alt=""
-        width="32"
-        height="32"
-      />
-      <i>برای راهنمایی دربارهٔ حساب کاربری با مدیر هم‌بافت تماس بگیرید.</i>
-    </div>
-
-    <span> &nbsp </span>
-    <div style="max-width: 256px">
-      <small style="color: #888; text-align: center">
-        برای ساخت یا بازیابی حساب هم‌بافت، با مدیر سامانه تماس بگیرید.
-      </small>
-    </div>
+    {% for provider in oauth_providers %}
+    <a
+      data-auth-provider
+      href="/gotrue/authorize?provider={{ provider|escape }}&amp;redirect_to={{ oauth_redirect_to|escape }}"
+      ><span>{{ provider|escape }}</span></a
+    >
+    {% endfor %}
   </div>
-  {% endblock %}
 </div>
+{% endblock %}

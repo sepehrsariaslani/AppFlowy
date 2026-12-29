@@ -1,0 +1,29 @@
+{
+  "name": "@hambaft/admin-console-ui",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.9.0",
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run && node --test tests/login-template.test.mjs"
+  },
+  "dependencies": {
+    "@astryxdesign/core": "0.7.27",
+    "@astryxdesign/theme-neutral": "0.7.27",
+    "@stylexjs/stylex": "^0.19.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/react": "16.3.3",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "jsdom": "^27.4.0",
+    "typescript": "^6.0.3",
+    "vite": "^8.1.3",
+    "vitest": "^4.1.12"
+  }
+}

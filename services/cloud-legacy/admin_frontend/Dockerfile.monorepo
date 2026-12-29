@@ -1,4 +1,16 @@
 # syntax=docker/dockerfile:1
+FROM node:22-alpine AS console-ui-builder
+
+WORKDIR /ui
+COPY frontend/resources/translations/fa.json frontend/resources/translations/en-US.json /translations/
+COPY services/cloud-legacy/admin_frontend/console-ui/package.json services/cloud-legacy/admin_frontend/console-ui/pnpm-lock.yaml ./
+RUN corepack enable \
+    && corepack prepare pnpm@10.9.0 --activate \
+    && pnpm install --frozen-lockfile
+COPY services/cloud-legacy/admin_frontend/console-ui/ ./
+ENV CONSOLE_TRANSLATION_DIR=/translations
+RUN pnpm build
+
 FROM lukemathwalker/cargo-chef:latest-rust-1.86 AS chef
 
 WORKDIR /app
@@ -27,6 +39,7 @@ WORKDIR /app
 ARG PROFILE="release"
 COPY --from=builder /app/target/$PROFILE/admin_frontend /usr/local/bin/admin_frontend
 COPY --from=builder /app/services/cloud-legacy/admin_frontend/assets /app/assets
+COPY --from=console-ui-builder /ui/dist /app/assets/console-ui
 ENV RUST_BACKTRACE=1
 ENV RUST_LOG=info
 ARG ADMIN_FRONTEND_PORT

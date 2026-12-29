@@ -1,0 +1,320 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+
+import { AppShell } from '@astryxdesign/core/AppShell';
+import { Button } from '@astryxdesign/core/Button';
+import { SideNav, SideNavHeading, SideNavItem, SideNavSection } from '@astryxdesign/core/SideNav';
+import { Text } from '@astryxdesign/core/Text';
+import { Theme } from '@astryxdesign/core/theme';
+import { InternationalizationProvider } from '@astryxdesign/core/i18n';
+import { TopNav } from '@astryxdesign/core/TopNav';
+import { neutralTheme } from '@astryxdesign/theme-neutral/built';
+
+import { AdminDashboard, type AdminMetric, type AdminService } from '../admin-dashboard/page';
+import { AdminTemplates, type AdminTemplateRow, type AdminTemplatesCopy } from '../admin-templates/page';
+
+export type AdminNavItem = { id: string; label: string; href: string };
+
+export type AdminShellCopy = {
+  brand: string;
+  management: string;
+  dashboard: string;
+  groupCore: string;
+  groupPeople: string;
+  groupOperations: string;
+  groupAccess: string;
+  nav: Record<string, string>;
+  profile: string;
+  userPanel: string;
+  logout: string;
+  navigationLabel: string;
+  skipToContent: string;
+  loading: string;
+  failed: string;
+  templates: AdminTemplatesCopy;
+};
+
+type AdminShellProps = {
+  assetBase: string;
+  copy: AdminShellCopy;
+  dashboardUrl: string;
+  logoutUrl: string;
+  navItems: AdminNavItem[];
+  panelHtml: string;
+  profileUrl: string;
+  userEmail: string;
+  userPanelUrl: string;
+};
+
+const groups = [
+  { title: 'groupCore', ids: ['tools', 'navigate'] },
+  { title: 'groupPeople', ids: ['users', 'workspaces', 'invitations', 'guests', 'invite', 'user-usage', 'workspace-usage'] },
+  { title: 'groupOperations', ids: ['health', 'sync-guide', 'imports', 'commerce', 'templates'] },
+  { title: 'groupAccess', ids: ['change-password', 'create-user', 'sso', 'create-sso'] },
+] as const;
+
+export function AdminShell({
+  assetBase,
+  copy,
+  dashboardUrl,
+  logoutUrl,
+  navItems,
+  panelHtml,
+  profileUrl,
+  userEmail,
+  userPanelUrl,
+}: AdminShellProps) {
+  const [selectedSection, setSelectedSection] = useState('dashboard');
+  const enhancedPanelRoot = useRef<Root | null>(null);
+  const itemById = useMemo(() => new Map(navItems.map((item) => [item.id, item])), [navItems]);
+
+  useEffect(() => {
+    const panel = document.getElementById('sidebar-content');
+    if (!panel) return;
+    const htmx = (window as Window & { htmx?: { process: (element: Element) => void } }).htmx;
+    let lastServerHtml = panelHtml;
+    panel.innerHTML = panelHtml;
+
+    const releaseTemplateRoot = () => {
+      enhancedPanelRoot.current?.unmount();
+      enhancedPanelRoot.current = null;
+    };
+
+    const updateSelectedSection = () => {
+      const section = panel.querySelector<HTMLElement>(':scope > [data-console-section]')?.dataset.consoleSection;
+      setSelectedSection(section ?? 'dashboard');
+      if (section === 'dashboard' || section === 'tools') {
+        const sectionElement = panel.querySelector<HTMLElement>(`:scope > [data-console-section="${section}"]`);
+        const dashboardElement = section === 'dashboard' ? sectionElement : null;
+        const serviceElement = section === 'dashboard'
+          ? panel.querySelector<HTMLElement>(':scope > [data-console-section="tools"]')
+          : sectionElement;
+        if (!sectionElement) return;
+        const metrics: AdminMetric[] = dashboardElement
+          ? [...dashboardElement.querySelectorAll<HTMLElement>('.admin-dashboard-metric')].map((metric, index) => ({
+              id: `metric-${index}`,
+              label: metric.querySelector('dt')?.textContent?.trim() ?? '',
+              value: metric.querySelector('dd')?.textContent?.trim() ?? '',
+            }))
+          : [];
+        const services: AdminService[] = serviceElement
+          ? [...serviceElement.querySelectorAll<HTMLLIElement>('.admin-service-list li')].map((service, index) => {
+              const link = service.querySelector<HTMLAnchorElement>('a');
+              return {
+                id: `service-${index}`,
+                name: service.querySelector('h3')?.textContent?.trim() ?? '',
+                description: service.querySelector('p')?.textContent?.trim() ?? '',
+                href: link?.getAttribute('href') ?? '',
+                action: link?.textContent?.trim() ?? '',
+              };
+            })
+          : [];
+        const title = sectionElement.querySelector('h2')?.textContent?.trim() ?? '';
+        const description = sectionElement.querySelector(':scope > p')?.textContent?.trim() ?? '';
+        const serviceHeading = serviceElement?.querySelector('h2')?.textContent?.trim() ?? '';
+        const serviceDescription = serviceElement?.querySelector(':scope > p')?.textContent?.trim() ?? '';
+        lastServerHtml = panel.innerHTML;
+        const root = enhancedPanelRoot.current ?? createRoot(panel);
+        enhancedPanelRoot.current = root;
+        root.render(
+          <AdminDashboard
+            description={description}
+            metrics={metrics}
+            section={section}
+            serviceDescription={serviceDescription}
+            serviceHeading={serviceHeading}
+            services={services}
+            title={title}
+          />,
+        );
+        return;
+      }
+
+      if (section !== 'templates') {
+        releaseTemplateRoot();
+        lastServerHtml = panel.innerHTML;
+        return;
+      }
+
+      const templateSection = panel.querySelector<HTMLElement>(':scope > [data-console-section="templates"]');
+      if (!templateSection) return;
+      const rows = [...templateSection.querySelectorAll<HTMLTableRowElement>('tbody tr')]
+        .map((row, index): AdminTemplateRow => {
+          const actions = [...row.querySelectorAll<HTMLAnchorElement>('td a')];
+          return {
+            id: `template-${index}`,
+            name: row.querySelector('th[scope="row"]')?.textContent?.trim() ?? '',
+            description: row.querySelector('td')?.textContent?.trim() ?? '',
+            previewUrl: actions[0]?.getAttribute('href') ?? '',
+            editUrl: actions[1]?.getAttribute('href') ?? '',
+          };
+        });
+      const addUrl = templateSection.querySelector<HTMLAnchorElement>('p > a')?.getAttribute('href') ?? '';
+      lastServerHtml = panel.innerHTML;
+      const root = enhancedPanelRoot.current ?? createRoot(panel);
+      enhancedPanelRoot.current = root;
+      root.render(<AdminTemplates addUrl={addUrl} copy={copy.templates} rows={rows} />);
+    };
+
+    const beforeRequest = (event: Event) => {
+      const detail = (event as CustomEvent<{ target?: Element }>).detail;
+      if (detail?.target === panel) releaseTemplateRoot();
+    };
+    const afterRequest = (event: Event) => {
+      const detail = (event as CustomEvent<{ target?: Element; failed?: boolean }>).detail;
+      if (detail?.target === panel && detail.failed) {
+        releaseTemplateRoot();
+        panel.innerHTML = lastServerHtml;
+        updateSelectedSection();
+      }
+    };
+
+    document.body.addEventListener('htmx:beforeSend', beforeRequest);
+    document.body.addEventListener('htmx:afterRequest', afterRequest);
+    panel.addEventListener('htmx:afterSettle', updateSelectedSection);
+    htmx?.process(document.getElementById('console-legacy-nav') ?? panel);
+    updateSelectedSection();
+    return () => {
+      document.body.removeEventListener('htmx:beforeSend', beforeRequest);
+      panel.removeEventListener('htmx:afterSettle', updateSelectedSection);
+      document.body.removeEventListener('htmx:afterRequest', afterRequest);
+      releaseTemplateRoot();
+    };
+  }, []);
+
+  const sideNav = (
+    <SideNav
+      collapsible
+      resizable={{ defaultWidth: 272, minWidth: 224, maxWidth: 360 }}
+      header={
+        <SideNavHeading
+          heading={copy.management}
+          icon={<img alt="" className="console-shell-mark" src={`${assetBase}/hambaft-console-mark.svg`} />}
+          headingHref={dashboardUrl}
+        />
+      }
+      footer={userEmail ? <Text className="console-shell-account" dir="ltr" size="sm" type="supporting">{userEmail}</Text> : undefined}
+    >
+      <SideNavSection title={copy.groupCore}>
+        <SideNavItem
+          href={dashboardUrl}
+          isSelected={selectedSection === 'dashboard'}
+          label={copy.dashboard}
+          size="sm"
+        />
+        {groups[0].ids.map((id) => {
+          const item = itemById.get(id);
+          if (!item) return null;
+          return (
+            <div data-console-nav-control={item.id} key={item.id}>
+              <SideNavItem
+                isSelected={selectedSection === item.id}
+                label={copy.nav[item.id] ?? item.label}
+                onClick={() => document.getElementById(`console-legacy-nav-${item.id}`)?.click()}
+                size="sm"
+              />
+            </div>
+          );
+        })}
+      </SideNavSection>
+      {groups.slice(1).map((group) => (
+        <SideNavSection key={group.title} title={copy[group.title]}>
+          {group.ids.map((id) => {
+            const item = itemById.get(id);
+            if (!item) return null;
+            return (
+              <div data-console-nav-control={item.id} key={item.id}>
+                <SideNavItem
+                  isSelected={selectedSection === item.id}
+                  label={copy.nav[item.id] ?? item.label}
+                  onClick={() => document.getElementById(`console-legacy-nav-${item.id}`)?.click()}
+                  size="sm"
+                />
+              </div>
+            );
+          })}
+        </SideNavSection>
+      ))}
+    </SideNav>
+  );
+
+  return (
+    <InternationalizationProvider
+      dir={document.documentElement.dir === 'rtl' ? 'rtl' : 'ltr'}
+      locale={document.documentElement.lang === 'en' ? 'en-US' : 'fa-IR'}
+    >
+      <Theme mode="system" theme={neutralTheme}>
+        <AppShell
+          contentPadding={0}
+          height="fill"
+          mobileNav={{ content: sideNav, hasToggle: true, breakpoint: 'md' }}
+          sideNav={sideNav}
+          topNav={
+            <TopNav
+              endContent={
+                <div className="console-shell-actions">
+                  <span data-console-nav-control="self-profile">
+                    <Button
+                      label={copy.profile}
+                      onClick={() => document.getElementById('console-legacy-profile')?.click()}
+                      size="sm"
+                      variant="ghost"
+                    />
+                  </span>
+                  <Button href={userPanelUrl} label={copy.userPanel} size="sm" variant="secondary" />
+                  <Button
+                    label={copy.logout}
+                    onClick={() => document.getElementById('console-legacy-logout')?.click()}
+                    size="sm"
+                    variant="ghost"
+                  />
+                </div>
+              }
+              heading={
+                <a className="console-shell-brand" href={dashboardUrl}>
+                  <img alt="" className="console-shell-mark" src={`${assetBase}/hambaft-console-mark.svg`} />
+                  <span>{copy.brand}</span>
+                </a>
+              }
+              label={copy.navigationLabel}
+            />
+          }
+          variant="surface"
+        >
+          <div className="console-shell-content">
+            <a className="console-shell-skip" href="#sidebar-content">{copy.skipToContent}</a>
+            <p
+              aria-atomic="true"
+              className="console-shell-navigation-status"
+              data-failed={copy.failed}
+              data-loading={copy.loading}
+              id="admin-navigation-status"
+              role="status"
+            />
+            <div aria-label={copy.management} className="console-shell-panel" id="sidebar-content" role="region" tabIndex={-1} />
+          </div>
+          <nav aria-hidden="true" hidden id="console-legacy-nav">
+            {navItems.map((item) => (
+              <button
+                data-console-nav={item.id}
+                hx-get={item.href}
+                hx-target="#sidebar-content"
+                id={`console-legacy-nav-${item.id}`}
+                key={item.id}
+                type="button"
+              />
+            ))}
+            <button
+              data-console-nav="self-profile"
+              hx-get={profileUrl}
+              hx-target="#sidebar-content"
+              id="console-legacy-profile"
+              type="button"
+            />
+            <button hx-post={logoutUrl} hx-target="#none" id="console-legacy-logout" type="button" />
+          </nav>
+        </AppShell>
+      </Theme>
+    </InternationalizationProvider>
+  );
+}

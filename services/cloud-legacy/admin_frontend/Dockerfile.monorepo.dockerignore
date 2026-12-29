@@ -9,6 +9,7 @@ services/cloud-legacy/**/.env.*
 services/cloud-legacy/**/target
 services/cloud-legacy/**/node_modules
 services/cloud-legacy/**/build
+services/cloud-legacy/admin_frontend/console-ui/dist
 services/cloud-legacy/deploy
 services/cloud-legacy/tests
 

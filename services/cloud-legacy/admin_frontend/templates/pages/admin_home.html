@@ -13,42 +13,51 @@
 <link href="../../assets/home.css" rel="stylesheet" />
 <link href="../../assets/navigate.css" rel="stylesheet" />
 <link href="{{ path_prefix }}/assets/console.css" rel="stylesheet" />
+<link href="{{ path_prefix }}/assets/console-ui/assets/console-app.css" rel="stylesheet" />
 <link rel="icon" type="image/svg+xml" href="{{ path_prefix }}/assets/hambaft-console-mark.svg" data-console-icon />
 <script defer src="{{ path_prefix }}/assets/console-dates.js"></script>
 <script defer src="{{ path_prefix }}/assets/console-users.js"></script>
 <script defer src="{{ path_prefix }}/assets/console-navigation.js"></script>
 <script defer src="{{ path_prefix }}/assets/console-forms.js"></script>
+<script type="module" src="{{ path_prefix }}/assets/console-ui/assets/console-app.js"></script>
 {% endblock %}
 
 <!-- prettier-ignore -->
 {% block content %}
 
-<a class="admin-console-skip" href="#sidebar-content">پرش به محتوای اصلی</a>
-
-<!-- prettier-ignore -->
-{% include "components/admin_top_menu_bar.html" %}
-
-<div id="home" class="admin-console-body">
-  <div class="admin-console-nav">
-    {% include "components/admin_sidebar.html" %}
-    <p id="admin-navigation-status" class="admin-navigation-status" role="status" aria-atomic="true"
-      data-loading="در حال باز کردن بخش…" data-failed="بخش باز نشد. دوباره دکمهٔ همان بخش را بزنید."></p>
+<div
+  id="admin-console-root"
+  data-console-dashboard-url="{{ path_prefix }}/web/admin/home"
+  data-console-user-panel-url="{{ path_prefix }}/web/home"
+  data-console-profile-get="../../web/components/user/user"
+  data-console-logout-post="../../web-api/logout"
+  data-console-profile-email="{{ user.email|escape }}"
+  data-console-asset-base="{{ path_prefix }}/assets"
+>
+  <a class="admin-console-skip" href="#sidebar-content">پرش به محتوای اصلی</a>
+  {% include "components/admin_top_menu_bar.html" %}
+  <div id="home" class="admin-console-body">
+    <div class="admin-console-nav">
+      <div id="console-legacy-nav">{% include "components/admin_sidebar.html" %}</div>
+      <p id="admin-navigation-status" class="admin-navigation-status" role="status" aria-atomic="true"
+        data-loading="در حال باز کردن بخش…" data-failed="بخش باز نشد. دوباره همان بخش را انتخاب کنید."></p>
+    </div>
+    <div id="sidebar-content" class="admin-console-content" tabindex="-1" aria-label="محتوای کنسول مدیریت">
+      <section class="admin-dashboard" aria-labelledby="admin-dashboard-heading" data-console-section="dashboard">
+        <h2 id="admin-dashboard-heading">{{ dashboard_title|escape }}</h2>
+        <p class="admin-dashboard-description">{{ dashboard_description|escape }}</p>
+        <dl class="admin-dashboard-metrics">
+          {% for metric in dashboard_metrics %}
+          <div class="admin-dashboard-metric">
+            <dt>{{ metric.label|escape }}</dt>
+            <dd>{{ metric.value|escape }}</dd>
+          </div>
+          {% endfor %}
+        </dl>
+      </section>
+      {% include "components/admin_navigate.html" %}
+    </div>
   </div>
-  <main id="sidebar-content" class="admin-console-content" tabindex="-1" aria-label="محتوای کنسول مدیریت">
-    <section class="admin-dashboard" aria-labelledby="admin-dashboard-heading" data-console-section="dashboard">
-      <h2 id="admin-dashboard-heading">{{ dashboard_title|escape }}</h2>
-      <p class="admin-dashboard-description">{{ dashboard_description|escape }}</p>
-      <dl class="admin-dashboard-metrics">
-        {% for metric in dashboard_metrics %}
-        <div class="admin-dashboard-metric">
-          <dt>{{ metric.label|escape }}</dt>
-          <dd>{{ metric.value|escape }}</dd>
-        </div>
-        {% endfor %}
-      </dl>
-    </section>
-    {% include "components/admin_navigate.html" %}
-  </main>
 </div>
 
 {% endblock %}

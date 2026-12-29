@@ -1,74 +1,86 @@
 (() => {
-  const panel = document.getElementById('sidebar-content');
-  const buttons = document.querySelectorAll('#sidebar [data-console-nav], #top-menu-bar [data-console-nav]');
-  const status = document.getElementById('admin-navigation-status');
-  const menuButtons = new Set(buttons);
   const focusedAtStart = new WeakMap();
   let currentRequest;
   let focusCandidate;
   let memberActionFocusId;
-  if (!panel || buttons.length === 0) return;
+
+  function getPanel() {
+    return document.getElementById('sidebar-content');
+  }
 
   function renderedSection() {
-    return panel.querySelector(':scope > [data-console-section]')?.getAttribute('data-console-section');
+    return getPanel()?.querySelector(':scope > [data-console-section]')?.getAttribute('data-console-section');
   }
 
   function syncCurrentSection() {
-    // Read the fragment that actually arrived, not the last button pressed.
     const section = renderedSection();
-    for (const button of buttons) {
-      if (section && button.getAttribute('data-console-nav') === section) {
-        button.setAttribute('aria-current', 'true');
-      } else {
-        button.removeAttribute('aria-current');
-      }
+    document.querySelectorAll('#console-legacy-nav [data-console-nav], #console-legacy-profile[data-console-nav], #top-menu-bar [data-console-nav]').forEach((button) => {
+      if (section && button.getAttribute('data-console-nav') === section) button.setAttribute('aria-current', 'true');
+      else button.removeAttribute('aria-current');
+    });
+    document.querySelectorAll('[data-console-nav-control]').forEach((control) => {
+      if (section && control.getAttribute('data-console-nav-control') === section) control.setAttribute('aria-current', 'page');
+      else control.removeAttribute('aria-current');
+    });
+  }
+
+  function setStatus(message) {
+    const status = document.getElementById('admin-navigation-status');
+    if (status) status.textContent = message;
+  }
+
+  document.body.addEventListener('htmx:beforeRequest', ({ detail }) => {
+    if (detail?.elt instanceof HTMLButtonElement && detail.elt.dataset.consoleMemberAction) {
+      memberActionFocusId = detail.elt.dataset.consoleMemberAction;
     }
-  }
+    if (detail?.xhr && document.activeElement instanceof HTMLElement) {
+      focusedAtStart.set(detail.xhr, document.activeElement);
+    }
+  }, true);
 
-  if (status) {
-    // Capture focus before the base template disables a pressed button.
-    document.body.addEventListener('htmx:beforeRequest', ({ detail }) => {
-      if (detail?.elt instanceof HTMLButtonElement && detail.elt.dataset.consoleMemberAction) {
-        memberActionFocusId = detail.elt.dataset.consoleMemberAction;
-      }
-      if (detail?.xhr && detail.elt instanceof HTMLButtonElement && document.activeElement === detail.elt) {
-        focusedAtStart.set(detail.xhr, detail.elt);
-      }
-    }, true);
+  document.body.addEventListener('htmx:beforeSend', ({ detail }) => {
+    if (!detail?.xhr || !(detail.elt instanceof HTMLButtonElement)) return;
+    const panel = getPanel();
+    if (!panel) return;
+    const { elt: button, target } = detail;
+    const isMenu = target === panel && Boolean(button.dataset.consoleNav);
+    const inPanel = panel.contains(button);
+    const returning = target === panel && inPanel ? button.dataset.consoleReturn : undefined;
+    const opening = target !== panel && inPanel && target === button.parentElement?.closest('#admin-users, #sso-list')
+      ? button.dataset.consoleOpen : undefined;
+    const section = isMenu ? button.dataset.consoleNav : returning || opening;
+    if (!section) return;
 
-    document.body.addEventListener('htmx:beforeSend', ({ detail }) => {
-      if (!detail?.xhr) return;
-      const { elt: button, target } = detail;
-      if (!(button instanceof HTMLButtonElement)) return;
-      const isMenu = target === panel && menuButtons.has(button);
-      const inPanel = panel.contains(button);
-      const returning = target === panel && inPanel ? button.dataset.consoleReturn : undefined;
-      const opening = target !== panel && inPanel && target === button.parentElement?.closest('#admin-users, #sso-list')
-        ? button.dataset.consoleOpen : undefined;
-      const section = isMenu ? button.dataset.consoleNav : returning || opening;
-      if (!section) return;
-      currentRequest = detail.xhr;
-      const hadFocus = focusedAtStart.get(detail.xhr) === button || document.activeElement === button;
-      focusedAtStart.delete(detail.xhr);
-      focusCandidate = { xhr: detail.xhr, button, section, target, opening, hadFocus };
-      panel.setAttribute('aria-busy', 'true');
-      status.textContent = status.dataset.loading ?? '';
-    });
+    currentRequest = detail.xhr;
+    const focused = focusedAtStart.get(detail.xhr);
+    const hadFocus = focused instanceof HTMLElement && focused !== document.body && focused.isConnected;
+    const visibleControl = document.querySelector(`[data-console-nav-control="${CSS.escape(section)}"]`);
+    const focusTarget = hadFocus && focused instanceof HTMLElement
+      ? focused
+      : visibleControl?.querySelector('button, a, [tabindex]') ?? button;
+    focusedAtStart.delete(detail.xhr);
+    focusCandidate = { xhr: detail.xhr, button: focusTarget, section, target, opening, hadFocus };
+    panel.setAttribute('aria-busy', 'true');
+    const status = document.getElementById('admin-navigation-status');
+    setStatus(status?.dataset.loading ?? '');
+  });
 
-    document.body.addEventListener('htmx:afterRequest', ({ detail }) => {
-      if (!currentRequest || detail?.xhr !== currentRequest) return;
-      currentRequest = undefined;
-      if (detail.failed && focusCandidate?.xhr === detail.xhr) {
-        const { button, hadFocus } = focusCandidate;
-        focusCandidate = undefined;
-        if (hadFocus && button.isConnected && !button.disabled && document.activeElement === document.body) button.focus();
-      }
-      panel.removeAttribute('aria-busy');
-      status.textContent = detail.failed ? status.dataset.failed ?? '' : '';
-    });
-  }
+  document.body.addEventListener('htmx:afterRequest', ({ detail }) => {
+    if (!currentRequest || detail?.xhr !== currentRequest) return;
+    currentRequest = undefined;
+    if (detail.failed && focusCandidate?.xhr === detail.xhr) {
+      const { button, hadFocus } = focusCandidate;
+      focusCandidate = undefined;
+      if (hadFocus && button.isConnected && !button.hasAttribute('disabled') && document.activeElement === document.body) button.focus();
+    }
+    getPanel()?.removeAttribute('aria-busy');
+    const status = document.getElementById('admin-navigation-status');
+    setStatus(detail.failed ? status?.dataset.failed ?? '' : '');
+  });
 
-  panel.addEventListener('htmx:afterSettle', ({ detail }) => {
+  document.body.addEventListener('htmx:afterSettle', ({ detail }) => {
+    const panel = getPanel();
+    if (!panel) return;
     syncCurrentSection();
     if (memberActionFocusId && detail?.elt instanceof HTMLElement
       && detail.elt.matches('[data-console-section="workspace-members"]')) {
@@ -94,5 +106,6 @@
       panel.focus();
     }
   });
+
   syncCurrentSection();
 })();
