@@ -4,7 +4,13 @@ import { v5 as uuidv5 } from 'uuid';
 import * as Y from 'yjs';
 import test from 'node:test';
 
-import { assertDatabaseRowIdentity, extractDatabaseFields, extractDatabaseRowDetail, extractDatabaseRowIds } from './database-state.js';
+import {
+  assertDatabaseRowIdentity,
+  extractDatabaseFields,
+  extractDatabaseRowDetail,
+  extractDatabaseRowIds,
+  extractInlineDatabaseRowIds,
+} from './database-state.js';
 
 test('database state extraction returns unique row ids from every database view', () => {
   const document = new Y.Doc();
@@ -28,6 +34,42 @@ test('database state extraction returns unique row ids from every database view'
   document.destroy();
 
   assert.deepEqual(extractDatabaseRowIds(state).sort(), [rowId, deletedRowId].sort());
+});
+
+test('inline row extraction preserves only the inline view order and fails closed without one', () => {
+  const document = new Y.Doc();
+  const database = new Y.Map();
+  const inlineView = new Y.Map();
+  inlineView.set('is_inline', true);
+  const inlineOrders = new Y.Array();
+  inlineOrders.push([
+    { id: 'c0e4568a-9b1c-4a2d-8e3f-0123456789ab', height: 60 },
+    { id: 'd1f5679b-ac2d-4b3e-9f40-123456789abc', height: 60 },
+  ]);
+  inlineView.set('row_orders', inlineOrders);
+  const secondaryView = new Y.Map();
+  secondaryView.set('is_inline', false);
+  const secondaryOrders = new Y.Array();
+  secondaryOrders.push([{ id: 'e2a678ac-bd3e-4c4f-8051-23456789abcd', height: 60 }]);
+  secondaryView.set('row_orders', secondaryOrders);
+  database.set('views', new Y.Map([['inline', inlineView], ['secondary', secondaryView]]));
+  document.getMap('data').set('database', database);
+  const state = Y.encodeStateAsUpdate(document);
+  document.destroy();
+
+  assert.deepEqual(extractInlineDatabaseRowIds(state), [
+    'c0e4568a-9b1c-4a2d-8e3f-0123456789ab',
+    'd1f5679b-ac2d-4b3e-9f40-123456789abc',
+  ]);
+
+  const noInline = new Y.Doc();
+  const noInlineDatabase = new Y.Map();
+  const nonInlineView = new Y.Map([['is_inline', false]]);
+  noInlineDatabase.set('views', new Y.Map([['secondary', nonInlineView]]));
+  noInline.getMap('data').set('database', noInlineDatabase);
+  const noInlineState = Y.encodeStateAsUpdate(noInline);
+  noInline.destroy();
+  assert.throws(() => extractInlineDatabaseRowIds(noInlineState), /no inline view/i);
 });
 
 test('database state extraction fails closed for invalid row ids and missing database roots', () => {

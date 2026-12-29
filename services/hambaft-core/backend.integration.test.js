@@ -306,6 +306,7 @@ test('independent backend accepts separate accounts and persists an idempotent d
     const publicDatabaseId = randomUUID();
     const privateDatabaseId = randomUUID();
     const publicRowId = randomUUID();
+    const secondaryRowId = randomUUID();
     const privateRowId = randomUUID();
     const publicContainerId = randomUUID();
     const publicGridId = randomUUID();
@@ -366,7 +367,13 @@ test('independent backend accepts separate accounts and persists an idempotent d
       const rowOrders = new Y.Array();
       rowOrders.push([{ id: publicRowId, height: 60 }]);
       databaseView.set('row_orders', rowOrders);
-      database.set('views', new Y.Map([[publicFormId, databaseView]]));
+      databaseView.set('is_inline', true);
+      const secondaryView = new Y.Map();
+      const secondaryOrders = new Y.Array();
+      secondaryOrders.push([{ id: secondaryRowId, height: 60 }]);
+      secondaryView.set('row_orders', secondaryOrders);
+      secondaryView.set('is_inline', false);
+      database.set('views', new Y.Map([[publicFormId, databaseView], [publicGridId, secondaryView]]));
       databaseDocument.getMap('data').set('database', database);
       const databaseUpdate = Y.encodeStateAsUpdate(databaseDocument);
       const batchRequest = CollabBatchSyncRequest.encode({
@@ -400,6 +407,24 @@ test('independent backend accepts separate accounts and persists an idempotent d
       assert.equal(savedRow.status, 200);
       const rowBatchResponse = CollabBatchSyncResponse.decode(savedRow.data);
       assert.equal(rowBatchResponse.results[0].error, '');
+
+      const secondaryRowDocument = new Y.Doc({ guid: secondaryRowId });
+      const secondaryRow = new Y.Map();
+      secondaryRow.set('id', secondaryRowId);
+      secondaryRow.set('database_id', publicDatabaseId);
+      secondaryRow.set('cells', new Y.Map([['title-field', new Y.Map([['data', 'Secondary view row']])]]));
+      secondaryRowDocument.getMap('data').set('data', secondaryRow);
+      const secondaryRowBatch = CollabBatchSyncRequest.encode({
+        items: [{ objectId: secondaryRowId, collabType: 4, compression: 0, docState: Y.encodeStateAsUpdate(secondaryRowDocument) }],
+        responseCompression: 0,
+      }).finish();
+      const savedSecondaryRow = await api(`/api/workspace/v1/${firstWorkspace}/collab/full-sync/batch`, {
+        method: 'POST', token: firstToken, raw: secondaryRowBatch,
+      });
+      assert.equal(savedSecondaryRow.status, 200, JSON.stringify(savedSecondaryRow.data));
+      assert.equal(CollabBatchSyncResponse.decode(savedSecondaryRow.data).results[0].error, '');
+      secondaryRowDocument.destroy();
+
       const listedRows = await api(`/api/workspace/${firstWorkspace}/database/${publicDatabaseId}/row`, { token: invitedToken });
       assert.equal(listedRows.status, 200, JSON.stringify(listedRows.data));
       assert.deepEqual(listedRows.data.data, [{ id: publicRowId }]);
@@ -883,7 +908,10 @@ test('independent backend accepts separate accounts and persists an idempotent d
       const beforeRowRealtime = Y.encodeStateVector(rowPeer);
       rowPeer.getMap('data').get('data').set('shared_value', 'row update');
       const rowUpdate = Y.encodeStateAsUpdate(rowPeer, beforeRowRealtime);
-      const rowBroadcast = waitForProtocolMessage(databaseSecondSocket, (message) => message.collabType === 4 && Boolean(message.update));
+      const rowBroadcast = waitForProtocolMessage(
+        databaseSecondSocket,
+        (message) => message.objectId === publicRowId && message.collabType === 4 && Boolean(message.update)
+      );
       databaseFirstSocket.send(RealtimeMessage.encode({
         collabMessage: {
           objectId: publicRowId,
@@ -896,6 +924,7 @@ test('independent backend accepts separate accounts and persists an idempotent d
       const persistedRowDoc = new Y.Doc({ guid: publicRowId });
       try {
         Y.applyUpdate(persistedRowDoc, Uint8Array.from(persistedRowState.data.data.doc_state));
+        assert.equal(persistedRowDoc.getMap('data').get('data').get('shared_value'), 'row update');
         Y.applyUpdate(persistedRowDoc, deliveredRowUpdate.update.payload);
         assert.equal(persistedRowDoc.getMap('data').get('data').get('shared_value'), 'row update');
       } finally {
@@ -1067,6 +1096,7 @@ test('independent backend accepts separate accounts and persists an idempotent d
       assert.equal(updatedRows.status, 200, JSON.stringify(updatedRows.data));
       assert.ok(updatedRows.data.data.some((row) => row.row_id === createdLegacyRowId));
       assert.ok(updatedRows.data.data.some((row) => row.row_id === firstUpsert.data.data));
+      assert.equal(updatedRows.data.data.some((row) => row.row_id === secondaryRowId), false);
       assert.ok(updatedRows.data.data.every((row) => typeof row.updated_at === 'string'));
       const invalidUpdatedRows = await api(
         `/api/workspace/${firstWorkspace}/database/${publicDatabaseId}/row/updated?after=not-a-date`,
@@ -1085,6 +1115,81 @@ test('independent backend accepts separate accounts and persists an idempotent d
       });
       assert.equal(unsupportedLegacyDocument.status, 501);
       assert.equal(unsupportedLegacyDocument.data.code, 'ROW_DOCUMENTS_NOT_IMPLEMENTED');
+
+      const deletedRowDocumentId = uuidv5('document_id', publicRowId);
+      const deleteDatabaseResponse = await api(
+        `/api/workspace/v1/${firstWorkspace}/collab/${publicDatabaseId}?collab_type=1`,
+        { token: invitedToken }
+      );
+      assert.equal(deleteDatabaseResponse.status, 200, JSON.stringify(deleteDatabaseResponse.data));
+      const deleteDatabaseDoc = new Y.Doc({ guid: publicDatabaseId });
+      try {
+        Y.applyUpdate(deleteDatabaseDoc, Uint8Array.from(deleteDatabaseResponse.data.data.doc_state));
+        const databaseRoot = deleteDatabaseDoc.getMap('data').get('database');
+        const databaseFields = databaseRoot.get('fields');
+        const databaseViews = databaseRoot.get('views');
+        const beforeFieldDelete = Y.encodeStateVector(deleteDatabaseDoc);
+        databaseFields.delete(createdFieldId);
+        for (const view of databaseViews.values()) {
+          const fieldOrders = view.get('field_orders');
+          if (fieldOrders instanceof Y.Array) {
+            for (let index = fieldOrders.length - 1; index >= 0; index -= 1) {
+              if (fieldOrders.get(index)?.id === createdFieldId) fieldOrders.delete(index, 1);
+            }
+          }
+          const fieldSettings = view.get('field_settings');
+          if (fieldSettings instanceof Y.Map) fieldSettings.delete(createdFieldId);
+        }
+        const fieldDeleteBatch = CollabBatchSyncRequest.encode({
+          items: [{ objectId: publicDatabaseId, collabType: 1, compression: 0,
+            sv: beforeFieldDelete, docState: Y.encodeStateAsUpdate(deleteDatabaseDoc, beforeFieldDelete) }],
+          responseCompression: 0,
+        }).finish();
+        const savedFieldDelete = await api(`/api/workspace/v1/${firstWorkspace}/collab/full-sync/batch`, {
+          method: 'POST', token: invitedToken, raw: fieldDeleteBatch,
+        });
+        assert.equal(savedFieldDelete.status, 200, JSON.stringify(savedFieldDelete.data));
+        assert.equal(CollabBatchSyncResponse.decode(savedFieldDelete.data).results[0].error, '');
+        const fieldsAfterDelete = await api(`/api/workspace/${firstWorkspace}/database/${publicDatabaseId}/fields`, { token: firstToken });
+        assert.equal(fieldsAfterDelete.status, 200);
+        assert.equal(fieldsAfterDelete.data.data.some((field) => field.id === createdFieldId), false);
+
+        const beforeRowDelete = Y.encodeStateVector(deleteDatabaseDoc);
+        for (const view of databaseViews.values()) {
+          const rowOrders = view.get('row_orders');
+          if (!(rowOrders instanceof Y.Array)) continue;
+          for (let index = rowOrders.length - 1; index >= 0; index -= 1) {
+            if (rowOrders.get(index)?.id === publicRowId) rowOrders.delete(index, 1);
+          }
+        }
+        const rowDeleteBatch = CollabBatchSyncRequest.encode({
+          items: [{ objectId: publicDatabaseId, collabType: 1, compression: 0,
+            sv: beforeRowDelete, docState: Y.encodeStateAsUpdate(deleteDatabaseDoc, beforeRowDelete) }],
+          responseCompression: 0,
+        }).finish();
+        const savedRowDelete = await api(`/api/workspace/v1/${firstWorkspace}/collab/full-sync/batch`, {
+          method: 'POST', token: invitedToken, raw: rowDeleteBatch,
+        });
+        assert.equal(savedRowDelete.status, 200, JSON.stringify(savedRowDelete.data));
+        assert.equal(CollabBatchSyncResponse.decode(savedRowDelete.data).results[0].error, '');
+        const rowsAfterDelete = await api(`/api/workspace/${firstWorkspace}/database/${publicDatabaseId}/row`, { token: firstToken });
+        assert.equal(rowsAfterDelete.status, 200);
+        assert.equal(rowsAfterDelete.data.data.some((row) => row.id === publicRowId), false);
+        assert.equal(rowsAfterDelete.data.data.some((row) => row.id === createdLegacyRowId), true);
+        assert.equal(rowsAfterDelete.data.data.some((row) => row.id === firstUpsert.data.data), true);
+        const deletedRowDetail = await api(
+          `/api/workspace/${firstWorkspace}/database/${publicDatabaseId}/row/detail?ids=${publicRowId}&with_doc=true`,
+          { token: invitedToken }
+        );
+        assert.deepEqual(deletedRowDetail.data.data, []);
+        const deletedRowDocument = await api(
+          `/api/workspace/v1/${firstWorkspace}/collab/${deletedRowDocumentId}?collab_type=0`,
+          { token: invitedToken }
+        );
+        assert.equal(deletedRowDocument.status, 404);
+      } finally {
+        deleteDatabaseDoc.destroy();
+      }
 
       const makeInviteeGuest = await api(`/api/workspace/${firstWorkspace}/member`, {
         method: 'PUT', token: firstToken, body: { email: invitedEmail, role: 'Guest' },

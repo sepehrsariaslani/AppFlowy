@@ -60,6 +60,39 @@ export function extractDatabaseRowIds(docState) {
   }
 }
 
+/** Return row ids in the inline view, matching AppFlowy Cloud's database row list. */
+export function extractInlineDatabaseRowIds(docState) {
+  const doc = new Y.Doc();
+  try {
+    Y.applyUpdate(doc, docState);
+    if (doc.store.pendingStructs || doc.store.pendingDs) throw new Error('Database state is incomplete');
+    const database = doc.getMap('data').get('database');
+    if (!(database instanceof Y.Map)) throw new Error('Database state has no database root');
+    const views = database.get('views');
+    if (!(views instanceof Y.Map)) throw new Error('Database state has no views');
+
+    let inlineView;
+    for (const view of views.values()) {
+      if (valueAt(view, 'is_inline') !== true) continue;
+      if (inlineView) throw new Error('Database state has multiple inline views');
+      inlineView = view;
+    }
+    if (!inlineView) throw new Error('Database state has no inline view');
+
+    const rowOrders = valueAt(inlineView, 'row_orders');
+    if (!(rowOrders instanceof Y.Array)) return [];
+    return rowOrders.toArray().map((order) => {
+      const rowId = valueAt(order, 'id');
+      if (typeof rowId !== 'string' || !UUID_SHAPE.test(rowId)) {
+        throw new Error('Database row order contains an invalid row id');
+      }
+      return rowId.toLowerCase();
+    });
+  } finally {
+    doc.destroy();
+  }
+}
+
 /** Return the database's fields in the AppFlowy Cloud row/field read shape. */
 export function extractDatabaseFields(docState) {
   const doc = new Y.Doc();

@@ -30,6 +30,7 @@ import {
   extractDatabaseFields,
   extractDatabaseRowDetail,
   extractDatabaseRowIds,
+  extractInlineDatabaseRowIds,
   setDatabaseRowHasDocument,
 } from './database-state.js';
 import {
@@ -1254,16 +1255,23 @@ async function route(request, response) {
     if (!isRfc3339 || !Number.isFinite(after.getTime())) {
       return sendJson(response, 400, failure('INVALID_REQUEST', 'The after value must be a valid timestamp.'), origin);
     }
+    const databaseCollab = await pool.query(
+      `SELECT doc_state FROM hambaft_core.database_collaborations
+        WHERE workspace_id = $1 AND database_id = $2`,
+      [workspaceId, databaseId]
+    );
+    if (!databaseCollab.rows[0]) {
+      return sendJson(response, 404, failure('DATABASE_COLLAB_NOT_FOUND', 'Database content not found.'), origin);
+    }
+    const inlineRowIds = extractInlineDatabaseRowIds(databaseCollab.rows[0].doc_state);
+    if (inlineRowIds.length === 0) return sendJson(response, 200, success([]), origin);
     const { rows } = await pool.query(
       `SELECT row_collab.row_id::text AS row_id, row_collab.updated_at
          FROM hambaft_core.database_row_collaborations row_collab
-         JOIN hambaft_core.database_collaboration_rows indexed
-           ON indexed.workspace_id = row_collab.workspace_id
-          AND indexed.database_id = row_collab.database_id
-          AND indexed.row_id = row_collab.row_id
-        WHERE row_collab.workspace_id = $1 AND row_collab.database_id = $2 AND row_collab.updated_at > $3
+        WHERE row_collab.workspace_id = $1 AND row_collab.database_id = $2
+          AND row_collab.updated_at > $3 AND row_collab.row_id = ANY($4::uuid[])
         ORDER BY row_collab.updated_at, row_collab.row_id`,
-      [workspaceId, databaseId, after]
+      [workspaceId, databaseId, after, inlineRowIds]
     );
     return sendJson(response, 200, success(rows.map((row) => ({
       row_id: row.row_id,
@@ -1283,7 +1291,7 @@ async function route(request, response) {
       [workspaceId, databaseId]
     );
     if (!rows[0]) return sendJson(response, 404, failure('DATABASE_COLLAB_NOT_FOUND', 'Database content not found.'), origin);
-    return sendJson(response, 200, success(extractDatabaseRowIds(rows[0].doc_state).map((id) => ({ id }))), origin);
+    return sendJson(response, 200, success(extractInlineDatabaseRowIds(rows[0].doc_state).map((id) => ({ id }))), origin);
   }
 
   if ((request.method === 'POST' || request.method === 'PUT') && databaseRowListMatch) {
