@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 
 import type { AdminShellCopy, AdminNavItem } from './app/admin-shell/page';
+import type { AdminModuleId } from './app/incident-console/page';
 import { LoginCard, type LoginCopy, type LoginProvider } from './app/login-card/page';
 import './styles.css';
 import '@astryxdesign/theme-neutral/fonts.css';
@@ -70,6 +71,14 @@ const navItems: AdminNavItem[] = adminRoot
       .filter((item) => item.id && item.href)
   : [];
 
+if (adminRoot) {
+  navItems.push(
+    { id: 'support', label: messages.consoleNavSupport, href: '#support' },
+    { id: 'analytics', label: messages.consoleNavAnalytics, href: '#analytics' },
+    { id: 'communications', label: messages.consoleNavCommunications, href: '#communications' },
+  );
+}
+
 if (adminRoot && panelElement) {
   const copy: AdminShellCopy = {
     brand: messages.loginBrand,
@@ -79,6 +88,62 @@ if (adminRoot && panelElement) {
     groupPeople: messages.consoleGroupPeople,
     groupOperations: messages.consoleGroupOperations,
     groupAccess: messages.consoleGroupAccess,
+    modules: {
+      support: {
+        title: messages.adminModuleSupportTitle,
+        description: messages.adminModuleSupportDescription,
+        status: messages.adminModuleSupportStatus,
+        emptyTitle: messages.adminModuleSupportEmptyTitle,
+        cards: [
+          {
+            title: messages.adminModuleTicketsTitle,
+            description: messages.adminModuleTicketsDescription,
+            detail: messages.adminModuleTicketsDetail,
+          },
+          {
+            title: messages.adminModuleIncidentsTitle,
+            description: messages.adminModuleIncidentsDescription,
+            detail: messages.adminModuleIncidentsDetail,
+          },
+        ],
+      },
+      analytics: {
+        title: messages.adminModuleAnalyticsTitle,
+        description: messages.adminModuleAnalyticsDescription,
+        status: messages.adminModuleAnalyticsStatus,
+        emptyTitle: messages.adminModuleAnalyticsEmptyTitle,
+        cards: [
+          {
+            title: messages.adminModulePageViewsTitle,
+            description: messages.adminModulePageViewsDescription,
+            detail: messages.adminModulePageViewsDetail,
+          },
+          {
+            title: messages.adminModuleClicksTitle,
+            description: messages.adminModuleClicksDescription,
+            detail: messages.adminModuleClicksDetail,
+          },
+        ],
+      },
+      communications: {
+        title: messages.adminModuleCommunicationsTitle,
+        description: messages.adminModuleCommunicationsDescription,
+        status: messages.adminModuleCommunicationsStatus,
+        emptyTitle: messages.adminModuleCommunicationsEmptyTitle,
+        cards: [
+          {
+            title: messages.adminModuleSmsTitle,
+            description: messages.adminModuleSmsDescription,
+            detail: messages.adminModuleSmsDetail,
+          },
+          {
+            title: messages.adminModuleEmailTitle,
+            description: messages.adminModuleEmailDescription,
+            detail: messages.adminModuleEmailDetail,
+          },
+        ],
+      },
+    } satisfies Record<AdminModuleId, AdminShellCopy['modules'][AdminModuleId]>,
     nav: {
       tools: messages.consoleNavTools,
       navigate: messages.consoleNavNavigate,

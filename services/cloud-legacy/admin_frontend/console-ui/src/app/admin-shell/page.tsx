@@ -19,6 +19,7 @@ import { AdminSsoDetail, readAdminSsoDetail } from '../admin-sso-detail/page';
 import { AdminServerForm, readAdminServerForm } from '../admin-server-form/page';
 import { AdminUserDetail, readAdminUserDetail, type AdminUserDetailCopy } from '../admin-user-detail/page';
 import { AdminTemplates, type AdminTemplateRow, type AdminTemplatesCopy } from '../admin-templates/page';
+import { AdminModuleStatus, type AdminModuleId, type AdminModulePageCopy } from '../incident-console/page';
 
 export type AdminNavItem = { id: string; label: string; href: string };
 
@@ -30,6 +31,7 @@ export type AdminShellCopy = {
   groupPeople: string;
   groupOperations: string;
   groupAccess: string;
+  modules: Record<AdminModuleId, AdminModulePageCopy>;
   nav: Record<string, string>;
   profile: string;
   userPanel: string;
@@ -60,7 +62,7 @@ type AdminShellProps = {
 const groups = [
   { title: 'groupCore', ids: ['tools', 'navigate'] },
   { title: 'groupPeople', ids: ['users', 'workspaces', 'invitations', 'guests', 'invite', 'user-usage', 'workspace-usage'] },
-  { title: 'groupOperations', ids: ['health', 'sync-guide', 'imports', 'commerce', 'templates'] },
+  { title: 'groupOperations', ids: ['health', 'support', 'analytics', 'communications', 'sync-guide', 'imports', 'commerce', 'templates'] },
   { title: 'groupAccess', ids: ['change-password', 'create-user', 'sso', 'create-sso'] },
 ] as const;
 
@@ -79,6 +81,19 @@ export function AdminShell({
   const enhancedPanelRoot = useRef<Root | null>(null);
   const itemById = useMemo(() => new Map(navItems.map((item) => [item.id, item])), [navItems]);
 
+  const navigate = (id: string) => {
+    if (id === 'support' || id === 'analytics' || id === 'communications') {
+      const panel = document.getElementById('sidebar-content');
+      if (!panel) return;
+      enhancedPanelRoot.current?.unmount();
+      enhancedPanelRoot.current = null;
+      panel.innerHTML = `<section data-console-section="${id}"></section>`;
+      panel.dispatchEvent(new Event('htmx:afterSettle'));
+      return;
+    }
+    document.getElementById(`console-legacy-nav-${id}`)?.click();
+  };
+
   useEffect(() => {
     const panel = document.getElementById('sidebar-content');
     if (!panel) return;
@@ -94,6 +109,13 @@ export function AdminShell({
     const updateSelectedSection = () => {
       const section = panel.querySelector<HTMLElement>(':scope > [data-console-section]')?.dataset.consoleSection;
       setSelectedSection(section === 'workspace-members' ? 'workspaces' : section ?? 'dashboard');
+      if (section === 'support' || section === 'analytics' || section === 'communications') {
+        lastServerHtml = panel.innerHTML;
+        const root = enhancedPanelRoot.current ?? createRoot(panel);
+        enhancedPanelRoot.current = root;
+        root.render(<AdminModuleStatus copy={copy.modules[section]} section={section} />);
+        return;
+      }
       if (section === 'dashboard' || section === 'tools') {
         const sectionElement = panel.querySelector<HTMLElement>(`:scope > [data-console-section="${section}"]`);
         const dashboardElement = section === 'dashboard' ? sectionElement : null;
@@ -317,7 +339,7 @@ export function AdminShell({
               <SideNavItem
                 isSelected={selectedSection === item.id}
                 label={copy.nav[item.id] ?? item.label}
-                onClick={() => document.getElementById(`console-legacy-nav-${item.id}`)?.click()}
+                onClick={() => navigate(item.id)}
                 size="sm"
               />
             </div>
@@ -334,7 +356,7 @@ export function AdminShell({
                 <SideNavItem
                   isSelected={selectedSection === item.id}
                   label={copy.nav[item.id] ?? item.label}
-                  onClick={() => document.getElementById(`console-legacy-nav-${item.id}`)?.click()}
+                  onClick={() => navigate(item.id)}
                   size="sm"
                 />
               </div>
@@ -401,7 +423,7 @@ export function AdminShell({
             <div aria-label={copy.management} className="console-shell-panel" id="sidebar-content" role="region" tabIndex={-1} />
           </div>
           <nav aria-hidden="true" hidden id="console-legacy-nav">
-            {navItems.map((item) => (
+            {navItems.filter((item) => !item.href.startsWith('#')).map((item) => (
               <button
                 data-console-nav={item.id}
                 hx-get={item.href}

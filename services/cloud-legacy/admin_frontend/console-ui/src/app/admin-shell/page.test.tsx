@@ -11,6 +11,38 @@ const copy: AdminShellCopy = {
   groupPeople: 'Users and workspaces',
   groupOperations: 'Operations',
   groupAccess: 'Access',
+  modules: {
+    support: {
+      title: 'Support and incidents',
+      description: 'Review reports and incidents.',
+      status: 'Server API required',
+      emptyTitle: 'Data is not available yet',
+      cards: [
+        { title: 'Bug reports', description: 'User requests', detail: 'Ticket API is unavailable.' },
+        { title: 'Service incidents', description: 'Incident details', detail: 'Incident API is unavailable.' },
+      ],
+    },
+    analytics: {
+      title: 'Product analytics',
+      description: 'First-party metrics.',
+      status: 'Event API required',
+      emptyTitle: 'Analytics are not collected yet',
+      cards: [
+        { title: 'Page views', description: 'Visits and impressions', detail: 'No event API.' },
+        { title: 'Clicks', description: 'Interaction funnels', detail: 'No aggregation API.' },
+      ],
+    },
+    communications: {
+      title: 'SMS and email',
+      description: 'Delivery tools.',
+      status: 'Management API required',
+      emptyTitle: 'Console management is not ready',
+      cards: [
+        { title: 'SMS', description: 'Provider and delivery', detail: 'No SMS API.' },
+        { title: 'Email', description: 'Provider and delivery', detail: 'No admin API.' },
+      ],
+    },
+  },
   nav: { users: 'Users', health: 'Service health' },
   profile: 'My account',
   userPanel: 'User panel',
@@ -66,6 +98,9 @@ const props = {
     { id: 'sso', label: 'SSO', href: '../../web/components/admin/sso' },
     { id: 'create-user', label: 'Create user', href: '../../web/components/admin/user/create' },
     { id: 'invite', label: 'Invitations', href: '../web/components/user/invite' },
+    { id: 'support', label: 'Support', href: '#support' },
+    { id: 'analytics', label: 'Analytics', href: '#analytics' },
+    { id: 'communications', label: 'SMS and email', href: '#communications' },
   ],
   panelHtml: '<section data-console-section="dashboard"><h2>Overview from server</h2><dl><div class="admin-dashboard-metric"><dt>Registered users</dt><dd>18</dd></div></dl></section><section data-console-section="tools"><h2>Services</h2><p>Use your access.</p><ul class="admin-service-list"><li><h3>Database</h3><p>PostgreSQL management</p><a href="/pgadmin">Open pgAdmin</a></li></ul></section>',
   profileUrl: '../../web/components/user/user',
@@ -112,6 +147,19 @@ describe('admin console shell', () => {
       expect(screen.getByRole('button', { name: 'Users' }).getAttribute('aria-current')).toBe('page');
       expect(screen.getByText('Users from server')).toBeTruthy();
     });
+  });
+
+  it('opens the incident-console template as an honest status page without sample incidents', async () => {
+    render(<AdminShell {...props} />);
+    await screen.findByText('Overview from server');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Support' }));
+
+    expect(await screen.findByRole('heading', { name: 'Support and incidents' })).toBeTruthy();
+    expect(screen.getByText('Ticket API is unavailable.')).toBeTruthy();
+    expect(screen.getByText('Incident API is unavailable.')).toBeTruthy();
+    expect(screen.queryByText('INC-2417')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Support' }).getAttribute('aria-current')).toBe('page');
   });
 
   it('enhances real user rows and keeps their server action routes in the Astryx table', async () => {
