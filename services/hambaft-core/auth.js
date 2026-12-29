@@ -163,12 +163,12 @@ function codeEmail(type, code) {
   };
 }
 
-export function createAuthHandler({ pool, jwtKey, jwtIssuer, jwtAudience, mailerAutoconfirm, allowedOrigins, authenticate, sendJson, readJson }) {
+export function createAuthHandler({ pool, jwtKey, jwtIssuer, jwtAudience, mailerAutoconfirm, allowedOrigins, authenticate, sendJson, readJson, googleConfig: configuredGoogleConfig }) {
   const mailer = createMailer();
   const googleConfig = {
-    clientId: process.env.HAF_AUTH_GOOGLE_CLIENT_ID?.trim(),
-    clientSecret: process.env.HAF_AUTH_GOOGLE_CLIENT_SECRET,
-    redirectUri: process.env.HAF_AUTH_GOOGLE_REDIRECT_URI?.trim(),
+    clientId: (configuredGoogleConfig?.clientId ?? process.env.HAF_AUTH_GOOGLE_CLIENT_ID)?.trim(),
+    clientSecret: configuredGoogleConfig?.clientSecret ?? process.env.HAF_AUTH_GOOGLE_CLIENT_SECRET,
+    redirectUri: (configuredGoogleConfig?.redirectUri ?? process.env.HAF_AUTH_GOOGLE_REDIRECT_URI)?.trim(),
   };
   let googleCallbackAllowed = false;
   try {
