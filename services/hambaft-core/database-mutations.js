@@ -1,4 +1,5 @@
-import { v5 as uuidv5 } from 'uuid';
+import { createHash } from 'node:crypto';
+import { parse as parseUuid } from 'uuid';
 import * as Y from 'yjs';
 
 export class DatabaseMutationError extends Error {
@@ -146,5 +147,14 @@ export function legacyUpsertRowId(workspaceId, databaseId, preHash) {
   if (typeof preHash !== 'string' || preHash.length < 1 || preHash.length > 1024) {
     invalid('pre_hash must contain 1 to 1024 characters.');
   }
-  return uuidv5(`${workspaceId}:${preHash}`, databaseId);
+  const workspaceBytes = parseUuid(workspaceId);
+  const databaseBytes = parseUuid(databaseId);
+  if (!workspaceBytes || !databaseBytes) invalid('workspace_id and database_id must be valid UUIDs.');
+  const digest = createHash('sha256')
+    .update(workspaceBytes)
+    .update(databaseBytes)
+    .update(preHash)
+    .digest();
+  const hex = digest.subarray(0, 16).toString('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }

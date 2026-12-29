@@ -81,7 +81,9 @@ test('field creation validates the Cloud payload and adds field order and settin
 
 test('legacy upsert row identities are stable within a workspace and database', () => {
   const first = legacyUpsertRowId(workspaceId, databaseId, 'source-key');
+  assert.equal(first, '3e64428d-e4ea-3d81-9494-a43c49728ce0');
   assert.equal(legacyUpsertRowId(workspaceId, databaseId, 'source-key'), first);
   assert.notEqual(legacyUpsertRowId(workspaceId, databaseId, 'other-key'), first);
   assert.notEqual(legacyUpsertRowId('f8fa33e7-99c8-4db4-b4b2-f9afe7b4ceda', databaseId, 'source-key'), first);
+  assert.notEqual(legacyUpsertRowId(workspaceId, '60d882d3-83cc-49e1-a774-e1d883645e51', 'source-key'), first);
 });
