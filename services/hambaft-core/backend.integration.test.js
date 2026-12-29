@@ -116,10 +116,10 @@ test('independent backend accepts separate accounts and persists an idempotent d
     assert.equal(serverInfo.data.data.enable_atomic_document_creation, true);
     const providers = await api('/api/server-info/auth-providers');
     assert.deepEqual(providers.data.data.providers, ['email']);
-    const signup = async (name) => {
+    const signup = async (name, email = `${randomUUID()}@example.test`) => {
       const response = await api('/gotrue/signup', {
         method: 'POST',
-        body: { email: `${randomUUID()}@example.test`, password: 'a-valid-test-password-2026', data: { full_name: name } },
+        body: { email, password: 'a-valid-test-password-2026', data: { full_name: name } },
       });
       assert.equal(response.status, 200, JSON.stringify(response.data));
       assert.equal(typeof response.data.access_token, 'string');
@@ -127,7 +127,8 @@ test('independent backend accepts separate accounts and persists an idempotent d
     };
 
     const firstToken = await signup('First User');
-    const secondToken = await signup('Second User');
+    const secondEmail = `${randomUUID()}@example.test`;
+    const secondToken = await signup('Second User', secondEmail);
     const firstInfo = await api('/api/user/workspace', { token: firstToken });
     const secondInfo = await api('/api/user/workspace', { token: secondToken });
     assert.equal(firstInfo.status, 200, JSON.stringify(firstInfo.data));
@@ -143,6 +144,38 @@ test('independent backend accepts separate accounts and persists an idempotent d
     assert.equal(members.data.data[0].uid, firstInfo.data.data.visiting_workspace.owner_uid);
     const forbiddenMembers = await api(`/api/workspace/${firstWorkspace}/member`, { token: secondToken });
     assert.equal(forbiddenMembers.status, 404);
+    const addMember = await api(`/api/workspace/${firstWorkspace}/member`, {
+      method: 'PUT', token: firstToken, body: { email: secondEmail, role: 'Member' },
+    });
+    assert.equal(addMember.status, 200, JSON.stringify(addMember.data));
+    const joinedMembers = await api(`/api/workspace/${firstWorkspace}/member`, { token: firstToken });
+    assert.equal(joinedMembers.data.data.length, 2);
+    assert.equal(joinedMembers.data.data.find((member) => member.email === secondEmail)?.role, 'Member');
+    const unknownMember = await api(`/api/workspace/${firstWorkspace}/member`, {
+      method: 'PUT', token: firstToken, body: { email: `${randomUUID()}@example.test`, role: 'Member' },
+    });
+    assert.equal(unknownMember.status, 404);
+    const invalidMemberRole = await api(`/api/workspace/${firstWorkspace}/member`, {
+      method: 'PUT', token: firstToken, body: { email: secondEmail, role: 'Owner' },
+    });
+    assert.equal(invalidMemberRole.status, 400);
+    const memberSpaces = await api(`/api/workspace/${firstWorkspace}/spaces`, { token: secondToken });
+    assert.equal(memberSpaces.status, 200, JSON.stringify(memberSpaces.data));
+    assert.equal(memberSpaces.data.data.spaces.length, 1);
+    const ownerCannotLeave = await api(`/api/workspace/${firstWorkspace}/leave`, { method: 'POST', token: firstToken });
+    assert.equal(ownerCannotLeave.status, 409);
+    const nonOwnerAdd = await api(`/api/workspace/${firstWorkspace}/member`, {
+      method: 'PUT', token: secondToken, body: { email: secondEmail, role: 'Guest' },
+    });
+    assert.equal(nonOwnerAdd.status, 403);
+    const nonOwnerDelete = await api(`/api/workspace/${firstWorkspace}`, { method: 'DELETE', token: secondToken });
+    assert.equal(nonOwnerDelete.status, 403);
+    const leaveWorkspace = await api(`/api/workspace/${firstWorkspace}/leave`, { method: 'POST', token: secondToken });
+    assert.equal(leaveWorkspace.status, 200, JSON.stringify(leaveWorkspace.data));
+    const leftMemberList = await api(`/api/workspace/${firstWorkspace}/member`, { token: secondToken });
+    assert.equal(leftMemberList.status, 404);
+    const deleteOwnedWorkspace = await api(`/api/workspace/${secondWorkspace}`, { method: 'DELETE', token: secondToken });
+    assert.equal(deleteOwnedWorkspace.status, 200, JSON.stringify(deleteOwnedWorkspace.data));
     const mentionable = await api(`/api/workspace/${firstWorkspace}/mentionable-person`, { token: firstToken });
     assert.equal(mentionable.status, 200, JSON.stringify(mentionable.data));
     assert.equal(mentionable.data.data.persons[0].person_id, firstInfo.data.data.user_profile.uuid);

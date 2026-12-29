@@ -277,8 +277,8 @@ async function createWorkspace(queryable, user, name) {
     [workspaceId, user.auth_subject, user.name || user.email.split('@')[0], user.avatar_url ?? null]
   );
   await queryable.query(
-    `INSERT INTO hambaft_core.spaces (space_id, workspace_id, name, position)
-     VALUES ($1, $2, $3, 0)`,
+    `INSERT INTO hambaft_core.spaces (space_id, workspace_id, name, visibility, position)
+     VALUES ($1, $2, $3, 'public', 0)`,
     [spaceId, workspaceId, localeName(user.request, 'فضای اصلی', 'Main space')]
   );
 
@@ -870,8 +870,56 @@ async function route(request, response) {
     return sendJson(response, 200, success(null), origin);
   }
 
+  const workspaceDeleteMatch = /^\/api\/workspace\/([0-9a-f-]{36})$/i.exec(path);
+  if (request.method === 'DELETE' && workspaceDeleteMatch) {
+    const workspace = await requireWorkspaceMembership(user.auth_subject, workspaceDeleteMatch[1]);
+    if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
+    if (workspace.role !== 'Owner') return sendJson(response, 403, failure('ACCESS_DENIED', 'Only workspace owners can delete a workspace.'), origin);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('UPDATE hambaft_core.users SET latest_workspace_id = NULL WHERE latest_workspace_id = $1', [workspace.workspace_id]);
+      await client.query('DELETE FROM hambaft_core.workspaces WHERE workspace_id = $1 AND owner_user_id = $2', [workspace.workspace_id, user.auth_subject]);
+      await client.query('COMMIT');
+      return sendJson(response, 200, success(null), origin);
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  const workspaceLeaveMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/leave$/i.exec(path);
+  if (request.method === 'POST' && workspaceLeaveMatch) {
+    const workspace = await requireWorkspaceMembership(user.auth_subject, workspaceLeaveMatch[1]);
+    if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
+    if (workspace.role === 'Owner') return sendJson(response, 409, failure('OWNER_CANNOT_LEAVE', 'The workspace owner cannot leave without transferring ownership.'), origin);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        'DELETE FROM hambaft_core.workspace_members WHERE workspace_id = $1 AND user_id = $2 AND role <> \'Owner\'',
+        [workspace.workspace_id, user.auth_subject]
+      );
+      await client.query(
+        `UPDATE hambaft_core.users user_row
+            SET latest_workspace_id = NULL
+          WHERE user_row.auth_subject = $1 AND user_row.latest_workspace_id = $2`,
+        [user.auth_subject, workspace.workspace_id]
+      );
+      await client.query('COMMIT');
+      return sendJson(response, 200, success(null), origin);
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   const workspaceMembersMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/member$/i.exec(path);
-  if (request.method === 'GET' && workspaceMembersMatch) {
+  if (workspaceMembersMatch && request.method === 'GET') {
     const workspace = await requireWorkspaceMembership(user.auth_subject, workspaceMembersMatch[1]);
     if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
     const members = await workspacePeople(workspace.workspace_id);
@@ -884,6 +932,66 @@ async function route(request, response) {
       joined_at: member.joined_at.toISOString(),
       is_pending_invitation: false,
     }))), origin);
+  }
+
+  if (workspaceMembersMatch && request.method === 'PUT') {
+    const workspace = await requireWorkspaceMembership(user.auth_subject, workspaceMembersMatch[1]);
+    if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
+    if (workspace.role !== 'Owner') return sendJson(response, 403, failure('ACCESS_DENIED', 'Only workspace owners can add members.'), origin);
+    const body = await readJson(request);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return sendJson(response, 400, failure('INVALID_MEMBER', 'Member details are invalid.'), origin);
+    }
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const role = body.role;
+    if (!email || email.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !['Member', 'Guest'].includes(role)) {
+      return sendJson(response, 400, failure('INVALID_MEMBER', 'A valid email and Member or Guest role are required.'), origin);
+    }
+    const { rows: targetRows } = await pool.query(
+      `SELECT auth_subject, email, name, avatar_url
+         FROM hambaft_core.users WHERE lower(email) = $1`,
+      [email]
+    );
+    const target = targetRows[0];
+    if (!target) return sendJson(response, 404, failure('USER_NOT_FOUND', 'This account has not registered yet.'), origin);
+    if (target.auth_subject === workspace.owner_user_id && role !== 'Owner') {
+      return sendJson(response, 409, failure('OWNER_ROLE_IMMUTABLE', 'Workspace ownership cannot be changed here.'), origin);
+    }
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const membership = await client.query(
+        `INSERT INTO hambaft_core.workspace_members (workspace_id, user_id, role)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (workspace_id, user_id) DO UPDATE SET role = EXCLUDED.role
+         WHERE hambaft_core.workspace_members.role <> 'Owner'
+         RETURNING role`,
+        [workspace.workspace_id, target.auth_subject, role]
+      );
+      if (!membership.rowCount) {
+        await client.query('ROLLBACK');
+        return sendJson(response, 409, failure('OWNER_ROLE_IMMUTABLE', 'Workspace ownership cannot be changed here.'), origin);
+      }
+      await client.query(
+        `INSERT INTO hambaft_core.workspace_member_profiles (workspace_id, user_id, name, avatar_url)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (workspace_id, user_id) DO NOTHING`,
+        [workspace.workspace_id, target.auth_subject, target.name || target.email.split('@')[0], target.avatar_url]
+      );
+      await client.query(
+        `UPDATE hambaft_core.users
+            SET latest_workspace_id = $2
+          WHERE auth_subject = $1 AND latest_workspace_id IS NULL`,
+        [target.auth_subject, workspace.workspace_id]
+      );
+      await client.query('COMMIT');
+      return sendJson(response, 200, success(null), origin);
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   const mentionablePeopleMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/mentionable-person$/i.exec(path);
