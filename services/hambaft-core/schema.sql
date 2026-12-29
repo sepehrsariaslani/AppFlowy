@@ -115,9 +115,13 @@ CREATE TABLE IF NOT EXISTS hambaft_core.page_favorites (
   user_id UUID NOT NULL REFERENCES hambaft_core.users(auth_subject) ON DELETE CASCADE,
   workspace_id UUID NOT NULL REFERENCES hambaft_core.workspaces(workspace_id) ON DELETE CASCADE,
   view_id UUID NOT NULL REFERENCES hambaft_core.pages(view_id) ON DELETE CASCADE,
+  is_pinned BOOLEAN NOT NULL DEFAULT true,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, view_id)
 );
+
+ALTER TABLE hambaft_core.page_favorites
+  ADD COLUMN IF NOT EXISTS is_pinned BOOLEAN NOT NULL DEFAULT true;
 
 CREATE TABLE IF NOT EXISTS hambaft_core.page_recent_views (
   user_id UUID NOT NULL REFERENCES hambaft_core.users(auth_subject) ON DELETE CASCADE,

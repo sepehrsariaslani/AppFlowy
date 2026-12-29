@@ -357,7 +357,9 @@ async function listPages(workspaceId, userId) {
             EXISTS (
               SELECT 1 FROM hambaft_core.page_favorites favorite
                WHERE favorite.user_id = $2 AND favorite.view_id = page.view_id
-            ) AS is_favorite
+            ) AS is_favorite,
+            COALESCE((SELECT favorite.is_pinned FROM hambaft_core.page_favorites favorite
+                       WHERE favorite.user_id = $2 AND favorite.view_id = page.view_id), false) AS is_pinned
        FROM hambaft_core.pages page
        JOIN hambaft_core.users creator ON creator.auth_subject = page.created_by
        JOIN hambaft_core.users editor ON editor.auth_subject = page.last_edited_by
@@ -388,6 +390,7 @@ function pageView(row, children, accessLevel) {
     is_published: row.is_published,
     is_private: row.is_private,
     is_favorite: row.is_favorite === true,
+    is_pinned: row.is_pinned ?? false,
     is_locked: row.is_locked,
     created_at: row.created_at.toISOString(),
     last_edited_time: row.last_edited_time.toISOString(),
@@ -453,7 +456,7 @@ async function getWorkspaceView(workspace, userId, requestedViewId, depth) {
     remaining > 0 ? buildPages(space.space_id, remaining - 1) : [],
     accessLevel
   );
-  const boundedDepth = Number.isInteger(depth) ? Math.min(Math.max(depth, 0), 10) : 6;
+  const boundedDepth = Number.isInteger(depth) ? Math.min(Math.max(depth, 0), 50) : 6;
 
   if (requestedViewId === workspace.workspace_id) {
     return {
@@ -521,7 +524,9 @@ async function requirePage(userId, workspaceId, viewId) {
             EXISTS (
               SELECT 1 FROM hambaft_core.page_favorites favorite
                WHERE favorite.user_id = $3 AND favorite.view_id = page.view_id
-            ) AS is_favorite
+            ) AS is_favorite,
+            COALESCE((SELECT favorite.is_pinned FROM hambaft_core.page_favorites favorite
+                       WHERE favorite.user_id = $3 AND favorite.view_id = page.view_id), false) AS is_pinned
        FROM hambaft_core.pages page
        JOIN hambaft_core.users creator ON creator.auth_subject = page.created_by
        JOIN hambaft_core.users editor ON editor.auth_subject = page.last_edited_by
@@ -537,6 +542,41 @@ async function requirePage(userId, workspaceId, viewId) {
     )) return null;
   }
   return { workspace, page, accessLevel: workspaceAccessLevel(workspace) };
+}
+
+async function purgeTrashedPages(queryable, workspaceId, rootViewId = null) {
+  const { rows } = rootViewId
+    ? await queryable.query(
+      `WITH RECURSIVE subtree(view_id) AS (
+         SELECT view_id FROM hambaft_core.pages
+          WHERE workspace_id = $1 AND view_id = $2 AND deleted_at IS NOT NULL
+         UNION
+         SELECT child.view_id FROM hambaft_core.pages child
+           JOIN subtree parent ON child.parent_view_id = parent.view_id
+          WHERE child.workspace_id = $1 AND child.deleted_at IS NOT NULL
+       )
+       SELECT view_id FROM subtree`,
+      [workspaceId, rootViewId]
+    )
+    : await queryable.query(
+      `SELECT view_id FROM hambaft_core.pages
+        WHERE workspace_id = $1 AND deleted_at IS NOT NULL`,
+      [workspaceId]
+    );
+  const viewIds = rows.map((row) => row.view_id);
+  if (!viewIds.length) return 0;
+
+  await queryable.query(
+    `DELETE FROM hambaft_core.atomic_creation_requests
+      WHERE workspace_id = $1 AND request_body->>'view_id' = ANY($2::text[])`,
+    [workspaceId, viewIds]
+  );
+  const deleted = await queryable.query(
+    `DELETE FROM hambaft_core.pages
+      WHERE workspace_id = $1 AND view_id = ANY($2::uuid[]) AND deleted_at IS NOT NULL`,
+    [workspaceId, viewIds]
+  );
+  return deleted.rowCount;
 }
 
 async function parentIsVisible(workspace, userId, parentViewId) {
@@ -1050,6 +1090,252 @@ async function route(request, response) {
     } finally {
       client.release();
     }
+  }
+
+  const pageFavoriteMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/page-view\/([0-9a-f-]{36})\/favorite$/i.exec(path);
+  if (request.method === 'POST' && pageFavoriteMatch) {
+    const access = await requirePage(user.auth_subject, pageFavoriteMatch[1], pageFavoriteMatch[2]);
+    if (!access) return sendJson(response, 404, failure('VIEW_NOT_FOUND', 'Page not found.'), origin);
+    if (access.workspace.role === 'Guest') return sendJson(response, 403, failure('ACCESS_DENIED', 'Guests cannot change favorites.'), origin);
+    const body = await readJson(request);
+    if (typeof body.is_favorite !== 'boolean' || (body.is_pinned !== undefined && typeof body.is_pinned !== 'boolean')) {
+      return sendJson(response, 400, failure('INVALID_REQUEST', 'Favorite state is invalid.'), origin);
+    }
+    if (!body.is_favorite) {
+      await pool.query(
+        'DELETE FROM hambaft_core.page_favorites WHERE user_id = $1 AND workspace_id = $2 AND view_id = $3',
+        [user.auth_subject, pageFavoriteMatch[1], pageFavoriteMatch[2]]
+      );
+    } else {
+      await pool.query(
+        `INSERT INTO hambaft_core.page_favorites (user_id, workspace_id, view_id, is_pinned)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (user_id, view_id) DO UPDATE SET is_pinned = EXCLUDED.is_pinned`,
+        [user.auth_subject, pageFavoriteMatch[1], pageFavoriteMatch[2], body.is_pinned ?? true]
+      );
+    }
+    return sendJson(response, 200, success(null), origin);
+  }
+
+  const pageMoveMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/page-view\/([0-9a-f-]{36})\/move$/i.exec(path);
+  if (request.method === 'POST' && pageMoveMatch) {
+    const access = await requirePage(user.auth_subject, pageMoveMatch[1], pageMoveMatch[2]);
+    if (!access) return sendJson(response, 404, failure('VIEW_NOT_FOUND', 'Page not found.'), origin);
+    if (access.workspace.role === 'Guest') return sendJson(response, 403, failure('ACCESS_DENIED', 'Guests cannot move pages.'), origin);
+    if (access.page.is_locked && access.workspace.role !== 'Owner') {
+      return sendJson(response, 423, failure('PAGE_LOCKED', 'This page is locked.'), origin);
+    }
+    const body = await readJson(request);
+    const newParentId = body.new_parent_view_id;
+    const previousViewId = body.prev_view_id ?? null;
+    if (!isUuid(newParentId) || (previousViewId !== null && !isUuid(previousViewId))) {
+      return sendJson(response, 400, failure('INVALID_REQUEST', 'The destination or previous view ID is invalid.'), origin);
+    }
+    if (!await parentIsVisible(access.workspace, user.auth_subject, newParentId)) {
+      return sendJson(response, 404, failure('VIEW_NOT_FOUND', 'The destination view is not available.'), origin);
+    }
+    const destinationPage = newParentId === access.workspace.workspace_id
+      ? null
+      : await requirePage(user.auth_subject, access.workspace.workspace_id, newParentId);
+    if (destinationPage?.page.is_locked && access.workspace.role !== 'Owner') {
+      return sendJson(response, 423, failure('PAGE_LOCKED', 'The destination page is locked.'), origin);
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        'SELECT workspace_id FROM hambaft_core.workspaces WHERE workspace_id = $1 FOR UPDATE',
+        [access.workspace.workspace_id]
+      );
+      const cycle = await client.query(
+        `WITH RECURSIVE descendants(view_id) AS (
+           SELECT view_id FROM hambaft_core.pages
+            WHERE workspace_id = $1 AND view_id = $2 AND deleted_at IS NULL
+           UNION
+           SELECT child.view_id FROM hambaft_core.pages child
+             JOIN descendants parent ON child.parent_view_id = parent.view_id
+            WHERE child.workspace_id = $1 AND child.deleted_at IS NULL
+         )
+         SELECT 1 FROM descendants WHERE view_id = $3 LIMIT 1`,
+        [access.workspace.workspace_id, pageMoveMatch[2], newParentId]
+      );
+      if (cycle.rows[0]) {
+        await client.query('ROLLBACK');
+        return sendJson(response, 400, failure('INVALID_REQUEST', 'A page cannot be moved inside itself or one of its descendants.'), origin);
+      }
+      let position;
+      if (previousViewId) {
+        const previous = await client.query(
+          `SELECT position FROM hambaft_core.pages
+            WHERE workspace_id = $1 AND parent_view_id = $2 AND view_id = $3 AND deleted_at IS NULL`,
+          [access.workspace.workspace_id, newParentId, previousViewId]
+        );
+        if (!previous.rows[0]) {
+          await client.query('ROLLBACK');
+          return sendJson(response, 409, failure('RECORD_ALREADY_EXISTS', 'The previous sibling is no longer available.'), origin);
+        }
+        position = Number(previous.rows[0].position) + 1;
+      } else {
+        const first = await client.query(
+          `SELECT COALESCE(MIN(position), 0) - 100 AS position
+             FROM hambaft_core.pages
+            WHERE workspace_id = $1 AND parent_view_id = $2 AND deleted_at IS NULL AND view_id <> $3`,
+          [access.workspace.workspace_id, newParentId, pageMoveMatch[2]]
+        );
+        position = first.rows[0].position;
+      }
+      const moved = await client.query(
+        `UPDATE hambaft_core.pages
+            SET parent_view_id = $3, position = $4, last_edited_by = $5, last_edited_time = now()
+          WHERE workspace_id = $1 AND view_id = $2 AND deleted_at IS NULL`,
+        [access.workspace.workspace_id, pageMoveMatch[2], newParentId, position, user.auth_subject]
+      );
+      if (!moved.rowCount) {
+        await client.query('ROLLBACK');
+        return sendJson(response, 404, failure('VIEW_NOT_FOUND', 'Page not found.'), origin);
+      }
+      await client.query('COMMIT');
+      return sendJson(response, 200, success(null), origin);
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  const trashWorkspaceMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/trash$/i.exec(path);
+  if (request.method === 'GET' && trashWorkspaceMatch) {
+    const workspace = await requireWorkspaceMembership(user.auth_subject, trashWorkspaceMatch[1]);
+    if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
+    if (workspace.role !== 'Owner') return sendJson(response, 403, failure('ACCESS_DENIED', 'Only workspace owners can read the trash.'), origin);
+    const { rows } = await pool.query(
+      `SELECT page.view_id, page.workspace_id, page.parent_view_id, page.layout, page.name,
+              page.icon, page.extra, page.is_published, page.is_private, page.is_locked,
+              page.position, page.created_at, page.last_edited_time,
+              creator.uid::text AS created_by_uid, editor.uid::text AS last_edited_by_uid,
+              EXISTS (SELECT 1 FROM hambaft_core.page_favorites favorite
+                       WHERE favorite.user_id = $2 AND favorite.view_id = page.view_id) AS is_favorite,
+              COALESCE((SELECT favorite.is_pinned FROM hambaft_core.page_favorites favorite
+                         WHERE favorite.user_id = $2 AND favorite.view_id = page.view_id), false) AS is_pinned
+         FROM hambaft_core.pages page
+         JOIN hambaft_core.users creator ON creator.auth_subject = page.created_by
+         JOIN hambaft_core.users editor ON editor.auth_subject = page.last_edited_by
+        WHERE page.workspace_id = $1 AND page.deleted_at IS NOT NULL
+        ORDER BY page.position, page.deleted_at DESC, page.view_id`,
+      [workspace.workspace_id, user.auth_subject]
+    );
+    const pagesById = new Map(rows.map((page) => [page.view_id, page]));
+    const childrenByParent = new Map();
+    for (const page of rows) {
+      const children = childrenByParent.get(page.parent_view_id) ?? [];
+      children.push(page);
+      childrenByParent.set(page.parent_view_id, children);
+    }
+    const buildTrashView = (page, remaining, visiting) => {
+      if (remaining <= 0 || visiting.has(page.view_id)) return pageView(page, [], workspaceAccessLevel(workspace));
+      const nextVisiting = new Set(visiting).add(page.view_id);
+      const children = (childrenByParent.get(page.view_id) ?? [])
+        .map((child) => buildTrashView(child, remaining - 1, nextVisiting));
+      return pageView(page, children, workspaceAccessLevel(workspace));
+    };
+    const views = rows
+      .filter((page) => !pagesById.has(page.parent_view_id))
+      .map((page) => buildTrashView(page, 50, new Set()));
+    return sendJson(response, 200, success({ views }), origin);
+  }
+
+  const pageTrashMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/(?:page-view\/([0-9a-f-]{36})\/(move-to-trash|restore-from-trash)|trash\/([0-9a-f-]{36}))$/i.exec(path);
+  if (pageTrashMatch && ((pageTrashMatch[3] && request.method === 'POST') || (pageTrashMatch[4] && request.method === 'DELETE'))) {
+    const workspace = await requireWorkspaceMembership(user.auth_subject, pageTrashMatch[1]);
+    if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
+    const viewId = pageTrashMatch[2] ?? pageTrashMatch[4];
+    const action = pageTrashMatch[3] ?? 'delete';
+    if (action === 'move-to-trash') {
+      const access = await requirePage(user.auth_subject, workspace.workspace_id, viewId);
+      if (!access) return sendJson(response, 404, failure('VIEW_NOT_FOUND', 'Page not found.'), origin);
+      if (workspace.role === 'Guest') return sendJson(response, 403, failure('ACCESS_DENIED', 'Guests cannot delete pages.'), origin);
+      if (access.page.is_locked && workspace.role !== 'Owner') {
+        return sendJson(response, 423, failure('PAGE_LOCKED', 'This page is locked.'), origin);
+      }
+      await pool.query(
+        `WITH RECURSIVE subtree(view_id) AS (
+           SELECT view_id FROM hambaft_core.pages
+            WHERE workspace_id = $1 AND view_id = $2 AND deleted_at IS NULL
+           UNION
+           SELECT child.view_id FROM hambaft_core.pages child
+             JOIN subtree parent ON child.parent_view_id = parent.view_id
+            WHERE child.workspace_id = $1 AND child.deleted_at IS NULL
+         )
+         UPDATE hambaft_core.pages SET deleted_at = now()
+          WHERE workspace_id = $1 AND view_id IN (SELECT view_id FROM subtree)`,
+        [workspace.workspace_id, viewId]
+      );
+      return sendJson(response, 200, success(null), origin);
+    }
+
+    if (workspace.role !== 'Owner') return sendJson(response, 403, failure('ACCESS_DENIED', 'Only workspace owners can restore or permanently delete pages.'), origin);
+    const restore = action === 'restore-from-trash';
+    if (restore) {
+      const updated = await pool.query(
+        `WITH RECURSIVE subtree(view_id) AS (
+           SELECT view_id FROM hambaft_core.pages
+            WHERE workspace_id = $1 AND view_id = $2 AND deleted_at IS NOT NULL
+           UNION
+           SELECT child.view_id FROM hambaft_core.pages child
+             JOIN subtree parent ON child.parent_view_id = parent.view_id
+            WHERE child.workspace_id = $1 AND child.deleted_at IS NOT NULL
+         )
+         UPDATE hambaft_core.pages SET deleted_at = NULL
+          WHERE workspace_id = $1 AND view_id IN (SELECT view_id FROM subtree)
+          RETURNING view_id`,
+        [workspace.workspace_id, viewId]
+      );
+      if (!updated.rowCount) return sendJson(response, 404, failure('VIEW_NOT_FOUND', 'Page is not in the trash.'), origin);
+      return sendJson(response, 200, success(null), origin);
+    }
+    const client = await pool.connect();
+    let deleted = 0;
+    try {
+      await client.query('BEGIN');
+      deleted = await purgeTrashedPages(client, workspace.workspace_id, viewId);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+    if (!deleted) return sendJson(response, 404, failure('VIEW_NOT_FOUND', 'Page is not in the trash.'), origin);
+    return sendJson(response, 200, success(null), origin);
+  }
+
+  const workspaceTrashActionMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/(restore-all-pages-from-trash|delete-all-pages-from-trash)$/i.exec(path);
+  if (workspaceTrashActionMatch && request.method === 'POST') {
+    const workspace = await requireWorkspaceMembership(user.auth_subject, workspaceTrashActionMatch[1]);
+    if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
+    if (workspace.role !== 'Owner') return sendJson(response, 403, failure('ACCESS_DENIED', 'Only workspace owners can modify the trash.'), origin);
+    const restore = workspaceTrashActionMatch[2] === 'restore-all-pages-from-trash';
+    if (restore) {
+      await pool.query(
+        'UPDATE hambaft_core.pages SET deleted_at = NULL WHERE workspace_id = $1 AND deleted_at IS NOT NULL',
+        [workspace.workspace_id]
+      );
+    } else {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await purgeTrashedPages(client, workspace.workspace_id);
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
+    }
+    return sendJson(response, 200, success(null), origin);
   }
 
   const pageMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/page-view\/([0-9a-f-]{36})(?:\/(update-name|update-icon|remove-icon|update-extra|update-extra-if-unchanged))?$/i.exec(path);

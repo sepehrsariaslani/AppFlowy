@@ -8,6 +8,18 @@ import { describe, it, expect, beforeAll, beforeEach } from '@jest/globals';
 import { getEnvConfig, ensureWorkspace, AuthHelper, APIService, initAPIService } from './setup';
 import { v4 as uuidv4 } from 'uuid';
 
+async function createFixturePage(workspaceId: string, parentViewId: string, name: string) {
+    const response = await APIService.getAxiosInstance()?.post(`/api/workspace/${workspaceId}/page-view`, {
+        parent_view_id: parentViewId,
+        layout: 0,
+        name,
+    });
+    const body = response?.data as { code: number; data?: { view_id: string } } | undefined;
+
+    if (!body || body.code !== 0 || !body.data) throw new Error(`Creating fixture page failed: ${JSON.stringify(body)}`);
+    return body.data;
+}
+
 describe('HTTP API - View Operations', () => {
     let testWorkspaceId: string;
     let testAccessToken: string;
@@ -94,10 +106,7 @@ describe('HTTP API - View Operations', () => {
 
             const { outline } = await APIService.getAppOutline(testWorkspaceId);
             const rootViewId = outline[0]?.view_id || testWorkspaceId;
-            const { view_id: pageId } = await APIService.addAppPage(testWorkspaceId, rootViewId, {
-                layout: 0,
-                name: `Test Page ${Date.now()}`,
-            });
+            const { view_id: pageId } = await createFixturePage(testWorkspaceId, rootViewId, `Test Page ${Date.now()}`);
 
             await APIService.moveToTrash(testWorkspaceId, pageId);
 

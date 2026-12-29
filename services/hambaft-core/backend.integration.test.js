@@ -167,8 +167,21 @@ test('independent backend accepts separate accounts and persists an idempotent d
 
     const root = await api(`/api/workspace/${firstWorkspace}/view/${firstWorkspace}?depth=2`, { token: firstToken });
     assert.equal(root.status, 200, JSON.stringify(root.data));
+    let nestedParent = root.data.data.children[0].view_id;
+    let deepestPageId;
+    for (let depth = 0; depth < 12; depth += 1) {
+      const nested = await api(`/api/workspace/${firstWorkspace}/page-view`, {
+        method: 'POST', token: firstToken,
+        body: { parent_view_id: nestedParent, layout: 0, name: `Depth ${depth}` },
+      });
+      assert.equal(nested.status, 200, JSON.stringify(nested.data));
+      deepestPageId = nested.data.data.view_id;
+      nestedParent = deepestPageId;
+    }
     const deepRoot = await api(`/api/workspace/${firstWorkspace}/view/${firstWorkspace}?depth=50`, { token: firstToken });
     assert.equal(deepRoot.status, 200, JSON.stringify(deepRoot.data));
+    const findView = (views, viewId) => views.some((view) => view.view_id === viewId || findView(view.children ?? [], viewId));
+    assert.equal(findView(deepRoot.data.data.children, deepestPageId), true);
     const command = {
       schema_version: 'v1',
       request_id: randomUUID(),
@@ -193,6 +206,12 @@ test('independent backend accepts separate accounts and persists an idempotent d
     const page = await api(`/api/workspace/${firstWorkspace}/page-view/${command.view_id}`, { token: firstToken });
     assert.equal(page.status, 200, JSON.stringify(page.data));
     assert.equal(page.data.data.view.is_favorite, true);
+    const unpinPage = await api(`/api/workspace/${firstWorkspace}/page-view/${command.view_id}/favorite`, {
+      method: 'POST', token: firstToken, body: { is_favorite: true, is_pinned: false },
+    });
+    assert.equal(unpinPage.status, 200, JSON.stringify(unpinPage.data));
+    const unpinnedPage = await api(`/api/workspace/${firstWorkspace}/page-view/${command.view_id}`, { token: firstToken });
+    assert.equal(unpinnedPage.data.data.view.is_pinned, false);
     const favorites = await api(`/api/workspace/${firstWorkspace}/favorite`, { token: firstToken });
     assert.equal(favorites.status, 200, JSON.stringify(favorites.data));
     assert.ok(favorites.data.data.views.some((view) => view.view_id === command.view_id));
@@ -205,6 +224,40 @@ test('independent backend accepts separate accounts and persists an idempotent d
     assert.ok(recent.data.data.views.some((view) => view.view_id === command.view_id));
     const forbiddenRecent = await api(`/api/workspace/${firstWorkspace}/recent`, { token: secondToken });
     assert.equal(forbiddenRecent.status, 404);
+    const movePage = await api(`/api/workspace/${firstWorkspace}/page-view/${command.view_id}/move`, {
+      method: 'POST', token: firstToken,
+      body: { new_parent_view_id: firstWorkspace, prev_view_id: null },
+    });
+    assert.equal(movePage.status, 200, JSON.stringify(movePage.data));
+    const movedPage = await api(`/api/workspace/${firstWorkspace}/view/${command.view_id}`, { token: firstToken });
+    assert.equal(movedPage.data.data.parent_view_id, firstWorkspace);
+    const trashPage = await api(`/api/workspace/${firstWorkspace}/page-view/${command.view_id}/move-to-trash`, {
+      method: 'POST', token: firstToken,
+    });
+    assert.equal(trashPage.status, 200, JSON.stringify(trashPage.data));
+    const trashedView = await api(`/api/workspace/${firstWorkspace}/view/${command.view_id}`, { token: firstToken });
+    assert.equal(trashedView.status, 404);
+    const trash = await api(`/api/workspace/${firstWorkspace}/trash`, { token: firstToken });
+    assert.ok(trash.data.data.views.some((view) => view.view_id === command.view_id));
+    const restorePage = await api(`/api/workspace/${firstWorkspace}/page-view/${command.view_id}/restore-from-trash`, {
+      method: 'POST', token: firstToken,
+    });
+    assert.equal(restorePage.status, 200, JSON.stringify(restorePage.data));
+    const restoredView = await api(`/api/workspace/${firstWorkspace}/view/${command.view_id}`, { token: firstToken });
+    assert.equal(restoredView.status, 200, JSON.stringify(restoredView.data));
+    const trashForPurge = await api(`/api/workspace/${firstWorkspace}/page-view/${command.view_id}/move-to-trash`, {
+      method: 'POST', token: firstToken,
+    });
+    assert.equal(trashForPurge.status, 200, JSON.stringify(trashForPurge.data));
+    const permanentDelete = await api(`/api/workspace/${firstWorkspace}/trash/${command.view_id}`, {
+      method: 'DELETE', token: firstToken,
+    });
+    assert.equal(permanentDelete.status, 200, JSON.stringify(permanentDelete.data));
+    const recreatedAfterPurge = await api(createPath, { method: 'POST', token: firstToken, body: command });
+    assert.equal(recreatedAfterPurge.status, 200, JSON.stringify(recreatedAfterPurge.data));
+    assert.equal(recreatedAfterPurge.data.data.outcome, 'applied');
+    const recreatedPage = await api(`/api/workspace/${firstWorkspace}/page-view/${command.view_id}`, { token: firstToken });
+    assert.equal(recreatedPage.status, 200, JSON.stringify(recreatedPage.data));
     const collabPath = `/api/workspace/v1/${firstWorkspace}/collab/${command.view_id}?collab_type=0`;
     const collab = await api(collabPath, { token: firstToken });
     assert.equal(collab.status, 200, JSON.stringify(collab.data));
