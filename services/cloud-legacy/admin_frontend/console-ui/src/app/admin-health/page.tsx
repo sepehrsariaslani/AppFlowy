@@ -28,6 +28,10 @@ export type AdminHealthCopy = {
   hostMetricsDescription: string;
   auditTitle: string;
   auditDescription: string;
+  servicesTitle: string;
+  servicesDescription: string;
+  backupsTitle: string;
+  backupsDescription: string;
 };
 
 export function readAdminHealth(section: HTMLElement): AdminHealthModel | null {
@@ -118,6 +122,18 @@ export function AdminHealth({ copy, model }: { copy: AdminHealthCopy; model: Adm
               <VStack gap={2}>
                 <Heading level={4}>{copy.auditTitle}</Heading>
                 <Text color="secondary" type="body">{copy.auditDescription}</Text>
+              </VStack>
+            </Card>
+            <Card className="console-health-card" padding={4} role="listitem">
+              <VStack gap={2}>
+                <Heading level={4}>{copy.servicesTitle}</Heading>
+                <Text color="secondary" type="body">{copy.servicesDescription}</Text>
+              </VStack>
+            </Card>
+            <Card className="console-health-card" padding={4} role="listitem">
+              <VStack gap={2}>
+                <Heading level={4}>{copy.backupsTitle}</Heading>
+                <Text color="secondary" type="body">{copy.backupsDescription}</Text>
               </VStack>
             </Card>
           </div>

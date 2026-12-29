@@ -2,7 +2,7 @@ import { createRoot } from 'react-dom/client';
 
 import type { AdminShellCopy, AdminNavItem } from './app/admin-shell/page';
 import type { AdminModuleId } from './app/incident-console/page';
-import { LoginCard, type LoginCopy, type LoginProvider } from './app/login-card/page';
+import type { LoginCopy, LoginProvider } from './app/login-card/page';
 import './styles.css';
 import '@astryxdesign/theme-neutral/fonts.css';
 import '@astryxdesign/core/reset.css';
@@ -47,16 +47,18 @@ if (loginRoot && loginConfig) {
   const signInUrl = loginConfig.dataset.signInUrl ?? '/web-api/signin';
   const signUpUrl = loginConfig.dataset.signUpUrl ?? '/web-api/signup';
 
-  createRoot(loginRoot).render(
-    <LoginCard
-      assetBase={assetBase}
-      copy={copy}
-      providers={providers}
-      redirectTo={redirectTo}
-      signInUrl={signInUrl}
-      signUpUrl={signUpUrl}
-    />,
-  );
+  void import('./app/login-card/page').then(({ LoginCard }) => {
+    createRoot(loginRoot).render(
+      <LoginCard
+        assetBase={assetBase}
+        copy={copy}
+        providers={providers}
+        redirectTo={redirectTo}
+        signInUrl={signInUrl}
+        signUpUrl={signUpUrl}
+      />,
+    );
+  });
 }
 
 const adminRoot = document.querySelector<HTMLElement>('#admin-console-root');
@@ -188,6 +190,10 @@ if (adminRoot && panelElement) {
       hostMetricsDescription: messages.adminHealthHostMetricsDescription,
       auditTitle: messages.adminHealthAuditTitle,
       auditDescription: messages.adminHealthAuditDescription,
+      servicesTitle: messages.adminHealthServicesTitle,
+      servicesDescription: messages.adminHealthServicesDescription,
+      backupsTitle: messages.adminHealthBackupsTitle,
+      backupsDescription: messages.adminHealthBackupsDescription,
     },
     userDetail: {
       copyEmpty: messages.adminUserInviteCopyEmpty,

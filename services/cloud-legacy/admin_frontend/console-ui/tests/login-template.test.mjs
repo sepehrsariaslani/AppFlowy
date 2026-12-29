@@ -24,6 +24,14 @@ test('Askama login template keeps existing sign-in, signup, redirect, and OAuth 
   }
 });
 
+test('Login UI is loaded only for the login route', () => {
+  const loginRootIndex = consoleMain.indexOf('if (loginRoot && loginConfig)');
+  const loginModuleIndex = consoleMain.indexOf("import('./app/login-card/page')");
+  assert.ok(loginRootIndex >= 0, 'login root guard should exist');
+  assert.ok(loginModuleIndex > loginRootIndex, 'login module should load after the login root guard');
+  assert.doesNotMatch(consoleMain, /import\s*\{\s*LoginCard\b/, 'login card should not be in the shared static imports');
+});
+
 test('Askama admin template preserves server metrics and real navigation routes for the Astryx shell', () => {
   for (const contract of [
     'id="admin-console-root"',

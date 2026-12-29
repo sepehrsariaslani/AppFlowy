@@ -63,6 +63,8 @@ const copy: AdminShellCopy = {
     unavailableTitle: 'Unavailable host data', unavailableStatus: 'Server API required',
     hostMetricsTitle: 'Host metrics', hostMetricsDescription: 'CPU, memory, and disk data is not available.',
     auditTitle: 'Admin change history', auditDescription: 'No admin audit API is available.',
+    servicesTitle: 'Server services', servicesDescription: 'Service status and actions API is unavailable.',
+    backupsTitle: 'Backups and restore', backupsDescription: 'Verified backup API is unavailable.',
   },
   userDetail: {
     copyEmpty: 'No invitation link is available to copy yet.',

@@ -37,6 +37,8 @@ describe('admin health cards', () => {
           unavailableTitle: 'Unavailable host data', unavailableStatus: 'Server API required',
           hostMetricsTitle: 'Host metrics', hostMetricsDescription: 'CPU, memory, and disk data is not available.',
           auditTitle: 'Admin change history', auditDescription: 'No admin audit API is available.',
+          servicesTitle: 'Server services', servicesDescription: 'Service status and actions API is unavailable.',
+          backupsTitle: 'Backups and restore', backupsDescription: 'Verified backup API is unavailable.',
         }}
         model={{
           title: 'Service health',
@@ -60,6 +62,8 @@ describe('admin health cards', () => {
     expect(screen.getByRole('heading', { name: 'Auth' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Host metrics' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Admin change history' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Server services' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Backups and restore' })).toBeTruthy();
     expect(screen.getByText('CPU, memory, and disk data is not available.')).toBeTruthy();
   });
 });
