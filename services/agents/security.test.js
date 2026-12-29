@@ -71,6 +71,42 @@ test('database create and edit tools are approval-gated and accept native field 
     assert.equal(toolCatalog.find(t=>t.name===name)?.write,true,name+' should require approval');
   }
 });
+test('in-product AI print template tools stay database-scoped and use revisioned Agent storage',async()=>{
+  const workspace=randomUUID(),user=randomUUID(),database=randomUUID(),templateId='invoice_1',calls=[];
+  const principal={workspace,user},auth={async workspace(){return 'workspace-token';},async cloud(){throw new Error('unexpected Cloud call');}};
+  const workers={async handle(p,route,method,input){calls.push({p,route,method,input});return {id:templateId,revision:1};}};
+  const template={basePdf:'A4',schemas:[[{name:'title',type:'text',position:{x:10,y:10},width:80,height:12,appflowyFieldId:'field-title'}]]};
+  const agent={data:{workspaceAccess:false,sources:[database]}};
+  for (const name of ['print_template_list','print_template_get','print_template_create','print_template_update','print_template_delete']) {
+    const tool=toolCatalog.find(item=>item.name===name);
+    assert.ok(tool,name+' is in the Agent catalog');
+    assert.equal(tool.write,name.endsWith('create')||name.endsWith('update')||name.endsWith('delete'));
+  }
+  assert.doesNotThrow(()=>scopeTool(toolCatalog.find(item=>item.name==='print_template_create'),
+    {database_id:database,name:'فاکتور',template_json:JSON.stringify(template)},agent));
+  assert.throws(()=>scopeTool(toolCatalog.find(item=>item.name==='print_template_create'),
+    {database_id:randomUUID(),name:'فاکتور',template_json:JSON.stringify(template)},agent),error=>error.code==='source_denied');
+  await executeTool('print_template_list',{database_id:database},principal,auth,{},workers,'run-id');
+  await executeTool('print_template_get',{database_id:database,template_id:templateId},principal,auth,{},workers,'run-id');
+  const createArgs={database_id:database,name:'فاکتور',template_json:JSON.stringify(template)};
+  await executeTool('print_template_create',createArgs,principal,auth,{},workers,'run-id');
+  await executeTool('print_template_create',createArgs,principal,auth,{},workers,'run-id');
+  await executeTool('print_template_update',{database_id:database,template_id:templateId,expected_revision:'1',
+    changes_json:JSON.stringify({name:'فاکتور فروش'})},principal,auth,{},workers,'run-id');
+  await assert.rejects(executeTool('print_template_delete',{database_id:database,template_id:templateId,
+    expected_revision:'1',confirm:'false'},principal,auth,{},workers,'run-id'),error=>error.code==='confirmation_required');
+  await executeTool('print_template_delete',{database_id:database,template_id:templateId,expected_revision:'1',confirm:'true'},
+    principal,auth,{},workers,'run-id');
+  assert.deepEqual(calls.map(call=>[call.route,call.method]),[
+    [['print-templates',database],'GET'],[['print-templates',database,templateId],'GET'],
+    [['print-templates',database],'POST'],[['print-templates',database],'POST'],
+    [['print-templates',database,templateId],'PUT'],[['print-templates',database,templateId],'DELETE'],
+  ]);
+  assert.equal(calls[2].input.idempotencyKey,calls[3].input.idempotencyKey);
+  assert.deepEqual(calls[2].input.template,template);
+  assert.equal(calls[4].input.expectedRevision,1);
+  assert.equal(calls[5].input.confirm,true);
+});
 test('automatic skills match the task in Persian and English and remain bounded',()=>{
   const skills=['گزارش','Summary','Unrelated','Summary notes','Summary draft','Summary review'].map((name,i)=>({id:String(i),data:{name}}));
   assert.equal(matchSkills(skills,'گزارش تهیه کن')[0].data.name,'گزارش');

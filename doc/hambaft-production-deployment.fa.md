@@ -1,3 +1,11 @@
+## انتشار قالب‌های چاپ MCP و وب — ۲۰۲۶-۱۲-۲۹
+
+- از `main` نسخهٔ `2055902fc` منتشر شد. سرویس MCP با `hambaft/local-mcp:main-2055902fc`، Agent با `hambaft/agents:main-99bfe9161` و وب در `/srv/hambaft/web-main-2055902fc-print-20261229` فعال‌اند. تصویر قبلی MCP `main-4a720cd1b`، تصویر قبلی Agent `main-09b09101d` و وب قبلی `/srv/hambaft/web-main-09b09101d-mobile-nav-20261229` نگه داشته شدند.
+- پشتیبان خصوصی تنظیمات و schema در `/root/.local/state/hambaft/print-templates-release-da595df25` است. پیش از تغییر سرویس، صف Agent و ورکر خالی بود. مهاجرت افزایشی `hambaft_workers.print_templates` و index آن اجرا شد؛ نقش runtime واقعی `hambaft_agents` مجوزهای `SELECT, INSERT, UPDATE, DELETE` را دارد. Cloud و کنسول بازسازی نشدند.
+- سلامت داخلی Agent و MCP هر دو ۲۰۰ و healthy است. `initialize` و `tools/list` در `/mcp`, `/mcp/manage` و `/mcp/agent` پاسخ ۲۰۰ دادند: به‌ترتیب ۳۷۸، ۳۰۶ و ۲۷ گروه ابزار. ابزارهای چاپ و Custom View در profile مدیریت/کامل مستقیم، و در profile agent داخل گروه‌های `automation_*`, `database_*`, `worker_*` حاضرند. پنج ورودی اصلی وب پاسخ ۲۰۰ دادند و SHA-256 آن‌ها با نسخهٔ فعال یکسان است؛ endpoint چاپ بدون نشست ۴۰۱ داد.
+- آزمون‌های MCP مسیر Worker و قالب چاپ ۳۱/۳۱، Agent CRUD و Runtime قبلی، دو suite وب و ترجمه در بیلد قبلی موفق‌اند. عملیات ساخت/ویرایش چاپ و نصب Custom View با نشست واقعی اجرا نشد، چون نشست یا workspace آزمایشی مجاز در دسترس ابزار انتشار نیست؛ دادهٔ workspace کاربر تغییر نکرد.
+- ابزارهای مستقیم قالب چاپ برای هوش مصنوعی داخلی Agent پس از این انتشار به سورس اضافه شده‌اند و انتشار تصویر تازهٔ Agent در گام بعد ثبت می‌شود. build کامل TypeScript و lint وب در این نوبت نگذشتند/کامل نشدند؛ lint هدفمند به سقف حافظه رسید و بررسی نوع از اجرای پیشین با خطای داخلی TypeScript متوقف شده بود.
+
 ## رفع خطای بازشدن فضای کاری موبایل — ۲۰۲۶-۱۲-۲۷
 
 - وب `238631bea0e6bd41f7c08679c50ac76030079a68` از `/srv/hambaft/web-main-238631bea-mobile` منتشر شد. خطای React #130 در آزمون ساخت production با اجزای کشویی بازتولید و رفع شد؛ آزمون مرورگری با مشخصات Android و ۵۲ آزمون متمرکز موفق‌اند. کاربر بازشدن فضای کاری در Chrome گوشی را تأیید کرد.

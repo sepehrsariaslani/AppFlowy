@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Problem, requireId, textValue } from './security.js';
+import { Problem, hash, requireId, textValue } from './security.js';
 import { databaseAccess, executeExtended } from '../local-mcp/workspace-tools.js';
 
 const string = {type:'string'};
@@ -12,6 +12,14 @@ const definitions = [
   ['rename_chat','Rename one of the signed-in user’s workspace chats.',{chat_id:string,name:string},true],
   ['database_fields','Read database fields.',{database_id:string},false],
   ['query_database','Read up to 100 database rows.',{database_id:string},false],
+  ['print_template_list','قالب‌های چاپ شخصی این پایگاه را فهرست کن.',{database_id:string},false],
+  ['print_template_get','ساختار کامل قالب چاپ شخصی را برای اصلاح بخوان.',{database_id:string,template_id:string},false],
+  ['print_template_create','قالب چاپ pdfme بساز؛ پیش از ساخت شِمای پایگاه را بخوان و appflowyFieldId را به شناسهٔ واقعی هر فیلد پیوند بده.',
+    {database_id:string,name:string,template_json:string},true],
+  ['print_template_update','قالب چاپ را با expected_revision فعلی و changes_json شامل name و یا template به‌روزرسانی کن.',
+    {database_id:string,template_id:string,expected_revision:string,changes_json:string},true],
+  ['print_template_delete','پس از تأیید کاربر، قالب چاپ را با revision فعلی حذف کن.',
+    {database_id:string,template_id:string,expected_revision:string,confirm:string},true],
   ['create_database','Create a table inside an editable page. parent_id must be an accessible page ID, found with search_pages when the user has not named a page. fields_json is a JSON array of initial fields; pass [] for the default schema.',{parent_id:string,name:string,fields_json:string},true],
   ['create_database_field','Add a supported field to a database. field_json is a JSON object with name and type.',{database_id:string,field_json:string},true],
   ['update_database_field','Rename a database field or edit its supported computed settings. changes_json is a JSON object.',{database_id:string,field_id:string,changes_json:string},true],
@@ -31,6 +39,8 @@ export function validateArgs(tool,args) {
   for (const k of keys) {
     if (['database_id','page_id','parent_id','chat_id','row_id','target_database_id'].includes(k)) requireId(args[k]);
     if (k==='field_id' && !/^[A-Za-z0-9_-]{1,128}$/.test(args[k])) throw new Problem(400,'invalid_arguments');
+    if (k==='template_id' && !/^[A-Za-z0-9_-]{1,128}$/.test(args[k])) throw new Problem(400,'invalid_arguments');
+    if (k==='expected_revision' && !/^[1-9]\d{0,8}$/.test(args[k])) throw new Problem(400,'invalid_arguments');
   }
   return args;
 }
@@ -91,7 +101,7 @@ export async function createComponentField({pool,auth,principal,databaseId,name,
   } finally { client.release(); }
 }
 const paragraphs=body=>body.split('\n').map(line=>({type:'paragraph',data:{delta:[{insert:line}]}}));
-export async function executeTool(name,args,p,auth,store) {
+export async function executeTool(name,args,p,auth,store,workers,runId) {
   const tool=toolCatalog.find(t=>t.name===name);
   if (!tool) throw new Problem(403,'tool_denied');
   validateArgs(tool,args);
@@ -114,6 +124,36 @@ export async function executeTool(name,args,p,auth,store) {
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(size) || size<1 || size>100) throw new Problem(400,'invalid_arguments');
     return {offset:start,limit:size};
   };
+  const printTemplate=async(route,method,input={})=>{
+    if (!workers?.handle) throw new Problem(503,'worker_service_unavailable');
+    return await workers.handle(p,['print-templates',...route],method,input);
+  };
+  const printIdempotencyKey=()=>runId ? 'agent-print-'+hash(JSON.stringify([runId,p.workspace,p.user,name,args]))
+    : 'agent-print-'+randomUUID();
+  const revisionValue=value=>{
+    const revision=Number(value);
+    if (!Number.isSafeInteger(revision) || revision<1) throw new Problem(400,'invalid_arguments');
+    return revision;
+  };
+  if (name==='print_template_list') return await printTemplate([args.database_id],'GET');
+  if (name==='print_template_get') return await printTemplate([args.database_id,args.template_id],'GET');
+  if (name==='print_template_create') {
+    const template=parseJson(args.template_json,'object');
+    return await printTemplate([args.database_id],'POST',
+      {name:textValue(args.name,120),template,idempotencyKey:printIdempotencyKey()});
+  }
+  if (name==='print_template_update') {
+    const changes=parseJson(args.changes_json,'object');
+    if (!Object.keys(changes).length || Object.keys(changes).some(key=>!['name','template'].includes(key)))
+      throw new Problem(400,'invalid_arguments');
+    return await printTemplate([args.database_id,args.template_id],'PUT',
+      {...changes,expectedRevision:revisionValue(args.expected_revision),idempotencyKey:printIdempotencyKey()});
+  }
+  if (name==='print_template_delete') {
+    if (args.confirm!=='true') throw new Problem(400,'confirmation_required');
+    return await printTemplate([args.database_id,args.template_id],'DELETE',
+      {confirm:true,expectedRevision:revisionValue(args.expected_revision),idempotencyKey:printIdempotencyKey()});
+  }
   if (name==='search_pages') {
     // Search names in the permission-filtered folder without invoking a
     // separate embedding provider or generating additional model charges.

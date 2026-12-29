@@ -190,6 +190,8 @@ test('OAuth Responses requests expose workspace tools as callable functions and 
   const tools=requests[0].tools;
   assert.ok(tools.some(tool=>tool.name==='create_database'));
   assert.ok(tools.some(tool=>tool.name==='search_pages'));
+  assert.ok(tools.some(tool=>tool.name==='print_template_create'));
+  assert.match(requests[0].instructions,/appflowyFieldId/);
   assert.ok(tools.every(tool=>tool.type==='function' && !Array.isArray(tool.tools)));
   assert.match(requests[0].instructions,/پاسخ کلی دربارهٔ کارهایی که می‌توانید انجام دهید کافی نیست/);
   assert.deepEqual(cloudCalls,['/api/workspace/'+principal.workspace+'/database']);
