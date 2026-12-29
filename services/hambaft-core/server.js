@@ -991,6 +991,22 @@ async function route(request, response) {
     return sendJson(response, 200, success(catalog), origin);
   }
 
+  const databaseRestoreStateMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/database\/([0-9a-f-]{36})\/restore-state$/i.exec(path);
+  if (request.method === 'GET' && databaseRestoreStateMatch) {
+    const workspaceId = databaseRestoreStateMatch[1].toLowerCase();
+    const databaseId = databaseRestoreStateMatch[2].toLowerCase();
+    if (!await requireDatabase(user.auth_subject, workspaceId, databaseId)) {
+      return sendJson(response, 404, failure('DATABASE_NOT_FOUND', 'Database not found.'), origin);
+    }
+    const { rows } = await pool.query(
+      `SELECT collab_version FROM hambaft_core.database_collaborations
+        WHERE workspace_id = $1 AND database_id = $2`,
+      [workspaceId, databaseId]
+    );
+    if (!rows[0]) return sendJson(response, 404, failure('DATABASE_COLLAB_NOT_FOUND', 'Database content not found.'), origin);
+    return sendJson(response, 200, success({ database_restore_id: null, version: rows[0].collab_version }), origin);
+  }
+
   const databaseFieldsMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/database\/([0-9a-f-]{36})\/fields$/i.exec(path);
   if (request.method === 'GET' && databaseFieldsMatch) {
     const [, workspaceId, databaseId] = databaseFieldsMatch;

@@ -441,6 +441,12 @@ test('independent backend accepts separate accounts and persists an idempotent d
 
       const readDatabase = await api(`/api/workspace/v1/${firstWorkspace}/collab/${publicDatabaseId}?collab_type=1`, { token: invitedToken });
       assert.equal(readDatabase.status, 200, JSON.stringify(readDatabase.data));
+      const restoreState = await api(`/api/workspace/${firstWorkspace}/database/${publicDatabaseId}/restore-state`, { token: invitedToken });
+      assert.equal(restoreState.status, 200, JSON.stringify(restoreState.data));
+      assert.deepEqual(restoreState.data.data, {
+        database_restore_id: null,
+        version: readDatabase.data.data.collab_version,
+      });
       const persistedDatabase = new Y.Doc({ guid: publicDatabaseId });
       try {
         Y.applyUpdate(persistedDatabase, Uint8Array.from(readDatabase.data.data.doc_state));
@@ -545,6 +551,8 @@ test('independent backend accepts separate accounts and persists an idempotent d
       assert.equal(privateRows.status, 404);
       const privateFields = await api(`/api/workspace/${firstWorkspace}/database/${privateDatabaseId}/fields`, { token: invitedToken });
       assert.equal(privateFields.status, 404);
+      const privateRestoreState = await api(`/api/workspace/${firstWorkspace}/database/${privateDatabaseId}/restore-state`, { token: invitedToken });
+      assert.equal(privateRestoreState.status, 404);
       const privateDatabase = new Y.Map();
       const privateView = new Y.Map();
       const privateRowOrders = new Y.Array();
