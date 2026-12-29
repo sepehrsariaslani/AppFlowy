@@ -31,6 +31,7 @@ const copy: AdminShellCopy = {
     copied: 'Invitation link copied.',
     copyFallback: 'Copy failed. Copy the selected link manually.',
   },
+  invite: { noRecords: 'No records are available.' },
   templates: {
     title: 'Published templates',
     description: 'Manage published templates.',
@@ -58,6 +59,7 @@ const props = {
     { id: 'health', label: 'Health', href: '../../web/components/admin/health' },
     { id: 'sso', label: 'SSO', href: '../../web/components/admin/sso' },
     { id: 'create-user', label: 'Create user', href: '../../web/components/admin/user/create' },
+    { id: 'invite', label: 'Invitations', href: '../web/components/user/invite' },
   ],
   panelHtml: '<section data-console-section="dashboard"><h2>Overview from server</h2><dl><div class="admin-dashboard-metric"><dt>Registered users</dt><dd>18</dd></div></dl></section><section data-console-section="tools"><h2>Services</h2><p>Use your access.</p><ul class="admin-service-list"><li><h3>Database</h3><p>PostgreSQL management</p><a href="/pgadmin">Open pgAdmin</a></li></ul></section>',
   profileUrl: '../../web/components/user/user',
@@ -293,5 +295,39 @@ describe('admin console shell', () => {
       if (originalClipboard) Object.defineProperty(navigator, 'clipboard', originalClipboard);
       else Reflect.deleteProperty(navigator, 'clipboard');
     }
+  });
+
+  it('renders the invitation flows with Astryx cards and tables without changing their routes', async () => {
+    const process = vi.fn();
+    vi.stubGlobal('htmx', { process });
+    render(<AdminShell {...props} />);
+    expect(await screen.findByText('Overview from server')).toBeTruthy();
+    const panel = document.getElementById('sidebar-content');
+    if (!panel) throw new Error('admin panel was not rendered');
+    panel.dispatchEvent(new CustomEvent('htmx:beforeSend', { bubbles: true, detail: { target: panel } }));
+    panel.innerHTML = `
+      <section data-console-section="invite"><h2>Invitations</h2>
+        <form hx-post="../web-api/invite" hx-target="#none"><input name="email" required /><button type="submit">Invite globally</button></form>
+        <h3>Shared workspaces</h3><div hx-get="../web/components/user/shared-workspaces" hx-trigger="workspaceInvitationAccepted from:body" hx-swap="innerHTML">
+          <table><thead><tr><th>Workspace</th><th>Owner</th><th>Action</th></tr></thead><tbody>
+            <tr><td>Alpha</td><td>owner@example.invalid</td><td><button hx-post="../web-api/workspace/1/leave" hx-target="closest tr" hx-swap="delete">Leave</button></td></tr>
+          </tbody></table>
+        </div>
+        <h3>Invite to a workspace</h3><table><thead><tr><th>Workspace</th><th>Members</th><th>Invite</th></tr></thead><tbody>
+          <tr><td>Alpha</td><td>1 member</td><td><form hx-post="../web-api/workspace/1/invite" hx-target="#none"><input name="email" required /><button type="submit">Invite member</button></form></td></tr>
+        </tbody></table>
+        <h3>Incoming invitations</h3><table><thead><tr><th>Workspace</th><th>Inviter</th><th>Action</th></tr></thead><tbody>
+          <tr><td>Beta</td><td>owner@example.invalid</td><td><form hx-post="../web-api/invite/2/accept" hx-target="closest tr" hx-swap="delete"><button type="submit">Accept invitation</button></form></td></tr>
+        </tbody></table>
+      </section>`;
+    fireEvent(panel, new Event('htmx:afterSettle', { bubbles: true }));
+
+    expect(await screen.findByRole('heading', { name: 'Invitations' })).toBeTruthy();
+    expect(screen.getAllByRole('table')).toHaveLength(3);
+    await waitFor(() => expect(process).toHaveBeenCalledWith(document.getElementById('admin-invite-page')));
+    expect(document.querySelector('#admin-invite-page form[hx-post="../web-api/invite"]')).toBeTruthy();
+    expect(document.querySelector('#admin-invite-page [hx-get="../web/components/user/shared-workspaces"]')?.getAttribute('hx-trigger')).toBe('workspaceInvitationAccepted from:body');
+    expect(document.querySelector('#admin-invite-page form[hx-post="../web-api/workspace/1/invite"]')).toBeTruthy();
+    expect(document.querySelector('#admin-invite-page form[hx-post="../web-api/invite/2/accept"]')?.getAttribute('hx-swap')).toBe('delete');
   });
 });

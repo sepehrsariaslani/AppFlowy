@@ -14,6 +14,7 @@ import { AdminDashboard, type AdminMetric, type AdminService } from '../admin-da
 import { AdminDirectory, readAdminDirectory, type AdminDirectoryCopy } from '../admin-directory/page';
 import { AdminCommerce, readAdminCommerce } from '../admin-commerce/page';
 import { AdminHealth, readAdminHealth } from '../admin-health/page';
+import { AdminInvite, readAdminInvite, type AdminInviteCopy } from '../admin-invite/page';
 import { AdminSsoDetail, readAdminSsoDetail } from '../admin-sso-detail/page';
 import { AdminServerForm, readAdminServerForm } from '../admin-server-form/page';
 import { AdminUserDetail, readAdminUserDetail, type AdminUserDetailCopy } from '../admin-user-detail/page';
@@ -39,6 +40,7 @@ export type AdminShellCopy = {
   failed: string;
   directory: AdminDirectoryCopy;
   userDetail: AdminUserDetailCopy;
+  invite: AdminInviteCopy;
   templates: AdminTemplatesCopy;
 };
 
@@ -184,6 +186,18 @@ export function AdminShell({
           const root = enhancedPanelRoot.current ?? createRoot(panel);
           enhancedPanelRoot.current = root;
           root.render(<AdminUserDetail copy={copy.userDetail} model={detail} />);
+          return;
+        }
+      }
+
+      if (section === 'invite') {
+        const inviteElement = panel.querySelector<HTMLElement>(':scope > [data-console-section="invite"]');
+        const invite = inviteElement ? readAdminInvite(inviteElement) : null;
+        if (invite) {
+          lastServerHtml = panel.innerHTML;
+          const root = enhancedPanelRoot.current ?? createRoot(panel);
+          enhancedPanelRoot.current = root;
+          root.render(<AdminInvite copy={copy.invite} model={invite} />);
           return;
         }
       }

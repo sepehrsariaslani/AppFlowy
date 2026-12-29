@@ -2798,6 +2798,7 @@
     "adminUserInviteCopyEmpty": "هنوز پیوند دعوتی برای کپی وجود ندارد.",
     "adminUserInviteCopied": "پیوند دعوت کپی شد.",
     "adminUserInviteCopyFallback": "کپی خودکار انجام نشد. پیوند انتخاب‌شده را دستی کپی کنید.",
+    "adminInviteNoRecords": "هیچ موردی برای نمایش وجود ندارد.",
     "adminTemplatesTitle": "قالب‌های منتشرشده",
     "adminTemplatesDescription": "قالب‌های ثبت‌شده در هم‌بافت را ببینید و اطلاعات هر قالب را از مسیر اصلی آن باز کنید.",
     "adminTemplatesAddHint": "برای ثبت قالب تازه، آن را در هم‌بافت از مسیر اشتراک‌گذاری منتشر کنید.",

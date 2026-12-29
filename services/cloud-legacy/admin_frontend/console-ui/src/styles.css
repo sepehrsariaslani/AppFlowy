@@ -375,6 +375,31 @@ body {
   white-space: pre;
 }
 
+.console-invite {
+  width: 100%;
+  min-width: 0;
+}
+
+.console-invite-tables {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
+  gap: var(--spacing-3);
+}
+
+.console-invite-shared-section {
+  display: grid;
+  gap: var(--spacing-3);
+  min-width: 0;
+}
+
+.console-invite-shared :is(table, .admin-console-table-scroll) {
+  max-width: 100%;
+}
+
+.console-invite-shared .admin-console-table-scroll {
+  overflow: auto;
+}
+
 .console-directory-header {
   display: flex;
   align-items: flex-start;

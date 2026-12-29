@@ -118,6 +118,7 @@ if (adminRoot && panelElement) {
       copied: messages.adminUserInviteCopied,
       copyFallback: messages.adminUserInviteCopyFallback,
     },
+    invite: { noRecords: messages.adminInviteNoRecords },
     templates: {
       title: messages.adminTemplatesTitle,
       description: messages.adminTemplatesDescription,
