@@ -106,6 +106,51 @@ const DOCUMENT_ACCESS_QUERY = `
    LIMIT 1
    FOR UPDATE OF document, page`;
 
+const DATABASE_ACCESS_QUERY = `
+  WITH RECURSIVE page_path(root_view_id, view_id, parent_view_id, is_private, root_is_locked, depth) AS (
+    SELECT page.view_id, page.view_id, page.parent_view_id, page.is_private, page.is_locked, 0
+      FROM hambaft_core.pages page
+     WHERE page.workspace_id = $1 AND page.extra->>'database_id' = $2::uuid::text AND page.deleted_at IS NULL
+    UNION ALL
+    SELECT child.root_view_id, parent.view_id, parent.parent_view_id, parent.is_private, child.root_is_locked, child.depth + 1
+      FROM hambaft_core.pages parent
+      JOIN page_path child ON child.parent_view_id = parent.view_id
+     WHERE parent.workspace_id = $1 AND parent.deleted_at IS NULL AND child.depth < 64
+  ), accessible_database_pages AS (
+    SELECT DISTINCT page.root_view_id, page.root_is_locked
+      FROM page_path page
+     WHERE EXISTS (
+       SELECT 1 FROM hambaft_core.workspace_members owner_member
+        WHERE owner_member.workspace_id = $1 AND owner_member.user_id = $3 AND owner_member.role = 'Owner'
+     ) OR (NOT EXISTS (
+       SELECT 1 FROM page_path private_page
+        WHERE private_page.root_view_id = page.root_view_id AND private_page.is_private
+     )
+       AND NOT EXISTS (
+         SELECT 1 FROM page_path ancestor
+         JOIN hambaft_core.spaces space
+           ON space.space_id = ancestor.parent_view_id AND space.workspace_id = $1
+          WHERE ancestor.root_view_id = page.root_view_id
+            AND (space.visibility <> 'public' OR (
+              EXISTS (
+                SELECT 1 FROM hambaft_core.workspace_members access_member
+                 WHERE access_member.workspace_id = $1 AND access_member.user_id = $3 AND access_member.role = 'Guest'
+              ) AND space.permission_settings->'security'->>'disable_guests' = 'true'
+            ))
+       )
+  ))
+  SELECT collaboration.doc_state, collaboration.revision, collaboration.collab_version,
+         collaboration.updated_at, member.role,
+         COALESCE((SELECT bool_and(accessible.root_is_locked) FROM accessible_database_pages accessible), false) AS is_locked
+    FROM hambaft_core.database_collaborations collaboration
+    JOIN hambaft_core.workspace_members member
+      ON member.workspace_id = collaboration.workspace_id AND member.user_id = $3
+    JOIN hambaft_core.workspaces workspace ON workspace.workspace_id = collaboration.workspace_id
+   WHERE collaboration.workspace_id = $1 AND collaboration.database_id = $2
+     AND (workspace.database_storage_id = collaboration.database_id OR member.role = 'Owner' OR EXISTS (SELECT 1 FROM accessible_database_pages))
+   LIMIT 1
+   FOR UPDATE OF collaboration`;
+
 export class RealtimeGateway {
   constructor({ server, pool, allowedOrigins, verifyAccessToken }) {
     this.server = server;
@@ -130,8 +175,10 @@ export class RealtimeGateway {
       if (message.channel !== NOTIFY_CHANNEL) return;
       let payload;
       try { payload = JSON.parse(message.payload ?? ''); } catch { return; }
-      if (!payload || !/^[0-9a-f-]{36}$/i.test(payload.workspace_id ?? '') || !/^[0-9a-f-]{36}$/i.test(payload.view_id ?? '')) return;
-      void this.enqueueDocument(payload.workspace_id, payload.view_id, () => this.broadcastDocument(payload.workspace_id, payload.view_id))
+      const collabType = Number(payload?.collab_type ?? 0);
+      const objectId = payload?.object_id ?? payload?.view_id;
+      if (!payload || ![0, 1].includes(collabType) || !/^[0-9a-f-]{36}$/i.test(payload.workspace_id ?? '') || !/^[0-9a-f-]{36}$/i.test(objectId ?? '')) return;
+      void this.enqueueDocument(payload.workspace_id, objectId, collabType, () => this.broadcastDocument(payload.workspace_id, objectId, collabType))
         .catch(() => process.stderr.write('Hambaft Core realtime notification failed.\n'));
     });
     listener.on('error', () => process.stderr.write('Hambaft Core realtime listener connection failed.\n'));
@@ -182,7 +229,7 @@ export class RealtimeGateway {
     if (!collabMessage) return;
     const context = this.socketUsers.get(socket);
     if (!context) return socket.close(1008, 'Authentication required');
-    if (collabMessage.collabType !== 0 || !/^[0-9a-f-]{36}$/i.test(collabMessage.objectId ?? '')) {
+    if (![0, 1].includes(collabMessage.collabType) || !/^[0-9a-f-]{36}$/i.test(collabMessage.objectId ?? '')) {
       return this.sendCollab(socket, {
         objectId: collabMessage.objectId ?? '',
         collabType: collabMessage.collabType ?? 0,
@@ -192,15 +239,16 @@ export class RealtimeGateway {
 
     const objectId = collabMessage.objectId;
     const workspaceId = context.workspaceId;
-    const queueKey = `${workspaceId}:${objectId}`;
+    const collabType = collabMessage.collabType;
+    const queueKey = `${workspaceId}:${collabType}:${objectId}`;
     if (collabMessage.syncRequest) {
       const stateVector = Buffer.from(collabMessage.syncRequest.stateVector ?? []);
-      this.subscribe(socket, queueKey, { objectId, workspaceId, stateVector });
-      await this.enqueueDocument(workspaceId, objectId, () => this.syncSocket(socket, objectId, stateVector));
+      this.subscribe(socket, queueKey, { objectId, workspaceId, collabType, stateVector });
+      await this.enqueueDocument(workspaceId, objectId, collabType, () => this.syncSocket(socket, objectId, stateVector, collabType));
       return;
     }
     if (collabMessage.update) {
-      await this.enqueueDocument(workspaceId, objectId, () => this.persistUpdate(socket, collabMessage));
+      await this.enqueueDocument(workspaceId, objectId, collabType, () => this.persistUpdate(socket, collabMessage));
       return;
     }
     if (collabMessage.awarenessUpdate) {
@@ -238,12 +286,19 @@ export class RealtimeGateway {
     return rows[0] ?? null;
   }
 
-  async syncSocket(socket, objectId, clientStateVector) {
+  async getCollaboration(client, workspaceId, objectId, userId, collabType = 0) {
+    if (collabType === 0) return this.getDocument(client, workspaceId, objectId, userId);
+    if (collabType !== 1) return null;
+    const { rows } = await client.query(DATABASE_ACCESS_QUERY, [workspaceId, objectId, userId]);
+    return rows[0] ?? null;
+  }
+
+  async syncSocket(socket, objectId, clientStateVector, collabType = 0) {
     if (socket.readyState !== WebSocket.OPEN) return;
     const context = this.socketUsers.get(socket);
     if (!context) return;
-    const state = await this.getDocument(this.pool, context.workspaceId, objectId, context.userId);
-    if (!state) return this.denyRead(socket, objectId);
+    const state = await this.getCollaboration(this.pool, context.workspaceId, objectId, context.userId, collabType);
+    if (!state) return this.denyRead(socket, objectId, collabType);
     const { doc } = readDocumentState(state.doc_state);
     try {
       const serverStateVector = Y.encodeStateVector(doc);
@@ -252,7 +307,7 @@ export class RealtimeGateway {
       const messageId = { timestamp: state.updated_at.getTime(), counter: revision % 4294967296 };
       this.sendCollab(socket, {
         objectId,
-        collabType: 0,
+        collabType,
         syncRequest: {
           lastMessageId: messageId,
           stateVector: serverStateVector,
@@ -264,14 +319,14 @@ export class RealtimeGateway {
       if (!isEmptyUpdate(missingUpdate)) {
         this.sendCollab(socket, {
           objectId,
-          collabType: 0,
+          collabType,
           update: { messageId, flags: 0, payload: missingUpdate, version },
         });
       }
-      const subscription = this.socketSubscriptions.get(socket)?.get(`${context.workspaceId}:${objectId}`);
+      const subscription = this.socketSubscriptions.get(socket)?.get(`${context.workspaceId}:${collabType}:${objectId}`);
       if (subscription) subscription.stateVector = serverStateVector;
       if (state.role === 'Guest' || state.is_locked) {
-        this.sendCollab(socket, { objectId, collabType: 0, accessChanged: { canRead: true, canWrite: false, reason: 0 } });
+        this.sendCollab(socket, { objectId, collabType, accessChanged: { canRead: true, canWrite: false, reason: 0 } });
       }
     } finally {
       doc.destroy();
@@ -280,44 +335,59 @@ export class RealtimeGateway {
 
   async persistUpdate(socket, collabMessage) {
     const context = this.socketUsers.get(socket);
-    if (!context) return this.denyRead(socket, collabMessage.objectId);
+    if (!context) return this.denyRead(socket, collabMessage.objectId, collabMessage.collabType);
     const update = decodeUpdate(collabMessage.update);
     if (update.byteLength > MAX_UPDATE_BYTES) return socket.close(1009, 'Update is too large');
     if (isEmptyUpdate(update)) return;
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
-      const state = await this.getDocument(client, context.workspaceId, collabMessage.objectId, context.userId);
+      const collabType = collabMessage.collabType;
+      const state = await this.getCollaboration(client, context.workspaceId, collabMessage.objectId, context.userId, collabType);
       if (!state) {
         await client.query('ROLLBACK');
-        return this.denyRead(socket, collabMessage.objectId);
+        return this.denyRead(socket, collabMessage.objectId, collabMessage.collabType);
       }
       if (state.role === 'Guest' || state.is_locked) {
         await client.query('ROLLBACK');
-        this.sendCollab(socket, { objectId: collabMessage.objectId, collabType: 0, accessChanged: { canRead: true, canWrite: false, reason: 0 } });
+        this.sendCollab(socket, { objectId: collabMessage.objectId, collabType, accessChanged: { canRead: true, canWrite: false, reason: 0 } });
         return;
       }
       if (collabMessage.update.version && collabMessage.update.version !== (state.collab_version ?? '')) {
         await client.query('ROLLBACK');
-        const stateVector = this.socketSubscriptions.get(socket)?.get(`${context.workspaceId}:${collabMessage.objectId}`)?.stateVector ?? Buffer.alloc(0);
-        return this.syncSocket(socket, collabMessage.objectId, stateVector);
+        const stateVector = this.socketSubscriptions.get(socket)?.get(`${context.workspaceId}:${collabType}:${collabMessage.objectId}`)?.stateVector ?? Buffer.alloc(0);
+        return this.syncSocket(socket, collabMessage.objectId, stateVector, collabType);
       }
       const beforeStateVector = collabMessage.update.beforeStateVector?.length
         ? Buffer.from(collabMessage.update.beforeStateVector)
         : undefined;
       const merged = mergeDocumentUpdate(state.doc_state, update, beforeStateVector);
-      await client.query(
-        `UPDATE hambaft_core.page_documents
-            SET doc_state = $3, revision = revision + 1, updated_at = now()
-          WHERE workspace_id = $1 AND view_id = $2`,
-        [context.workspaceId, collabMessage.objectId, merged.docState]
-      );
+      if (collabType === 1) {
+        await client.query(
+          `UPDATE hambaft_core.database_collaborations
+              SET doc_state = $3, revision = revision + 1, updated_at = now()
+            WHERE workspace_id = $1 AND database_id = $2`,
+          [context.workspaceId, collabMessage.objectId, merged.docState]
+        );
+      } else {
+        await client.query(
+          `UPDATE hambaft_core.page_documents
+              SET doc_state = $3, revision = revision + 1, updated_at = now()
+            WHERE workspace_id = $1 AND view_id = $2`,
+          [context.workspaceId, collabMessage.objectId, merged.docState]
+        );
+      }
       await client.query(
         'SELECT pg_notify($1, $2)',
-        [NOTIFY_CHANNEL, JSON.stringify({ workspace_id: context.workspaceId, view_id: collabMessage.objectId })]
+        [NOTIFY_CHANNEL, JSON.stringify({
+          workspace_id: context.workspaceId,
+          object_id: collabMessage.objectId,
+          collab_type: collabType,
+          ...(collabType === 0 ? { view_id: collabMessage.objectId } : {}),
+        })]
       );
       await client.query('COMMIT');
-      const subscription = this.socketSubscriptions.get(socket)?.get(`${context.workspaceId}:${collabMessage.objectId}`);
+      const subscription = this.socketSubscriptions.get(socket)?.get(`${context.workspaceId}:${collabType}:${collabMessage.objectId}`);
       if (subscription) subscription.stateVector = merged.stateVector;
     } catch (error) {
       await client.query('ROLLBACK');
@@ -327,14 +397,14 @@ export class RealtimeGateway {
     }
   }
 
-  async broadcastDocument(workspaceId, objectId) {
-    const key = `${workspaceId}:${objectId}`;
+  async broadcastDocument(workspaceId, objectId, collabType = 0) {
+    const key = `${workspaceId}:${collabType}:${objectId}`;
     const sockets = this.subscribers.get(key);
     if (!sockets?.size) return;
     await Promise.all(Array.from(sockets, (socket) => {
       const subscription = this.socketSubscriptions.get(socket)?.get(key);
       if (!subscription) return Promise.resolve();
-      return this.syncSocket(socket, objectId, subscription.stateVector).catch(() => {
+      return this.syncSocket(socket, objectId, subscription.stateVector, collabType).catch(() => {
         if (socket.readyState === WebSocket.OPEN) socket.close(1011, 'Realtime sync failed');
       });
     }));
@@ -347,15 +417,15 @@ export class RealtimeGateway {
     }
   }
 
-  denyRead(socket, objectId) {
-    this.unsubscribe(socket, objectId);
-    this.sendCollab(socket, { objectId, collabType: 0, accessChanged: { canRead: false, canWrite: false, reason: 0 } });
+  denyRead(socket, objectId, collabType = 0) {
+    this.unsubscribe(socket, objectId, collabType);
+    this.sendCollab(socket, { objectId, collabType, accessChanged: { canRead: false, canWrite: false, reason: 0 } });
   }
 
-  unsubscribe(socket, objectId) {
+  unsubscribe(socket, objectId, collabType = 0) {
     const context = this.socketUsers.get(socket);
     if (!context) return;
-    const key = `${context.workspaceId}:${objectId}`;
+    const key = `${context.workspaceId}:${collabType}:${objectId}`;
     this.socketSubscriptions.get(socket)?.delete(key);
     const sockets = this.subscribers.get(key);
     sockets?.delete(socket);
@@ -367,8 +437,8 @@ export class RealtimeGateway {
     socket.send(RealtimeMessage.encode({ collabMessage }).finish(), { binary: true });
   }
 
-  enqueueDocument(workspaceId, objectId, operation) {
-    const key = `${workspaceId}:${objectId}`;
+  enqueueDocument(workspaceId, objectId, collabType, operation) {
+    const key = `${workspaceId}:${collabType}:${objectId}`;
     const previous = this.documentQueues.get(key) ?? Promise.resolve();
     const current = previous.catch(() => undefined).then(operation);
     this.documentQueues.set(key, current);

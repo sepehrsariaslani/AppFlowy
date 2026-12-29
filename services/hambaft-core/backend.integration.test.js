@@ -42,6 +42,9 @@ function waitForProtocolMessage(socket, predicate) {
 
 const proto = protobuf.loadSync(new URL('./collab-sync.proto', import.meta.url).pathname).resolveAll();
 const RealtimeMessage = proto.lookupType('collab.RealtimeMessage');
+const CollabBatchSyncRequest = proto.lookupType('collab.CollabBatchSyncRequest');
+const CollabBatchSyncResponse = proto.lookupType('collab.CollabBatchSyncResponse');
+const CollabDocStateParams = proto.lookupType('collab.CollabDocStateParams');
 
 function availablePort() {
   return new Promise((resolve, reject) => {
@@ -345,6 +348,57 @@ test('independent backend accepts separate accounts and persists an idempotent d
     const unauthenticatedDatabaseCatalog = await api(`/api/workspace/${firstWorkspace}/database?offset=0&limit=1`);
     assert.equal(unauthenticatedDatabaseCatalog.status, 401);
 
+    const databaseDocument = new Y.Doc({ guid: publicDatabaseId });
+    try {
+      const database = new Y.Map();
+      database.set('id', publicDatabaseId);
+      database.set('fields', new Y.Map());
+      database.set('views', new Y.Map());
+      databaseDocument.getMap('data').set('database', database);
+      const databaseUpdate = Y.encodeStateAsUpdate(databaseDocument);
+      const batchRequest = CollabBatchSyncRequest.encode({
+        items: [{ objectId: publicDatabaseId, collabType: 1, compression: 0, docState: databaseUpdate }],
+        responseCompression: 0,
+      }).finish();
+      const savedDatabase = await api(`/api/workspace/v1/${firstWorkspace}/collab/full-sync/batch`, {
+        method: 'POST', token: firstToken, raw: batchRequest,
+      });
+      assert.equal(savedDatabase.status, 200);
+      const batchResponse = CollabBatchSyncResponse.decode(savedDatabase.data);
+      assert.equal(batchResponse.results[0].error, '');
+      assert.ok(batchResponse.results[0].messageId);
+
+      const readDatabase = await api(`/api/workspace/v1/${firstWorkspace}/collab/${publicDatabaseId}?collab_type=1`, { token: invitedToken });
+      assert.equal(readDatabase.status, 200, JSON.stringify(readDatabase.data));
+      const persistedDatabase = new Y.Doc({ guid: publicDatabaseId });
+      try {
+        Y.applyUpdate(persistedDatabase, Uint8Array.from(readDatabase.data.data.doc_state));
+        assert.equal(persistedDatabase.getMap('data').get('database').get('id'), publicDatabaseId);
+      } finally {
+        persistedDatabase.destroy();
+      }
+
+      const binaryRequest = CollabDocStateParams.encode({
+        objectId: publicDatabaseId, collabType: 1, compression: 0,
+      }).finish();
+      const binaryRead = await api(`/api/workspace/v1/${firstWorkspace}/collab/${publicDatabaseId}/full-sync`, {
+        method: 'POST', token: invitedToken, raw: binaryRequest,
+      });
+      assert.equal(binaryRead.status, 200, `${JSON.stringify(binaryRead.data)}\n${serverLog}`);
+      const returnedDatabase = new Y.Doc({ guid: publicDatabaseId });
+      try {
+        Y.applyUpdate(returnedDatabase, binaryRead.data);
+        assert.equal(returnedDatabase.getMap('data').get('database').get('id'), publicDatabaseId);
+      } finally {
+        returnedDatabase.destroy();
+      }
+
+      const privateDatabaseRead = await api(`/api/workspace/v1/${firstWorkspace}/collab/${privateDatabaseId}?collab_type=1`, { token: invitedToken });
+      assert.equal(privateDatabaseRead.status, 404);
+    } finally {
+      databaseDocument.destroy();
+    }
+
     const mentionable = await api(`/api/workspace/${firstWorkspace}/mentionable-person`, { token: firstToken });
     assert.equal(mentionable.status, 200, JSON.stringify(mentionable.data));
     assert.equal(mentionable.data.data.persons[0].person_id, firstInfo.data.data.user_profile.uuid);
@@ -539,6 +593,60 @@ test('independent backend accepts separate accounts and persists an idempotent d
     } finally {
       firstSocket.close();
       secondSocket.close();
+    }
+
+    const databaseSyncState = await api(`/api/workspace/v1/${firstWorkspace}/collab/${publicDatabaseId}?collab_type=1`, { token: firstToken });
+    assert.equal(databaseSyncState.status, 200);
+    const databasePeer = new Y.Doc({ guid: publicDatabaseId });
+    Y.applyUpdate(databasePeer, Uint8Array.from(databaseSyncState.data.data.doc_state));
+    const databaseSocketUrl = `${baseUrl.replace('http:', 'ws:')}/ws/v2/${firstWorkspace}/?clientId=20&deviceId=${randomUUID()}&token=${encodeURIComponent(firstToken)}`;
+    const databaseFirstSocket = new WebSocket(databaseSocketUrl);
+    const databaseSecondSocket = new WebSocket(`${baseUrl.replace('http:', 'ws:')}/ws/v2/${firstWorkspace}/?clientId=21&deviceId=${randomUUID()}&token=${encodeURIComponent(firstToken)}`);
+    const openDatabaseSocket = (socket) => new Promise((resolve, reject) => {
+      socket.once('open', resolve);
+      socket.once('error', reject);
+    });
+    try {
+      await Promise.all([openDatabaseSocket(databaseFirstSocket), openDatabaseSocket(databaseSecondSocket)]);
+      const requestDatabaseSync = (socket) => {
+        const syncRequest = RealtimeMessage.encode({
+          collabMessage: {
+            objectId: publicDatabaseId,
+            collabType: 1,
+            syncRequest: { stateVector: Y.encodeStateVector(databasePeer), version: '1', lastMessageId: { timestamp: 0, counter: 0 } },
+          },
+        }).finish();
+        const response = waitForProtocolMessage(socket, (message) => message.collabType === 1 && Boolean(message.syncRequest));
+        socket.send(syncRequest);
+        return response;
+      };
+      await Promise.all([requestDatabaseSync(databaseFirstSocket), requestDatabaseSync(databaseSecondSocket)])
+        .catch((error) => { throw new Error(`${error.message}\n${serverLog}`); });
+      const beforeDatabaseRealtime = Y.encodeStateVector(databasePeer);
+      databasePeer.getMap('data').get('database').set('name', 'Shared database');
+      const databaseUpdate = Y.encodeStateAsUpdate(databasePeer, beforeDatabaseRealtime);
+      const databaseBroadcast = waitForProtocolMessage(databaseSecondSocket, (message) => message.collabType === 1 && Boolean(message.update));
+      databaseFirstSocket.send(RealtimeMessage.encode({
+        collabMessage: {
+          objectId: publicDatabaseId,
+          collabType: 1,
+          update: { flags: 0, payload: databaseUpdate, beforeStateVector: beforeDatabaseRealtime, version: '1' },
+        },
+      }).finish());
+      const deliveredDatabaseUpdate = await databaseBroadcast;
+      Y.applyUpdate(databasePeer, deliveredDatabaseUpdate.update.payload);
+      const persistedDatabaseState = await api(`/api/workspace/v1/${firstWorkspace}/collab/${publicDatabaseId}?collab_type=1`, { token: firstToken });
+      const persistedDatabaseDoc = new Y.Doc({ guid: publicDatabaseId });
+      try {
+        Y.applyUpdate(persistedDatabaseDoc, Uint8Array.from(persistedDatabaseState.data.data.doc_state));
+        assert.equal(persistedDatabaseDoc.getMap('data').get('database').get('name'), 'Shared database');
+      } finally {
+        persistedDatabaseDoc.destroy();
+      }
+    } finally {
+      databaseFirstSocket.close();
+      databaseSecondSocket.close();
+      databasePeer.destroy();
     }
     const crossAccountRead = await api(collabPath, { token: secondToken });
     assert.equal(crossAccountRead.status, 404);
