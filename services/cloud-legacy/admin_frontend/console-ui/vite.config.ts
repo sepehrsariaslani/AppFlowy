@@ -72,6 +72,11 @@ const consoleTranslationKeys = [
   'adminTemplatesNone',
   'adminTemplatesNoResults',
   'adminTemplatesClearSearch',
+  'adminTemplatesTotalLabel',
+  'adminTemplatesDescribedLabel',
+  'adminTemplatesNeedsDescriptionLabel',
+  'adminTemplatesDescribedGroup',
+  'adminTemplatesNeedsDescriptionGroup',
 ] as const;
 
 function readConsoleTranslations(filename: string): Record<(typeof consoleTranslationKeys)[number], string> {

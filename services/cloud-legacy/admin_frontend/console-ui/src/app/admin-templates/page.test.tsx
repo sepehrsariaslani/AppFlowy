@@ -17,6 +17,11 @@ const copy: AdminTemplatesCopy = {
   none: 'No templates yet.',
   noResults: 'No matching templates.',
   clearSearch: 'Clear search',
+  totalLabel: 'Published templates',
+  describedLabel: 'With descriptions',
+  needsDescriptionLabel: 'Need descriptions',
+  describedGroup: 'Descriptions complete',
+  needsDescriptionGroup: 'Needs review',
 };
 
 afterEach(cleanup);
@@ -32,6 +37,7 @@ describe('admin template table', () => {
             id: 'template-1',
             name: 'Starter workspace',
             description: 'A shared workspace starter.',
+            descriptionMissing: false,
             previewUrl: 'https://app.example.invalid/template/1',
             editUrl: 'https://app.example.invalid/template/1/edit',
           },
@@ -43,6 +49,8 @@ describe('admin template table', () => {
     expect(screen.getByRole('link', { name: 'Preview' }).getAttribute('href')).toBe('https://app.example.invalid/template/1');
     expect(screen.getByRole('link', { name: 'Edit details' }).getAttribute('href')).toBe('https://app.example.invalid/template/1/edit');
     expect(screen.getByRole('link', { name: 'Open Hambaft' }).getAttribute('href')).toBe('https://app.example.invalid/templates/new');
+    expect(screen.getByRole('heading', { name: 'Descriptions complete' })).toBeTruthy();
+    expect(screen.getByText('With descriptions')).toBeTruthy();
   });
 
   it('filters the current rows and provides a working clear action', () => {
@@ -51,8 +59,8 @@ describe('admin template table', () => {
         addUrl="https://app.example.invalid/templates/new"
         copy={copy}
         rows={[
-          { id: 'template-1', name: 'Starter workspace', description: 'Starter', previewUrl: '/view/1', editUrl: '/edit/1' },
-          { id: 'template-2', name: 'Project tracker', description: 'Projects', previewUrl: '/view/2', editUrl: '/edit/2' },
+          { id: 'template-1', name: 'Starter workspace', description: 'Starter', descriptionMissing: false, previewUrl: '/view/1', editUrl: '/edit/1' },
+          { id: 'template-2', name: 'Project tracker', description: '', descriptionMissing: true, previewUrl: '/view/2', editUrl: '/edit/2' },
         ]}
       />,
     );
@@ -60,7 +68,28 @@ describe('admin template table', () => {
     fireEvent.change(screen.getByRole('searchbox', { name: copy.search }), { target: { value: 'project' } });
     expect(screen.queryByText('Starter workspace')).toBeNull();
     expect(screen.getByText('Project tracker')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Needs review' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: copy.clearSearch }));
     expect(screen.getByText('Starter workspace')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Descriptions complete' })).toBeTruthy();
+  });
+
+  it('groups rows by the server-provided missing-description marker', () => {
+    render(
+      <AdminTemplates
+        addUrl="/templates/new"
+        copy={copy}
+        rows={[
+          { id: 'template-1', name: 'Has description', description: 'Details', descriptionMissing: false, previewUrl: '/view/1', editUrl: '/edit/1' },
+          { id: 'template-2', name: 'Needs description', description: '', descriptionMissing: true, previewUrl: '/view/2', editUrl: '/edit/2' },
+        ]}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Descriptions complete' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Needs review' })).toBeTruthy();
+    expect(screen.getByText('Has description')).toBeTruthy();
+    expect(screen.getByText('Needs description')).toBeTruthy();
+    expect(screen.getAllByRole('table')).toHaveLength(2);
   });
 });

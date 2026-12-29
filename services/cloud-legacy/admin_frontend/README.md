@@ -38,8 +38,9 @@ pnpm run build
 
 ## Hambaft Template Management
 
-- The Cloud admin sidebar includes **مدیریت قالب‌ها**. It lists published template entries and opens the existing AppFlowy web app form for metadata edits; template content remains in its published source view.
-- Access requires a verified GoTrue `supabase_admin` account assigned by the self-hosted auth service. No `@appflowy.io` identity receives special access. Template, category, creator, and creator-avatar writes are checked again by the Cloud API.
+- The Cloud admin sidebar includes **مدیریت قالب‌ها**. It lists published templates, groups them by whether the real template row has a description, and opens the existing AppFlowy web app routes for adding, previewing, and editing metadata. Template content remains in its published source view.
+- The console page requires a GoTrue `supabase_admin` role. Cloud template mutations separately require a verified JWT with that role and either `admin@hambaft.ir` or an `@appflowy.io` email. A console administrator outside that Cloud allowlist can view the page but cannot mutate templates.
+- Cloud exposes public list routes for templates, categories, and creators, plus authenticated mutation routes. The current admin frontend only reads published templates and does not provide a session-backed proxy for category/creator/template CRUD or creator-avatar uploads. Do not treat those operations as available in this console until that secure server integration and authorization alignment are implemented.
 - Set `ADMIN_FRONTEND_HAMBAFT_APP_URL` to the deployed app origin if it is not `https://app.hambaft.ir`. Rebuild both `admin_frontend` and `appflowy_cloud` images before release; there is no database migration for this change.
 
 

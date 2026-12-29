@@ -133,6 +133,11 @@ if (adminRoot && panelElement) {
       none: messages.adminTemplatesNone,
       noResults: messages.adminTemplatesNoResults,
       clearSearch: messages.adminTemplatesClearSearch,
+      totalLabel: messages.adminTemplatesTotalLabel,
+      describedLabel: messages.adminTemplatesDescribedLabel,
+      needsDescriptionLabel: messages.adminTemplatesNeedsDescriptionLabel,
+      describedGroup: messages.adminTemplatesDescribedGroup,
+      needsDescriptionGroup: messages.adminTemplatesNeedsDescriptionGroup,
     },
   };
   const email = adminRoot.dataset.consoleProfileEmail ?? '';

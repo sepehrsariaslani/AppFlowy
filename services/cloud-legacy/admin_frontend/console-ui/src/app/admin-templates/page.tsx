@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 
 import { Button } from '@astryxdesign/core/Button';
+import { Card } from '@astryxdesign/core/Card';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
@@ -12,6 +13,7 @@ export type AdminTemplateRow = {
   id: string;
   name: string;
   description: string;
+  descriptionMissing: boolean;
   previewUrl: string;
   editUrl: string;
 };
@@ -30,6 +32,11 @@ export type AdminTemplatesCopy = {
   none: string;
   noResults: string;
   clearSearch: string;
+  totalLabel: string;
+  describedLabel: string;
+  needsDescriptionLabel: string;
+  describedGroup: string;
+  needsDescriptionGroup: string;
 };
 
 type AdminTemplatesProps = {
@@ -45,6 +52,8 @@ export function AdminTemplates({ addUrl, copy, rows }: AdminTemplatesProps) {
     if (!needle) return rows;
     return rows.filter((row) => `${row.name}\n${row.description}`.toLocaleLowerCase().includes(needle));
   }, [query, rows]);
+  const describedRows = visibleRows.filter((row) => !row.descriptionMissing);
+  const needsDescriptionRows = visibleRows.filter((row) => row.descriptionMissing);
 
   const columns: TableColumn<AdminTemplateRow>[] = [
     {
@@ -116,23 +125,57 @@ export function AdminTemplates({ addUrl, copy, rows }: AdminTemplatesProps) {
           {query && <Button label={copy.clearSearch} onClick={() => setQuery('')} size="sm" variant="secondary" />}
         </div>
 
-        {visibleRows.length > 0 ? (
-          <Table
-            columns={columns}
-            data={visibleRows}
-            density="balanced"
-            dividers="rows"
-            hasHover
-            idKey="id"
-            textOverflow="wrap"
-          />
-        ) : (
+        {rows.length > 0 && (
+          <div aria-label={copy.title} className="console-templates-metrics" role="group">
+            <Card className="console-templates-metric" padding={4}>
+              <VStack gap={2}>
+                <Text color="secondary" type="supporting">{copy.totalLabel}</Text>
+                <Heading className="console-templates-metric-value" level={2}>{rows.length}</Heading>
+              </VStack>
+            </Card>
+            <Card className="console-templates-metric" padding={4}>
+              <VStack gap={2}>
+                <Text color="secondary" type="supporting">{copy.describedLabel}</Text>
+                <Heading className="console-templates-metric-value" level={2}>{rows.filter((row) => !row.descriptionMissing).length}</Heading>
+              </VStack>
+            </Card>
+            <Card className="console-templates-metric" padding={4}>
+              <VStack gap={2}>
+                <Text color="secondary" type="supporting">{copy.needsDescriptionLabel}</Text>
+                <Heading className="console-templates-metric-value" level={2}>{rows.filter((row) => row.descriptionMissing).length}</Heading>
+              </VStack>
+            </Card>
+          </div>
+        )}
+
+        {visibleRows.length === 0 ? (
           <EmptyState
             description={query ? undefined : copy.addHint}
             headingLevel={3}
             isCompact
             title={query ? copy.noResults : copy.none}
           />
+        ) : (
+          <div className="console-template-groups">
+            {describedRows.length > 0 && (
+              <section aria-labelledby="admin-templates-described-heading" className="console-template-group">
+                <div className="console-template-group-heading">
+                  <Heading id="admin-templates-described-heading" level={3}>{copy.describedGroup}</Heading>
+                  <Text color="secondary" size="sm" type="supporting">{describedRows.length}</Text>
+                </div>
+                <Table columns={columns} data={describedRows} density="balanced" dividers="rows" hasHover idKey="id" textOverflow="wrap" />
+              </section>
+            )}
+            {needsDescriptionRows.length > 0 && (
+              <section aria-labelledby="admin-templates-needs-description-heading" className="console-template-group">
+                <div className="console-template-group-heading">
+                  <Heading id="admin-templates-needs-description-heading" level={3}>{copy.needsDescriptionGroup}</Heading>
+                  <Text color="secondary" size="sm" type="supporting">{needsDescriptionRows.length}</Text>
+                </div>
+                <Table columns={columns} data={needsDescriptionRows} density="balanced" dividers="rows" hasHover idKey="id" textOverflow="wrap" />
+              </section>
+            )}
+          </div>
         )}
       </VStack>
     </section>

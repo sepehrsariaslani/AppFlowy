@@ -46,6 +46,11 @@ const copy: AdminShellCopy = {
     none: 'No templates yet.',
     noResults: 'No matching templates.',
     clearSearch: 'Clear search',
+    totalLabel: 'Published templates',
+    describedLabel: 'With descriptions',
+    needsDescriptionLabel: 'Need descriptions',
+    describedGroup: 'Descriptions complete',
+    needsDescriptionGroup: 'Needs review',
   },
 };
 
@@ -158,15 +163,22 @@ describe('admin console shell', () => {
         <p><a href="https://app.example.invalid/templates/new">Open Hambaft</a></p>
         <table><tbody><tr>
           <th scope="row">Starter workspace</th>
-          <td>A workspace template</td>
+          <td data-template-description-missing="false">A workspace template</td>
           <td><a href="https://app.example.invalid/template/1">Preview</a><a href="https://app.example.invalid/template/1/edit">Edit</a></td>
+        </tr></tbody></table>
+        <table><tbody><tr>
+          <th scope="row">Blank description</th>
+          <td data-template-description-missing="true">Description is missing.</td>
+          <td><a href="https://app.example.invalid/template/2">Preview</a><a href="https://app.example.invalid/template/2/edit">Edit</a></td>
         </tr></tbody></table>
       </section>`;
     fireEvent(panel, new Event('htmx:afterSettle', { bubbles: true }));
 
     expect(await screen.findByText('Starter workspace')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Preview' }).getAttribute('href')).toBe('https://app.example.invalid/template/1');
-    expect(screen.getByRole('link', { name: 'Edit details' }).getAttribute('href')).toBe('https://app.example.invalid/template/1/edit');
+    expect(screen.getAllByRole('link', { name: 'Preview' })[0]?.getAttribute('href')).toBe('https://app.example.invalid/template/1');
+    expect(screen.getAllByRole('link', { name: 'Edit details' })[0]?.getAttribute('href')).toBe('https://app.example.invalid/template/1/edit');
+    expect(screen.getByRole('heading', { name: 'Needs review' })).toBeTruthy();
+    expect(screen.getByText('Blank description')).toBeTruthy();
   });
 
   it('adapts real SSO providers and keeps delete confirmation and list refresh behavior', async () => {

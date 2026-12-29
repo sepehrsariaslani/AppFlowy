@@ -465,6 +465,42 @@ body {
   width: min(100%, 36rem);
 }
 
+.console-templates-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: var(--spacing-3);
+}
+
+.console-templates-metric {
+  min-width: 0;
+}
+
+.console-templates-metric-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.console-template-groups {
+  display: grid;
+  gap: var(--spacing-5);
+}
+
+.console-template-group {
+  display: grid;
+  gap: var(--spacing-3);
+  min-width: 0;
+}
+
+.console-template-group-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+}
+
+.console-template-group-heading > * {
+  margin: 0;
+}
+
 .console-dashboard,
 .console-dashboard-services {
   width: 100%;

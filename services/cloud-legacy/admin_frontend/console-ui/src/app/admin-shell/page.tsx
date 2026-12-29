@@ -241,6 +241,7 @@ export function AdminShell({
             id: `template-${index}`,
             name: row.querySelector('th[scope="row"]')?.textContent?.trim() ?? '',
             description: row.querySelector('td')?.textContent?.trim() ?? '',
+            descriptionMissing: row.querySelector('td')?.getAttribute('data-template-description-missing') === 'true',
             previewUrl: actions[0]?.getAttribute('href') ?? '',
             editUrl: actions[1]?.getAttribute('href') ?? '',
           };

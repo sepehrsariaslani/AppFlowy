@@ -18,7 +18,7 @@
         {% for row in rows %}
         <tr>
           <th scope="row">{% if row.name.trim().is_empty() %}<span id="console-template-name-{{ loop.index }}">عنوانی ثبت نشده است.</span>{% else %}<bdi id="console-template-name-{{ loop.index }}" dir="auto">{{ row.name|escape }}</bdi>{% endif %}</th>
-          <td>{% if row.description.trim().is_empty() %}<span>توضیحی ثبت نشده است.</span>{% else %}<bdi dir="auto">{{ row.description|escape }}</bdi>{% endif %}</td>
+          <td data-template-description-missing="{% if row.description.trim().is_empty() %}true{% else %}false{% endif %}">{% if row.description.trim().is_empty() %}<span>توضیحی ثبت نشده است.</span>{% else %}<bdi dir="auto">{{ row.description|escape }}</bdi>{% endif %}</td>
           <td class="admin-template-actions">
             <a href="{{ row.view_url|escape }}" target="_blank" rel="noopener noreferrer"
               aria-labelledby="console-template-preview-{{ loop.index }} console-template-name-{{ loop.index }}"
