@@ -89,6 +89,40 @@ describe('admin directory table', () => {
     ]);
   });
 
+  it('adapts SSO providers into the Astryx table and refreshes the list after deletion', () => {
+    const model = parseSection(`
+      <div id="sso-list" data-console-section="sso">
+        <table><caption>SSO providers</caption><thead><tr><th>Provider</th><th>Created</th><th>اقدام‌ها</th></tr></thead><tbody>
+          <tr><td><bdi id="provider-1" dir="ltr">example.invalid</bdi></td><td>Today</td><td>
+            <button data-console-open="sso" aria-describedby="provider-1" hx-get="../../web/components/admin/sso/1" hx-target="#sso-list">Details</button>
+            <button aria-describedby="provider-1" hx-delete="../../web-api/admin/sso/1" hx-target="closest tr" hx-swap="delete" hx-confirm="Delete provider?">Delete</button>
+          </td></tr>
+        </tbody></table>
+      </div>`);
+
+    expect(model.title).toBe('SSO providers');
+    expect(model.headers).toEqual(['Provider', 'Created', 'اقدام‌ها']);
+    expect(model.actionIndex).toBe(2);
+    expect(model.rows[0]?.actions.map((action) => [action.kind, action.target, action.swap, action.refreshSection])).toEqual([
+      ['get', '#sidebar-content', '', ''],
+      ['delete', '#none', 'none', 'sso'],
+    ]);
+    expect(model.rows[0]?.actions[1]?.confirmation).toBe('Delete provider?');
+    expect(model.rows[0]?.actions[1]?.accessibleLabel).toBe('Delete example.invalid');
+  });
+
+  it('uses the real SSO empty message in the Astryx empty state', () => {
+    const model = parseSection(`
+      <div id="sso-list" data-console-section="sso">
+        <table><caption>SSO providers</caption><thead><tr><th>Provider</th><th>Created</th><th>اقدام‌ها</th></tr></thead><tbody>
+          <tr><td colspan="3"><p>No providers.</p><p>Use the add-provider page.</p></td></tr>
+        </tbody></table>
+      </div>`);
+
+    expect(model.rows).toHaveLength(0);
+    expect(model.emptyMessage).toBe('No providers.');
+  });
+
   it('keeps the workspace member invite form, role actions, and live refresh route', () => {
     const model = parseSection(`
       <section data-console-section="workspace-members" data-refresh-url="../../web/components/admin/workspaces/1/members?page=2&amp;page_size=50">

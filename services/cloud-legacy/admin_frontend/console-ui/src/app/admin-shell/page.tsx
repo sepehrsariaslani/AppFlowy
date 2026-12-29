@@ -14,6 +14,7 @@ import { AdminDashboard, type AdminMetric, type AdminService } from '../admin-da
 import { AdminDirectory, readAdminDirectory, type AdminDirectoryCopy } from '../admin-directory/page';
 import { AdminCommerce, readAdminCommerce } from '../admin-commerce/page';
 import { AdminHealth, readAdminHealth } from '../admin-health/page';
+import { AdminServerForm, readAdminServerForm } from '../admin-server-form/page';
 import { AdminTemplates, type AdminTemplateRow, type AdminTemplatesCopy } from '../admin-templates/page';
 
 export type AdminNavItem = { id: string; label: string; href: string };
@@ -135,7 +136,8 @@ export function AdminShell({
       }
 
       if (section === 'users' || section === 'workspaces' || section === 'invitations' || section === 'guests'
-        || section === 'workspace-members' || section === 'user-usage' || section === 'workspace-usage' || section === 'imports') {
+        || section === 'workspace-members' || section === 'user-usage' || section === 'workspace-usage'
+        || section === 'imports' || section === 'sso') {
         const directoryElement = panel.querySelector<HTMLElement>(`:scope > [data-console-section="${section}"]`);
         const directory = directoryElement ? readAdminDirectory(directoryElement, copy.directory.actions) : null;
         if (directory) {
@@ -155,6 +157,18 @@ export function AdminShell({
           const root = enhancedPanelRoot.current ?? createRoot(panel);
           enhancedPanelRoot.current = root;
           root.render(<AdminHealth model={health} />);
+          return;
+        }
+      }
+
+      if (section === 'change-password' || section === 'create-user' || section === 'create-sso') {
+        const formElement = panel.querySelector<HTMLElement>(`:scope > [data-console-section="${section}"]`);
+        const form = formElement ? readAdminServerForm(formElement) : null;
+        if (form) {
+          lastServerHtml = panel.innerHTML;
+          const root = enhancedPanelRoot.current ?? createRoot(panel);
+          enhancedPanelRoot.current = root;
+          root.render(<AdminServerForm model={form} />);
           return;
         }
       }
@@ -226,7 +240,9 @@ export function AdminShell({
       document.body.removeEventListener('htmx:beforeSend', beforeRequest);
       panel.removeEventListener('htmx:afterSettle', updateSelectedSection);
       document.body.removeEventListener('htmx:afterRequest', afterRequest);
-      releaseTemplateRoot();
+      const root = enhancedPanelRoot.current;
+      enhancedPanelRoot.current = null;
+      if (root) queueMicrotask(() => root.unmount());
     };
   }, []);
 

@@ -255,6 +255,61 @@ body {
   min-width: 0;
 }
 
+.console-server-form,
+.console-server-form-content {
+  width: 100%;
+  min-width: 0;
+}
+
+.console-server-form-intro {
+  display: grid;
+  gap: var(--spacing-2);
+}
+
+.console-server-form-card {
+  width: min(100%, 52rem);
+}
+
+.console-server-form-content .admin-user-form {
+  display: grid;
+  gap: var(--spacing-4);
+}
+
+.console-server-form-content .admin-user-form-field {
+  display: grid;
+  gap: var(--spacing-1);
+  min-width: 0;
+}
+
+.console-server-form-content :is(input, select, textarea) {
+  box-sizing: border-box;
+  max-width: 100%;
+  border-color: var(--color-border-control);
+  border-radius: var(--radius-element);
+  background: var(--color-background-surface);
+  color: var(--color-text-primary);
+}
+
+.console-server-form-content .admin-user-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+}
+
+.console-server-form-content > form > table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.console-server-form-content > form > table td {
+  padding-block: var(--spacing-2);
+  vertical-align: middle;
+}
+
+.console-server-form-content > form > table td:last-child > :is(input, select, textarea) {
+  width: 100%;
+}
+
 .console-directory-header {
   display: flex;
   align-items: flex-start;

@@ -72,13 +72,13 @@ function parseAction(button: HTMLButtonElement, section: string, id: string, pag
 
   const target = button.getAttribute('hx-target') ?? '';
   const returnsToSection = method === 'hx-get' && target !== '#none';
-  const removesUser = section === 'users' && method === 'hx-delete';
+  const removesDirectoryRecord = ['users', 'sso'].includes(section) && method === 'hx-delete';
   const describedBy = (button.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
   const sectionRoot = button.closest<HTMLElement>('[data-console-section]');
   const description = describedBy
     .map((id) => [...(sectionRoot?.querySelectorAll<HTMLElement>('[id]') ?? [])].find((element) => element.id === id)?.textContent?.trim())
     .filter((text): text is string => Boolean(text));
-  const accessibleLabel = [button.getAttribute('aria-label') ?? button.title ?? button.textContent?.trim() ?? '', ...description]
+  const accessibleLabel = [button.getAttribute('aria-label') || button.title || button.textContent?.trim() || '', ...description]
     .filter(Boolean)
     .join(' ');
   return {
@@ -87,10 +87,10 @@ function parseAction(button: HTMLButtonElement, section: string, id: string, pag
     accessibleLabel,
     kind: method.slice(3),
     url,
-    target: returnsToSection ? '#sidebar-content' : removesUser ? '#none' : target,
-    swap: removesUser ? 'none' : button.getAttribute('hx-swap') ?? '',
+    target: returnsToSection ? '#sidebar-content' : removesDirectoryRecord ? '#none' : target,
+    swap: removesDirectoryRecord ? 'none' : button.getAttribute('hx-swap') ?? '',
     confirmation: button.getAttribute('hx-confirm') ?? '',
-    refreshSection: method !== 'hx-get' && ['users', 'invitations', 'guests'].includes(section) ? section : '',
+    refreshSection: method !== 'hx-get' && ['users', 'invitations', 'guests', 'sso'].includes(section) ? section : '',
     refreshControlId: method !== 'hx-get' ? refreshControlId : '',
     returnSection: pagination || returnsToSection
       ? section === 'workspace-members' && method === 'hx-get' && !url.includes('/members') ? 'workspaces' : section
@@ -123,14 +123,18 @@ export function readAdminDirectory(sectionElement: HTMLElement, actionHeader: st
   const refreshUrl = sectionElement.dataset.refreshUrl ?? '';
   const refreshControlId = section === 'workspace-members' && refreshUrl ? `${id}-refresh` : '';
   const headers = [...(table.tHead?.rows[0]?.cells ?? [])].map((cell) => cell.textContent?.trim() ?? '');
-  const rows = [...(table.tBodies[0]?.rows ?? [])].map((row, rowIndex): AdminDirectoryRow => {
+  const tableRows = [...(table.tBodies[0]?.rows ?? [])];
+  const emptyRow = section === 'sso'
+    ? tableRows.find((row) => row.cells.length === 1 && row.cells[0]?.colSpan > 1)
+    : undefined;
+  const rows = tableRows.filter((row) => row !== emptyRow).map((row, rowIndex): AdminDirectoryRow => {
     const actions = [...row.querySelectorAll<HTMLButtonElement>('button')]
       .map((button, actionIndex) => parseAction(button, section, `${section}-${rowIndex}-${actionIndex}`, false, refreshControlId))
       .filter((action): action is AdminDirectoryAction => Boolean(action));
     const cells = [...row.cells].map((cell, cellIndex): AdminDirectoryCell => {
       const clone = cell.cloneNode(true) as HTMLElement;
       clone.querySelectorAll('button').forEach((button) => button.remove());
-      const value = section === 'users' && cellIndex === 1
+      const value = ['users', 'sso'].includes(section) && cellIndex === 1
         ? dateSortValue(cell)
         : cell.querySelector('bdi')?.textContent?.trim() || cell.textContent?.trim() || '';
       return { html: clone.innerHTML, value };
@@ -156,7 +160,9 @@ export function readAdminDirectory(sectionElement: HTMLElement, actionHeader: st
   const normalizedActionHeader = actionHeader.trim().toLocaleLowerCase();
   const headerAtActionCell = headers[actionCell]?.trim().toLocaleLowerCase();
   const hasExistingActionHeader = actionCell >= 0
-    && (headerAtActionCell === normalizedActionHeader || headerAtActionCell === 'عملیات' || headerAtActionCell === 'action' || headerAtActionCell === 'actions');
+    && (headerAtActionCell === normalizedActionHeader || headerAtActionCell === 'عملیات'
+      || headerAtActionCell === 'اقدام' || headerAtActionCell === 'اقدام‌ها'
+      || headerAtActionCell === 'action' || headerAtActionCell === 'actions');
   const actionIndex = hasActions ? hasExistingActionHeader ? actionCell : headers.length : -1;
   if (hasActions && !hasExistingActionHeader) headers.push(actionHeader);
 
@@ -171,7 +177,8 @@ export function readAdminDirectory(sectionElement: HTMLElement, actionHeader: st
   const paginationText = [...(paginationNav?.children ?? [])]
     .find((child) => child.tagName !== 'BUTTON')?.textContent?.trim() ?? '';
   const emptyHelp = sectionElement.querySelector<HTMLElement>('[data-console-users-empty-help]');
-  const emptyMessage = emptyHelp?.previousElementSibling?.textContent?.trim()
+  const emptyMessage = emptyRow?.querySelector('p')?.textContent?.trim()
+    || emptyHelp?.previousElementSibling?.textContent?.trim()
     || [...sectionElement.children]
       .filter((child) => child.tagName === 'P' && !child.classList.contains('admin-users-count'))
       .at(-1)?.textContent?.trim()
@@ -233,16 +240,16 @@ function ActionControl({ action, copy }: { action: AdminDirectoryAction; copy: A
 
 export function AdminDirectory({ copy, model }: AdminDirectoryProps) {
   const [query, setQuery] = useState('');
-  const userColumnsAreSortable = model.section === 'users' && model.rows.length > 1;
+  const directoryColumnsAreSortable = ['users', 'sso'].includes(model.section) && model.rows.length > 1;
   const columns = useMemo(() => model.headers.map((header, index): TableColumn<AdminDirectoryRow> => ({
     key: index < model.headers.length ? `column-${index}` : 'actions',
     header,
     width: proportional(index === model.actionIndex ? 1 : 2, { minWidth: index === model.actionIndex ? 160 : 180 }),
-    sortable: userColumnsAreSortable && index < 2,
+    sortable: directoryColumnsAreSortable && index < 2,
     renderCell: (row) => index === model.actionIndex
       ? <HStack gap={1} wrap="wrap">{row.actions.map((action) => <ActionControl action={action} copy={copy} key={action.id} />)}</HStack>
       : <span dangerouslySetInnerHTML={{ __html: row.cells[index]?.html ?? '' }} />,
-  })), [copy, model.actionIndex, model.headers, userColumnsAreSortable]);
+  })), [copy, model.actionIndex, model.headers, directoryColumnsAreSortable]);
   const matchingRows = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
     return needle ? model.rows.filter((row) => row.searchText.toLocaleLowerCase().includes(needle)) : model.rows;
@@ -311,7 +318,7 @@ export function AdminDirectory({ copy, model }: AdminDirectoryProps) {
               dividers="rows"
               hasHover
               idKey="id"
-              plugins={userColumnsAreSortable ? { sort: sortPlugin } : undefined}
+              plugins={directoryColumnsAreSortable ? { sort: sortPlugin } : undefined}
               textOverflow="wrap"
             />
           ) : (
