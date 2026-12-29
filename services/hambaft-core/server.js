@@ -340,7 +340,7 @@ async function requireWorkspaceMembership(userId, workspaceId) {
 
 async function listSpaces(workspaceId) {
   const { rows } = await pool.query(
-    `SELECT space_id, name, icon, icon_color, visibility, created_at
+    `SELECT space_id, name, icon, icon_color, visibility, permission_settings, created_at
        FROM hambaft_core.spaces WHERE workspace_id = $1
       ORDER BY position, created_at, space_id`,
     [workspaceId]
@@ -441,7 +441,9 @@ async function getWorkspaceView(workspace, userId, requestedViewId, depth) {
   }
 
   const accessLevel = workspaceAccessLevel(workspace);
-  const visibleSpaces = spaces.filter((space) => workspace.role === 'Owner' || space.visibility === 'public');
+  const visibleSpaces = spaces.filter((space) => canAccessSpace(space, workspace.role));
+  const visibleRootPages = (pagesByParent.get(workspace.workspace_id) ?? [])
+    .filter((page) => workspace.role === 'Owner' || !page.is_private);
   const buildPages = (parentId, remaining) => {
     const siblings = (pagesByParent.get(parentId) ?? []).filter((page) => workspace.role === 'Owner' || !page.is_private);
     return siblings.map((page) => pageView(
@@ -469,7 +471,7 @@ async function getWorkspaceView(workspace, userId, requestedViewId, depth) {
         ...visibleSpaces.map((space) => buildSpace(space, boundedDepth)),
         ...buildPages(workspace.workspace_id, boundedDepth),
       ],
-      has_children: visibleSpaces.length > 0 || (pagesByParent.get(workspace.workspace_id)?.length ?? 0) > 0,
+      has_children: visibleSpaces.length > 0 || visibleRootPages.length > 0,
       is_space: false,
       is_published: false,
       is_private: false,
@@ -483,7 +485,9 @@ async function getWorkspaceView(workspace, userId, requestedViewId, depth) {
   if (page) {
     const ancestors = await pageAncestors(workspace.workspace_id, page);
     if (!ancestors || (workspace.role !== 'Owner' && (page.is_private || ancestors.some((ancestor) =>
-      (ancestor.kind === 'space' && ancestor.visibility !== 'public') || (ancestor.kind === 'page' && ancestor.is_private)
+      (ancestor.kind === 'space' && (ancestor.visibility !== 'public' ||
+        (workspace.role === 'Guest' && ancestor.permission_settings?.security?.disable_guests === true))) ||
+      (ancestor.kind === 'page' && ancestor.is_private)
     )))) return null;
     return pageView(page, buildPages(page.view_id, boundedDepth), accessLevel);
   }
@@ -496,11 +500,15 @@ async function pageAncestors(workspaceId, startingPage) {
   for (let depth = 0; depth < 64; depth += 1) {
     if (parentId === workspaceId) return ancestors;
     const { rows: spaces } = await pool.query(
-      `SELECT visibility FROM hambaft_core.spaces
+      `SELECT visibility, permission_settings FROM hambaft_core.spaces
         WHERE space_id = $1 AND workspace_id = $2`,
       [parentId, workspaceId]
     );
-    if (spaces[0]) return [...ancestors, { kind: 'space', visibility: spaces[0].visibility }];
+    if (spaces[0]) return [...ancestors, {
+      kind: 'space',
+      visibility: spaces[0].visibility,
+      permission_settings: spaces[0].permission_settings,
+    }];
     const { rows: pages } = await pool.query(
       `SELECT view_id, parent_view_id, is_private FROM hambaft_core.pages
         WHERE view_id = $1 AND workspace_id = $2 AND deleted_at IS NULL`,
@@ -538,7 +546,9 @@ async function requirePage(userId, workspaceId, viewId) {
   if (workspace.role !== 'Owner') {
     const ancestors = await pageAncestors(workspaceId, page);
     if (!ancestors || page.is_private || ancestors.some((ancestor) =>
-      (ancestor.kind === 'space' && ancestor.visibility !== 'public') || (ancestor.kind === 'page' && ancestor.is_private)
+      (ancestor.kind === 'space' && (ancestor.visibility !== 'public' ||
+        (workspace.role === 'Guest' && ancestor.permission_settings?.security?.disable_guests === true))) ||
+      (ancestor.kind === 'page' && ancestor.is_private)
     )) return null;
   }
   return { workspace, page, accessLevel: workspaceAccessLevel(workspace) };
@@ -582,25 +592,134 @@ async function purgeTrashedPages(queryable, workspaceId, rootViewId = null) {
 async function parentIsVisible(workspace, userId, parentViewId) {
   if (parentViewId === workspace.workspace_id) return true;
   const { rows: spaces } = await pool.query(
-    `SELECT visibility FROM hambaft_core.spaces WHERE space_id = $1 AND workspace_id = $2`,
+    `SELECT visibility, permission_settings
+       FROM hambaft_core.spaces WHERE space_id = $1 AND workspace_id = $2`,
     [parentViewId, workspace.workspace_id]
   );
-  if (spaces[0]) return workspace.role === 'Owner' || spaces[0].visibility === 'public';
+  if (spaces[0]) return canAccessSpace(spaces[0], workspace.role);
   const page = await requirePage(userId, workspace.workspace_id, parentViewId);
   return Boolean(page);
 }
 
-function spacePermission() {
+function defaultSpacePermissionSettings() {
   return {
-    visibility: 'private',
     owner_access_level: 50,
     member_default_access_level: 30,
     everyone_else_access_level: null,
     invite_policy: 'owners_only',
     sidebar_edit_policy: 'owners_only',
     invite_link_enabled: false,
-    security: { disable_guests: false, disable_public_links: true, disable_export: false },
+    security: { disable_guests: false, disable_public_links: false, disable_export: false },
   };
+}
+
+function spacePermission(space) {
+  const defaults = defaultSpacePermissionSettings();
+  const saved = space?.permission_settings ?? {};
+  return {
+    ...defaults,
+    ...saved,
+    visibility: space?.visibility ?? 'private',
+    security: { ...defaults.security, ...(saved.security ?? {}) },
+  };
+}
+
+function canAccessSpace(space, role) {
+  return role === 'Owner' || (
+    space.visibility === 'public' && !(role === 'Guest' && space.permission_settings?.security?.disable_guests === true)
+  );
+}
+
+function normalizeSpacePermission(body) {
+  if (body.permission === undefined) {
+    const visibility = body.space_permission === 0 ? 'public' : body.space_permission === 1 || body.space_permission === undefined ? 'private' : null;
+    if (!visibility) return { error: { status: 400, code: 'INVALID_SPACE_PERMISSION', message: 'Space permission must be public or private.' } };
+    return { visibility, permissionSettings: defaultSpacePermissionSettings() };
+  }
+
+  const permission = body.permission;
+  if (!permission || typeof permission !== 'object' || Array.isArray(permission)) {
+    return { error: { status: 400, code: 'INVALID_SPACE_PERMISSION', message: 'Space permission settings are invalid.' } };
+  }
+  const visibility = permission.visibility;
+  if (visibility === 'custom') {
+    return { error: { status: 501, code: 'SPACE_PERMISSION_UNSUPPORTED', message: 'Custom space membership is not available in this backend yet.' } };
+  }
+  if (visibility !== 'private' && visibility !== 'public') {
+    return { error: { status: 400, code: 'INVALID_SPACE_PERMISSION', message: 'Space visibility must be public or private.' } };
+  }
+
+  const defaults = defaultSpacePermissionSettings();
+  const security = permission.security ?? defaults.security;
+  if (!security || typeof security !== 'object' || Array.isArray(security) ||
+      ['disable_guests', 'disable_public_links', 'disable_export'].some((key) =>
+        security[key] !== undefined && typeof security[key] !== 'boolean')) {
+    return { error: { status: 400, code: 'INVALID_SPACE_PERMISSION', message: 'Space security settings are invalid.' } };
+  }
+  if ((permission.owner_access_level !== undefined && permission.owner_access_level !== 50) ||
+      (permission.member_default_access_level !== undefined && permission.member_default_access_level !== 30) ||
+      (permission.everyone_else_access_level !== undefined && permission.everyone_else_access_level !== null) ||
+      (permission.invite_policy !== undefined && permission.invite_policy !== 'owners_only') ||
+      (permission.sidebar_edit_policy !== undefined && permission.sidebar_edit_policy !== 'owners_only') ||
+      (permission.invite_link_enabled !== undefined && permission.invite_link_enabled !== false)) {
+    return { error: { status: 501, code: 'SPACE_PERMISSION_UNSUPPORTED', message: 'This space permission setting is not available in this backend yet.' } };
+  }
+
+  return {
+    visibility,
+    permissionSettings: {
+      ...defaults,
+      ...(permission.owner_access_level === undefined ? {} : { owner_access_level: permission.owner_access_level }),
+      ...(permission.member_default_access_level === undefined ? {} : { member_default_access_level: permission.member_default_access_level }),
+      ...(permission.everyone_else_access_level === undefined ? {} : { everyone_else_access_level: null }),
+      security: { ...defaults.security, ...security },
+    },
+  };
+}
+
+function parseSpaceInput(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { error: { status: 400, code: 'INVALID_SPACE', message: 'Space details are invalid.' } };
+  }
+  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  const viewId = body.view_id === undefined ? randomUUID() : body.view_id;
+  const icon = body.space_icon === undefined ? '' : body.space_icon;
+  const iconColor = body.space_icon_color === undefined ? '' : body.space_icon_color;
+  if (name.length < 1 || name.length > 120 || !isUuid(viewId) || typeof icon !== 'string' || icon.length > 2048 ||
+      typeof iconColor !== 'string' || iconColor.length > 128) {
+    return { error: { status: 400, code: 'INVALID_SPACE', message: 'Space name, id or icon is invalid.' } };
+  }
+  const permission = normalizeSpacePermission(body);
+  if (permission.error) return permission;
+  return { viewId, name, icon, iconColor, ...permission };
+}
+
+async function insertSpace(client, workspaceId, space) {
+  if (space.viewId === workspaceId) return false;
+  const exact = await client.query(
+    `SELECT space_id FROM hambaft_core.spaces
+      WHERE space_id = $1 AND workspace_id = $2 AND name = $3 AND icon = $4 AND icon_color = $5
+        AND visibility = $6 AND permission_settings = $7::jsonb`,
+    [space.viewId, workspaceId, space.name, space.icon, space.iconColor, space.visibility, JSON.stringify(space.permissionSettings)]
+  );
+  if (exact.rows[0]) return true;
+  const collision = await client.query(
+    `SELECT 1 FROM hambaft_core.spaces WHERE space_id = $1
+     UNION ALL SELECT 1 FROM hambaft_core.pages WHERE view_id = $1 LIMIT 1`,
+    [space.viewId]
+  );
+  if (collision.rows[0]) return false;
+  const position = await client.query(
+    'SELECT COALESCE(MAX(position), -100) + 100 AS position FROM hambaft_core.spaces WHERE workspace_id = $1',
+    [workspaceId]
+  );
+  await client.query(
+    `INSERT INTO hambaft_core.spaces
+       (space_id, workspace_id, name, icon, icon_color, visibility, permission_settings, position)
+     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8)`,
+    [space.viewId, workspaceId, space.name, space.icon, space.iconColor, space.visibility, JSON.stringify(space.permissionSettings), position.rows[0].position]
+  );
+  return true;
 }
 
 function isUuid(value) {
@@ -840,16 +959,190 @@ async function route(request, response) {
   if (request.method === 'GET' && spacesMatch) {
     const workspace = await requireWorkspaceMembership(user.auth_subject, spacesMatch[1]);
     if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
-    const spaces = (await listSpaces(workspace.workspace_id)).filter((space) => workspace.role === 'Owner' || space.visibility === 'public');
+    const spaces = (await listSpaces(workspace.workspace_id)).filter((space) => canAccessSpace(space, workspace.role));
     return sendJson(response, 200, success({ spaces: spaces.map((space) => ({
       space_id: space.space_id,
       name: space.name,
-      permission: { ...spacePermission(), visibility: space.visibility },
+      permission: spacePermission(space),
       current_user_access_level: workspaceAccessLevel(workspace),
       explicit_member_count: 0,
       is_explicit_member: true,
       can_leave: workspace.role !== 'Owner',
     })) }), origin);
+  }
+
+  const structuredSpaceCreateMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/spaces$/i.exec(path);
+  if (request.method === 'POST' && structuredSpaceCreateMatch) {
+    const workspace = await requireWorkspaceMembership(user.auth_subject, structuredSpaceCreateMatch[1]);
+    if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
+    if (workspace.role !== 'Owner') return sendJson(response, 403, failure('ACCESS_DENIED', 'Only workspace owners can create spaces.'), origin);
+    const input = parseSpaceInput(await readJson(request));
+    if (input.error) return sendJson(response, input.error.status, failure(input.error.code, input.error.message), origin);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT workspace_id FROM hambaft_core.workspaces WHERE workspace_id = $1 FOR UPDATE', [workspace.workspace_id]);
+      const inserted = await insertSpace(client, workspace.workspace_id, input);
+      if (!inserted) {
+        await client.query('ROLLBACK');
+        return sendJson(response, 409, failure('RECORD_ALREADY_EXISTS', 'A different space already uses this identity.'), origin);
+      }
+      await client.query('COMMIT');
+      return sendJson(response, 200, success({ view_id: input.viewId }), origin);
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  const legacySpaceCreateMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/space$/i.exec(path);
+  if (request.method === 'POST' && legacySpaceCreateMatch) {
+    const workspace = await requireWorkspaceMembership(user.auth_subject, legacySpaceCreateMatch[1]);
+    if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
+    if (workspace.role !== 'Owner') return sendJson(response, 403, failure('ACCESS_DENIED', 'Only workspace owners can create spaces.'), origin);
+    const input = parseSpaceInput(await readJson(request));
+    if (input.error) return sendJson(response, input.error.status, failure(input.error.code, input.error.message), origin);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT workspace_id FROM hambaft_core.workspaces WHERE workspace_id = $1 FOR UPDATE', [workspace.workspace_id]);
+      const inserted = await insertSpace(client, workspace.workspace_id, input);
+      if (!inserted) {
+        await client.query('ROLLBACK');
+        return sendJson(response, 409, failure('RECORD_ALREADY_EXISTS', 'A different space already uses this identity.'), origin);
+      }
+      await client.query('COMMIT');
+      return sendJson(response, 200, success({ view_id: input.viewId }), origin);
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  const atomicSpaceCreateMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/v2\/space$/i.exec(path);
+  if (request.method === 'POST' && atomicSpaceCreateMatch) {
+    const workspace = await requireWorkspaceMembership(user.auth_subject, atomicSpaceCreateMatch[1]);
+    if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
+    if (workspace.role !== 'Owner') return sendJson(response, 403, failure('ACCESS_DENIED', 'Only workspace owners can create spaces.'), origin);
+    const body = await readJson(request);
+    const input = parseSpaceInput(body);
+    if (input.error) return sendJson(response, input.error.status, failure(input.error.code, input.error.message), origin);
+    const initialPage = body.initial_page;
+    if (!initialPage || typeof initialPage !== 'object' || Array.isArray(initialPage)) {
+      return sendJson(response, 400, failure('INVALID_REQUEST', 'The initial page is invalid.'), origin);
+    }
+    if (Number(initialPage.layout) !== 0 || (initialPage.page_data !== undefined && initialPage.page_data !== null)) {
+      return sendJson(response, 501, failure('ROUTE_NOT_IMPLEMENTED', 'Only a default document can be created with a space.'), origin);
+    }
+    const pageId = initialPage.view_id === undefined ? randomUUID() : initialPage.view_id;
+    const pageName = typeof initialPage.name === 'string' ? initialPage.name.trim() : localeName(request, 'صفحهٔ بدون عنوان', 'Untitled');
+    if (!isUuid(pageId) || pageId === input.viewId || pageName.length < 1 || pageName.length > 120 ||
+        (initialPage.prev_view_id !== undefined && initialPage.prev_view_id !== null)) {
+      return sendJson(response, 400, failure('INVALID_REQUEST', 'The initial document identity or name is invalid.'), origin);
+    }
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT workspace_id FROM hambaft_core.workspaces WHERE workspace_id = $1 FOR UPDATE', [workspace.workspace_id]);
+      const spaceInserted = await insertSpace(client, workspace.workspace_id, input);
+      if (!spaceInserted) {
+        await client.query('ROLLBACK');
+        return sendJson(response, 409, failure('RECORD_ALREADY_EXISTS', 'A different space already uses this identity.'), origin);
+      }
+      const { rows: pageRows } = await client.query(
+        `SELECT view_id FROM hambaft_core.pages
+          WHERE view_id = $1 AND workspace_id = $2 AND parent_view_id = $3 AND layout = 0 AND name = $4 AND deleted_at IS NULL`,
+        [pageId, workspace.workspace_id, input.viewId, pageName]
+      );
+      if (pageRows[0]) {
+        const { rows: documentRows } = await client.query(
+          'SELECT 1 FROM hambaft_core.page_documents WHERE workspace_id = $1 AND view_id = $2',
+          [workspace.workspace_id, pageId]
+        );
+        if (!documentRows[0]) {
+          await client.query('ROLLBACK');
+          return sendJson(response, 409, failure('RECORD_ALREADY_EXISTS', 'The initial document is incomplete.'), origin);
+        }
+        await client.query('COMMIT');
+        return sendJson(response, 200, success({ space: { view_id: input.viewId }, page: { view_id: pageId } }), origin);
+      }
+      const { rows: pageCollision } = await client.query('SELECT 1 FROM hambaft_core.pages WHERE view_id = $1', [pageId]);
+      const { rows: spaceCollision } = await client.query('SELECT 1 FROM hambaft_core.spaces WHERE space_id = $1', [pageId]);
+      if (pageCollision[0] || spaceCollision[0]) {
+        await client.query('ROLLBACK');
+        return sendJson(response, 409, failure('RECORD_ALREADY_EXISTS', 'A different resource already uses the initial document identity.'), origin);
+      }
+      await client.query(
+        `INSERT INTO hambaft_core.pages
+           (view_id, workspace_id, parent_view_id, layout, name, created_by, last_edited_by)
+         VALUES ($1, $2, $3, 0, $4, $5, $5)`,
+        [pageId, workspace.workspace_id, input.viewId, pageName, user.auth_subject]
+      );
+      await client.query(
+        `INSERT INTO hambaft_core.page_documents (workspace_id, view_id, doc_state)
+         VALUES ($1, $2, $3)`,
+        [workspace.workspace_id, pageId, createInitialDocumentState(pageId)]
+      );
+      await client.query('COMMIT');
+      return sendJson(response, 200, success({ space: { view_id: input.viewId }, page: { view_id: pageId } }), origin);
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  const spaceUpdateMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/space\/([0-9a-f-]{36})$/i.exec(path);
+  if (request.method === 'PATCH' && spaceUpdateMatch) {
+    const workspace = await requireWorkspaceMembership(user.auth_subject, spaceUpdateMatch[1]);
+    if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', 'Workspace not found.'), origin);
+    if (workspace.role !== 'Owner') return sendJson(response, 403, failure('ACCESS_DENIED', 'Only workspace owners can update spaces.'), origin);
+    const body = await readJson(request);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return sendJson(response, 400, failure('INVALID_SPACE', 'Space details are invalid.'), origin);
+    }
+    const { rows } = await pool.query(
+      `SELECT space_id, name, icon, icon_color, visibility, permission_settings
+         FROM hambaft_core.spaces WHERE space_id = $1 AND workspace_id = $2`,
+      [spaceUpdateMatch[2], workspace.workspace_id]
+    );
+    const current = rows[0];
+    if (!current) return sendJson(response, 404, failure('SPACE_NOT_FOUND', 'Space not found.'), origin);
+    const name = body.name === undefined ? current.name : typeof body.name === 'string' ? body.name.trim() : '';
+    const icon = body.space_icon === undefined ? current.icon : body.space_icon;
+    const iconColor = body.space_icon_color === undefined ? current.icon_color : body.space_icon_color;
+    if (name.length < 1 || name.length > 120 || typeof icon !== 'string' || icon.length > 2048 ||
+        typeof iconColor !== 'string' || iconColor.length > 128) {
+      return sendJson(response, 400, failure('INVALID_SPACE', 'Space name or icon is invalid.'), origin);
+    }
+    let visibility = current.visibility;
+    let permissionSettings = current.permission_settings ?? defaultSpacePermissionSettings();
+    if (body.permission !== undefined || body.space_permission !== undefined) {
+      const permission = normalizeSpacePermission({
+        ...body,
+        ...(body.permission === undefined && body.space_permission === undefined
+          ? { space_permission: current.visibility === 'public' ? 0 : 1 }
+          : {}),
+      });
+      if (permission.error) return sendJson(response, permission.error.status, failure(permission.error.code, permission.error.message), origin);
+      visibility = permission.visibility;
+      permissionSettings = body.permission === undefined
+        ? permissionSettings
+        : permission.permissionSettings;
+    }
+    const updated = await pool.query(
+      `UPDATE hambaft_core.spaces
+          SET name = $3, icon = $4, icon_color = $5, visibility = $6, permission_settings = $7::jsonb
+        WHERE space_id = $1 AND workspace_id = $2`,
+      [spaceUpdateMatch[2], workspace.workspace_id, name, icon, iconColor, visibility, JSON.stringify(permissionSettings)]
+    );
+    if (!updated.rowCount) return sendJson(response, 404, failure('SPACE_NOT_FOUND', 'Space not found.'), origin);
+    return sendJson(response, 200, success(null), origin);
   }
 
   const viewsMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/views$/i.exec(path);

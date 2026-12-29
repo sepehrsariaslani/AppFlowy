@@ -60,9 +60,13 @@ CREATE TABLE IF NOT EXISTS hambaft_core.spaces (
   icon TEXT NOT NULL DEFAULT '',
   icon_color TEXT NOT NULL DEFAULT '',
   visibility TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('public', 'private', 'custom')),
+  permission_settings JSONB NOT NULL DEFAULT '{"owner_access_level":50,"member_default_access_level":30,"everyone_else_access_level":null,"invite_policy":"owners_only","sidebar_edit_policy":"owners_only","invite_link_enabled":false,"security":{"disable_guests":false,"disable_public_links":false,"disable_export":false}}'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   position INTEGER NOT NULL DEFAULT 0
 );
+
+ALTER TABLE hambaft_core.spaces
+  ADD COLUMN IF NOT EXISTS permission_settings JSONB NOT NULL DEFAULT '{"owner_access_level":50,"member_default_access_level":30,"everyone_else_access_level":null,"invite_policy":"owners_only","sidebar_edit_policy":"owners_only","invite_link_enabled":false,"security":{"disable_guests":false,"disable_public_links":false,"disable_export":false}}'::jsonb;
 
 CREATE INDEX IF NOT EXISTS hambaft_core_spaces_workspace_idx
   ON hambaft_core.spaces (workspace_id, position, created_at);

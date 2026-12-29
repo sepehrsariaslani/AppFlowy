@@ -5,8 +5,13 @@
  */
 
 import { describe, it, expect, beforeAll, beforeEach } from '@jest/globals';
-import { getEnvConfig, ensureWorkspace, AuthHelper, APIService, initAPIService } from './setup';
 import { v4 as uuidv4 } from 'uuid';
+
+import { AccessLevel, SpaceInvitePolicy, SpaceSidebarEditPolicy, SpaceVisibility } from '@/application/types';
+
+import { getEnvConfig, ensureWorkspace, AuthHelper, APIService, initAPIService } from './setup';
+
+jest.mock('lodash-es', () => jest.requireActual('lodash'));
 
 describe('HTTP API - Workspace Operations', () => {
     let testWorkspaceId: string;
@@ -90,6 +95,42 @@ describe('HTTP API - Workspace Operations', () => {
                 expect(result[0]).toHaveProperty('name');
                 expect(result[0]).toHaveProperty('icon');
             }
+        }, 30000);
+
+        it('should create, list, rename and change visibility of a space', async () => {
+            if (!testWorkspaceId) { throw new Error('testWorkspaceId is not available'); }
+
+            const spaceId = uuidv4();
+            const permission = {
+                visibility: SpaceVisibility.Private,
+                owner_access_level: AccessLevel.FullAccess,
+                member_default_access_level: AccessLevel.ReadAndWrite,
+                everyone_else_access_level: null,
+                invite_policy: SpaceInvitePolicy.OwnersOnly,
+                sidebar_edit_policy: SpaceSidebarEditPolicy.OwnersOnly,
+                invite_link_enabled: false,
+                security: { disable_guests: false, disable_public_links: false, disable_export: false },
+            };
+
+            await expect(APIService.createSpace(testWorkspaceId, {
+                view_id: spaceId,
+                name: `Private space ${Date.now()}`,
+                permission,
+            })).resolves.toBe(spaceId);
+
+            const created = await APIService.getSpaces(testWorkspaceId);
+
+            expect(created.spaces.find((space) => space.space_id === spaceId)?.permission.visibility).toBe(SpaceVisibility.Private);
+
+            await expect(APIService.updateSpace(testWorkspaceId, {
+                view_id: spaceId,
+                name: `Public space ${Date.now()}`,
+                permission: { ...permission, visibility: SpaceVisibility.Public },
+            })).resolves.toBeUndefined();
+
+            const updated = await APIService.getSpaces(testWorkspaceId);
+
+            expect(updated.spaces.find((space) => space.space_id === spaceId)?.permission.visibility).toBe(SpaceVisibility.Public);
         }, 30000);
     });
 

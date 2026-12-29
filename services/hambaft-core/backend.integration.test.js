@@ -362,6 +362,65 @@ test('independent backend accepts separate accounts and persists an idempotent d
       });
     });
     assert.equal(forbiddenSocketStatus, 404);
+
+    const simplePermission = (visibility) => ({
+      visibility,
+      owner_access_level: 50,
+      member_default_access_level: 30,
+      everyone_else_access_level: null,
+      invite_policy: 'owners_only',
+      sidebar_edit_policy: 'owners_only',
+      invite_link_enabled: false,
+      security: { disable_guests: false, disable_public_links: false, disable_export: false },
+    });
+    const unsupportedCustomSpace = await api(`/api/workspace/${firstWorkspace}/spaces`, {
+      method: 'POST', token: firstToken,
+      body: { name: 'Custom ACL space', permission: { visibility: 'custom' } },
+    });
+    assert.equal(unsupportedCustomSpace.status, 501);
+    assert.equal(unsupportedCustomSpace.data.code, 'SPACE_PERMISSION_UNSUPPORTED');
+
+    const privateSpaceId = randomUUID();
+    const createPrivateSpace = await api(`/api/workspace/${firstWorkspace}/spaces`, {
+      method: 'POST', token: firstToken,
+      body: { view_id: privateSpaceId, name: 'Private projects', permission: simplePermission('private') },
+    });
+    assert.equal(createPrivateSpace.status, 200, JSON.stringify(createPrivateSpace.data));
+    assert.equal(createPrivateSpace.data.data.view_id, privateSpaceId);
+    const spaceRoster = await api(`/api/workspace/${firstWorkspace}/spaces`, { token: firstToken });
+    const listedPrivateSpace = spaceRoster.data.data.spaces.find((space) => space.space_id === privateSpaceId);
+    assert.equal(listedPrivateSpace.permission.visibility, 'private');
+    const renameAndOpenSpace = await api(`/api/workspace/${firstWorkspace}/space/${privateSpaceId}`, {
+      method: 'PATCH', token: firstToken,
+      body: { name: 'Shared projects', permission: simplePermission('public') },
+    });
+    assert.equal(renameAndOpenSpace.status, 200, JSON.stringify(renameAndOpenSpace.data));
+    const publicSpaceView = await api(`/api/workspace/${firstWorkspace}/view/${privateSpaceId}?depth=2`, { token: firstToken });
+    assert.equal(publicSpaceView.status, 200, JSON.stringify(publicSpaceView.data));
+    assert.equal(publicSpaceView.data.data.name, 'Shared projects');
+    assert.equal(publicSpaceView.data.data.is_private, false);
+
+    const atomicSpaceId = randomUUID();
+    const atomicSpacePageId = randomUUID();
+    const atomicSpaceBody = {
+      view_id: atomicSpaceId,
+      name: 'Documents space',
+      space_permission: 1,
+      initial_page: { view_id: atomicSpacePageId, layout: 0, name: 'Welcome' },
+    };
+    const atomicSpace = await api(`/api/workspace/${firstWorkspace}/v2/space`, {
+      method: 'POST', token: firstToken, body: atomicSpaceBody,
+    });
+    assert.equal(atomicSpace.status, 200, JSON.stringify(atomicSpace.data));
+    assert.equal(atomicSpace.data.data.space.view_id, atomicSpaceId);
+    assert.equal(atomicSpace.data.data.page.view_id, atomicSpacePageId);
+    const retryAtomicSpace = await api(`/api/workspace/${firstWorkspace}/v2/space`, {
+      method: 'POST', token: firstToken, body: atomicSpaceBody,
+    });
+    assert.equal(retryAtomicSpace.status, 200, JSON.stringify(retryAtomicSpace.data));
+    const initialDocument = await api(`/api/workspace/v1/${firstWorkspace}/collab/${atomicSpacePageId}?collab_type=0`, { token: firstToken });
+    assert.equal(initialDocument.status, 200, JSON.stringify(initialDocument.data));
+
     doc.destroy();
     reopened.destroy();
   } finally {
