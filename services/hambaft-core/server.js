@@ -16,7 +16,7 @@ import {
   validateDefaultDatabaseViewRequest,
 } from './atomic-database-view.js';
 import { createAuthHandler, rateLimit } from './auth.js';
-import { createInitialDocumentState, mergeDocumentUpdate, readDocumentState } from './document-state.js';
+import { createInitialDocumentState, extractDocumentPlainText, mergeDocumentUpdate, readDocumentState } from './document-state.js';
 import {
   appendDatabaseField,
   DatabaseMutationError,
@@ -30,6 +30,7 @@ import {
   extractDatabaseFields,
   extractDatabaseRowDetail,
   extractDatabaseRowIds,
+  setDatabaseRowHasDocument,
 } from './database-state.js';
 import {
   appendDefaultRowToDatabase,
@@ -38,6 +39,8 @@ import {
   emptyRestoreId,
   validateDefaultRowRequest,
 } from './database-row-creation.js';
+import { databaseRowDocumentId } from './database-row-meta.js';
+import { resolveDatabaseRowDocument } from './database-row-document-access.js';
 import { RealtimeGateway } from './realtime.js';
 
 const { Pool } = pg;
@@ -646,6 +649,13 @@ async function requireDatabaseRow(userId, workspaceId, rowId) {
   return accessible.length === 1 ? accessible[0] : null;
 }
 
+async function requireDatabaseRowDocument(userId, workspaceId, documentId) {
+  const row = await resolveDatabaseRowDocument(pool, workspaceId, documentId);
+  if (!row) return null;
+  const access = await requireDatabaseRow(userId, workspaceId, row.row_id);
+  return access ? { ...access, rowId: row.row_id, documentId } : null;
+}
+
 async function syncDatabaseRowIndex(queryable, workspaceId, databaseId, docState) {
   const rowIds = extractDatabaseRowIds(docState);
   if (rowIds.length) {
@@ -655,10 +665,12 @@ async function syncDatabaseRowIndex(queryable, workspaceId, databaseId, docState
       [workspaceId, databaseId, rowIds]
     );
     await queryable.query(
-      `INSERT INTO hambaft_core.database_collaboration_rows (workspace_id, database_id, row_id)
-       SELECT $1, $2, ids.row_id FROM unnest($3::uuid[]) AS ids(row_id)
-       ON CONFLICT (workspace_id, database_id, row_id) DO NOTHING`,
-      [workspaceId, databaseId, rowIds]
+      `INSERT INTO hambaft_core.database_collaboration_rows (workspace_id, database_id, row_id, document_id)
+       SELECT $1, $2, ids.row_id, docs.document_id
+         FROM unnest($3::uuid[]) WITH ORDINALITY AS ids(row_id, ord)
+         JOIN unnest($4::uuid[]) WITH ORDINALITY AS docs(document_id, ord) USING (ord)
+       ON CONFLICT (workspace_id, database_id, row_id) DO UPDATE SET document_id = EXCLUDED.document_id`,
+      [workspaceId, databaseId, rowIds, rowIds.map(databaseRowDocumentId)]
     );
   } else {
     await queryable.query(
@@ -1193,9 +1205,6 @@ async function route(request, response) {
     if (withDoc !== null && !['true', 'false'].includes(withDoc)) {
       return sendJson(response, 400, failure('INVALID_REQUEST', 'The with_doc value must be true or false.'), origin);
     }
-    if (withDoc === 'true') {
-      return sendJson(response, 501, failure('ROW_DOCUMENTS_NOT_IMPLEMENTED', 'Row document content is not available in this backend yet.'), origin);
-    }
     if (!requestedIds.length) return sendJson(response, 200, success([]), origin);
     const { rows } = await pool.query(
       `SELECT row_id, doc_state FROM hambaft_core.database_row_collaborations
@@ -1203,7 +1212,34 @@ async function route(request, response) {
       [workspaceId, databaseId, requestedIds]
     );
     const detailsById = new Map(rows.map((row) => [row.row_id.toLowerCase(), extractDatabaseRowDetail(row.doc_state, row.row_id, databaseId)]));
+    if (withDoc === 'true') {
+      const documentRows = [...detailsById.values()].filter((detail) => detail.has_doc).map((detail) => detail.id);
+      if (documentRows.length) {
+        const { rows: documents } = await pool.query(
+          `SELECT row_id, doc_state FROM hambaft_core.database_row_documents
+            WHERE workspace_id = $1 AND database_id = $2 AND row_id = ANY($3::uuid[])`,
+          [workspaceId, databaseId, documentRows]
+        );
+        for (const document of documents) {
+          const detail = detailsById.get(document.row_id.toLowerCase());
+          if (detail) detail.doc = extractDocumentPlainText(document.doc_state);
+        }
+      }
+    }
     return sendJson(response, 200, success(requestedIds.flatMap((id) => detailsById.has(id) ? [detailsById.get(id)] : [])), origin);
+  }
+
+  const rowDocumentExistsMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/collab\/([0-9a-f-]{36})\/row-document-collab-exists$/i.exec(path);
+  if (request.method === 'GET' && rowDocumentExistsMatch) {
+    const [, workspaceId, rowId] = rowDocumentExistsMatch;
+    const access = await requireDatabaseRow(user.auth_subject, workspaceId, rowId);
+    if (!access) return sendJson(response, 404, failure('DATABASE_ROW_NOT_FOUND', 'The database row is not available.'), origin);
+    const { rows } = await pool.query(
+      `SELECT 1 FROM hambaft_core.database_row_documents
+        WHERE workspace_id = $1 AND database_id = $2 AND row_id = $3`,
+      [workspaceId, access.databaseId, rowId]
+    );
+    return sendJson(response, 200, success({ exists: Boolean(rows[0]) }), origin);
   }
 
   const databaseRowUpdatedMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/database\/([0-9a-f-]{36})\/row\/updated$/i.exec(path);
@@ -3119,11 +3155,18 @@ async function route(request, response) {
         }
         const isDatabaseCollab = item.collabType === 1;
         const isDatabaseRowCollab = item.collabType === 4;
+        const pageAccess = item.collabType === 0
+          ? await requirePage(user.auth_subject, workspaceId, item.objectId)
+          : null;
+        const rowDocumentAccess = item.collabType === 0 && !pageAccess
+          ? await requireDatabaseRowDocument(user.auth_subject, workspaceId, item.objectId)
+          : null;
+        const isDatabaseRowDocument = Boolean(rowDocumentAccess);
         const access = isDatabaseCollab
           ? await requireDatabase(user.auth_subject, workspaceId, item.objectId)
           : isDatabaseRowCollab
             ? await requireDatabaseRow(user.auth_subject, workspaceId, item.objectId)
-            : await requirePage(user.auth_subject, workspaceId, item.objectId);
+            : pageAccess ?? rowDocumentAccess;
         if (!access) throw Object.assign(new Error('The document is not available.'), { code: 'NOT_FOUND' });
         const decodePayload = (payload) => {
           if (item.compression === 0) return Buffer.from(payload);
@@ -3156,6 +3199,14 @@ async function route(request, response) {
                ON CONFLICT (workspace_id, database_id, row_id) DO NOTHING`,
               [workspaceId, access.databaseId, item.objectId]
             );
+          } else if (isDatabaseRowDocument && incomingUpdate.byteLength > 0) {
+            await client.query(
+              `INSERT INTO hambaft_core.database_row_documents
+                 (workspace_id, database_id, row_id, document_id, doc_state)
+               VALUES ($1, $2, $3, $4, $5)
+               ON CONFLICT (workspace_id, database_id, row_id) DO NOTHING`,
+              [workspaceId, access.databaseId, access.rowId, item.objectId, createInitialDocumentState(item.objectId)]
+            );
           }
           const stored = isDatabaseCollab
             ? await client.query(
@@ -3171,6 +3222,13 @@ async function route(request, response) {
                   WHERE workspace_id = $1 AND database_id = $2 AND row_id = $3 FOR UPDATE`,
                 [workspaceId, access.databaseId, item.objectId, access.page?.is_locked ?? false]
               )
+              : isDatabaseRowDocument
+                ? await client.query(
+                  `SELECT doc_state, revision, collab_version, $4::boolean AS is_locked
+                     FROM hambaft_core.database_row_documents
+                    WHERE workspace_id = $1 AND database_id = $2 AND row_id = $3 FOR UPDATE`,
+                  [workspaceId, access.databaseId, access.rowId, access.page?.is_locked ?? false]
+                )
               : await client.query(
               `SELECT document.doc_state, document.revision, document.collab_version, page.is_locked
                  FROM hambaft_core.page_documents document
@@ -3204,7 +3262,15 @@ async function route(request, response) {
                     RETURNING revision`,
                   [workspaceId, access.databaseId, item.objectId, merged.docState]
                 )
-                : await client.query(
+              : isDatabaseRowDocument
+                ? await client.query(
+                  `UPDATE hambaft_core.database_row_documents
+                      SET doc_state = $4, revision = revision + 1, updated_at = now()
+                    WHERE workspace_id = $1 AND database_id = $2 AND row_id = $3
+                    RETURNING revision`,
+                  [workspaceId, access.databaseId, access.rowId, merged.docState]
+                )
+              : await client.query(
                 `UPDATE hambaft_core.page_documents
                     SET doc_state = $3, revision = revision + 1, updated_at = now()
                   WHERE workspace_id = $1 AND view_id = $2
@@ -3212,6 +3278,27 @@ async function route(request, response) {
                 [workspaceId, item.objectId, merged.docState]
               );
             if (isDatabaseCollab) await syncDatabaseRowIndex(client, workspaceId, item.objectId, merged.docState);
+            if (isDatabaseRowDocument) {
+              const { rows: rowCollabs } = await client.query(
+                `SELECT doc_state FROM hambaft_core.database_row_collaborations
+                  WHERE workspace_id = $1 AND database_id = $2 AND row_id = $3 FOR UPDATE`,
+                [workspaceId, access.databaseId, access.rowId]
+              );
+              if (rowCollabs[0]) {
+                const hasDocument = extractDocumentPlainText(merged.docState).length > 0;
+                const rowState = setDatabaseRowHasDocument(rowCollabs[0].doc_state, access.rowId, access.databaseId, hasDocument);
+                await client.query(
+                  `UPDATE hambaft_core.database_row_collaborations
+                      SET doc_state = $4, revision = revision + 1, updated_at = now()
+                    WHERE workspace_id = $1 AND database_id = $2 AND row_id = $3`,
+                  [workspaceId, access.databaseId, access.rowId, rowState]
+                );
+                await client.query(
+                  'SELECT pg_notify($1, $2)',
+                  ['hambaft_core_updates', JSON.stringify({ workspace_id: workspaceId, object_id: access.rowId, collab_type: 4 })]
+                );
+              }
+            }
             const revision = BigInt(saved.rows[0].revision);
             messageId = { timestamp: Date.now(), counter: Number(revision % 4294967296n) };
             await client.query(
@@ -3253,12 +3340,28 @@ async function route(request, response) {
     if (![0, 1, 4].includes(collabType)) {
       return sendJson(response, 400, failure('INVALID_REQUEST', 'The collaboration type is not supported.'), origin);
     }
+    const pageAccess = collabType === 0
+      ? await requirePage(user.auth_subject, collabReadMatch[1], collabReadMatch[2])
+      : null;
+    const rowDocumentAccess = collabType === 0 && !pageAccess
+      ? await requireDatabaseRowDocument(user.auth_subject, collabReadMatch[1], collabReadMatch[2])
+      : null;
+    const isDatabaseRowDocument = Boolean(rowDocumentAccess);
     const access = collabType === 1
       ? await requireDatabase(user.auth_subject, collabReadMatch[1], collabReadMatch[2])
       : collabType === 4
         ? await requireDatabaseRow(user.auth_subject, collabReadMatch[1], collabReadMatch[2])
-        : await requirePage(user.auth_subject, collabReadMatch[1], collabReadMatch[2]);
+        : pageAccess ?? rowDocumentAccess;
     if (!access) return sendJson(response, 404, failure(collabType === 1 ? 'DATABASE_NOT_FOUND' : collabType === 4 ? 'DATABASE_ROW_NOT_FOUND' : 'VIEW_NOT_FOUND', 'Document not found.'), origin);
+    if (isDatabaseRowDocument) {
+      await pool.query(
+        `INSERT INTO hambaft_core.database_row_documents
+           (workspace_id, database_id, row_id, document_id, doc_state)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (workspace_id, database_id, row_id) DO NOTHING`,
+        [collabReadMatch[1], access.databaseId, access.rowId, collabReadMatch[2], createInitialDocumentState(collabReadMatch[2])]
+      );
+    }
     const { rows } = collabType === 1
       ? await pool.query(
         `SELECT doc_state, revision, collab_version FROM hambaft_core.database_collaborations
@@ -3271,6 +3374,12 @@ async function route(request, response) {
             WHERE workspace_id = $1 AND database_id = $2 AND row_id = $3`,
           [collabReadMatch[1], access.databaseId, collabReadMatch[2]]
         )
+        : isDatabaseRowDocument
+          ? await pool.query(
+            `SELECT doc_state, revision, collab_version FROM hambaft_core.database_row_documents
+              WHERE workspace_id = $1 AND database_id = $2 AND row_id = $3`,
+            [collabReadMatch[1], access.databaseId, access.rowId]
+          )
         : await pool.query(
           `SELECT doc_state, revision, collab_version FROM hambaft_core.page_documents
             WHERE workspace_id = $1 AND view_id = $2`,

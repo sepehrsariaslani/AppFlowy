@@ -106,3 +106,44 @@ export function mergeDocumentUpdate(currentState, incomingUpdate, beforeStateVec
     doc.destroy();
   }
 }
+
+export function extractDocumentPlainText(docState) {
+  const { doc } = readDocumentState(docState);
+  try {
+    const root = doc.getMap('data').get('document');
+    if (!(root instanceof Y.Map)) return '';
+    const blocks = root.get('blocks');
+    const meta = root.get('meta');
+    const childrenMap = meta instanceof Y.Map ? meta.get('children_map') : undefined;
+    const textMap = meta instanceof Y.Map ? meta.get('text_map') : undefined;
+    if (!(blocks instanceof Y.Map) || !(childrenMap instanceof Y.Map) || !(textMap instanceof Y.Map)) return '';
+
+    const paragraphs = [];
+    const visited = new Set();
+    const pending = [root.get('page_id')];
+    while (pending.length > 0) {
+      const blockId = pending.pop();
+      if (typeof blockId !== 'string' || visited.has(blockId)) continue;
+      visited.add(blockId);
+      const block = blocks.get(blockId);
+      if (!(block instanceof Y.Map)) continue;
+      const type = block.get('ty');
+      const externalId = block.get('external_id');
+      const externalType = block.get('external_type');
+      if (type !== 'page' && externalType === 'text' && typeof externalId === 'string') {
+        const text = textMap.get(externalId);
+        if (text instanceof Y.Text) paragraphs.push(text.toString());
+      }
+      const childrenId = block.get('children');
+      const children = typeof childrenId === 'string' ? childrenMap.get(childrenId) : undefined;
+      if (children instanceof Y.Array) {
+        const childIds = children.toArray();
+        for (let index = childIds.length - 1; index >= 0; index -= 1) pending.push(childIds[index]);
+      }
+    }
+
+    return paragraphs.join('');
+  } finally {
+    doc.destroy();
+  }
+}

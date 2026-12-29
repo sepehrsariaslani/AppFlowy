@@ -156,10 +156,18 @@ CREATE TABLE IF NOT EXISTS hambaft_core.database_collaboration_rows (
   workspace_id UUID NOT NULL,
   database_id UUID NOT NULL,
   row_id UUID NOT NULL,
+  document_id UUID,
   PRIMARY KEY (workspace_id, database_id, row_id),
   FOREIGN KEY (workspace_id, database_id)
     REFERENCES hambaft_core.database_collaborations (workspace_id, database_id) ON DELETE CASCADE
 );
+
+ALTER TABLE hambaft_core.database_collaboration_rows
+  ADD COLUMN IF NOT EXISTS document_id UUID;
+
+CREATE UNIQUE INDEX IF NOT EXISTS hambaft_core_database_row_document_idx
+  ON hambaft_core.database_collaboration_rows (workspace_id, document_id)
+  WHERE document_id IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS hambaft_core_database_collaboration_rows_row_idx
   ON hambaft_core.database_collaboration_rows (workspace_id, row_id, database_id);
@@ -173,6 +181,21 @@ CREATE TABLE IF NOT EXISTS hambaft_core.database_row_collaborations (
   collab_version TEXT NOT NULL DEFAULT '1',
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (workspace_id, database_id, row_id),
+  FOREIGN KEY (workspace_id, database_id, row_id)
+    REFERENCES hambaft_core.database_collaboration_rows (workspace_id, database_id, row_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS hambaft_core.database_row_documents (
+  workspace_id UUID NOT NULL,
+  database_id UUID NOT NULL,
+  row_id UUID NOT NULL,
+  document_id UUID NOT NULL,
+  doc_state BYTEA NOT NULL,
+  revision BIGINT NOT NULL DEFAULT 0,
+  collab_version TEXT NOT NULL DEFAULT '1',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (workspace_id, database_id, row_id),
+  UNIQUE (workspace_id, document_id),
   FOREIGN KEY (workspace_id, database_id, row_id)
     REFERENCES hambaft_core.database_collaboration_rows (workspace_id, database_id, row_id) ON DELETE CASCADE
 );

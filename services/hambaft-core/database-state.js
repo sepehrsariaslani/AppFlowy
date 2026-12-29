@@ -128,3 +128,26 @@ export function assertDatabaseRowIdentity(docState, rowId, databaseId) {
     doc.destroy();
   }
 }
+
+/** Keep AppFlowy Web's row-document availability flag in the parent row collab. */
+export function setDatabaseRowHasDocument(docState, rowId, databaseId, hasDocument) {
+  const doc = new Y.Doc({ guid: rowId });
+  try {
+    Y.applyUpdate(doc, docState);
+    if (doc.store.pendingStructs || doc.store.pendingDs) throw new Error('Database row state is incomplete');
+    const root = doc.getMap('data');
+    const row = root.get('data');
+    if (!(row instanceof Y.Map) || row.get('id') !== rowId || row.get('database_id') !== databaseId) {
+      throw new Error('Database row identity does not match its database');
+    }
+    let meta = root.get('meta');
+    if (!(meta instanceof Y.Map)) {
+      meta = new Y.Map();
+      root.set('meta', meta);
+    }
+    meta.set(databaseRowMetaId(rowId, 'is_document_empty'), !hasDocument);
+    return Buffer.from(Y.encodeStateAsUpdate(doc));
+  } finally {
+    doc.destroy();
+  }
+}

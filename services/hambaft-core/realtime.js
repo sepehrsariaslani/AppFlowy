@@ -5,8 +5,10 @@ import protobuf from 'protobufjs';
 import * as Y from 'yjs';
 import { WebSocket, WebSocketServer } from 'ws';
 
-import { assertDatabaseRowIdentity, extractDatabaseRowIds } from './database-state.js';
-import { mergeDocumentUpdate, readDocumentState } from './document-state.js';
+import { assertDatabaseRowIdentity, extractDatabaseRowIds, setDatabaseRowHasDocument } from './database-state.js';
+import { createInitialDocumentState, extractDocumentPlainText, mergeDocumentUpdate, readDocumentState } from './document-state.js';
+import { resolveDatabaseRowDocument } from './database-row-document-access.js';
+import { databaseRowDocumentId } from './database-row-meta.js';
 
 const MAX_UPDATE_BYTES = 16 * 1024 * 1024;
 const MAX_SOCKET_PAYLOAD_BYTES = MAX_UPDATE_BYTES + 1024 * 1024;
@@ -288,7 +290,37 @@ export class RealtimeGateway {
   }
 
   async getCollaboration(client, workspaceId, objectId, userId, collabType = 0) {
-    if (collabType === 0) return this.getDocument(client, workspaceId, objectId, userId);
+    if (collabType === 0) {
+      const pageDocument = await this.getDocument(client, workspaceId, objectId, userId);
+      if (pageDocument) return pageDocument;
+      const row = await resolveDatabaseRowDocument(client, workspaceId, objectId);
+      if (!row) return null;
+      const databaseAccess = await client.query(DATABASE_ACCESS_QUERY, [workspaceId, row.database_id, userId]);
+      if (!databaseAccess.rows[0]) return null;
+      await client.query(
+        `INSERT INTO hambaft_core.database_row_documents
+           (workspace_id, database_id, row_id, document_id, doc_state)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (workspace_id, database_id, row_id) DO NOTHING`,
+        [workspaceId, row.database_id, row.row_id, objectId, createInitialDocumentState(objectId)]
+      );
+      const { rows } = await client.query(
+        `SELECT doc_state, revision, collab_version, updated_at
+           FROM hambaft_core.database_row_documents
+          WHERE workspace_id = $1 AND database_id = $2 AND row_id = $3
+          FOR UPDATE`,
+        [workspaceId, row.database_id, row.row_id]
+      );
+      if (!rows[0]) return null;
+      return {
+        ...rows[0],
+        database_id: row.database_id,
+        row_id: row.row_id,
+        role: databaseAccess.rows[0].role,
+        is_locked: databaseAccess.rows[0].is_locked,
+        is_row_document: true,
+      };
+    }
     if (collabType === 4) {
       const { rows: mappings } = await client.query(
         `SELECT database_id FROM hambaft_core.database_collaboration_rows
@@ -334,10 +366,12 @@ export class RealtimeGateway {
       [workspaceId, databaseId, rowIds]
     );
     await client.query(
-      `INSERT INTO hambaft_core.database_collaboration_rows (workspace_id, database_id, row_id)
-       SELECT $1, $2, ids.row_id FROM unnest($3::uuid[]) AS ids(row_id)
-       ON CONFLICT (workspace_id, database_id, row_id) DO NOTHING`,
-      [workspaceId, databaseId, rowIds]
+      `INSERT INTO hambaft_core.database_collaboration_rows (workspace_id, database_id, row_id, document_id)
+       SELECT $1, $2, ids.row_id, docs.document_id
+         FROM unnest($3::uuid[]) WITH ORDINALITY AS ids(row_id, ord)
+         JOIN unnest($4::uuid[]) WITH ORDINALITY AS docs(document_id, ord) USING (ord)
+       ON CONFLICT (workspace_id, database_id, row_id) DO UPDATE SET document_id = EXCLUDED.document_id`,
+      [workspaceId, databaseId, rowIds, rowIds.map(databaseRowDocumentId)]
     );
   }
 
@@ -426,6 +460,32 @@ export class RealtimeGateway {
             WHERE workspace_id = $1 AND database_id = $2 AND row_id = $3`,
           [context.workspaceId, state.database_id, collabMessage.objectId, merged.docState]
         );
+      } else if (state.is_row_document) {
+        await client.query(
+          `UPDATE hambaft_core.database_row_documents
+              SET doc_state = $4, revision = revision + 1, updated_at = now()
+            WHERE workspace_id = $1 AND database_id = $2 AND row_id = $3`,
+          [context.workspaceId, state.database_id, state.row_id, merged.docState]
+        );
+        const { rows: rowCollabs } = await client.query(
+          `SELECT doc_state FROM hambaft_core.database_row_collaborations
+            WHERE workspace_id = $1 AND database_id = $2 AND row_id = $3 FOR UPDATE`,
+          [context.workspaceId, state.database_id, state.row_id]
+        );
+        if (rowCollabs[0]) {
+          const hasDocument = extractDocumentPlainText(merged.docState).length > 0;
+          const rowState = setDatabaseRowHasDocument(rowCollabs[0].doc_state, state.row_id, state.database_id, hasDocument);
+          await client.query(
+            `UPDATE hambaft_core.database_row_collaborations
+                SET doc_state = $4, revision = revision + 1, updated_at = now()
+              WHERE workspace_id = $1 AND database_id = $2 AND row_id = $3`,
+            [context.workspaceId, state.database_id, state.row_id, rowState]
+          );
+          await client.query(
+            'SELECT pg_notify($1, $2)',
+            [NOTIFY_CHANNEL, JSON.stringify({ workspace_id: context.workspaceId, object_id: state.row_id, collab_type: 4 })]
+          );
+        }
       } else {
         await client.query(
           `UPDATE hambaft_core.page_documents

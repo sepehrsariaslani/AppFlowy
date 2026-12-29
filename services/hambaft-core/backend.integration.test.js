@@ -424,11 +424,48 @@ test('independent backend accepts separate accounts and persists an idempotent d
         { token: invitedToken }
       );
       assert.equal(invalidRowDetailId.status, 400);
-      const unsupportedRowDocument = await api(
+      const rowDocumentId = uuidv5('document_id', publicRowId);
+      const initialRowDocument = await api(
+        `/api/workspace/v1/${firstWorkspace}/collab/${rowDocumentId}?collab_type=0`,
+        { token: firstToken }
+      );
+      assert.equal(initialRowDocument.status, 200, JSON.stringify(initialRowDocument.data));
+      const rowPageDocument = new Y.Doc({ guid: rowDocumentId });
+      Y.applyUpdate(rowPageDocument, Uint8Array.from(initialRowDocument.data.data.doc_state));
+      const rowDocumentStateVector = Y.encodeStateVector(rowPageDocument);
+      const pageRoot = rowPageDocument.getMap('data').get('document');
+      const blocks = pageRoot.get('blocks');
+      const metadata = pageRoot.get('meta');
+      const pageBlock = blocks.get(pageRoot.get('page_id'));
+      const children = metadata.get('children_map').get(pageBlock.get('children'));
+      const paragraph = blocks.get(children.get(0));
+      metadata.get('text_map').get(paragraph.get('external_id')).insert(0, 'Row document body');
+      const rowDocumentSync = CollabBatchSyncRequest.encode({
+        items: [{ objectId: rowDocumentId, collabType: 0, compression: 0,
+          sv: rowDocumentStateVector, docState: Y.encodeStateAsUpdate(rowPageDocument, rowDocumentStateVector) }],
+        responseCompression: 0,
+      }).finish();
+      const savedRowDocument = await api(`/api/workspace/v1/${firstWorkspace}/collab/full-sync/batch`, {
+        method: 'POST', token: firstToken, raw: rowDocumentSync,
+      });
+      assert.equal(savedRowDocument.status, 200);
+      assert.equal(CollabBatchSyncResponse.decode(savedRowDocument.data).results[0].error, '');
+      const rowDocumentExists = await api(
+        `/api/workspace/${firstWorkspace}/collab/${publicRowId}/row-document-collab-exists`,
+        { token: invitedToken }
+      );
+      assert.deepEqual(rowDocumentExists.data.data, { exists: true });
+      const rowDetailsWithDocument = await api(
         `/api/workspace/${firstWorkspace}/database/${publicDatabaseId}/row/detail?ids=${publicRowId}&with_doc=true`,
         { token: invitedToken }
       );
-      assert.equal(unsupportedRowDocument.status, 501);
+      assert.equal(rowDetailsWithDocument.status, 200, JSON.stringify(rowDetailsWithDocument.data));
+      assert.equal(rowDetailsWithDocument.data.data[0].doc, 'Row document body', JSON.stringify(rowDetailsWithDocument.data));
+      const readRowDocument = await api(
+        `/api/workspace/v1/${firstWorkspace}/collab/${rowDocumentId}?collab_type=0`,
+        { token: invitedToken }
+      );
+      assert.equal(readRowDocument.status, 200, JSON.stringify(readRowDocument.data));
       const readRow = await api(`/api/workspace/v1/${firstWorkspace}/collab/${publicRowId}?collab_type=4`, { token: invitedToken });
       assert.equal(readRow.status, 200, JSON.stringify(readRow.data));
       const persistedRow = new Y.Doc({ guid: publicRowId });
@@ -437,6 +474,7 @@ test('independent backend accepts separate accounts and persists an idempotent d
         assert.equal(persistedRow.getMap('data').get('data').get('database_id'), publicDatabaseId);
       } finally {
         persistedRow.destroy();
+        rowPageDocument.destroy();
         rowDocument.destroy();
       }
 
@@ -863,6 +901,73 @@ test('independent backend accepts separate accounts and persists an idempotent d
       } finally {
         persistedRowDoc.destroy();
         rowPeer.destroy();
+      }
+
+      const rowDocumentId = uuidv5('document_id', publicRowId);
+      const rowDocumentSyncState = await api(`/api/workspace/v1/${firstWorkspace}/collab/${rowDocumentId}?collab_type=0`, { token: firstToken });
+      assert.equal(rowDocumentSyncState.status, 200, JSON.stringify(rowDocumentSyncState.data));
+      const rowDocumentPeer = new Y.Doc({ guid: rowDocumentId });
+      Y.applyUpdate(rowDocumentPeer, Uint8Array.from(rowDocumentSyncState.data.data.doc_state));
+      const requestRowDocumentSync = (socket) => {
+        const syncRequest = RealtimeMessage.encode({
+          collabMessage: {
+            objectId: rowDocumentId,
+            collabType: 0,
+            syncRequest: { stateVector: Y.encodeStateVector(rowDocumentPeer), version: '1', lastMessageId: { timestamp: 0, counter: 0 } },
+          },
+        }).finish();
+        const response = waitForProtocolMessage(socket, (message) => message.collabType === 0 && Boolean(message.syncRequest));
+        socket.send(syncRequest);
+        return response;
+      };
+      try {
+        await Promise.all([requestRowDocumentSync(databaseFirstSocket), requestRowDocumentSync(databaseSecondSocket)]);
+        const beforeRowDocumentRealtime = Y.encodeStateVector(rowDocumentPeer);
+        const pageRoot = rowDocumentPeer.getMap('data').get('document');
+        const blocks = pageRoot.get('blocks');
+        const metadata = pageRoot.get('meta');
+        const pageBlock = blocks.get(pageRoot.get('page_id'));
+        const children = metadata.get('children_map').get(pageBlock.get('children'));
+        const paragraph = blocks.get(children.get(0));
+        const paragraphText = metadata.get('text_map').get(paragraph.get('external_id'));
+        paragraphText.insert(paragraphText.length, ' realtime');
+        const rowDocumentUpdate = Y.encodeStateAsUpdate(rowDocumentPeer, beforeRowDocumentRealtime);
+        const rowDocumentBroadcast = waitForProtocolMessage(
+          databaseSecondSocket,
+          (message) => message.collabType === 0 && message.objectId === rowDocumentId && Boolean(message.update)
+        );
+        databaseFirstSocket.send(RealtimeMessage.encode({
+          collabMessage: {
+            objectId: rowDocumentId,
+            collabType: 0,
+            update: { flags: 0, payload: rowDocumentUpdate, beforeStateVector: beforeRowDocumentRealtime, version: '1' },
+          },
+        }).finish());
+        const deliveredRowDocumentUpdate = await rowDocumentBroadcast;
+        const persistedRowDocument = await api(`/api/workspace/v1/${firstWorkspace}/collab/${rowDocumentId}?collab_type=0`, { token: invitedToken });
+        const persistedRowDocumentDoc = new Y.Doc({ guid: rowDocumentId });
+        try {
+          Y.applyUpdate(persistedRowDocumentDoc, Uint8Array.from(persistedRowDocument.data.data.doc_state));
+          Y.applyUpdate(persistedRowDocumentDoc, deliveredRowDocumentUpdate.update.payload);
+          const persistedPageRoot = persistedRowDocumentDoc.getMap('data').get('document');
+          const persistedBlocks = persistedPageRoot.get('blocks');
+          const persistedMetadata = persistedPageRoot.get('meta');
+          const persistedPageBlock = persistedBlocks.get(persistedPageRoot.get('page_id'));
+          const persistedChildren = persistedMetadata.get('children_map').get(persistedPageBlock.get('children'));
+          const persistedParagraph = persistedBlocks.get(persistedChildren.get(0));
+          const persistedText = persistedMetadata.get('text_map').get(persistedParagraph.get('external_id'));
+          assert.equal(persistedText.toString(), 'Row document body realtime');
+          const rowDetailsAfterRealtime = await api(
+            `/api/workspace/${firstWorkspace}/database/${publicDatabaseId}/row/detail?ids=${publicRowId}&with_doc=true`,
+            { token: invitedToken }
+          );
+          assert.equal(rowDetailsAfterRealtime.data.data[0].has_doc, true);
+          assert.equal(rowDetailsAfterRealtime.data.data[0].doc, 'Row document body realtime');
+        } finally {
+          persistedRowDocumentDoc.destroy();
+        }
+      } finally {
+        rowDocumentPeer.destroy();
       }
     } finally {
       databaseFirstSocket.close();
