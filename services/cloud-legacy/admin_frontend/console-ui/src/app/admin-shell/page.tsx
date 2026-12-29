@@ -12,6 +12,7 @@ import { neutralTheme } from '@astryxdesign/theme-neutral/built';
 
 import { AdminDashboard, type AdminMetric, type AdminService } from '../admin-dashboard/page';
 import { AdminDirectory, readAdminDirectory, type AdminDirectoryCopy } from '../admin-directory/page';
+import { AdminCommerce, readAdminCommerce } from '../admin-commerce/page';
 import { AdminHealth, readAdminHealth } from '../admin-health/page';
 import { AdminTemplates, type AdminTemplateRow, type AdminTemplatesCopy } from '../admin-templates/page';
 
@@ -154,6 +155,18 @@ export function AdminShell({
           const root = enhancedPanelRoot.current ?? createRoot(panel);
           enhancedPanelRoot.current = root;
           root.render(<AdminHealth model={health} />);
+          return;
+        }
+      }
+
+      if (section === 'commerce') {
+        const commerceElement = panel.querySelector<HTMLElement>(':scope > [data-console-section="commerce"]');
+        const commerce = commerceElement ? readAdminCommerce(commerceElement) : null;
+        if (commerce) {
+          lastServerHtml = panel.innerHTML;
+          const root = enhancedPanelRoot.current ?? createRoot(panel);
+          enhancedPanelRoot.current = root;
+          root.render(<AdminCommerce copy={copy.directory} model={commerce} />);
           return;
         }
       }
