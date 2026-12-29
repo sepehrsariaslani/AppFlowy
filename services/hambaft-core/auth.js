@@ -163,7 +163,19 @@ function codeEmail(type, code) {
   };
 }
 
-export function createAuthHandler({ pool, jwtKey, jwtIssuer, jwtAudience, mailerAutoconfirm, allowedOrigins, authenticate, sendJson, readJson, googleConfig: configuredGoogleConfig }) {
+export function createAuthHandler({
+  pool,
+  jwtKey,
+  jwtIssuer,
+  jwtAudience,
+  mailerAutoconfirm,
+  allowedOrigins,
+  authenticate,
+  sendJson,
+  readJson,
+  googleConfig: configuredGoogleConfig,
+  googleFetch = globalThis.fetch,
+}) {
   const mailer = createMailer();
   const googleConfig = {
     clientId: (configuredGoogleConfig?.clientId ?? process.env.HAF_AUTH_GOOGLE_CLIENT_ID)?.trim(),
@@ -315,7 +327,7 @@ export function createAuthHandler({ pool, jwtKey, jwtIssuer, jwtAudience, mailer
     });
     let tokenResponse;
     try {
-      tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+      tokenResponse = await googleFetch('https://oauth2.googleapis.com/token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
         body: tokenBody,
@@ -331,7 +343,7 @@ export function createAuthHandler({ pool, jwtKey, jwtIssuer, jwtAudience, mailer
 
     let profileResponse;
     try {
-      profileResponse = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+      profileResponse = await googleFetch('https://openidconnect.googleapis.com/v1/userinfo', {
         headers: { Authorization: `Bearer ${tokenData.access_token}`, Accept: 'application/json' },
         signal: AbortSignal.timeout(10_000),
       });

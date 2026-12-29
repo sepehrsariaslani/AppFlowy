@@ -8,9 +8,11 @@ const origin = 'https://app.hambaft.ir';
 const callbackUri = `${origin}/gotrue/callback`;
 const redirectTo = `${origin}/auth/callback`;
 
-function createHarness(googleConfig) {
+function createHarness(googleConfig, googleFetch = globalThis.fetch) {
   const queries = [];
   let storedOauthState;
+  let storedAccount;
+  let storedIdentity;
   const pool = {
     async query(sql, values = []) {
       queries.push({ sql, values });
@@ -22,6 +24,9 @@ function createHarness(googleConfig) {
           code_verifier: values[2],
           used: false,
         };
+      }
+      if (sql.includes('SELECT provider, provider_user_id FROM hambaft_core.auth_identities')) {
+        return { rows: storedIdentity ? [storedIdentity] : [] };
       }
       return { rows: [] };
     },
@@ -36,6 +41,33 @@ function createHarness(googleConfig) {
           }
           if (sql.includes('UPDATE hambaft_core.auth_oauth_states SET used_at')) {
             if (storedOauthState?.state_hash === values[0]) storedOauthState.used = true;
+          }
+          if (sql.includes('SELECT account.user_id, account.email, account.password_hash')) {
+            return { rows: storedIdentity && storedAccount ? [storedAccount] : [] };
+          }
+          if (sql.includes('SELECT user_id, email, password_hash, user_metadata, confirmed_at, created_at, updated_at')) {
+            return { rows: storedAccount?.email === values[0] ? [storedAccount] : [] };
+          }
+          if (sql.includes('INSERT INTO hambaft_core.auth_accounts')) {
+            const [userId, email, userMetadata] = values;
+            const now = new Date();
+            storedAccount = {
+              user_id: userId,
+              email,
+              password_hash: null,
+              user_metadata: JSON.parse(userMetadata),
+              confirmed_at: now,
+              created_at: now,
+              updated_at: now,
+            };
+            return { rows: [storedAccount] };
+          }
+          if (sql.includes('SELECT provider_user_id FROM hambaft_core.auth_identities')) return { rows: [] };
+          if (sql.includes('INSERT INTO hambaft_core.auth_identities')) {
+            storedIdentity = { provider: 'google', provider_user_id: values[0], user_id: values[1] };
+          }
+          if (sql.includes('SELECT user_id FROM hambaft_core.auth_identities')) {
+            return { rows: storedIdentity ? [{ user_id: storedIdentity.user_id }] : [] };
           }
           return { rows: [] };
         },
@@ -52,6 +84,7 @@ function createHarness(googleConfig) {
     allowedOrigins: new Set([origin]),
     authenticate: async () => null,
     googleConfig,
+    googleFetch,
     sendJson(response, status, body) {
       response.statusCode = status;
       response.body = body;
@@ -156,4 +189,52 @@ test('Google OAuth rejects a redirect outside the configured web origin', async 
   assert.equal(response.statusCode, 400);
   assert.equal(response.body.error, 'redirect_to_not_allowed');
   assert.equal(harness.queries.some(({ sql }) => sql.includes('INSERT INTO hambaft_core.auth_oauth_states')), false);
+});
+
+test('Google OAuth callback exchanges the PKCE code and issues a Hambaft session for a verified identity', async () => {
+  const googleRequests = [];
+  const googleFetch = async (url, options = {}) => {
+    googleRequests.push({ url: String(url), options });
+    if (String(url) === 'https://oauth2.googleapis.com/token') {
+      return { ok: true, json: async () => ({ access_token: 'mock-google-access-token' }) };
+    }
+    if (String(url) === 'https://openidconnect.googleapis.com/v1/userinfo') {
+      return {
+        ok: true,
+        json: async () => ({ sub: 'google-account-42', email: 'Member@Example.Test', email_verified: true, name: 'Test Member' }),
+      };
+    }
+    throw new Error('Unexpected mocked Google URL');
+  };
+  const harness = createHarness(
+    { clientId: 'client-id', clientSecret: 'client-secret', redirectUri: callbackUri },
+    googleFetch
+  );
+  const authorization = createResponse();
+  await harness.handler(
+    createRequest(`/authorize?provider=google&redirect_to=${encodeURIComponent(redirectTo)}`),
+    authorization,
+    '/authorize',
+    origin
+  );
+  const state = new URL(authorization.headers.Location).searchParams.get('state');
+  const stateInsert = harness.queries.find(({ sql }) => sql.includes('INSERT INTO hambaft_core.auth_oauth_states'));
+  const callback = createResponse();
+  await harness.handler(
+    createRequest(`/callback?code=mock-authorization-code&state=${encodeURIComponent(state)}`),
+    callback,
+    '/callback',
+    origin
+  );
+
+  assert.equal(callback.statusCode, 302);
+  const destination = new URL(callback.headers.Location);
+  assert.equal(destination.origin + destination.pathname, redirectTo);
+  const session = new URLSearchParams(destination.hash.slice(1));
+  assert.ok(session.get('access_token'));
+  assert.ok(session.get('refresh_token'));
+  assert.equal(session.get('token_type'), 'bearer');
+  assert.equal(googleRequests.length, 2);
+  assert.equal(new URLSearchParams(googleRequests[0].options.body).get('code_verifier'), stateInsert.values[2]);
+  assert.equal(googleRequests[1].options.headers.Authorization, 'Bearer mock-google-access-token');
 });
