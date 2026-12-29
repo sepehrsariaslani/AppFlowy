@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { jwtVerify } from 'jose';
 import pg from 'pg';
 import protobuf from 'protobufjs';
+import * as Y from 'yjs';
 
 import { AtomicDocumentError, createAtomicDocument } from './atomic-document.js';
 import { createAuthHandler, rateLimit } from './auth.js';
@@ -16,6 +17,13 @@ import {
   extractDatabaseRowDetail,
   extractDatabaseRowIds,
 } from './database-state.js';
+import {
+  appendDefaultRowToDatabase,
+  createDefaultRowCollaboration,
+  encodeCreatedRowCollaboration,
+  emptyRestoreId,
+  validateDefaultRowRequest,
+} from './database-row-creation.js';
 import { RealtimeGateway } from './realtime.js';
 
 const { Pool } = pg;
@@ -86,13 +94,13 @@ function localeName(request, persian, english) {
   return /^en(?:-|,|$)/i.test(request.headers['accept-language'] ?? '') ? english : persian;
 }
 
-async function readJson(request, { allowArray = false } = {}) {
+async function readJson(request, { allowArray = false, maxBytes = maxBodyBytes } = {}) {
   const chunks = [];
   let bytes = 0;
 
   for await (const chunk of request) {
     bytes += chunk.length;
-    if (bytes > maxBodyBytes) {
+    if (bytes > maxBytes) {
       const error = new Error('Request body is too large');
       error.status = 413;
       throw error;
@@ -1039,6 +1047,159 @@ async function route(request, response) {
     );
     if (!rows[0]) return sendJson(response, 404, failure('DATABASE_COLLAB_NOT_FOUND', 'Database content not found.'), origin);
     return sendJson(response, 200, success(extractDatabaseRowIds(rows[0].doc_state).map((id) => ({ id }))), origin);
+  }
+
+  const defaultRowCreationMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/v2\/database\/([0-9a-f-]{36})\/row\/default$/i.exec(path);
+  if (request.method === 'POST' && defaultRowCreationMatch) {
+    const workspaceId = defaultRowCreationMatch[1].toLowerCase();
+    const databaseId = defaultRowCreationMatch[2].toLowerCase();
+    const access = await requireDatabase(user.auth_subject, workspaceId, databaseId);
+    if (!access) return sendJson(response, 404, failure('DATABASE_NOT_FOUND', 'Database not found.'), origin);
+    if (access.accessLevel < 30) return sendJson(response, 403, failure('READ_ONLY', 'The current user cannot edit this database.'), origin);
+
+    const body = validateDefaultRowRequest(await readJson(request, { maxBytes: 1024 * 1024 }));
+    const sourceAccess = await requirePage(user.auth_subject, workspaceId, body.source_view_id);
+    if (!sourceAccess || sourceAccess.page?.extra?.database_id !== databaseId) {
+      return sendJson(response, 404, failure('DATABASE_VIEW_NOT_FOUND', 'The selected database view is not available.'), origin);
+    }
+    if (sourceAccess.accessLevel < 30) return sendJson(response, 403, failure('READ_ONLY', 'The current user cannot edit this database view.'), origin);
+
+    const client = await pool.connect();
+    let databaseDoc;
+    let rowDoc;
+    try {
+      await client.query('BEGIN');
+      const { rows } = await client.query(
+        `SELECT doc_state, collab_version
+           FROM hambaft_core.database_collaborations
+          WHERE workspace_id = $1 AND database_id = $2 FOR UPDATE`,
+        [workspaceId, databaseId]
+      );
+      if (!rows[0]) {
+        await client.query('ROLLBACK');
+        return sendJson(response, 404, failure('DATABASE_COLLAB_NOT_FOUND', 'Database content not found.'), origin);
+      }
+
+      const requestJson = JSON.stringify(body);
+      const insertedRequest = await client.query(
+        `INSERT INTO hambaft_core.database_row_creation_requests
+           (workspace_id, database_id, request_id, row_id, user_id, request_body)
+         VALUES ($1, $2, $3, $4, $5, $6::jsonb)
+         ON CONFLICT (workspace_id, database_id, request_id) DO NOTHING
+         RETURNING request_id`,
+        [workspaceId, databaseId, body.request_id, body.row_id, user.auth_subject, requestJson]
+      );
+      if (!insertedRequest.rows[0]) {
+        const replay = await client.query(
+          `SELECT request_body = $4::jsonb AS same_request, user_id = $5::uuid AS same_user, receipt
+             FROM hambaft_core.database_row_creation_requests
+            WHERE workspace_id = $1 AND database_id = $2 AND request_id = $3
+            FOR UPDATE`,
+          [workspaceId, databaseId, body.request_id, requestJson, user.auth_subject]
+        );
+        const stored = replay.rows[0];
+        if (!stored?.same_request || !stored.same_user || !stored.receipt) {
+          throw Object.assign(new Error('This request id was used for a different or incomplete operation.'), {
+            status: 409,
+            code: 'ROW_CREATION_CONFLICT',
+          });
+        }
+        await client.query('COMMIT');
+        return sendJson(response, 200, success({ ...stored.receipt, outcome: 'already_applied' }), origin);
+      }
+
+      const existingRow = await client.query(
+        `SELECT 1 FROM hambaft_core.database_collaboration_rows
+          WHERE workspace_id = $1 AND database_id = $2 AND row_id = $3`,
+        [workspaceId, databaseId, body.row_id]
+      );
+      if (existingRow.rows[0]) {
+        throw Object.assign(new Error('This row id already exists in the database.'), { status: 409, code: 'ROW_CREATION_CONFLICT' });
+      }
+
+      if (body.database_restore_id !== emptyRestoreId()) {
+        throw Object.assign(new Error('Database restore generations are not supported by this backend yet.'), {
+          status: 409,
+          code: 'DATABASE_RESTORE_UNSUPPORTED',
+        });
+      }
+      const sourcePage = await client.query(
+        `SELECT extra, is_locked
+           FROM hambaft_core.pages
+          WHERE workspace_id = $1 AND view_id = $2 AND deleted_at IS NULL
+          FOR UPDATE`,
+        [workspaceId, body.source_view_id]
+      );
+      if (!sourcePage.rows[0] || sourcePage.rows[0].extra?.database_id !== databaseId) {
+        throw Object.assign(new Error('The selected database view is not available.'), { status: 404, code: 'DATABASE_VIEW_NOT_FOUND' });
+      }
+      if (sourcePage.rows[0].is_locked) {
+        throw Object.assign(new Error('This database view is locked.'), { status: 423, code: 'PAGE_LOCKED' });
+      }
+
+      databaseDoc = new Y.Doc({ guid: databaseId });
+      try {
+        Y.applyUpdate(databaseDoc, rows[0].doc_state);
+        if (databaseDoc.store.pendingStructs || databaseDoc.store.pendingDs) throw new Error('incomplete Yjs database state');
+      } catch {
+        throw Object.assign(new Error('The database state could not be read safely.'), { status: 409, code: 'DATABASE_STATE_INVALID' });
+      }
+      const beforeVector = Y.encodeStateVector(databaseDoc);
+      appendDefaultRowToDatabase(databaseDoc, body, databaseId);
+      rowDoc = createDefaultRowCollaboration(body, databaseId);
+      const databaseUpdate = Y.encodeStateAsUpdate(databaseDoc, beforeVector);
+      const rowState = Y.encodeStateAsUpdate(rowDoc);
+      const updateBatchId = randomUUID();
+      const receipt = {
+        request_id: body.request_id,
+        outcome: 'applied',
+        result: {
+          row_id: body.row_id,
+          database_id: databaseId,
+          database_restore_id: body.database_restore_id,
+          database_version: rows[0].collab_version,
+          database_update_v1: Buffer.from(databaseUpdate).toString('base64'),
+          update_batch_id: updateBatchId,
+        },
+        activation: { row_encoded_collab_v1: encodeCreatedRowCollaboration(rowDoc) },
+      };
+
+      await client.query(
+        `UPDATE hambaft_core.database_collaborations
+            SET doc_state = $3, revision = revision + 1, updated_at = now()
+          WHERE workspace_id = $1 AND database_id = $2`,
+        [workspaceId, databaseId, Buffer.from(Y.encodeStateAsUpdate(databaseDoc))]
+      );
+      await syncDatabaseRowIndex(client, workspaceId, databaseId, Buffer.from(Y.encodeStateAsUpdate(databaseDoc)));
+      await client.query(
+        `INSERT INTO hambaft_core.database_row_collaborations
+           (workspace_id, database_id, row_id, doc_state)
+         VALUES ($1, $2, $3, $4)`,
+        [workspaceId, databaseId, body.row_id, Buffer.from(rowState)]
+      );
+      await client.query(
+        `UPDATE hambaft_core.database_row_creation_requests SET receipt = $5::jsonb
+          WHERE workspace_id = $1 AND database_id = $2 AND request_id = $3 AND user_id = $4`,
+        [workspaceId, databaseId, body.request_id, user.auth_subject, JSON.stringify(receipt)]
+      );
+      await client.query(
+        'SELECT pg_notify($1, $2)',
+        ['hambaft_core_updates', JSON.stringify({ workspace_id: workspaceId, object_id: databaseId, collab_type: 1 })]
+      );
+      await client.query(
+        'SELECT pg_notify($1, $2)',
+        ['hambaft_core_updates', JSON.stringify({ workspace_id: workspaceId, object_id: body.row_id, collab_type: 4 })]
+      );
+      await client.query('COMMIT');
+      return sendJson(response, 200, success(receipt), origin);
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      databaseDoc?.destroy();
+      rowDoc?.destroy();
+      client.release();
+    }
   }
 
   const workspaceInviteMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/invite$/i.exec(path);
@@ -2615,7 +2776,7 @@ const server = createServer((request, response) => {
   route(request, response).catch((error) => {
     const status = Number.isInteger(error?.status) ? error.status : 500;
     if (status >= 500) process.stderr.write(`Hambaft Core request failed: ${error?.name ?? 'Error'}\n`);
-    const payload = failure(status === 500 ? 'INTERNAL_ERROR' : 'INVALID_REQUEST', status === 500 ? 'The request could not be completed.' : error.message);
+    const payload = failure(status === 500 ? 'INTERNAL_ERROR' : (error?.code ?? 'INVALID_REQUEST'), status === 500 ? 'The request could not be completed.' : error.message);
     if (
       new URL(request.url ?? '/', 'http://localhost').pathname.startsWith('/gotrue/') &&
       typeof error?.code === 'string' && /^[a-z][a-z0-9_]{2,63}$/.test(error.code)

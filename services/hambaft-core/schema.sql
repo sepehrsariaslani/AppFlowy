@@ -177,6 +177,20 @@ CREATE TABLE IF NOT EXISTS hambaft_core.database_row_collaborations (
     REFERENCES hambaft_core.database_collaboration_rows (workspace_id, database_id, row_id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS hambaft_core.database_row_creation_requests (
+  workspace_id UUID NOT NULL,
+  database_id UUID NOT NULL,
+  request_id UUID NOT NULL,
+  row_id UUID NOT NULL,
+  user_id UUID NOT NULL REFERENCES hambaft_core.users(auth_subject) ON DELETE CASCADE,
+  request_body JSONB NOT NULL,
+  receipt JSONB,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (workspace_id, database_id, request_id),
+  FOREIGN KEY (workspace_id, database_id)
+    REFERENCES hambaft_core.database_collaborations (workspace_id, database_id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS hambaft_core.atomic_creation_requests (
   workspace_id UUID NOT NULL REFERENCES hambaft_core.workspaces(workspace_id) ON DELETE CASCADE,
   request_id UUID NOT NULL,

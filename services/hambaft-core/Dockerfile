@@ -6,7 +6,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts
 
-COPY server.js auth.js migrate.js schema.sql collab-sync.proto document-state.js database-state.js atomic-document.js realtime.js ./
+COPY server.js auth.js migrate.js schema.sql collab-sync.proto document-state.js database-state.js database-row-creation.js atomic-document.js realtime.js ./
 USER node
 EXPOSE 8080
 CMD ["node", "server.js"]

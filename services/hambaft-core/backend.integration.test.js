@@ -449,6 +449,81 @@ test('independent backend accepts separate accounts and persists an idempotent d
         persistedDatabase.destroy();
       }
 
+      const createdRowId = randomUUID();
+      const defaultRowCommand = {
+        schema_version: 'v1',
+        request_id: randomUUID(),
+        row_id: createdRowId,
+        database_restore_id: '00000000-0000-0000-0000-000000000000',
+        source_view_id: publicFormId,
+        cells: { 'title-field': { data: 'Created atomically' } },
+        height: 48,
+        visibility: true,
+        presentation: { icon_url: null, cover: null },
+        position: { kind: 'before', row_id: publicRowId },
+      };
+      const createDefaultRowPath = `/api/workspace/${firstWorkspace}/v2/database/${publicDatabaseId}/row/default`;
+      const concurrentCreates = await Promise.all([
+        api(createDefaultRowPath, { method: 'POST', token: firstToken, body: defaultRowCommand }),
+        api(createDefaultRowPath, { method: 'POST', token: firstToken, body: defaultRowCommand }),
+      ]);
+      assert.deepEqual(concurrentCreates.map((result) => result.status), [200, 200]);
+      const createdReceipts = concurrentCreates.map((result) => result.data.data);
+      assert.deepEqual(createdReceipts.map((receipt) => receipt.outcome).sort(), ['already_applied', 'applied']);
+      const createdReceipt = createdReceipts.find((receipt) => receipt.outcome === 'applied');
+      assert.equal(createdReceipt.request_id, defaultRowCommand.request_id);
+      assert.equal(createdReceipt.result.row_id, createdRowId);
+      assert.equal(createdReceipt.result.database_id, publicDatabaseId);
+      assert.equal(createdReceipt.result.database_restore_id, defaultRowCommand.database_restore_id);
+      assert.equal(createdReceipt.result.database_version, readDatabase.data.data.collab_version);
+      assert.ok(createdReceipt.result.update_batch_id);
+      assert.ok(createdReceipt.result.database_update_v1);
+      assert.ok(createdReceipt.activation.row_encoded_collab_v1);
+
+      const appliedDatabase = new Y.Doc({ guid: publicDatabaseId });
+      try {
+        Y.applyUpdate(appliedDatabase, Uint8Array.from(readDatabase.data.data.doc_state));
+        Y.applyUpdate(appliedDatabase, Buffer.from(createdReceipt.result.database_update_v1, 'base64'));
+        const savedOrder = appliedDatabase.getMap('data').get('database').get('views').get(publicFormId).get('row_orders').toArray();
+        assert.deepEqual(savedOrder.map((row) => row.id), [createdRowId, publicRowId]);
+      } finally {
+        appliedDatabase.destroy();
+      }
+      const createdRowDetail = await api(
+        `/api/workspace/${firstWorkspace}/database/${publicDatabaseId}/row/detail?ids=${createdRowId}`,
+        { token: invitedToken }
+      );
+      assert.equal(createdRowDetail.status, 200, JSON.stringify(createdRowDetail.data));
+      assert.deepEqual(createdRowDetail.data.data[0].cells, { 'title-field': { data: 'Created atomically' } });
+      const replayedDefaultRow = await api(createDefaultRowPath, { method: 'POST', token: firstToken, body: defaultRowCommand });
+      assert.equal(replayedDefaultRow.status, 200);
+      assert.equal(replayedDefaultRow.data.data.outcome, 'already_applied');
+      const conflictingDefaultRow = await api(createDefaultRowPath, {
+        method: 'POST', token: firstToken, body: { ...defaultRowCommand, cells: { 'title-field': { data: 'Changed retry' } } },
+      });
+      assert.equal(conflictingDefaultRow.status, 409);
+      const privateDefaultRow = await api(`/api/workspace/${firstWorkspace}/v2/database/${privateDatabaseId}/row/default`, {
+        method: 'POST', token: invitedToken, body: { ...defaultRowCommand, request_id: randomUUID(), row_id: randomUUID() },
+      });
+      assert.equal(privateDefaultRow.status, 404);
+      const lockedRowCommand = { ...defaultRowCommand, request_id: randomUUID(), row_id: randomUUID() };
+      const lockViewPool = new Pool({ connectionString: databaseUrl });
+      try {
+        await lockViewPool.query(
+          'UPDATE hambaft_core.pages SET is_locked = true WHERE workspace_id = $1 AND view_id = $2',
+          [firstWorkspace, publicFormId]
+        );
+        const lockedDefaultRow = await api(createDefaultRowPath, { method: 'POST', token: firstToken, body: lockedRowCommand });
+        assert.equal(lockedDefaultRow.status, 423);
+        assert.equal(lockedDefaultRow.data.code, 'PAGE_LOCKED');
+      } finally {
+        await lockViewPool.query(
+          'UPDATE hambaft_core.pages SET is_locked = false WHERE workspace_id = $1 AND view_id = $2',
+          [firstWorkspace, publicFormId]
+        );
+        await lockViewPool.end();
+      }
+
       const binaryRequest = CollabDocStateParams.encode({
         objectId: publicDatabaseId, collabType: 1, compression: 0,
       }).finish();
