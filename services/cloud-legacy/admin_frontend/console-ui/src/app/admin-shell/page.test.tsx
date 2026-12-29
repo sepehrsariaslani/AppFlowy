@@ -26,6 +26,11 @@ const copy: AdminShellCopy = {
     clearSearch: 'Clear search',
     noResults: 'No matching records.',
   },
+  userDetail: {
+    copyEmpty: 'No invitation link is available to copy yet.',
+    copied: 'Invitation link copied.',
+    copyFallback: 'Copy failed. Copy the selected link manually.',
+  },
   templates: {
     title: 'Published templates',
     description: 'Manage published templates.',
@@ -207,5 +212,86 @@ describe('admin console shell', () => {
     await waitFor(() => expect(process).toHaveBeenCalledWith(document.getElementById('admin-server-form-create-user')));
     expect(document.querySelector('#admin-server-form-create-user form')?.getAttribute('hx-post')).toBe('../../web-api/admin/user');
     expect(document.querySelector('#admin-server-form-create-user input[name="email"]')?.hasAttribute('required')).toBe(true);
+  });
+
+  it('renders provider facts and metadata in Astryx cards while preserving the SSO return route', async () => {
+    const process = vi.fn();
+    vi.stubGlobal('htmx', { process });
+    render(<AdminShell {...props} />);
+    expect(await screen.findByText('Overview from server')).toBeTruthy();
+    const panel = document.getElementById('sidebar-content');
+    if (!panel) throw new Error('admin panel was not rendered');
+    panel.dispatchEvent(new CustomEvent('htmx:beforeSend', { bubbles: true, detail: { target: panel } }));
+    panel.innerHTML = `
+      <section class="admin-user-details" data-console-section="sso" aria-describedby="sso-help">
+        <header class="admin-detail-header"><h2 data-console-detail-heading>SSO details</h2>
+          <button data-console-return="sso" hx-get="../../web/components/admin/sso" hx-target="#sidebar-content">Back to list</button>
+        </header>
+        <p id="sso-help">Read-only provider configuration.</p>
+        <dl class="admin-user-facts"><dt>Provider ID</dt><dd><bdi>provider-1</bdi></dd></dl>
+        <section id="metadata"><h3>Metadata XML</h3><p id="xml-help" hidden>Scroll the metadata.</p><pre data-console-code-hint="xml-help"><code>&lt;EntityDescriptor /&gt;</code></pre></section>
+      </section>`;
+    fireEvent(panel, new Event('htmx:afterSettle', { bubbles: true }));
+
+    expect(await screen.findByRole('heading', { name: 'SSO details' })).toBeTruthy();
+    expect(screen.getByText('Read-only provider configuration.')).toBeTruthy();
+    expect(screen.getByText('provider-1')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Metadata XML' })).toBeTruthy();
+    await waitFor(() => expect(process).toHaveBeenCalledWith(document.getElementById('admin-sso-detail')));
+    expect(document.querySelector('#admin-sso-detail button')?.getAttribute('hx-get')).toBe('../../web/components/admin/sso');
+    expect(document.querySelector('#admin-sso-detail button')?.getAttribute('hx-target')).toBe('#sidebar-content');
+  });
+
+  it('renders user access in Astryx cards and keeps invite generation and translated copy feedback', async () => {
+    const process = vi.fn();
+    vi.stubGlobal('htmx', { process });
+    render(<AdminShell {...props} />);
+    expect(await screen.findByText('Overview from server')).toBeTruthy();
+    const panel = document.getElementById('sidebar-content');
+    if (!panel) throw new Error('admin panel was not rendered');
+    panel.dispatchEvent(new CustomEvent('htmx:beforeSend', { bubbles: true, detail: { target: panel } }));
+    panel.innerHTML = `
+      <section class="admin-user-details" data-console-section="users">
+        <header class="admin-detail-header"><h2 data-console-detail-heading>User details</h2>
+          <button data-console-return="users" hx-get="../../web/components/admin/users" hx-target="#sidebar-content">Back to users</button>
+        </header>
+        <dl class="admin-user-facts"><dt>Email</dt><dd><bdi>user@example.invalid</bdi></dd></dl>
+        <section id="admin-user-access" hx-get="../../web/components/admin/users/1">
+          <h3>Access</h3><p role="status">Active</p>
+          <form hx-post="../../web-api/admin/user/1/ban"><select name="duration"><option value="1h">One hour</option></select></form>
+        </section>
+        <form class="admin-user-form" data-console-required-form="password" hx-put="../../web-api/admin/user/1"><input type="password" name="password" required /></form>
+        <div class="admin-user-form"><label for="inviteLink">Invite link</label><textarea id="inviteLink" readonly></textarea>
+          <button type="button" hx-post="../../web-api/admin/user/user@example.invalid/generate-link" hx-target="#inviteLink">Generate link</button>
+          <button type="button" id="copyInviteLinkBtn">Copy link</button><p id="admin-invite-copy-status" role="status"></p>
+        </div>
+        <script>window.__oldCopyHandler = true;</script>
+      </section>`;
+    fireEvent(panel, new Event('htmx:afterSettle', { bubbles: true }));
+
+    expect(await screen.findByRole('heading', { name: 'User details' })).toBeTruthy();
+    await waitFor(() => expect(process).toHaveBeenCalledWith(document.getElementById('admin-user-detail')));
+    expect(document.querySelector('#admin-user-detail form[data-console-required-form="password"]')?.getAttribute('hx-put')).toBe('../../web-api/admin/user/1');
+    expect(document.querySelector('#admin-user-detail button[hx-post]')?.getAttribute('hx-target')).toBe('#inviteLink');
+    expect(document.querySelector('#admin-user-detail script')).toBeNull();
+
+    const copyButton = screen.getByRole('button', { name: 'Copy link' });
+    fireEvent.click(copyButton);
+    expect(document.getElementById('admin-invite-copy-status')?.textContent).toBe(copy.userDetail.copyEmpty);
+
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      const textarea = document.getElementById('inviteLink');
+      if (!(textarea instanceof HTMLTextAreaElement)) throw new Error('invite link field is missing');
+      textarea.value = 'https://app.example.invalid/invite';
+      fireEvent.click(copyButton);
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith('https://app.example.invalid/invite'));
+      await waitFor(() => expect(document.getElementById('admin-invite-copy-status')?.textContent).toBe(copy.userDetail.copied));
+    } finally {
+      if (originalClipboard) Object.defineProperty(navigator, 'clipboard', originalClipboard);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
   });
 });

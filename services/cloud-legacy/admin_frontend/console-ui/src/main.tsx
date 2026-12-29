@@ -113,6 +113,11 @@ if (adminRoot && panelElement) {
       clearSearch: messages.adminDirectoryClearSearch,
       noResults: messages.adminDirectoryNoResults,
     },
+    userDetail: {
+      copyEmpty: messages.adminUserInviteCopyEmpty,
+      copied: messages.adminUserInviteCopied,
+      copyFallback: messages.adminUserInviteCopyFallback,
+    },
     templates: {
       title: messages.adminTemplatesTitle,
       description: messages.adminTemplatesDescription,
