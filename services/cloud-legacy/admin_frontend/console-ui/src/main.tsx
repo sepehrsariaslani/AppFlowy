@@ -96,6 +96,13 @@ if (adminRoot && panelElement) {
         description: messages.adminModuleSupportDescription,
         status: messages.adminModuleSupportStatus,
         emptyTitle: messages.adminModuleSupportEmptyTitle,
+        unavailableDescription: messages.adminModuleUnavailableDescription,
+        filterLabel: messages.adminModuleFilterLabel,
+        allStatuses: messages.adminModuleAllStatuses,
+        activeStatus: messages.adminModuleActiveStatus,
+        resolvedStatus: messages.adminModuleResolvedStatus,
+        createIncident: messages.adminModuleCreateIncident,
+        detailsHeading: messages.adminModuleDetailsHeading,
         cards: [
           {
             title: messages.adminModuleTicketsTitle,
@@ -114,6 +121,13 @@ if (adminRoot && panelElement) {
         description: messages.adminModuleAnalyticsDescription,
         status: messages.adminModuleAnalyticsStatus,
         emptyTitle: messages.adminModuleAnalyticsEmptyTitle,
+        unavailableDescription: messages.adminModuleUnavailableDescription,
+        filterLabel: messages.adminModuleFilterLabel,
+        allStatuses: messages.adminModuleAllStatuses,
+        activeStatus: messages.adminModuleActiveStatus,
+        resolvedStatus: messages.adminModuleResolvedStatus,
+        createIncident: messages.adminModuleCreateIncident,
+        detailsHeading: messages.adminModuleDetailsHeading,
         cards: [
           {
             title: messages.adminModulePageViewsTitle,
@@ -132,6 +146,13 @@ if (adminRoot && panelElement) {
         description: messages.adminModuleCommunicationsDescription,
         status: messages.adminModuleCommunicationsStatus,
         emptyTitle: messages.adminModuleCommunicationsEmptyTitle,
+        unavailableDescription: messages.adminModuleUnavailableDescription,
+        filterLabel: messages.adminModuleFilterLabel,
+        allStatuses: messages.adminModuleAllStatuses,
+        activeStatus: messages.adminModuleActiveStatus,
+        resolvedStatus: messages.adminModuleResolvedStatus,
+        createIncident: messages.adminModuleCreateIncident,
+        detailsHeading: messages.adminModuleDetailsHeading,
         cards: [
           {
             title: messages.adminModuleSmsTitle,

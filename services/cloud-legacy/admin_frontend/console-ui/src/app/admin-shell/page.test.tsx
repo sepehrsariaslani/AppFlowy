@@ -17,6 +17,13 @@ const copy: AdminShellCopy = {
       description: 'Review reports and incidents.',
       status: 'Server API required',
       emptyTitle: 'Data is not available yet',
+      unavailableDescription: 'Ticket and incident APIs are not connected.',
+      filterLabel: 'Filter incident status',
+      allStatuses: 'All',
+      activeStatus: 'Open',
+      resolvedStatus: 'Closed',
+      createIncident: 'Declare incident',
+      detailsHeading: 'Support areas',
       cards: [
         { title: 'Bug reports', description: 'User requests', detail: 'Ticket API is unavailable.' },
         { title: 'Service incidents', description: 'Incident details', detail: 'Incident API is unavailable.' },
@@ -27,6 +34,13 @@ const copy: AdminShellCopy = {
       description: 'First-party metrics.',
       status: 'Event API required',
       emptyTitle: 'Analytics are not collected yet',
+      unavailableDescription: 'Required API is not connected.',
+      filterLabel: 'Filter status',
+      allStatuses: 'All',
+      activeStatus: 'Open',
+      resolvedStatus: 'Closed',
+      createIncident: 'Declare incident',
+      detailsHeading: 'Analytics areas',
       cards: [
         { title: 'Page views', description: 'Visits and impressions', detail: 'No event API.' },
         { title: 'Clicks', description: 'Interaction funnels', detail: 'No aggregation API.' },
@@ -37,6 +51,13 @@ const copy: AdminShellCopy = {
       description: 'Delivery tools.',
       status: 'Management API required',
       emptyTitle: 'Console management is not ready',
+      unavailableDescription: 'Required API is not connected.',
+      filterLabel: 'Filter status',
+      allStatuses: 'All',
+      activeStatus: 'Open',
+      resolvedStatus: 'Closed',
+      createIncident: 'Declare incident',
+      detailsHeading: 'Communication areas',
       cards: [
         { title: 'SMS', description: 'Provider and delivery', detail: 'No SMS API.' },
         { title: 'Email', description: 'Provider and delivery', detail: 'No admin API.' },
@@ -175,7 +196,29 @@ describe('admin console shell', () => {
     expect(screen.getByText('Ticket API is unavailable.')).toBeTruthy();
     expect(screen.getByText('Incident API is unavailable.')).toBeTruthy();
     expect(screen.queryByText('INC-2417')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Declare incident' }).getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByRole('button', { name: 'Support' }).getAttribute('aria-current')).toBe('page');
+  });
+
+  it('moves support details below the queue on narrow screens', async () => {
+    vi.stubGlobal('matchMedia', (media: string) => ({
+      matches: media === '(max-width: 1024px)',
+      media,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    render(<AdminShell {...props} />);
+    await screen.findByText('Overview from server');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Support' }));
+
+    expect(await screen.findByText('Ticket API is unavailable.')).toBeTruthy();
+    expect(document.querySelector('#sidebar-content .astryx-layout-panel')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Support areas' })).toBeTruthy();
   });
 
   it('enhances real user rows and keeps their server action routes in the Astryx table', async () => {
