@@ -3049,7 +3049,7 @@
     "adminModuleSmsDetail": "در مسیرهای فعلی، API یا پنل مدیریت provider پیامک پیدا نشد.",
     "adminModuleEmailTitle": "پنل ایمیل",
     "adminModuleEmailDescription": "تنظیم provider، قالب‌ها و گزارش تحویل یا خطا",
-    "adminModuleEmailDetail": "Cloud ایمیل اعلان می‌فرستد، اما API کنسولی برای تنظیم provider، قالب‌ها یا گزارش ارسال در دسترس نیست.",
+    "adminModuleEmailDetail": "وضعیت SMTP و ارسال آزمایشی به ایمیل مدیر در بخش سلامت در دسترس است؛ API مدیریت provider، قالب‌ها و گزارش تحویل وجود ندارد.",
     "adminCommerceCapabilitiesTitle": "قابلیت‌های مالی نیازمند API",
     "adminCommerceCapabilitiesStatus": "این عملیات در کنسول فعلی پشتیبانی نمی‌شود.",
     "adminCommercePricingTitle": "مدیریت قیمت پلن‌ها",

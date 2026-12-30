@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+
 import { Card } from '@astryxdesign/core/Card';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
@@ -9,6 +11,7 @@ export type AdminHealthCheck = {
   status: string;
   detail: string;
   responseTimeHtml: string;
+  actionsHtml?: string;
   isHealthy: boolean;
 };
 
@@ -47,12 +50,22 @@ export function readAdminHealth(section: HTMLElement): AdminHealthModel | null {
       status: item.querySelector('.admin-health-status')?.textContent?.trim() ?? '',
       detail: [...item.querySelectorAll('p')].find((paragraph) => !paragraph.classList.contains('admin-health-latency'))?.textContent?.trim() ?? '',
       responseTimeHtml: item.querySelector('.admin-health-latency')?.innerHTML ?? '',
+      actionsHtml: [item.querySelector('.admin-user-form'), item.querySelector('#admin-email-test-result')]
+        .filter((element): element is HTMLElement => element instanceof HTMLElement)
+        .map((element) => element.outerHTML)
+        .join(''),
       isHealthy: item.dataset.healthState === 'healthy',
     }));
   return { title: heading.textContent?.trim() ?? '', description, checks };
 }
 
 export function AdminHealth({ copy, model }: { copy: AdminHealthCopy; model: AdminHealthModel }) {
+  useEffect(() => {
+    const htmx = (window as Window & { htmx?: { process: (element: Element) => void } }).htmx;
+    const root = document.querySelector<HTMLElement>('[data-console-section="health"]');
+    if (root) htmx?.process(root);
+  }, [model]);
+
   const availableCount = model.checks.filter((check) => check.isHealthy).length;
   const needsAttentionCount = model.checks.length - availableCount;
 
@@ -102,6 +115,7 @@ export function AdminHealth({ copy, model }: { copy: AdminHealthCopy; model: Adm
                     <span dangerouslySetInnerHTML={{ __html: check.responseTimeHtml }} />
                   </Text>
                 )}
+                {check.actionsHtml && <div dangerouslySetInnerHTML={{ __html: check.actionsHtml }} />}
               </VStack>
             </Card>
           ))}

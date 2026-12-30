@@ -5366,7 +5366,7 @@
     "adminModuleSmsDetail": "No SMS provider management API or console was found in the current services.",
     "adminModuleEmailTitle": "Email console",
     "adminModuleEmailDescription": "Provider settings, templates, and delivery or error reports",
-    "adminModuleEmailDetail": "Cloud sends notification email, but no console API is available for provider settings, templates, or delivery reports.",
+    "adminModuleEmailDetail": "SMTP status and an administrator-only test email are available in Health; APIs for provider settings, templates, and delivery reports are not available.",
     "adminCommerceCapabilitiesTitle": "Finance tools that need API support",
     "adminCommerceCapabilitiesStatus": "These operations are not supported in the current console.",
     "adminCommercePricingTitle": "Plan pricing management",
