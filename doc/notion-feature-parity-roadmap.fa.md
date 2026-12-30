@@ -26,9 +26,10 @@
 ### ثبت‌نام production — ۲۰۲۶-۱۲-۳۰
 
 - نسخهٔ وب از کد `1dd219430d` روی `https://app.hambaft.ir` فعال است. متغیر runtime به `https://app.hambaft.ir/hambaft-core` اشاره می‌کند؛ Core و PostgreSQL مستقل در Compose زنده healthy هستند و migration انجام شده است.
-- API عمومی Core سلامت ۲۰۰، provider `email` و `signup_disabled=false` می‌دهد. درخواست ثبت‌نام بدون email به اعتبارسنجی Core با پاسخ ۴۲۲ رسید؛ هیچ حساب تولیدی برای آزمون ساخته نشد.
+- API عمومی Core سلامت ۲۰۰، providerهای `email,google` و `signup_disabled=false` می‌دهد. درخواست ثبت‌نام بدون email به اعتبارسنجی Core با پاسخ ۴۲۲ رسید؛ هیچ حساب تولیدی برای آزمون ساخته نشد.
 - آزمون SMTP زنده مشکل resolve نام relay را نشان داد. Core اکنون STARTTLS اجباری و TLS servername جدا را می‌پذیرد؛ image `main-dd2078b3b1` منتشر شد و verify به relay از مسیر IP داخلی بدون ارسال ایمیل موفق است.
-- ایمیل تأیید روی SMTP موجود تنظیم شده و autoconfirm خاموش است؛ اتصال SMTP verify شده، اما دریافت و تکمیل لینک با mailbox واقعی پس از انتشار بررسی نشده است. OAuth Google هم به‌دلیل نبود Client ID/Secret واقعی غیرفعال است؛ callback موردنیاز `https://app.hambaft.ir/hambaft-core/gotrue/callback` است.
+- ایمیل تأیید روی SMTP موجود تنظیم شده و autoconfirm خاموش است؛ اتصال SMTP verify شده، اما دریافت و تکمیل لینک با mailbox واقعی پس از انتشار بررسی نشده است. OAuth Google با credential ارائه‌شده فعال شد؛ Core روی callback `https://app.hambaft.ir/hambaft-core/gotrue/callback` به Google redirect می‌کند. هویت secret فقط در env خصوصی سرور است؛ نسخهٔ پیشین تنظیم در `/root/.local/state/hambaft/google-oauth-config-20261230T115611Z/.env.haf-core` محفوظ است.
+- پذیرش زنده: فقط سرویس `hambaft_core` با image موجود بازسازی شد. Compose معتبر و Core healthy است؛ API providerها `google` را اعلام می‌کند؛ authorize پاسخ ۳۰۲ به Google با client ID مورد انتظار، callback درست، scope `openid email profile` و PKCE `S256` می‌دهد. bundle LoginModal زنده کد دکمهٔ فارسی و handler Google را دارد. تبادل کد با Google و پایان ورود با حساب واقعی هنوز بررسی نشده؛ وضعیت Testing/Production در Audience گوگل نیز نامعلوم است.
 - API ریشه هنوز `max_users=1` را برای Cloud قدیمی گزارش می‌کند؛ این محدودیت به ثبت‌نام تازهٔ Core اعمال نمی‌شود. کاربران قدیمی مهاجرت نکرده‌اند. انتشار، به‌تنهایی به معنی سازگاری کامل برنامه یا قطع همهٔ وابستگی‌های قدیمی نیست.
 - backup تنظیمات و dump خالی پیش از migration در `/root/.local/state/hambaft/signup-backend-release-1dd219430d` نگه‌داری می‌شود. هیچ دادهٔ Cloud تغییر نکرده است.
 
@@ -36,7 +37,7 @@
 
 - build وب با Hambaft Core محلی و PostgreSQL آزمایشی پیش‌تر از ثبت‌نام و تأیید ایمیل تا ساخت workspace، سند نخست، نوشتن متن و بازخوانی پس از reload پذیرفته شد؛ آزمون یکپارچهٔ دو حساب نیز `36/36` موفق بود.
 - آزمون provider و Login/LoginProvider وب `6/6` موفق‌اند؛ OAuth mock، PKCE و state یک‌بارمصرف در آزمون Core پوشش دارند. این نتایج جایگزین پذیرش ایمیل و ورود زنده پس از انتشار نیستند.
-- جزئیات deployment، سلامت سرویس‌ها، محدودیت‌ها و اقدام بعدی در [handoff فعال](notion-execution-plan.fa.md) و [طرح backend مستقل](hambaft-backend-replacement-plan.fa.md) آمده‌اند.
+- جزئیات deployment، سلامت سرویس‌ها، محدودیت‌ها و اقدام بعدی در [handoff فعال](notion-execution-plan.fa.md) و [طرح backend مستقل](hambaft-backend-replacement-plan.fa.md) آمده‌اند. فایل‌های ثبت تغییر OAuth در این برش همین نقشه و `doc/notion-execution-plan.fa.md` هستند؛ secret یا فایل JSON credential وارد مخزن نشده است.
 
 ## هم‌ترازی داده و بازخورد پیش‌نمایش Worker MCP — ۲۰۲۶-۱۲-۲۷
 

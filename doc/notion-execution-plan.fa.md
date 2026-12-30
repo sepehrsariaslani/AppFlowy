@@ -48,22 +48,25 @@
 ### هدف و مرز کار
 
 - ثبت‌نام‌های تازه باید بدون سقف تعداد حساب در هستهٔ مستقل هم‌بافت انجام شوند. هویت و نشست حساب‌های تازه به سرویس AppFlowy Cloud وابسته نیست.
-- این برش، ثبت‌نام ایمیلی، تأیید ایمیل، ورود، workspace و سند نخست را به Core وصل می‌کند. parity کامل برنامه، انتقال حساب‌های قدیمی Cloud و Google OAuth واقعی هنوز جداگانه باز هستند.
+- این برش، ثبت‌نام ایمیلی، تأیید ایمیل، ورود، workspace و سند نخست را به Core وصل می‌کند. ورود Google اکنون در Core تنظیم و اعلام می‌شود؛ parity کامل برنامه و انتقال حساب‌های قدیمی Cloud همچنان باز هستند.
 
 ### پیاده‌سازی و انتشار production
 
 - وب build کامیت `1dd219430d` با `HAMBAFT_CORE_BASE_URL=https://app.hambaft.ir/hambaft-core` منتشر شد. Compose زنده دو سرویس مستقل `hambaft_core` و `hambaft_core_db` دارد؛ پایگاه در volume مستقل `hambaftstage_hambaft_core_registration_data` نگه‌داری می‌شود.
 - دیتابیس Core با `.env.haf-db` و Core با `.env.haf-core` راه‌اندازی شدند. migration `npm run migrate` موفق بود. تنظیم SMTP از relay موجود استفاده می‌کند و `HAF_MAILER_AUTOCONFIRM=false` است؛ بنابراین ثبت‌نام ایمیلی به تأیید ایمیل وابسته است.
-- مسیر `/hambaft-core/` در Nginx عمومی به Core می‌رسد و پیشوند را حفظ می‌کند تا API، OAuth callback و WebSocket یکسان باشند. `/hambaft-core/gotrue/callback` callback آیندهٔ Google است.
+- مسیر `/hambaft-core/` در Nginx عمومی به Core می‌رسد و پیشوند را حفظ می‌کند تا API، OAuth callback و WebSocket یکسان باشند. `/hambaft-core/gotrue/callback` callback ثبت‌شدهٔ Google است.
 - بررسی SMTP زنده نشان داد Core باید relay را با IP داخلی و نام TLS گواهی صدا بزند. `auth.js` اکنون `HAF_SMTP_REQUIRE_TLS` و `HAF_SMTP_TLS_SERVERNAME` را پشتیبانی می‌کند؛ image `main-dd2078b3b1` منتشر و `verify` از داخل سرویس زنده موفق شد. هیچ ایمیلی در این بررسی ارسال نشد.
-- بررسی زنده: Compose `config --quiet` و `nginx -t` موفق؛ Core و پایگاه healthy؛ صفحهٔ اصلی ۲۰۰ و runtime config نشانی Core را دارد؛ `/hambaft-core/healthz` و API اطلاعات سرور ۲۰۰؛ providerها `email` و `signup_disabled=false` گزارش می‌شوند. درخواست ثبت‌نام ناقص بدون ایجاد حساب، به اعتبارسنجی ایمیل ۴۲۲ رسید.
+- **ورود با Google (۲۰۲۶-۱۲-۳۰):** Client ID و secret ارائه‌شده در فایل خصوصی `/root/hambaft-deployment/cloud/.env.haf-core` قرار گرفتند؛ secret وارد Git یا خروجی‌ها نشد. مقدار callback با `https://app.hambaft.ir/hambaft-core/gotrue/callback` تطبیق دارد. نسخهٔ قبلی env در `/root/.local/state/hambaft/google-oauth-config-20261230T115611Z/.env.haf-core` با مجوز `0600` و پوشهٔ `0700` نگه‌داری می‌شود. فقط `hambaft_core` با همان image `main-16fa5ffb1e-support` بازسازی شد.
+- Compose `config --quiet` موفق شد؛ Core healthy است و healthcheck عمومی ۲۰۰ می‌دهد. `/hambaft-core/api/server-info/auth-providers` اکنون `email,google` و `signup_disabled=false` می‌دهد. درخواست `/hambaft-core/gotrue/authorize` با callback وب، ۳۰۲ به `accounts.google.com`، scope پایهٔ `openid email profile` و PKCE `S256` برگرداند. bundle زندهٔ LoginModal نیز شامل کشف provider، برچسب فارسی و handler ورود Google است؛ انتشار وب لازم نبود.
+- بررسی زندهٔ ثبت‌نام: Compose `config --quiet` و `nginx -t` موفق؛ Core و پایگاه healthy؛ صفحهٔ اصلی ۲۰۰ و runtime config نشانی Core را دارد؛ `/hambaft-core/healthz` و API اطلاعات سرور ۲۰۰؛ Core، providerهای `email,google` و `signup_disabled=false` را گزارش می‌کند. درخواست ثبت‌نام ناقص بدون ایجاد حساب، به اعتبارسنجی ایمیل ۴۲۲ رسید.
 - هیچ حساب یا ایمیل آزمایشی در production ساخته/ارسال نشد. رسیدن ایمیل تأیید و تکمیل جریان با یک mailbox تحت کنترل هنوز پذیرش می‌خواهد. پشتیبان تنظیمات و dump پایگاه تازه پیش از migration در `/root/.local/state/hambaft/signup-backend-release-1dd219430d` با مجوز محدود حفظ شده است.
 
 ### محدودیت‌ها و گام بعد
 
 - `/api/server-info` ریشه هنوز به Cloud قدیمی وصل است و `max_users=1` را گزارش می‌کند؛ ثبت‌نام تازه از این API استفاده نمی‌کند و به Core بدون سقف حساب می‌رود. نشست‌های قدیمی Cloud دست‌نخورده‌اند و migration حساب/فضای کاری انجام نشده است.
 - APIهای پیرامونی AppFlowy در Core هنوز parity کامل ندارند؛ این انتشار فقط مسیر ثبت‌نام و شروع کار مستقل را فعال می‌کند. نباید آن را مهاجرت کامل محصول از AppFlowy معرفی کرد.
-- Google تا قراردادن Client ID/Secret در secretهای سرور غیرفعال می‌ماند. گام بعد بررسی یک ثبت‌نام کامل با ایمیل تحت کنترل، تأیید ایمیل، ورود و اولین سند؛ سپس اضافه‌کردن credential واقعی Google و پذیرش callback است.
+- تبادل callback و تکمیل ورود با یک حساب واقعی Google هنوز در مرورگر انجام نشده و وضعیت Audience/Publishing پروژهٔ Google بررسی نشده است. اگر پروژه در حالت Testing باشد، حسابی که برای پذیرش استفاده می‌شود باید در فهرست test users باشد. گام بعد تکمیل ورود با حساب مجاز و بررسی نشست و ساخت حساب تازه است؛ پذیرش ایمیل، ورود و اولین سند نیز همچنان باز است.
+- بررسی این تغییر: تطبیق امن Client ID و callback، Compose `config --quiet`, Core health, فهرست providerها، پاسخ OAuth authorize و وجود کد/ترجمه در bundle زنده موفق شدند. چون کد برنامه تغییر نکرد، آزمون و build وب اجرا نشدند. فایل‌های مستندی که با این ثبت به‌روز می‌شوند: این نقشه و `doc/notion-feature-parity-roadmap.fa.md`.
 - ساخت وب پیش از این انتشار با `NODE_OPTIONS=--max-old-space-size=3072 pnpm run build` موفق شد؛ type-check به سقف حافظه رسید. در این انتشار آزمون جدید اجرا نشد. بررسی‌های deployment بالا از وضعیت زنده ثبت شدند.
 
 ## Handoff پیشین — بازطراحی جامع کنسول مدیریت هم‌بافت (۲۰۲۶-۱۲-۲۹)
