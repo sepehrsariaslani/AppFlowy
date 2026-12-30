@@ -1,4 +1,7 @@
 <div class="admin-console-table-scroll" lang="fa" dir="rtl" role="region" aria-label="{{ web_console.shared_workspaces|escape }}">
+{% if workspace_data_unavailable %}
+<p class="admin-invite-notice" role="status">{{ web_console.workspace_data_unavailable|escape }}</p>
+{% endif %}
 <table class="cyan-table table">
   <thead>
     <tr>

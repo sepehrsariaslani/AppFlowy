@@ -952,21 +952,16 @@ mod tests {
         for expected in [
             r#"<html lang="fa" dir="rtl">"#,
             "ورود به هم‌بافت",
-            r#"<label for="email">ایمیل</label>"#,
-            r#"<label for="password">گذرواژه</label>"#,
-            r#"aria-describedby="legacy-login-password-help""#,
-            r#"id="legacy-login-password-help""#,
-            "اگر گذرواژه وارد نکنید",
-            "ثبت‌نام",
+            r#"id="console-login-root""#,
+            r#"data-sign-in-url="/console-test/web-api/signin""#,
+            r#"data-sign-up-url="/console-test/web-api/signup""#,
             r#"name="redirect_to" value="/console-test/admin/home""#,
-            r#"hx-post="../web-api/signin""#,
-            r#"hx-post="../web-api/signup""#,
             r#"/gotrue/authorize?provider=Google"#,
-            r#"<bdi lang="en" dir="ltr">Google</bdi>"#,
-            "برای ساخت یا بازیابی حساب هم‌بافت، با مدیر سامانه تماس بگیرید.",
+            r#"<span>Google</span>"#,
         ] {
             assert!(html.contains(expected), "missing {expected}");
         }
+        assert!(!html.contains("legacy-login-password-help"));
         assert!(!html.contains("appflowy.io"));
     }
 
@@ -1015,7 +1010,7 @@ mod tests {
         assert!(html.contains(r#"data-console-nav="invitations""#));
         assert!(html.contains(r#"data-console-nav="guests""#));
         assert!(html.contains(r#"id="admin-navigation-status" class="admin-navigation-status" role="status" aria-atomic="true""#));
-        assert!(html.contains("بخش باز نشد. دوباره دکمهٔ همان بخش را بزنید."));
+        assert!(html.contains("بخش باز نشد. دوباره همان بخش را انتخاب کنید."));
         assert!(html.contains(r#"data-console-nav="self-profile""#));
         assert!(html.contains(r#"src="/console-test/assets/console-navigation.js""#));
         assert!(html.contains(r#"src="/console-test/assets/console-forms.js""#));
@@ -1187,7 +1182,7 @@ mod tests {
         assert_eq!(populated.matches(r#"id="admin-templates-caption""#).count(), 1);
         assert!(populated.contains(r#"<th scope="row"><bdi id="console-template-name-1" dir="auto">&lt;b&gt;قالب نمونه&lt;/b&gt;</bdi></th>"#));
         assert!(!populated.contains("<b>قالب نمونه</b>"));
-        assert!(populated.contains(r#"<td><bdi dir="auto">پروژهٔ ساختگی</bdi></td>"#));
+        assert!(populated.contains(r#"<td data-template-description-missing="false"><bdi dir="auto">پروژهٔ ساختگی</bdi></td>"#));
         assert!(populated.contains(r#"href="https://app.example.invalid/preview" target="_blank" rel="noopener noreferrer""#));
         assert!(populated.contains(r#"href="https://app.example.invalid/edit" target="_blank" rel="noopener noreferrer""#));
         assert_eq!(populated.matches(r#"aria-describedby="console-template-external-note""#).count(), 5);
@@ -1200,7 +1195,7 @@ mod tests {
         assert!(populated.contains(r#"<p id="console-template-external-note">پیوندهای افزودن، پیش‌نمایش و ویرایش قالب در برگهٔ جدید باز می‌شوند.</p>"#));
         assert_eq!(populated.matches(r#"id="console-template-name-2""#).count(), 1);
         assert!(populated.contains(r#"<th scope="row"><span id="console-template-name-2">عنوانی ثبت نشده است.</span></th>"#));
-        assert!(populated.contains(r#"<td><span>توضیحی ثبت نشده است.</span></td>"#));
+        assert!(populated.contains(r#"<td data-template-description-missing="true"><span>توضیحی ثبت نشده است.</span></td>"#));
         assert!(!populated.contains("هنوز قالبی ثبت نشده است."));
     }
 
@@ -1217,7 +1212,7 @@ mod tests {
         .render()
         .unwrap();
         let skip = r##"<a class="admin-console-skip" href="#sidebar-content">پرش به محتوای اصلی</a>"##;
-        let target = r#"<main id="sidebar-content" class="admin-console-content" tabindex="-1" aria-label="محتوای کنسول مدیریت">"#;
+        let target = r#"<div id="sidebar-content" class="admin-console-content" tabindex="-1" aria-label="محتوای کنسول مدیریت">"#;
         assert!(admin.find(skip).unwrap() < admin.find(r#"id="top-menu-bar""#).unwrap());
         assert!(admin.contains(r#"<header id="top-menu-bar" aria-labelledby="admin-console-title">"#));
         assert!(admin.contains(r#"<h1 id="admin-console-title">کنسول مدیریت هم‌بافت</h1>"#));
@@ -1948,7 +1943,7 @@ mod tests {
         assert!(!html.contains("<form"));
         assert!(!html.contains("hx-"));
 
-        let css = include_str!("../assets/base.css");
+        let css = include_str!("../../assets/base.css");
         assert!(css.contains(".console-profile-fa,\nhtml:lang(fa) .console-profile-en {\n  display: none;"));
         assert!(css.contains("html:lang(fa) .console-profile-fa {\n  display: inline;"));
     }
@@ -2008,8 +2003,8 @@ mod tests {
 
     #[test]
     fn console_styles_are_scoped_and_have_directional_layout_and_focus() {
-        let css = include_str!("../assets/console.css");
-        let base_css = include_str!("../assets/base.css");
+        let css = include_str!("../../assets/console.css");
+        let base_css = include_str!("../../assets/base.css");
         assert!(css.contains("border-inline-end"));
         assert!(css.contains("text-align: start"));
         assert!(css.contains(":focus-visible"));

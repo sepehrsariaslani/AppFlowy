@@ -24,6 +24,10 @@
     </table>
   </form>
 
+  {% if workspace_data_unavailable %}
+  <p class="admin-invite-notice" role="status">{{ web_console.workspace_data_unavailable|escape }}</p>
+  {% endif %}
+
   <br />
   <h3>{{ web_console.shared_workspaces|escape }}</h3>
   <div

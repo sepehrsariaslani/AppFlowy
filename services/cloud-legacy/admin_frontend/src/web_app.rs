@@ -411,14 +411,16 @@ async fn admin_commerce_handler(
       })?;
 
   let summary_data = &overview.summary;
-  let profit_all = summary_data
-    .revenue_all_rial
-    .saturating_sub(summary_data.fees_all_rial)
-    .saturating_sub(summary_data.expenses_all_rial);
-  let profit_month = summary_data
-    .revenue_month_rial
-    .saturating_sub(summary_data.fees_month_rial)
-    .saturating_sub(summary_data.expenses_month_rial);
+  let profit_all = estimated_profit(
+    summary_data.revenue_all_rial,
+    summary_data.fees_all_rial,
+    summary_data.expenses_all_rial,
+  );
+  let profit_month = estimated_profit(
+    summary_data.revenue_month_rial,
+    summary_data.fees_month_rial,
+    summary_data.expenses_month_rial,
+  );
   let summary = vec![
     templates::AdminDashboardMetric {
       label: labels.total_revenue.clone(),
@@ -446,11 +448,11 @@ async fn admin_commerce_handler(
     },
     templates::AdminDashboardMetric {
       label: labels.estimated_profit.clone(),
-      value: format_rial(profit_all),
+      value: format_rial_amount(profit_all),
     },
     templates::AdminDashboardMetric {
       label: labels.monthly_estimated_profit.clone(),
-      value: format_rial(profit_month),
+      value: format_rial_amount(profit_month),
     },
     templates::AdminDashboardMetric {
       label: labels.active_subscriptions.clone(),
@@ -875,6 +877,14 @@ fn admin_page_count(total_count: i64, page_size: u32) -> u32 {
 }
 
 fn format_rial(value: i64) -> String {
+  format_rial_amount(i128::from(value))
+}
+
+fn estimated_profit(revenue: i64, fees: i64, expenses: i64) -> i128 {
+  i128::from(revenue) - i128::from(fees) - i128::from(expenses)
+}
+
+fn format_rial_amount(value: i128) -> String {
   let digits = value.unsigned_abs().to_string();
   let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
   for (index, digit) in digits.chars().enumerate() {
@@ -976,23 +986,36 @@ async fn shared_workspaces_handler(
   State(state): State<AppState>,
   session: UserSession,
 ) -> Result<Html<String>, WebAppError> {
-  let user_workspaces =
-    get_user_workspaces(&session.token.access_token, &state.appflowy_cloud_url).await?;
-
-  let profile = get_user_profile(
-    session.token.access_token.as_str(),
-    state.appflowy_cloud_url.as_str(),
-  )
-  .await?;
-
-  let shared_workspaces = user_workspaces
-    .into_iter()
-    .filter(|workspace| workspace.owner_uid != profile.uid)
-    .collect::<Vec<_>>();
+  let (user_workspaces, profile) = tokio::join!(
+    get_user_workspaces(&session.token.access_token, &state.appflowy_cloud_url),
+    get_user_profile(&session.token.access_token, &state.appflowy_cloud_url),
+  );
+  let (shared_workspaces, workspace_data_unavailable) = match (user_workspaces, profile) {
+    (Ok(user_workspaces), Ok(profile)) => (
+      user_workspaces
+        .into_iter()
+        .filter(|workspace| workspace.owner_uid != profile.uid)
+        .collect::<Vec<_>>(),
+      false,
+    ),
+    (workspaces_result, profile_result) => {
+      if let Err(error) = workspaces_result {
+        tracing::warn!("Error getting workspaces for invitation panel: {:?}", error);
+      }
+      if let Err(error) = profile_result {
+        tracing::warn!(
+          "Error getting user profile for invitation panel: {:?}",
+          error
+        );
+      }
+      (Vec::new(), true)
+    },
+  };
 
   let web_console = crate::i18n::web_console_labels();
   render_template(templates::SharedWorkspaces {
     shared_workspaces,
+    workspace_data_unavailable,
     web_console: &web_console,
   })
 }
@@ -1001,43 +1024,78 @@ async fn user_invite_handler(
   State(state): State<AppState>,
   session: UserSession,
 ) -> Result<Html<String>, WebAppError> {
-  let user_workspaces =
-    get_user_workspaces(&session.token.access_token, &state.appflowy_cloud_url).await?;
-
-  let profile = get_user_profile(
-    session.token.access_token.as_str(),
-    state.appflowy_cloud_url.as_str(),
-  )
-  .await?;
+  let (user_workspaces, profile) = tokio::join!(
+    get_user_workspaces(&session.token.access_token, &state.appflowy_cloud_url),
+    get_user_profile(&session.token.access_token, &state.appflowy_cloud_url),
+  );
+  let mut workspace_data_unavailable = false;
+  let user_workspaces = match user_workspaces {
+    Ok(workspaces) => workspaces,
+    Err(error) => {
+      tracing::warn!("Error getting workspaces for invitation panel: {:?}", error);
+      workspace_data_unavailable = true;
+      Vec::new()
+    },
+  };
+  let profile = match profile {
+    Ok(profile) => Some(profile),
+    Err(error) => {
+      tracing::warn!(
+        "Error getting user profile for invitation panel: {:?}",
+        error
+      );
+      workspace_data_unavailable = true;
+      None
+    },
+  };
 
   let mut shared_workspaces = Vec::new();
   let mut owned_workspaces = Vec::with_capacity(user_workspaces.len());
 
-  for workspace in user_workspaces {
-    if workspace.owner_uid == profile.uid {
-      let members = get_workspace_members(
-        workspace.workspace_id.to_string().as_str(),
-        session.token.access_token.as_str(),
-        state.appflowy_cloud_url.as_str(),
-      )
-      .await?;
-      owned_workspaces.push(WorkspaceWithMembers { workspace, members });
-    } else {
-      shared_workspaces.push(workspace);
+  if let Some(profile) = profile {
+    for workspace in user_workspaces {
+      if workspace.owner_uid == profile.uid {
+        let members = match get_workspace_members(
+          workspace.workspace_id.to_string().as_str(),
+          session.token.access_token.as_str(),
+          state.appflowy_cloud_url.as_str(),
+        )
+        .await
+        {
+          Ok(members) => members,
+          Err(error) => {
+            tracing::warn!("Error getting invitation workspace members: {:?}", error);
+            workspace_data_unavailable = true;
+            Vec::new()
+          },
+        };
+        owned_workspaces.push(WorkspaceWithMembers { workspace, members });
+      } else {
+        shared_workspaces.push(workspace);
+      }
     }
   }
 
-  let pending_workspace_invitations = get_pending_workspace_invitations(
+  let pending_workspace_invitations = match get_pending_workspace_invitations(
     session.token.access_token.as_str(),
     state.appflowy_cloud_url.as_str(),
   )
-  .await?;
+  .await
+  {
+    Ok(invitations) => invitations,
+    Err(error) => {
+      tracing::warn!("Error getting pending workspace invitations: {:?}", error);
+      workspace_data_unavailable = true;
+      Vec::new()
+    },
+  };
 
   let web_console = crate::i18n::web_console_labels();
   render_template(templates::Invite {
     shared_workspaces,
     owned_workspaces,
     pending_workspace_invitations,
+    workspace_data_unavailable,
     web_console: &web_console,
   })
 }
@@ -1492,7 +1550,10 @@ fn is_template_manager(user: &User) -> bool {
 
 #[cfg(test)]
 mod tests {
-  use super::{can_manage_user_access, is_admin_role, user_access_ban_status};
+  use super::{
+    can_manage_user_access, estimated_profit, format_rial_amount, is_admin_role,
+    user_access_ban_status,
+  };
   use chrono::{DateTime, Utc};
   use gotrue_entity::dto::User;
 
@@ -1530,6 +1591,18 @@ mod tests {
   fn admin_authorization_uses_the_local_role_only() {
     assert!(is_admin_role("supabase_admin"));
     assert!(!is_admin_role("authenticated"));
+  }
+
+  #[test]
+  fn estimated_profit_keeps_losses_and_formats_signed_rial_values() {
+    assert_eq!(
+      format_rial_amount(estimated_profit(1_000_000, 250_000, 1_050_000)),
+      "-300,000"
+    );
+    assert_eq!(
+      format_rial_amount(estimated_profit(i64::MAX, i64::MIN, 0)),
+      "18,446,744,073,709,551,615"
+    );
   }
 
   #[test]

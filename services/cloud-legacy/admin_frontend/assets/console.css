@@ -1002,6 +1002,15 @@ textarea {
   color: var(--console-text) !important;
 }
 
+.admin-invite-notice {
+  margin-block: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--console-warning);
+  border-radius: var(--console-radius-md);
+  background: var(--console-container);
+  color: var(--console-text);
+}
+
 .admin-commerce-forms {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));

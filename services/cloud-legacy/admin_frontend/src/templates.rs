@@ -117,6 +117,7 @@ pub struct Invite<'a> {
   pub shared_workspaces: Vec<AFWorkspace>,
   pub owned_workspaces: Vec<WorkspaceWithMembers>,
   pub pending_workspace_invitations: Vec<AFWorkspaceInvitation>,
+  pub workspace_data_unavailable: bool,
   pub web_console: &'a WebConsoleLabels,
 }
 
@@ -124,6 +125,7 @@ pub struct Invite<'a> {
 #[template(path = "components/shared_workspaces.html")]
 pub struct SharedWorkspaces<'a> {
   pub shared_workspaces: Vec<AFWorkspace>,
+  pub workspace_data_unavailable: bool,
   pub web_console: &'a WebConsoleLabels,
 }
 
@@ -553,5 +555,44 @@ mod commerce_template_tests {
     assert!(html.contains("7200000"));
     assert!(html.contains("تعداد اعضای محاسبه‌شده: 2"));
     assert!(html.contains("rel=\"noopener noreferrer\""));
+  }
+}
+
+#[cfg(test)]
+mod invite_template_tests {
+  use super::{Invite, SharedWorkspaces};
+  use askama::Template;
+
+  #[test]
+  fn invite_panel_keeps_global_email_flow_visible_when_workspace_data_is_unavailable() {
+    let labels = crate::i18n::web_console_labels();
+    let html = Invite {
+      shared_workspaces: Vec::new(),
+      owned_workspaces: Vec::new(),
+      pending_workspace_invitations: Vec::new(),
+      workspace_data_unavailable: true,
+      web_console: &labels,
+    }
+    .render()
+    .unwrap();
+
+    assert!(html.contains("hx-post=\"../web-api/invite\""));
+    assert!(html.contains("role=\"status\""));
+    assert!(html.contains("بخشی از اطلاعات فضای کاری بارگذاری نشد"));
+  }
+
+  #[test]
+  fn shared_workspace_fragment_reports_unavailable_data_without_an_http_error_page() {
+    let labels = crate::i18n::web_console_labels();
+    let html = SharedWorkspaces {
+      shared_workspaces: Vec::new(),
+      workspace_data_unavailable: true,
+      web_console: &labels,
+    }
+    .render()
+    .unwrap();
+
+    assert!(html.contains("role=\"status\""));
+    assert!(html.contains("بخشی از اطلاعات فضای کاری بارگذاری نشد"));
   }
 }
