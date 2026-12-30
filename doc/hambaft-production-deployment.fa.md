@@ -1,3 +1,11 @@
+## رفع خطای fragment فضاهای کاری کنسول — ۲۰۲۶-۱۲-۳۰
+
+- commit `3f4b02fe6a` از `main` روی `origin/main` منتشر شد. image کنسول `hambaft/admin-frontend:main-3f4b02fe6a-console` با digest `sha256:a4fccc7113bb1f1d4d8875fb06d5fffd4a6daeec9fb96a785dd83fc3ebb83f9b` فعال است. پشتیبان تنظیم پیش از انتشار در `/root/.local/state/hambaft/console-release-main-3f4b02fe6/hambaft.override.yml` با mode `0600` و SHA-256 `b9c97d6ffb1f6889505561594955ff52f32a58365fcfa5a60568c3f7ff145ca3` ذخیره شده است.
+- باینری Rust release و bundle Vite `8.4.6` از سورس همان commit ساخته و در runtime base ثبت‌شدهٔ `Dockerfile.monorepo` بسته‌بندی شدند. build release با `rustc 1.85.1` موفق بود. Compose `config --quiet` موفق بود و فقط `hambaft_admin_frontend` بازسازی شد؛ migration و تغییر پایگاه/Cloud یا وب انجام نشد.
+- بررسی زنده: ریشه `302`، `/console` `308`، login `200` و `<html lang="fa" dir="rtl">`؛ صفحهٔ محافظت‌شده و endpoint workspace بدون نشست `303`. container با image بالا و بدون restart است. ۲۱ فایل asset عمومی `console-ui` byte-for-byte با build محلی برابرند. image قبلی `hambaft/admin-frontend:main-16fa5ffb1e-console` برای rollback باقی است.
+- آزمون Rust `26` واحد و `37` رندر و `rustfmt --check` هدفمند موفق‌اند. نشست مدیر در دسترس نبود، پس بازپخش signed-in workspace/invite و دیدن پیام داخل صفحه در production انجام نشد. API workspace خود Cloud همچنان ممکن است خطا بدهد؛ این تغییر پاسخ ۵۰۲ را در پوستهٔ کنسول fail-soft می‌کند، نه آنکه Cloud را تعمیر کند.
+- برای rollback، `hambaft.override.yml` را از پشتیبان بالا با mode `0644` به مسیر deployment برگردانید، `docker compose -p hambaftstage --env-file .env.stage -f docker-compose.yml -f hambaft.override.yml -f hambaft.stage.yml config --quiet` را اجرا کنید و فقط `hambaft_admin_frontend` را با `--no-deps --force-recreate --pull never` بازسازی کنید. image قبلی در میزبان حاضر است.
+
 ## انتشار مرکز پشتیبانی واقعی — ۲۰۲۶-۱۲-۳۰
 
 - commit `16fa5ffb1e` از `main` روی `origin/main` منتشر شد. image هسته `hambaft/hambaft-core:main-16fa5ffb1e-support` با digest `sha256:e9b8b800b7596f96c3c322bbea7088d92090542e434c27f5e9338aeb1165d9c7` و image کنسول `hambaft/admin-frontend:main-16fa5ffb1e-console` با digest `sha256:f373ed2e2c0310e4936f7409d4c6f29b02855377a6e9e48bf27ce0d36a07bc07` ساخته و فعال شدند.

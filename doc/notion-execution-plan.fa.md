@@ -3,7 +3,7 @@
 ### هدف و مرز کار
 
 - مقصد `console.hambaft.ir` و سورس canonical رابط `services/cloud-legacy/admin_frontend` است. آمار first-party و helpdesk واقعی به‌تدریج روی همان پوستهٔ Astryx اضافه می‌شوند؛ خطاهای API موجود باید در رابط روشن و fail-soft بمانند.
-- طبق محدودهٔ پروژه، Cloud و سرویس‌های Rust/native دیگر فقط‌خواندنی‌اند؛ بنابراین خطای ۵۰۲ خود endpoint فضاهای Cloud با این تغییر رفع نمی‌شود. رابط باید شکست API را واضح و fail-soft نشان دهد.
+- Cloud API و کلاینت‌های Rust/Flutter/native خارج از محدودهٔ این بازطراحی‌اند؛ سرویس server-rendered وب در `services/cloud-legacy/admin_frontend` جزو کنسول و قابل‌تغییر است. خطای upstream خود endpointهای Cloud رفع نمی‌شود؛ BFF کنسول باید شکست را در fragment فارسی و fail-soft نشان دهد.
 
 ### پیاده‌سازی و بررسی
 
@@ -32,6 +32,10 @@
 - **انتشار helpdesk (۲۰۲۶-۱۲-۳۰):** `16fa5ffb1e` روی `origin/main` منتشر شد. Core image `hambaft/hambaft-core:main-16fa5ffb1e-support` با digest `sha256:e9b8b800b7596f96c3c322bbea7088d92090542e434c27f5e9338aeb1165d9c7`; کنسول image `hambaft/admin-frontend:main-16fa5ffb1e-console` با digest `sha256:f373ed2e2c0310e4936f7409d4c6f29b02855377a6e9e48bf27ce0d36a07bc07` است. وب در `/srv/hambaft/web-main-16fa5ffb1e-support` و inventory در `/root/.local/state/hambaft/web-inventories/16fa5ffb1e-support.json` فعال شد؛ `/srv/hambaft/web-main-51ff03da3c88-analytics` برای rollback حفظ شد.
 - تنظیمات Compose و envها با مجوز محدود در `/root/.local/state/hambaft/console-support-before-release-16fa5ffb1e` ذخیره شدند. dump پایگاه Core، ۶۳٬۵۰۸ بایت و SHA-256 `8aa7b1116ab6717e390dd4c7bcaf34d8c092373f892029278f6c1c895c4aa26f`، با `pg_restore -l` معتبر بود. migration افزایشی موفق شد و وجود دو جدول تیکت و شمار صفر اولیه تأیید شد.
 - `hambaft_core`, `hambaft_admin_frontend`, `appflowy_web` بازسازی شدند؛ Core healthy، login کنسول ۲۰۰ با فارسی/RTL، API تیکت بدون نشست ۴۰۱، مسیر محافظت‌شده بدون نشست ۳۰۳ و صفحهٔ عمومی ۲۰۰ هستند. ۲۱ asset کنسول و bundle اصلی وب با build همین commit تطبیق byte-for-byte شدند. فایل کامل rollback و جزئیات در [راهنمای انتشار](hambaft-production-deployment.fa.md) است.
+
+- **انتشار اصلاح workspace (۲۰۲۶-۱۲-۳۰):** commit `3f4b02fe6a` روی `origin/main` push شد. image کنسول `hambaft/admin-frontend:main-3f4b02fe6a-console`, digest `sha256:a4fccc7113bb1f1d4d8875fb06d5fffd4a6daeec9fb96a785dd83fc3ebb83f9b` فعال است. تنظیم پیشین در `/root/.local/state/hambaft/console-release-main-3f4b02fe6/hambaft.override.yml`, mode `0600`, SHA-256 `b9c97d6ffb1f6889505561594955ff52f32a58365fcfa5a60568c3f7ff145ca3` محفوظ است؛ image مستقیم قبلی `main-16fa5ffb1e-console` نگه‌داری شد.
+- این image از باینری release و bundle Astryx ساخته‌شده از همان commit در runtime base موجود بسته‌بندی شد؛ `cargo build --release` با Rust `1.85.1` موفق و Vite `8.4.6` موفق بود. فقط `hambaft_admin_frontend` بازسازی شد؛ migration، وب اصلی و سرویس‌های دیگر تغییر نکردند. Core و Compose سالم‌اند.
+- بررسی زنده: `/` برابر ۳۰۲، `/console` برابر ۳۰۸، ورود ۲۰۰ با فارسی/RTL، صفحهٔ محافظت‌شده و BFF workspace بدون نشست ۳۰۳؛ کانتینر بدون restart در حال اجراست. همهٔ ۲۱ asset عمومی با build محلی byte-for-byte برابرند. پذیرش route workspace با نشست مدیر در دسترس نبود؛ بنابراین خطای upstream Cloud از مسیر نشست‌دار بازتولید نشد.
 
 ### محدودیت‌ها و گام بعد
 
