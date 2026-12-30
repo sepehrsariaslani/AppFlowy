@@ -1,5 +1,31 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import {
+  Activity,
+  ChartNoAxesCombined,
+  Compass,
+  ExternalLink,
+  FileUp,
+  GalleryVerticalEnd,
+  Gauge,
+  HardDrive,
+  KeyRound,
+  LayoutDashboard,
+  LifeBuoy,
+  LogOut,
+  MailOpen,
+  MailPlus,
+  MessagesSquare,
+  PanelsTopLeft,
+  ReceiptText,
+  RefreshCw,
+  ShieldCheck,
+  ShieldPlus,
+  UserRound,
+  UserRoundPlus,
+  UsersRound,
+  Wrench,
+} from 'lucide-react';
 
 import { AppShell } from '@astryxdesign/core/AppShell';
 import { Button } from '@astryxdesign/core/Button';
@@ -66,6 +92,30 @@ const groups = [
   { title: 'groupOperations', ids: ['health', 'support', 'analytics', 'communications', 'sync-guide', 'imports', 'commerce', 'templates'] },
   { title: 'groupAccess', ids: ['change-password', 'create-user', 'sso', 'create-sso'] },
 ] as const;
+
+const navigationIcons = {
+  tools: Wrench,
+  navigate: Compass,
+  users: UsersRound,
+  workspaces: PanelsTopLeft,
+  invitations: MailOpen,
+  guests: UserRound,
+  invite: MailPlus,
+  'user-usage': Gauge,
+  'workspace-usage': HardDrive,
+  health: Activity,
+  support: LifeBuoy,
+  analytics: ChartNoAxesCombined,
+  communications: MessagesSquare,
+  'sync-guide': RefreshCw,
+  imports: FileUp,
+  commerce: ReceiptText,
+  templates: GalleryVerticalEnd,
+  'change-password': KeyRound,
+  'create-user': UserRoundPlus,
+  sso: ShieldCheck,
+  'create-sso': ShieldPlus,
+} as const;
 
 export function AdminShell({
   assetBase,
@@ -279,7 +329,11 @@ export function AdminShell({
 
     const beforeRequest = (event: Event) => {
       const detail = (event as CustomEvent<{ target?: Element }>).detail;
-      if (detail?.target === panel) releaseTemplateRoot();
+      if (detail?.target === panel) {
+        releaseTemplateRoot();
+        const status = document.getElementById('admin-navigation-status');
+        if (status) status.textContent = '';
+      }
     };
     const afterRequest = (event: Event) => {
       const detail = (event as CustomEvent<{ target?: Element; failed?: boolean; elt?: Element }>).detail;
@@ -294,6 +348,11 @@ export function AdminShell({
         releaseTemplateRoot();
         panel.innerHTML = lastServerHtml;
         updateSelectedSection();
+        const status = document.getElementById('admin-navigation-status');
+        if (status) status.textContent = copy.failed;
+      } else if (detail?.target === panel) {
+        const status = document.getElementById('admin-navigation-status');
+        if (status) status.textContent = '';
       }
     };
 
@@ -328,6 +387,7 @@ export function AdminShell({
       <SideNavSection title={copy.groupCore}>
         <SideNavItem
           href={dashboardUrl}
+          icon={<LayoutDashboard aria-hidden="true" size={16} />}
           isSelected={selectedSection === 'dashboard'}
           label={copy.dashboard}
           size="sm"
@@ -335,9 +395,11 @@ export function AdminShell({
         {groups[0].ids.map((id) => {
           const item = itemById.get(id);
           if (!item) return null;
+          const Icon = navigationIcons[id as keyof typeof navigationIcons];
           return (
             <div data-console-nav-control={item.id} key={item.id}>
               <SideNavItem
+                icon={Icon ? <Icon aria-hidden="true" size={16} /> : undefined}
                 isSelected={selectedSection === item.id}
                 label={copy.nav[item.id] ?? item.label}
                 onClick={() => navigate(item.id)}
@@ -352,9 +414,11 @@ export function AdminShell({
           {group.ids.map((id) => {
             const item = itemById.get(id);
             if (!item) return null;
+            const Icon = navigationIcons[id as keyof typeof navigationIcons];
             return (
               <div data-console-nav-control={item.id} key={item.id}>
                 <SideNavItem
+                  icon={Icon ? <Icon aria-hidden="true" size={16} /> : undefined}
                   isSelected={selectedSection === item.id}
                   label={copy.nav[item.id] ?? item.label}
                   onClick={() => navigate(item.id)}
@@ -385,14 +449,22 @@ export function AdminShell({
                 <div className="console-shell-actions">
                   <span data-console-nav-control="self-profile">
                     <Button
+                      icon={<UserRound aria-hidden="true" size={16} />}
                       label={copy.profile}
                       onClick={() => document.getElementById('console-legacy-profile')?.click()}
                       size="sm"
                       variant="ghost"
                     />
                   </span>
-                  <Button href={userPanelUrl} label={copy.userPanel} size="sm" variant="secondary" />
                   <Button
+                    href={userPanelUrl}
+                    icon={<ExternalLink aria-hidden="true" size={16} />}
+                    label={copy.userPanel}
+                    size="sm"
+                    variant="secondary"
+                  />
+                  <Button
+                    icon={<LogOut aria-hidden="true" size={16} />}
                     label={copy.logout}
                     onClick={() => document.getElementById('console-legacy-logout')?.click()}
                     size="sm"

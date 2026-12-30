@@ -177,6 +177,8 @@ describe('admin console shell', () => {
     expect(screen.getByText('Registered users')).toBeTruthy();
     expect(screen.getByText('18')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Open pgAdmin' }).getAttribute('href')).toBe('/pgadmin');
+    expect(screen.getByRole('button', { name: 'Users' }).querySelector('svg')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'My account' }).querySelector('svg')).toBeTruthy();
     const trigger = document.getElementById('console-legacy-nav-users');
     const requested = vi.fn();
     trigger?.addEventListener('click', requested);
@@ -186,6 +188,23 @@ describe('admin console shell', () => {
     expect(trigger?.getAttribute('hx-get')).toBe('../../web/components/admin/users');
     expect(trigger?.getAttribute('hx-target')).toBe('#sidebar-content');
     await waitFor(() => expect(process).toHaveBeenCalledWith(document.getElementById('console-legacy-nav')));
+  });
+
+  it('shows a navigation failure after an HTMX 500 or 502 response', async () => {
+    render(<AdminShell {...props} />);
+    await screen.findByText('Overview from server');
+    const panel = document.getElementById('sidebar-content');
+    if (!panel) throw new Error('admin panel was not rendered');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Users' }));
+    panel.dispatchEvent(new CustomEvent('htmx:beforeSend', { bubbles: true, detail: { target: panel } }));
+    fireEvent(document.body, new CustomEvent('htmx:afterRequest', {
+      bubbles: true,
+      detail: { target: panel, failed: true },
+    }));
+
+    expect(await screen.findByText('Overview from server')).toBeTruthy();
+    expect(document.getElementById('admin-navigation-status')?.textContent).toBe(copy.failed);
   });
 
   it('selects the section that HTMX actually placed in the panel', async () => {
