@@ -7,10 +7,10 @@
 ## شواهد فعلی
 
 - API ریشهٔ `https://app.hambaft.ir/api/server-info` همچنان نسخهٔ Cloud `0.22.2` و `limit.max_users=1` را برای کاربران قدیمی نشان می‌دهد.
-- ثبت‌نام تازه در production از مسیر مستقل `https://app.hambaft.ir/hambaft-core` به تصویر `hambaft/hambaft-core:main-1dd219430d` و PostgreSQL جداگانه هدایت می‌شود. مسیر Core در API ثبت‌نام هیچ شمارش یا سقف seat ندارد و فهرست providerها `email` همراه `signup_disabled=false` را گزارش می‌کند.
+- ثبت‌نام تازه در production از مسیر مستقل `https://app.hambaft.ir/hambaft-core` به تصویر `hambaft/hambaft-core:main-dd2078b3b1` و PostgreSQL جداگانه هدایت می‌شود. مسیر Core در API ثبت‌نام هیچ شمارش یا سقف seat ندارد و فهرست providerها `email` همراه `signup_disabled=false` را گزارش می‌کند.
 - وب، سرویس Core و پایگاه مستقل در Compose زنده هستند. migration انجام شده؛ `.env.haf-core` و `.env.haf-db` با دسترسی `0600` و dump پیش از migration در `/root/.local/state/hambaft/signup-backend-release-1dd219430d` نگه‌داری می‌شوند.
 - تنظیم SMTP relay برای تأیید ایمیل برقرار است و autoconfirm خاموش است. پس از انتشار، هیچ حساب واقعی ساخته نشده؛ رساندن ایمیل و تکمیل ثبت‌نام production هنوز با mailbox تحت کنترل باید بررسی شود.
-- بررسی عملی relay نشان داد کتابخانهٔ Node نام را از مسیر عمومی resolve می‌کرد؛ Core اکنون IP داخلی SMTP را همراه نام TLS گواهی و STARTTLS اجباری پشتیبانی می‌کند. verify بدون ارسال ایمیل با relay موفق شد؛ ساخت و استقرار image دارای این اصلاح در حال انجام است.
+- بررسی عملی relay نشان داد کتابخانهٔ Node نام را از مسیر عمومی resolve می‌کرد؛ Core اکنون IP داخلی SMTP را همراه نام TLS گواهی و STARTTLS اجباری پشتیبانی می‌کند. verify بدون ارسال ایمیل با relay از داخل image فعال موفق شد.
 - Google OAuth در کد پشتیبانی می‌شود، اما credential واقعی در secretهای deployment نیست. callback لازم `https://app.hambaft.ir/hambaft-core/gotrue/callback` است.
 - حساب‌های Cloud موجود مهاجرت نشده‌اند و نشست‌های آن‌ها به Cloud می‌روند. APIهای Core هنوز جایگزین کامل همهٔ قابلیت‌های برنامه نیستند؛ ثبت‌نام تازه و شروع workspace مستقل از سقف یک‌کاربره انجام می‌شود.
 

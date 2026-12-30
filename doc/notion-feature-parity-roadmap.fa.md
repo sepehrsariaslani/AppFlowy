@@ -23,8 +23,8 @@
 
 - نسخهٔ وب از کد `1dd219430d` روی `https://app.hambaft.ir` فعال است. متغیر runtime به `https://app.hambaft.ir/hambaft-core` اشاره می‌کند؛ Core و PostgreSQL مستقل در Compose زنده healthy هستند و migration انجام شده است.
 - API عمومی Core سلامت ۲۰۰، provider `email` و `signup_disabled=false` می‌دهد. درخواست ثبت‌نام بدون email به اعتبارسنجی Core با پاسخ ۴۲۲ رسید؛ هیچ حساب تولیدی برای آزمون ساخته نشد.
-- آزمون SMTP زنده مشکل resolve نام relay را نشان داد. Core اکنون STARTTLS اجباری و TLS servername جدا را می‌پذیرد؛ verify اتصال به relay از مسیر IP داخلی بدون ارسال ایمیل موفق شد. image تازهٔ همین تغییر باید منتشر شود تا تنظیم فعال شود.
-- ایمیل تأیید روی SMTP موجود تنظیم شده و autoconfirm خاموش است، اما دریافت و تکمیل لینک با mailbox واقعی پس از انتشار بررسی نشده است. OAuth Google هم به‌دلیل نبود Client ID/Secret واقعی غیرفعال است؛ callback موردنیاز `https://app.hambaft.ir/hambaft-core/gotrue/callback` است.
+- آزمون SMTP زنده مشکل resolve نام relay را نشان داد. Core اکنون STARTTLS اجباری و TLS servername جدا را می‌پذیرد؛ image `main-dd2078b3b1` منتشر شد و verify به relay از مسیر IP داخلی بدون ارسال ایمیل موفق است.
+- ایمیل تأیید روی SMTP موجود تنظیم شده و autoconfirm خاموش است؛ اتصال SMTP verify شده، اما دریافت و تکمیل لینک با mailbox واقعی پس از انتشار بررسی نشده است. OAuth Google هم به‌دلیل نبود Client ID/Secret واقعی غیرفعال است؛ callback موردنیاز `https://app.hambaft.ir/hambaft-core/gotrue/callback` است.
 - API ریشه هنوز `max_users=1` را برای Cloud قدیمی گزارش می‌کند؛ این محدودیت به ثبت‌نام تازهٔ Core اعمال نمی‌شود. کاربران قدیمی مهاجرت نکرده‌اند. انتشار، به‌تنهایی به معنی سازگاری کامل برنامه یا قطع همهٔ وابستگی‌های قدیمی نیست.
 - backup تنظیمات و dump خالی پیش از migration در `/root/.local/state/hambaft/signup-backend-release-1dd219430d` نگه‌داری می‌شود. هیچ دادهٔ Cloud تغییر نکرده است.
 

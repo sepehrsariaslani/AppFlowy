@@ -10,9 +10,9 @@
 - وب build کامیت `1dd219430d` با `HAMBAFT_CORE_BASE_URL=https://app.hambaft.ir/hambaft-core` منتشر شد. Compose زنده دو سرویس مستقل `hambaft_core` و `hambaft_core_db` دارد؛ پایگاه در volume مستقل `hambaftstage_hambaft_core_registration_data` نگه‌داری می‌شود.
 - دیتابیس Core با `.env.haf-db` و Core با `.env.haf-core` راه‌اندازی شدند. migration `npm run migrate` موفق بود. تنظیم SMTP از relay موجود استفاده می‌کند و `HAF_MAILER_AUTOCONFIRM=false` است؛ بنابراین ثبت‌نام ایمیلی به تأیید ایمیل وابسته است.
 - مسیر `/hambaft-core/` در Nginx عمومی به Core می‌رسد و پیشوند را حفظ می‌کند تا API، OAuth callback و WebSocket یکسان باشند. `/hambaft-core/gotrue/callback` callback آیندهٔ Google است.
-- بررسی SMTP زنده نشان داد Core باید relay را با IP داخلی و نام TLS گواهی صدا بزند. `auth.js` اکنون `HAF_SMTP_REQUIRE_TLS` و `HAF_SMTP_TLS_SERVERNAME` را پشتیبانی می‌کند؛ اتصال STARTTLS با همان اعتبارنامه‌ها به‌صورت بدون ارسال ایمیل verify شد. فایل secret به مسیر IP داخلی اشاره می‌کند؛ تصویر فعلی هنوز باید با این اصلاح دوباره ساخته و منتشر شود.
+- بررسی SMTP زنده نشان داد Core باید relay را با IP داخلی و نام TLS گواهی صدا بزند. `auth.js` اکنون `HAF_SMTP_REQUIRE_TLS` و `HAF_SMTP_TLS_SERVERNAME` را پشتیبانی می‌کند؛ image `main-dd2078b3b1` منتشر و `verify` از داخل سرویس زنده موفق شد. هیچ ایمیلی در این بررسی ارسال نشد.
 - بررسی زنده: Compose `config --quiet` و `nginx -t` موفق؛ Core و پایگاه healthy؛ صفحهٔ اصلی ۲۰۰ و runtime config نشانی Core را دارد؛ `/hambaft-core/healthz` و API اطلاعات سرور ۲۰۰؛ providerها `email` و `signup_disabled=false` گزارش می‌شوند. درخواست ثبت‌نام ناقص بدون ایجاد حساب، به اعتبارسنجی ایمیل ۴۲۲ رسید.
-- هیچ حساب یا ایمیل آزمایشی در production ساخته/ارسال نشد. رساندن ایمیل تأیید و تکمیل جریان با یک mailbox تحت کنترل هنوز پذیرش می‌خواهد. پشتیبان تنظیمات و dump پایگاه تازه پیش از migration در `/root/.local/state/hambaft/signup-backend-release-1dd219430d` با مجوز محدود حفظ شده است.
+- هیچ حساب یا ایمیل آزمایشی در production ساخته/ارسال نشد. رسیدن ایمیل تأیید و تکمیل جریان با یک mailbox تحت کنترل هنوز پذیرش می‌خواهد. پشتیبان تنظیمات و dump پایگاه تازه پیش از migration در `/root/.local/state/hambaft/signup-backend-release-1dd219430d` با مجوز محدود حفظ شده است.
 
 ### محدودیت‌ها و گام بعد
 
