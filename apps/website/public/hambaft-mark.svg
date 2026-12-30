@@ -1,16 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-160 -160 320 320">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
   <title>هم‌بافت</title>
-  <circle r="158" fill="#fff"/>
-  <defs>
-    <mask id="crossing" maskUnits="userSpaceOnUse" x="-160" y="-160" width="320" height="320">
-      <rect x="-160" y="-160" width="320" height="320" fill="white"/>
-      <path d="M-48 -42 H-6" stroke="black" stroke-width="34" stroke-linecap="round"/>
-    </mask>
-  </defs>
-  <g transform="rotate(-45)" fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <rect x="-125" y="-42" width="174" height="84" rx="42" stroke="#182642" stroke-width="24"/>
-    <rect x="-49" y="-42" width="174" height="84" rx="42" stroke="#4169a1" stroke-width="24" mask="url(#crossing)"/>
-    <path d="M-48 -42 H-6" stroke="#182642" stroke-width="24"/>
-    <circle cx="110" cy="0" r="8" fill="#dc786a" stroke="none"/>
+  <rect width="256" height="256" fill="#F7F8FA"/>
+  <g shape-rendering="geometricPrecision">
+    <!-- Vertical strands: warp (تار) -->
+    <rect x="79" y="19" width="15" height="106" fill="#182642"/>
+    <rect x="135" y="119" width="15" height="106" fill="#182642"/>
+    <!-- Horizontal strands: weft (پود) -->
+    <rect x="120" y="81" width="105" height="15" fill="#4169A1"/>
+    <rect x="19" y="135" width="106" height="15" fill="#4169A1"/>
+    <!-- Small joining blocks mark the shared crossings. -->
+    <rect x="135" y="39" width="15" height="15" fill="#DC786A"/>
+    <rect x="37" y="81" width="16" height="15" fill="#DC786A"/>
+    <rect x="175" y="135" width="16" height="15" fill="#DC786A"/>
+    <rect x="79" y="175" width="16" height="16" fill="#DC786A"/>
   </g>
 </svg>

@@ -412,6 +412,17 @@ async function createWorkspace(queryable, user, name) {
      VALUES ($1, $2, $3, 'public', 0)`,
     [spaceId, workspaceId, localeName(user.request, 'فضای اصلی', 'Main space')]
   );
+  const firstView = randomUUID();
+  await queryable.query(
+    `INSERT INTO hambaft_core.pages
+       (workspace_id, view_id, parent_view_id, layout, name, created_by, last_edited_by)
+     VALUES ($1, $2, $3, 0, $4, $5, $5)`,
+    [workspaceId, firstView, spaceId, localeName(user.request, 'اولین یادداشت من', 'My first note'), user.auth_subject]
+  );
+  await queryable.query(
+    `INSERT INTO hambaft_core.page_documents (workspace_id, view_id, doc_state) VALUES ($1, $2, $3)`,
+    [workspaceId, firstView, createInitialDocumentState(firstView)]
+  );
 
   return workspaceId;
 }
@@ -430,8 +441,17 @@ async function ensureWorkspace(user, request) {
     const summaries = await workspaceSummaries(client, user.auth_subject);
 
     if (summaries.length === 0) {
-      const workspaceId = await createWorkspace(client, { ...lockedUser, request }, localeName(request, 'فضای کار من', 'My workspace'));
-      await client.query('UPDATE hambaft_core.users SET latest_workspace_id = $2 WHERE auth_subject = $1', [user.auth_subject, workspaceId]);
+      const details = lockedUser.metadata?.hambaft_onboarding;
+      const requestedName = details?.version === 1 && typeof details.workspace_name === 'string'
+        ? details.workspace_name.trim() : '';
+      const onboard = Boolean(requestedName && requestedName.length <= 100 && !lockedUser.metadata.hambaft_onboarding_complete);
+      const workspaceId = await createWorkspace(client, { ...lockedUser, request },
+        onboard ? requestedName : localeName(request, 'فضای کار من', 'My workspace'));
+      await client.query(
+        `UPDATE hambaft_core.users SET latest_workspace_id = $2,
+          metadata = CASE WHEN $3 THEN metadata || '{"hambaft_onboarding_complete":true}'::jsonb ELSE metadata END
+          WHERE auth_subject = $1`, [user.auth_subject, workspaceId, onboard]
+      );
     } else if (!summaries.some((workspace) => workspace.workspace_id === lockedUser.latest_workspace_id)) {
       await client.query(
         'UPDATE hambaft_core.users SET latest_workspace_id = $2 WHERE auth_subject = $1',
@@ -1082,8 +1102,10 @@ async function route(request, response) {
 
   if (request.method === 'GET' && path === '/api/server-info') {
     return sendJson(response, 200, success({
-      version: '0.1.0',
+      hambaft_version: '0.1.0',
       self_hosted: true,
+      enable_page_history: false,
+      ai_enabled: false,
       enable_atomic_document_creation: true,
     }), origin);
   }
@@ -1541,6 +1563,42 @@ async function route(request, response) {
       }
     }
     return sendJson(response, 200, success(requestedIds.flatMap((id) => detailsById.has(id) ? [detailsById.get(id)] : [])), origin);
+  }
+
+  const objectMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/collab\/([0-9a-f-]{36})\/(permission|collab-exists)$/i.exec(path);
+  if (request.method === 'GET' && objectMatch) {
+    const [, workspaceId, objectId, operation] = objectMatch;
+    if (!isUuid(workspaceId) || !isUuidShape(objectId)) {
+      return sendJson(response, 400, failure('INVALID_REQUEST', localeName(request, 'شناسه نامعتبر است.', 'Invalid ID.')), origin);
+    }
+    const workspace = await requireWorkspaceMembership(user.auth_subject, workspaceId);
+    if (!workspace) return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', localeName(request, 'فضای کاری پیدا نشد.', 'Workspace not found.')), origin);
+    const types = operation === 'permission' ? [Number(url.searchParams.get('collab_type') ?? 0)] : [0, 1, 4];
+    for (const type of types) {
+      let access;
+      if (type === 0) {
+        access = await requirePage(user.auth_subject, workspaceId, objectId);
+        if (access && access.page.layout !== 0) continue;
+        if (!access) access = await requireDatabaseRowDocument(user.auth_subject, workspaceId, objectId);
+      } else if (type === 1) access = await requireDatabase(user.auth_subject, workspaceId, objectId);
+      else if (type === 4) access = await requireDatabaseRow(user.auth_subject, workspaceId, objectId);
+      if (!access) continue;
+      if (operation === 'permission') {
+        return sendJson(response, 200, success({
+          object_id: objectId, collab_type: type, governing_view_id: access.page?.view_id ?? workspaceId,
+          access_level: access.accessLevel, can_read: true,
+          can_write: access.accessLevel >= 30 && !access.page?.is_locked, can_comment: false, can_share: false,
+        }), origin);
+      }
+      const query = type === 1 ? 'SELECT 1 FROM hambaft_core.database_collaborations WHERE workspace_id=$1 AND database_id=$2'
+        : type === 4 ? 'SELECT 1 FROM hambaft_core.database_row_collaborations WHERE workspace_id=$1 AND row_id=$2 AND database_id=$3'
+        : access.rowId ? 'SELECT 1 FROM hambaft_core.database_row_documents WHERE workspace_id=$1 AND document_id=$2 AND database_id=$3'
+        : 'SELECT 1 FROM hambaft_core.page_documents WHERE workspace_id=$1 AND view_id=$2';
+      const stored = await pool.query(query, type === 4 || access.rowId ? [workspaceId, objectId, access.databaseId] : [workspaceId, objectId]);
+      if (stored.rowCount) return sendJson(response, 200, success({ exists: true }), origin);
+    }
+    if (operation === 'collab-exists') return sendJson(response, 200, success({ exists: false }), origin);
+    return sendJson(response, 404, failure('VIEW_NOT_FOUND', localeName(request, 'صفحه پیدا نشد.', 'Page not found.')), origin);
   }
 
   const rowDocumentExistsMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/collab\/([0-9a-f-]{36})\/row-document-collab-exists$/i.exec(path);
@@ -3658,6 +3716,25 @@ async function route(request, response) {
   const collabReadMatch = /^\/api\/workspace\/v1\/([0-9a-f-]{36})\/collab\/([0-9a-f-]{36})$/i.exec(path);
   if (request.method === 'GET' && collabReadMatch) {
     const collabType = Number(url.searchParams.get('collab_type') ?? 0);
+    if (collabType === 2) {
+      const workspace = await requireWorkspaceMembership(user.auth_subject, collabReadMatch[1]);
+      if (!workspace || workspace.database_storage_id !== collabReadMatch[2]) {
+        return sendJson(response, 404, failure('DATABASE_NOT_FOUND', localeName(request, 'پایگاه پیدا نشد.', 'Database not found.')), origin);
+      }
+      const { databases } = await listDatabaseCatalog(workspace, user.auth_subject, 0, Number.MAX_SAFE_INTEGER);
+      const doc = new Y.Doc();
+      try {
+        doc.getMap('data').set('databases', databases.map(({ database_id, views }) => ({
+          database_id, views: views.map(({ view_id }) => view_id),
+        })));
+        return sendJson(response, 200, success({
+          object_id: workspace.database_storage_id, doc_state: [...Y.encodeStateAsUpdate(doc)],
+          state_vector: [...Y.encodeStateVector(doc)], version: 0,
+        }), origin);
+      } finally {
+        doc.destroy();
+      }
+    }
     if (![0, 1, 4].includes(collabType)) {
       return sendJson(response, 400, failure('INVALID_REQUEST', 'The collaboration type is not supported.'), origin);
     }
@@ -3742,7 +3819,7 @@ const server = createServer((request, response) => {
 const realtime = new RealtimeGateway({ server, pool, allowedOrigins, verifyAccessToken });
 await realtime.start();
 
-server.listen(port, '0.0.0.0', () => {
+server.listen(port, process.env.HAF_BIND_HOST || '0.0.0.0', () => {
   process.stdout.write(`Hambaft Core listening on port ${port}.\n`);
 });
 

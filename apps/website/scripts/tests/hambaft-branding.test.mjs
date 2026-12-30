@@ -38,6 +38,28 @@ test('web app advertises the Hambaft identity in Persian and English', async () 
   assert.equal(JSON.parse(enTranslations).appName, 'Hambaft');
 });
 
+test('the website logo, favicon, and share card use the woven Hambaft mark', async () => {
+  const [mark, wordmark, layout, notFound, shareCard] = await Promise.all([
+    source('apps/website/public/hambaft-mark.svg'),
+    source('apps/website/components/layout/hambaft-wordmark.tsx'),
+    source('apps/website/app/layout.tsx'),
+    source('apps/website/app/not-found.tsx'),
+    source('apps/website/app/hambaft-share/route.tsx'),
+  ]);
+
+  assert.match(mark, /viewBox="0 0 256 256"/);
+  assert.match(mark, /fill="#182642"/);
+  assert.match(mark, /fill="#4169A1"/);
+  assert.match(mark, /fill="#DC786A"/);
+  assert.match(mark, /fill="#F7F8FA"/);
+  assert.match(wordmark, /src='\/hambaft-mark\.svg'/);
+  assert.match(layout, /import Favicon from '\.\.\/public\/hambaft-mark\.svg'/);
+  assert.match(notFound, /url: '\/hambaft-mark\.svg'/);
+  assert.match(shareCard, /viewBox=['"]0 0 256 256['"]/);
+  assert.match(shareCard, /const blue = '#4169A1'/);
+  assert.match(shareCard, /const orange = '#DC786A'/);
+});
+
 test('native app labels use Hambaft while installation identifiers stay compatible', async () => {
   const [splash, android, androidBuild, iosProject, iosPlist, macProject, webTranslations, faTranslations] =
     await Promise.all([
