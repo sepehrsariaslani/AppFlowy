@@ -17,6 +17,7 @@ API مستقل تازه در `services/hambaft-core` طرح هویتی بدون 
 ### پذیرش مرورگری محلی مسیر ثبت‌نام
 
 - یک build فعلی وب با Hambaft Core محلی و PostgreSQL آزمایشی بررسی شد: ثبت‌نام با ایمیل، دریافت و واردکردن کد از SMTP آزمایشی، ورود، ساخت workspace و سند نخست، نوشتن متن و بازخوانی پس از reload موفق‌اند. فهرست خالی اشتراک و نظر/واکنش هم پاسخ قراردادی دارد تا ورود کاربر تازه خطای محتوای گم‌شده نشان ندهد.
+- پیکربندی آزمایشی Google در هسته، `google` را به providerهای قابل‌نمایش وب اضافه می‌کند؛ نگاشت API و Login/LoginProvider وب `6/6` موفق‌اند و callback mock، PKCE و state یک‌بارمصرف در آزمون هسته پوشش دارند. Client ID/Secret واقعی در استقرار حاضر نیستند و Google زنده هنوز فعال نشده است.
 - آزمون هسته `36/36` گذشت. این پذیرش محلی به معنی انتشار یا رفع محدودیت production نیست: `app.hambaft.ir` هنوز AppFlowy Cloud با `max_users=1` است، Hambaft Core در Compose production قرار ندارد و APIهای باقی‌مانده، مهاجرت داده، rollback و OAuth واقعی Google بازند. ثبت دقیق آزمون و اقدام بعد در [handoff اجرای ثبت‌نام](notion-execution-plan.fa.md) و [طرح backend مستقل](hambaft-backend-replacement-plan.fa.md) است.
 
 ## هم‌ترازی داده و بازخورد پیش‌نمایش Worker MCP — ۲۰۲۶-۱۲-۲۷

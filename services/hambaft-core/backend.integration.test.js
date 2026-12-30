@@ -141,9 +141,9 @@ test('independent backend accepts separate accounts and persists an idempotent d
     HAF_AUTH_JWT_SECRET: jwtSecret,
     HAF_AUTH_JWT_ISSUER: `http://127.0.0.1:${port}/gotrue`,
     HAF_AUTH_JWT_AUDIENCE: 'authenticated',
-    HAF_AUTH_GOOGLE_CLIENT_ID: '',
-    HAF_AUTH_GOOGLE_CLIENT_SECRET: '',
-    HAF_AUTH_GOOGLE_REDIRECT_URI: '',
+    HAF_AUTH_GOOGLE_CLIENT_ID: 'hambaft-test-google-client',
+    HAF_AUTH_GOOGLE_CLIENT_SECRET: 'hambaft-test-google-secret',
+    HAF_AUTH_GOOGLE_REDIRECT_URI: 'https://app.hambaft.ir/gotrue/callback',
     HAF_MAILER_AUTOCONFIRM: 'true',
     HAF_SMTP_HOST: '127.0.0.1',
     HAF_SMTP_PORT: String(smtp.port),
@@ -189,8 +189,11 @@ test('independent backend accepts separate accounts and persists an idempotent d
     assert.equal(serverInfo.data.data.limit, undefined);
     assert.equal(serverInfo.data.data.enable_atomic_document_creation, true);
     const providers = await api('/api/server-info/auth-providers');
-    assert.deepEqual(providers.data.data.providers, ['email']);
+    assert.deepEqual(providers.data.data.providers, ['email', 'google']);
     assert.equal(providers.data.data.signup_disabled, false);
+    const gotrueSettings = await api('/gotrue/settings');
+    assert.equal(gotrueSettings.status, 200);
+    assert.equal(gotrueSettings.data.external.google, true);
     const signup = async (name, email = `${randomUUID()}@example.test`, workspaceName = `${name} workspace`) => {
       const response = await api('/gotrue/signup', {
         method: 'POST',
