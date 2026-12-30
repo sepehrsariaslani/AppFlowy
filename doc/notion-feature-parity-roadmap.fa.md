@@ -6518,3 +6518,10 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - typecheck و build بسته، آزمون هدفمند پوسته ۱۳/۱۳، آزمون سریال React برابر ۳۸/۳۸ و آزمون Node برابر ۴/۴ موفق‌اند. اجرای هم‌زمان تست‌ها با build یک timeout پنج‌ثانیه‌ای در تست ناوبری قدیمی داشت؛ اجرای سریال کامل همان تست را بدون شکست گذراند.
 - کار باز: پذیرش نشست‌دار/مرورگری صفحه‌ها، قرارداد/endpointهای helpdesk و analytics، تأیید پشتیبانی Cloud برای مالی و Zibal، تنظیم providerهای پیامک/ایمیل و پذیرش همهٔ مسیرها. برنامهٔ گام‌به‌گام و handoff در `notion-execution-plan.fa.md` است.
 - **مانع زندهٔ workspace و دعوت (۲۰۲۶-۱۲-۲۹):** روی image فعال `main-18f252ab8-console`، فهرست workspace در Cloud با `code: Ok` و بدون payload مورد انتظار برمی‌گردد و کنسول 502 می‌دهد؛ فهرست دعوت مدیریتی Cloud 404 است. 500 گزارش‌شده برای `user/invite` با لاگ هم‌زمان `User not found` در خواندن workspace کاربر هم‌راستا است، ولی چون request-id ثبت نشده نسبت قطعی ممکن نیست. handlerهای Rust به این APIهای Cloud وابسته‌اند و طبق مرز فقط‌وب/JavaScript تغییرپذیر نیستند. تا تطبیق قرارداد endpointها و provisioning حساب در Cloud، این بخش پذیرش‌نشده است؛ خالی‌نمایی یا دادهٔ جایگزین مجاز نیست.
+## ثبت‌نام چندحسابی و backend مستقل — ۲۰۲۶-۱۲-۳۰ (اتصال تولید باز است)
+
+- API زنده `app.hambaft.ir` هنوز AppFlowy Cloud `0.22.2` را نشان می‌دهد: `data.limit.max_users=1`، فقط provider ایمیل، و Google خاموش. GoTrue signup خاموش نیست؛ سقف از گزارش Cloud می‌آید.
+- Hambaft Core signup و workspace/document اولیه را بدون سقف تعداد حساب پیاده کرده و دو حساب را با PostgreSQL مستقل نگه می‌دارد. مسیر مرورگری محلی تا ثبت‌نام، تأیید ایمیل، ویرایش و بازخوانی سند آزمایش شده است؛ این نتیجه انتشار زنده نیست.
+- وب هنوز مسیر نشست را بین backendها تفکیک نمی‌کند و Core هنوز با همهٔ APIهای وب parity ندارد. توکن Core نباید به Cloud ارسال شود. migration داده‌های فعلی و rollback تمرین‌شده وجود ندارد.
+- Google OAuth در Core با mock آزموده شده، اما Client ID/Secret واقعی در secret سرور نصب نشده است؛ callback لازم `https://app.hambaft.ir/gotrue/callback` است.
+- گام بعد تکمیل قرارداد API نخستین ورود و مسیریابی نشست‌محور HTTP/WebSocket است؛ سپس staging جدا، backup/migration و پذیرش چندحسابی. تا آن موقع سقف ثبت‌نام زنده رفع نشده است.

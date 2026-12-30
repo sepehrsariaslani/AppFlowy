@@ -28,6 +28,19 @@
 4. افزودن تدریجی بقیهٔ APIها، storage و realtime sync با سازگاری ویرایش هم‌زمان.
 5. پیاده‌سازی مهاجرت و آزمون پذیرش چندحسابی روی کپی کنترل‌شده؛ فقط پس از تطبیق داده و مسیر بازگشت، برنامهٔ cutover تولید ارائه شود.
 
+## فهرست مسیر لازم برای نخستین ورود
+
+| بخش | قرارداد موردنیاز | وضعیت Hambaft Core | مانع اتصال وب |
+|---|---|---|---|
+| ساخت هویت | `POST /gotrue/signup`, `POST /gotrue/verify`, `POST /gotrue/token?grant_type=password` | مستقل، بدون سقف تعداد حساب؛ محدودسازی نرخ فقط برای جلوگیری از سوءاستفاده | رابط وب هنوز GoTrue/Cloud فعلی را صدا می‌زند |
+| تأیید نشست | `GET /api/user/verify/:access-token`, `GET /api/user/profile`, `GET /api/user/workspace`, `POST /api/user/update` | در Core پیاده و مسیر bootstrap با PostgreSQL آزمایش شده | منبع نشست باید برای درخواست بعدی حفظ شود |
+| فضای کاری | فهرست/ساخت workspace، عضو، space و درخت view | مسیرهای پایه و مجوز عضویت در Core موجود است | درخواست‌های کاربر Core نباید به Cloud بروند |
+| نخستین سند | خواندن/نوشتن Yjs، batch/full-sync و WebSocket برای Document | Core پیاده و با دو حساب و بازخوانی متن آزمایش شده | مسیر HTTP و WebSocket وب باید هم‌زمان به Core هدایت شوند |
+| قابلیت‌های پیرامونی | اعلان‌ها، اعلان Agent، نظر/واکنش و APIهای بقیهٔ ماژول‌های وب | کامل نیست؛ بعضی مسیرها هنوز پیاده نشده‌اند | تا پیاده‌سازی واقعی باید با خطای روشن بسته بمانند، نه fallback به Cloud |
+| ورود Google | authorize/callback با PKCE و state یک‌بارمصرف | کد و آزمون mock موجود است | Client ID/Secret واقعی و secretهای استقرار فراهم نیست |
+
+مسیر «ثبت‌نام تا اولین سند» در مرورگر محلی کار کرده است؛ این پذیرش به معنی اتصال وب تولید یا parity کامل نیست. پیش از هر انتشار عمومی، client باید API و WebSocket هر نشست را با backend همان نشست مسیریابی کند. افزودن routeهای تازه به reverse proxy بدون این تفکیک، توکن هسته را به Cloud می‌فرستد و مجاز نیست.
+
 ## وضعیت
 
 در ۲۰۲۶-۱۲-۲۹ هستهٔ مستقل ثبت‌نام/ورود ایمیل، تأیید و بازیابی، refresh چرخان، Google OAuth Code+PKCE/state و تأیید توکن وب را اضافه کرد. طرح PostgreSQL سقف تعداد کاربر ندارد. آزمون OAuth غیرفعال‌بودن بدون تنظیمات، callback مجاز، challenge الگوریتم S256، state هش‌شده و یک‌بارمصرف، رد redirect خارجی و callback کامل با mock provider را پوشش می‌دهد. Google تا تنظیم `HAF_AUTH_GOOGLE_CLIENT_ID`, `HAF_AUTH_GOOGLE_CLIENT_SECRET` و callback در secretهای سرور غیرفعال می‌ماند؛ تبادل واقعی token با Google هنوز آزمایش نشده است.
