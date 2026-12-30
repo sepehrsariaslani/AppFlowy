@@ -1,3 +1,11 @@
+## انتشار اصلاح بخش دعوت کنسول — ۲۰۲۶-۱۲-۳۰
+
+- commit `2d1e51ebd893ae08fdae3770ecb6f8bf5d6f028e` از `main` منتشر شد. image تازه `hambaft/admin-frontend:main-2d1e51ebd8-console` از خروجی Vite همان commit و base قبلی `main-8a15d0ee1c-console` ساخته شد؛ باینری Rust تغییر نکرد.
+- پیش از تغییر تنظیم Compose در `/root/.local/state/hambaft/console-release-main-2d1e51ebd8/hambaft.override.yml` با مجوز `0600` پشتیبان شد. فقط `hambaft_admin_frontend` بازسازی شد؛ image پیشین و Cloud/GoTrue/Redis دست‌نخورده ماندند. migration یا ارسال ایمیل انجام نشد.
+- Compose با `config --quiet` معتبر بود. `https://console.hambaft.ir/` به `/console` با ۳۰۲ می‌رود؛ صفحهٔ ورود ۲۰۰ و فارسی/RTL است؛ مسیر محافظت‌شده بدون نشست ۳۰۳ به ورود می‌رود. فایل‌های عمومی `console-app.js` و `console-app.css` byte-for-byte با bundle محلی برابرند. سرویس فعال با image تازه بالا است.
+- هنگام بازسازی Compose یک container جداگانهٔ `hambaft_file_explorer` را orphan گزارش کرد؛ حذف یا بازسازی نشد. نشست مدیر و خود صفحهٔ دعوت پس از انتشار با مرورگر نشست‌دار آزموده نشدند. آزمون محلی React ۴۰/۴۰، Node قالب/ترجمه ۴/۴، typecheck و build موفق‌اند؛ endpoint ایمیل هم عمداً فراخوانی نشد.
+- بازگشت: فقط image خط `hambaft_admin_frontend` در `hambaft.override.yml` را به `hambaft/admin-frontend:main-8a15d0ee1c-console` برگردانید و همان سرویس را با فرمان Compose بخش قبل بازسازی کنید. تنظیم پیشین در مسیر پشتیبان بالا محفوظ است.
+
 ## انتشار پوستهٔ آیکون‌دار کنسول — ۲۰۲۶-۱۲-۳۰
 
 - commit `8a15d0ee1cd08742bf0cb7ea8d38a5d8ad953ce0` روی `main` push و SHA شاخهٔ دوردست با آن تطبیق داده شد. تست کامل رابط ۳۹/۳۹ و قالب/ترجمه ۴/۴، تست نهایی پوسته ۱۴/۱۴، typecheck و build موفق‌اند.
