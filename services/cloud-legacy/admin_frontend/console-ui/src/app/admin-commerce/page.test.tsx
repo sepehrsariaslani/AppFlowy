@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
 
 import { AdminCommerce, readAdminCommerce } from './page';
+
+afterEach(cleanup);
 
 describe('admin commerce data adapter', () => {
   it('keeps only server metrics, enabled state, creation forms, and real finance records', () => {
@@ -17,10 +19,12 @@ describe('admin commerce data adapter', () => {
         <h3>Orders</h3><div role="region" aria-label="Orders"><table><thead><tr><th>Order</th><th>Status</th></tr></thead><tbody>
           <tr><td><bdi dir="ltr">order-1</bdi></td><td>Paid</td></tr>
         </tbody></table></div>
+        <nav class="admin-workspace-pagination" aria-label="Orders"><button type="button" hx-target="closest section" hx-swap="outerHTML" hx-get="../../web/components/admin/commerce?orders_page=2&amp;expenses_page=1">Next</button><span>Page 1</span></nav>
         <h3>Subscriptions</h3><p>No subscriptions.</p>
         <h3>Expenses</h3><div role="region" aria-label="Expenses"><table><thead><tr><th>Category</th><th>Actions</th></tr></thead><tbody>
           <tr><td>Hosting</td><td><form hx-post="../../web-api/admin/commerce/expenses/7/void" hx-target="#none"><input name="reason" /><button type="submit">Void</button></form></td></tr>
         </tbody></table></div>
+        <nav class="admin-workspace-pagination" aria-label="Expenses"><button type="button" hx-target="closest section" hx-swap="outerHTML" hx-get="../../web/components/admin/commerce?orders_page=1&amp;expenses_page=2">Next</button><span>Page 1</span></nav>
       </section>`;
     const section = container.firstElementChild;
     if (!(section instanceof HTMLElement)) throw new Error('commerce fixture is missing');
@@ -37,7 +41,31 @@ describe('admin commerce data adapter', () => {
       ['Subscriptions', 0, 'No subscriptions.'],
       ['Expenses', 1, ''],
     ]);
+    expect(model?.tables.map((table) => table.paginationHtml.includes('hx-get="../../web/components/admin/commerce?'))).toEqual([true, false, true]);
+    expect(model?.tables[0]?.paginationHtml).toContain('orders_page=2&amp;expenses_page=1');
     expect(model?.tables[2]?.rows[0]?.cells[1]?.html).toContain('../../web-api/admin/commerce/expenses/7/void');
+  });
+
+  it('renders the real server pagination controls for orders and expenses', () => {
+    const copy = {
+      search: 'Search', searchHint: 'Search loaded records.', clearSearch: 'Clear search', noResults: 'No results.',
+      capabilitiesTitle: 'Other finance tools', capabilitiesStatus: 'Server API required', capabilities: [],
+    };
+    render(
+      <AdminCommerce
+        copy={copy}
+        model={{
+          title: 'Payments', description: '', checkoutNotice: '', refreshUrl: '', metrics: [], formsHtml: '',
+          tables: [
+            { id: 'orders', title: 'Orders', emptyMessage: 'No orders.', headers: ['Order'], rows: [], paginationHtml: '<nav class="admin-workspace-pagination" aria-label="Orders"><button type="button" hx-get="/orders?page=2">Next</button></nav>' },
+            { id: 'expenses', title: 'Expenses', emptyMessage: 'No expenses.', headers: ['Expense'], rows: [], paginationHtml: '<nav class="admin-workspace-pagination" aria-label="Expenses"><button type="button" hx-get="/expenses?page=2">Next</button></nav>' },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByRole('navigation', { name: 'Orders' }).querySelector('button')?.getAttribute('hx-get')).toBe('/orders?page=2');
+    expect(screen.getByRole('navigation', { name: 'Expenses' }).querySelector('button')?.getAttribute('hx-get')).toBe('/expenses?page=2');
   });
 
   it('states that pricing, invoices, and Zibal need server support', () => {
