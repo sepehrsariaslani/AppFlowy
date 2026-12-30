@@ -211,6 +211,7 @@ if (adminRoot && panelElement) {
     skipToContent: messages.consoleSkipToContent,
     loading: messages.consoleNavLoading,
     failed: messages.consoleNavFailed,
+    failedStatus: messages.consoleNavFailedStatus,
     directory: {
       actions: messages.adminDirectoryActions,
       search: messages.adminDirectorySearch,

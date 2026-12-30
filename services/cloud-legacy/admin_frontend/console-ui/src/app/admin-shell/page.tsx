@@ -66,6 +66,7 @@ export type AdminShellCopy = {
   skipToContent: string;
   loading: string;
   failed: string;
+  failedStatus: string;
   directory: AdminDirectoryCopy;
   health: AdminHealthCopy;
   userDetail: AdminUserDetailCopy;
@@ -341,7 +342,7 @@ export function AdminShell({
       }
     };
     const afterRequest = (event: Event) => {
-      const detail = (event as CustomEvent<{ target?: Element; failed?: boolean; elt?: Element }>).detail;
+      const detail = (event as CustomEvent<{ target?: Element; failed?: boolean; elt?: Element; xhr?: { status?: number } }>).detail;
       const refreshSection = detail?.elt instanceof HTMLElement ? detail.elt.dataset.consoleRefreshNav : undefined;
       const refreshControl = detail?.elt instanceof HTMLElement ? detail.elt.dataset.consoleRefreshControl : undefined;
       if (!detail?.failed && refreshControl) {
@@ -354,7 +355,10 @@ export function AdminShell({
         panel.innerHTML = lastServerHtml;
         updateSelectedSection();
         const status = document.getElementById('admin-navigation-status');
-        if (status) status.textContent = copy.failed;
+        if (status) {
+          const responseStatus = detail.xhr?.status;
+          status.textContent = responseStatus ? `${copy.failed} ${copy.failedStatus} ${responseStatus}` : copy.failed;
+        }
       } else if (detail?.target === panel) {
         const status = document.getElementById('admin-navigation-status');
         if (status) status.textContent = '';

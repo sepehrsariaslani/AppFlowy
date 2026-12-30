@@ -5108,6 +5108,7 @@
     "consoleNavProfile": "My account",
     "consoleNavLoading": "Opening section…",
     "consoleNavFailed": "The section could not be opened. Select it again to retry.",
+    "consoleNavFailedStatus": "HTTP status:",
     "consoleTopNavigation": "Admin console navigation",
     "consoleSkipToContent": "Skip to main content",
     "adminDirectoryActions": "Actions",

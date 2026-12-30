@@ -89,6 +89,7 @@ const copy: AdminShellCopy = {
   skipToContent: 'Skip to main content',
   loading: 'Opening section…',
   failed: 'Section could not be opened.',
+  failedStatus: 'Server status:',
   directory: {
     actions: 'Actions',
     search: 'Search this page',
@@ -200,7 +201,7 @@ describe('admin console shell', () => {
     await waitFor(() => expect(process).toHaveBeenCalledWith(document.getElementById('console-legacy-nav')));
   });
 
-  it('shows a navigation failure after an HTMX 500 or 502 response', async () => {
+  it.each([500, 502])('shows the HTTP %i navigation failure while retaining the previous panel', async (responseStatus) => {
     render(<AdminShell {...props} />);
     await screen.findByText('Overview from server');
     const panel = document.getElementById('sidebar-content');
@@ -210,11 +211,11 @@ describe('admin console shell', () => {
     panel.dispatchEvent(new CustomEvent('htmx:beforeSend', { bubbles: true, detail: { target: panel } }));
     fireEvent(document.body, new CustomEvent('htmx:afterRequest', {
       bubbles: true,
-      detail: { target: panel, failed: true },
+      detail: { target: panel, failed: true, xhr: { status: responseStatus } },
     }));
 
     expect(await screen.findByText('Overview from server')).toBeTruthy();
-    expect(document.getElementById('admin-navigation-status')?.textContent).toBe(copy.failed);
+    expect(document.getElementById('admin-navigation-status')?.textContent).toBe(`${copy.failed} ${copy.failedStatus} ${responseStatus}`);
   });
 
   it('selects the section that HTMX actually placed in the panel', async () => {
