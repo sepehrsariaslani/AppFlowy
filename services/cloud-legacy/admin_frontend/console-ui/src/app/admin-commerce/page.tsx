@@ -8,6 +8,7 @@ import { Heading, Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { Table, proportional } from '@astryxdesign/core/Table';
 import type { TableColumn } from '@astryxdesign/core/Table';
+import { X } from 'lucide-react';
 
 export type AdminCommerceMetric = { id: string; label: string; value: string };
 export type AdminCommerceCell = { html: string; text: string };
@@ -96,7 +97,7 @@ function CommerceTable({ copy, table }: { copy: AdminCommerceCopy; table: AdminC
         <Heading id={`${table.id}-heading`} level={3}>{table.title}</Heading>
         <div className="console-commerce-search">
           <TextInput autoComplete="off" enterKeyHint="search" label={copy.search} onChange={setQuery} size="sm" type="search" value={query} width="100%" />
-          {query && <Button label={copy.clearSearch} onClick={() => setQuery('')} size="sm" variant="ghost" />}
+          {query && <Button icon={<X aria-hidden="true" size={16} />} label={copy.clearSearch} onClick={() => setQuery('')} size="sm" variant="ghost" />}
         </div>
       </div>
       {visibleRows.length ? (

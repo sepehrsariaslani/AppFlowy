@@ -2,6 +2,7 @@ import { Card } from '@astryxdesign/core/Card';
 import { Button } from '@astryxdesign/core/Button';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/Stack';
+import { ExternalLink } from 'lucide-react';
 
 export type AdminMetric = { id: string; label: string; value: string };
 export type AdminService = { id: string; name: string; description: string; href: string; action: string };
@@ -60,7 +61,7 @@ export function AdminDashboard({
                       <Heading level={4}>{service.name}</Heading>
                       <Text color="secondary" type="body">{service.description}</Text>
                     </VStack>
-                    {service.href && <Button href={service.href} label={service.action} size="sm" variant="secondary" />}
+                    {service.href && <Button href={service.href} icon={<ExternalLink aria-hidden="true" size={16} />} label={service.action} size="sm" variant="secondary" />}
                   </VStack>
                 </Card>
               ))}

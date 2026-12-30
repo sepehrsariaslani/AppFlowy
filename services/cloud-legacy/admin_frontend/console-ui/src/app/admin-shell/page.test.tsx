@@ -188,6 +188,7 @@ describe('admin console shell', () => {
     expect(screen.getByText('Registered users')).toBeTruthy();
     expect(screen.getByText('18')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Open pgAdmin' }).getAttribute('href')).toBe('/pgadmin');
+    expect(screen.getByRole('link', { name: 'Open pgAdmin' }).querySelector('svg')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Users' }).querySelector('svg')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'My account' }).querySelector('svg')).toBeTruthy();
     const trigger = document.getElementById('console-legacy-nav-users');
@@ -244,6 +245,7 @@ describe('admin console shell', () => {
     expect(screen.getByText('Incident API is unavailable.')).toBeTruthy();
     expect(screen.queryByText('INC-2417')).toBeNull();
     expect(screen.getByRole('button', { name: 'Declare incident' }).getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Declare incident' }).querySelector('svg')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Support' }).getAttribute('aria-current')).toBe('page');
   });
 
@@ -296,6 +298,7 @@ describe('admin console shell', () => {
     expect(screen.getByText('No admin API.')).toBeTruthy();
     expect(screen.getByRole('radio', { name: 'Email' }).getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByRole('button', { name: 'Add provider' }).getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Add provider' }).querySelector('svg')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /send|ارسال/i })).toBeNull();
   });
 
@@ -322,6 +325,8 @@ describe('admin console shell', () => {
     expect(await screen.findByRole('table')).toBeTruthy();
     expect(document.querySelector('#admin-users bdi')?.textContent).toBe('admin@example.invalid');
     expect(screen.getByRole('button', { name: 'Details' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Details' }).querySelector('svg')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Delete' }).querySelector('svg')).toBeTruthy();
     const detailsControl = document.getElementById('console-directory-action-users-0-0');
     expect(detailsControl?.getAttribute('hx-target')).toBe('#sidebar-content');
     expect(document.getElementById('console-directory-action-users-0-1')?.getAttribute('hx-delete')).toBe('../../web-api/admin/user/1');
@@ -365,6 +370,8 @@ describe('admin console shell', () => {
     expect(screen.getAllByRole('link', { name: 'Edit details' })[0]?.getAttribute('href')).toBe('https://app.example.invalid/template/1/edit');
     expect(screen.getByRole('heading', { name: 'Needs review' })).toBeTruthy();
     expect(screen.getByText('Blank description')).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: 'Preview' })[0]?.querySelector('svg')).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: 'Edit details' })[0]?.querySelector('svg')).toBeTruthy();
   });
 
   it('adapts real SSO providers and keeps delete confirmation and list refresh behavior', async () => {

@@ -8,6 +8,7 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { Table, proportional, useTableSortable, useTableSortableState } from '@astryxdesign/core/Table';
 import type { TableColumn } from '@astryxdesign/core/Table';
+import { Eye, MailPlus, Trash2, UserRound, UserRoundPlus, X } from 'lucide-react';
 
 export type AdminDirectoryCopy = {
   actions: string;
@@ -221,11 +222,22 @@ function hiddenActionAttributes(action: AdminDirectoryAction): Record<string, st
 
 function ActionControl({ action, copy }: { action: AdminDirectoryAction; copy: AdminDirectoryCopy }) {
   const controlId = `console-directory-action-${action.id}`;
+  const actionUrl = action.url.toLocaleLowerCase();
+  const icon = actionUrl.includes('/invite')
+    ? <MailPlus aria-hidden="true" size={16} />
+    : actionUrl.includes('/promote')
+      ? <UserRoundPlus aria-hidden="true" size={16} />
+      : actionUrl.includes('/demote') || actionUrl.includes('/remove')
+        ? <UserRound aria-hidden="true" size={16} />
+        : action.kind === 'delete'
+          ? <Trash2 aria-hidden="true" size={16} />
+          : <Eye aria-hidden="true" size={16} />;
   return (
     <>
       <button hidden id={controlId} type="button" {...hiddenActionAttributes(action)} />
       <span data-console-member-action={action.memberActionId || undefined}>
         <Button
+          icon={icon}
           label={action.accessibleLabel || action.label || copy.actions}
           onClick={() => document.getElementById(controlId)?.click()}
           size="sm"
@@ -307,7 +319,7 @@ export function AdminDirectory({ copy, model }: AdminDirectoryProps) {
                 width="100%"
               />
               <Text color="secondary" size="sm" type="supporting">{model.searchHint || copy.searchHint}</Text>
-              {query && <Button label={copy.clearSearch} onClick={() => setQuery('')} size="sm" variant="ghost" />}
+              {query && <Button icon={<X aria-hidden="true" size={16} />} label={copy.clearSearch} onClick={() => setQuery('')} size="sm" variant="ghost" />}
             </div>
           )}
           {sortedData.length ? (

@@ -8,6 +8,7 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { Table, proportional } from '@astryxdesign/core/Table';
 import type { TableColumn } from '@astryxdesign/core/Table';
+import { ExternalLink, Eye, Pencil, X } from 'lucide-react';
 
 export type AdminTemplateRow = {
   id: string;
@@ -77,6 +78,7 @@ export function AdminTemplates({ addUrl, copy, rows }: AdminTemplatesProps) {
           {row.previewUrl && (
             <Button
               href={row.previewUrl}
+              icon={<Eye aria-hidden="true" size={16} />}
               label={copy.preview}
               rel="noopener noreferrer"
               size="sm"
@@ -87,6 +89,7 @@ export function AdminTemplates({ addUrl, copy, rows }: AdminTemplatesProps) {
           {row.editUrl && (
             <Button
               href={row.editUrl}
+              icon={<Pencil aria-hidden="true" size={16} />}
               label={copy.edit}
               rel="noopener noreferrer"
               size="sm"
@@ -108,7 +111,7 @@ export function AdminTemplates({ addUrl, copy, rows }: AdminTemplatesProps) {
             <Text color="secondary" type="body">{copy.description}</Text>
             <Text color="secondary" size="sm" type="supporting">{copy.addHint}</Text>
           </div>
-          <Button href={addUrl} label={copy.openApp} rel="noopener noreferrer" size="md" target="_blank" variant="primary" />
+          <Button href={addUrl} icon={<ExternalLink aria-hidden="true" size={16} />} label={copy.openApp} rel="noopener noreferrer" size="md" target="_blank" variant="primary" />
         </div>
 
         <div className="console-templates-search">
@@ -122,7 +125,7 @@ export function AdminTemplates({ addUrl, copy, rows }: AdminTemplatesProps) {
             value={query}
             width="100%"
           />
-          {query && <Button label={copy.clearSearch} onClick={() => setQuery('')} size="sm" variant="secondary" />}
+          {query && <Button icon={<X aria-hidden="true" size={16} />} label={copy.clearSearch} onClick={() => setQuery('')} size="sm" variant="secondary" />}
         </div>
 
         {rows.length > 0 && (

@@ -7,6 +7,7 @@ import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/Segme
 import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { useMediaQuery } from '@astryxdesign/core/hooks';
+import { Plus } from 'lucide-react';
 
 export type AdminModuleId = 'support' | 'analytics' | 'communications';
 
@@ -122,7 +123,7 @@ export function AdminModuleStatus({ copy, section }: AdminModuleStatusProps) {
                     <SegmentedControlItem label={supportCopy.activeStatus} value="active" />
                     <SegmentedControlItem label={supportCopy.resolvedStatus} value="resolved" />
                   </SegmentedControl>
-                  <Button isDisabled label={supportCopy.createIncident} size="sm" tooltip={copy.status} />
+                  <Button icon={<Plus aria-hidden="true" size={16} />} isDisabled label={supportCopy.createIncident} size="sm" tooltip={copy.status} />
                 </HStack>
               </VStack>
             </LayoutHeader>
@@ -288,7 +289,7 @@ export function AdminModuleStatus({ copy, section }: AdminModuleStatusProps) {
                     <SegmentedControlItem label={communicationsCopy.emailChannel} value="email" />
                     <SegmentedControlItem label={communicationsCopy.outboxChannel} value="outbox" />
                   </SegmentedControl>
-                  <Button isDisabled label={communicationsCopy.addProvider} size="sm" tooltip={copy.status} />
+                  <Button icon={<Plus aria-hidden="true" size={16} />} isDisabled label={communicationsCopy.addProvider} size="sm" tooltip={copy.status} />
                 </HStack>
               </VStack>
             </LayoutHeader>
