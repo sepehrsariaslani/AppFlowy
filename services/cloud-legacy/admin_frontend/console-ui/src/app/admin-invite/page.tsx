@@ -1,11 +1,14 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
+import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { VStack } from '@astryxdesign/core/Stack';
-import { Heading } from '@astryxdesign/core/Text';
+import { Heading, Text } from '@astryxdesign/core/Text';
 import { Table, proportional } from '@astryxdesign/core/Table';
+import { TextInput } from '@astryxdesign/core/TextInput';
 import type { TableColumn } from '@astryxdesign/core/Table';
+import { MailPlus } from 'lucide-react';
 
 export type AdminInviteCell = { html: string };
 export type AdminInviteRow = { id: string; cells: AdminInviteCell[] };
@@ -17,7 +20,65 @@ export type AdminInviteModel = {
   sharedHtml: string;
   tables: AdminInviteTable[];
 };
-export type AdminInviteCopy = { noRecords: string };
+export type AdminGlobalInviteCopy = {
+  title: string;
+  description: string;
+  emailLabel: string;
+  sendLink: string;
+  workspaceUnavailableTitle: string;
+  workspaceUnavailableDescription: string;
+};
+export type AdminInviteCopy = { noRecords: string; global: AdminGlobalInviteCopy };
+
+export function AdminGlobalInvite({ copy }: { copy: AdminGlobalInviteCopy }) {
+  const [email, setEmail] = useState('');
+
+  useEffect(() => {
+    const root = document.getElementById('admin-global-invite-page');
+    const htmx = (window as Window & { htmx?: { process: (element: Element) => void } }).htmx;
+    const emailInput = root?.querySelector<HTMLInputElement>('input[name="email"]');
+    emailInput?.setAttribute('required', '');
+    if (root) htmx?.process(root);
+  }, []);
+
+  return (
+    <section aria-labelledby="admin-global-invite-heading" className="console-invite" data-console-section="invite" id="admin-global-invite-page">
+      <VStack gap={4}>
+        <div>
+          <Heading accessibilityLevel={1} id="admin-global-invite-heading" level={2}>{copy.title}</Heading>
+          <Text>{copy.description}</Text>
+        </div>
+        <Card className="console-invite-form" padding={4}>
+          <form
+            {...{ 'hx-post': '../web-api/invite', 'hx-target': '#none' }}
+            className="console-global-invite-form"
+          >
+            <VStack gap={3}>
+              <TextInput
+                autoComplete="email"
+                htmlName="email"
+                isRequired
+                label={copy.emailLabel}
+                onChange={setEmail}
+                type="email"
+                value={email}
+              />
+              <div>
+                <Button icon={<MailPlus aria-hidden="true" size={16} />} label={copy.sendLink} type="submit" variant="primary" />
+              </div>
+            </VStack>
+          </form>
+        </Card>
+        <Card className="console-invite-workspace-status" padding={4}>
+          <VStack gap={2}>
+            <Heading level={3}>{copy.workspaceUnavailableTitle}</Heading>
+            <Text>{copy.workspaceUnavailableDescription}</Text>
+          </VStack>
+        </Card>
+      </VStack>
+    </section>
+  );
+}
 
 export function readAdminInvite(section: HTMLElement): AdminInviteModel | null {
   if (section.dataset.consoleSection !== 'invite') return null;

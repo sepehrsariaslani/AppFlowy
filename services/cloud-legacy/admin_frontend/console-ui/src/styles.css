@@ -394,6 +394,14 @@ body {
   min-width: 0;
 }
 
+.console-global-invite-form {
+  max-width: 36rem;
+}
+
+.console-invite-workspace-status {
+  max-width: 48rem;
+}
+
 .console-invite-tables {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));

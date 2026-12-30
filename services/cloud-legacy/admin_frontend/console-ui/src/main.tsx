@@ -238,7 +238,17 @@ if (adminRoot && panelElement) {
       copied: messages.adminUserInviteCopied,
       copyFallback: messages.adminUserInviteCopyFallback,
     },
-    invite: { noRecords: messages.adminInviteNoRecords },
+    invite: {
+      noRecords: messages.adminInviteNoRecords,
+      global: {
+        title: messages.adminGlobalInviteTitle,
+        description: messages.adminGlobalInviteDescription,
+        emailLabel: messages.adminGlobalInviteEmail,
+        sendLink: messages.adminGlobalInviteSendLink,
+        workspaceUnavailableTitle: messages.adminGlobalInviteWorkspaceUnavailableTitle,
+        workspaceUnavailableDescription: messages.adminGlobalInviteWorkspaceUnavailableDescription,
+      },
+    },
     templates: {
       title: messages.adminTemplatesTitle,
       description: messages.adminTemplatesDescription,

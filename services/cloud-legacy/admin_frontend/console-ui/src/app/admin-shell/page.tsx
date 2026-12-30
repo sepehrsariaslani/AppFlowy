@@ -40,7 +40,7 @@ import { AdminDashboard, type AdminMetric, type AdminService } from '../admin-da
 import { AdminDirectory, readAdminDirectory, type AdminDirectoryCopy } from '../admin-directory/page';
 import { AdminCommerce, readAdminCommerce, type AdminCommerceCopy } from '../admin-commerce/page';
 import { AdminHealth, readAdminHealth, type AdminHealthCopy } from '../admin-health/page';
-import { AdminInvite, readAdminInvite, type AdminInviteCopy } from '../admin-invite/page';
+import { AdminGlobalInvite, AdminInvite, readAdminInvite, type AdminInviteCopy } from '../admin-invite/page';
 import { AdminSsoDetail, readAdminSsoDetail } from '../admin-sso-detail/page';
 import { AdminServerForm, readAdminServerForm } from '../admin-server-form/page';
 import { AdminUserDetail, readAdminUserDetail, type AdminUserDetailCopy } from '../admin-user-detail/page';
@@ -133,7 +133,7 @@ export function AdminShell({
   const itemById = useMemo(() => new Map(navItems.map((item) => [item.id, item])), [navItems]);
 
   const navigate = (id: string) => {
-    if (id === 'support' || id === 'analytics' || id === 'communications') {
+    if (id === 'support' || id === 'analytics' || id === 'communications' || id === 'invite') {
       const panel = document.getElementById('sidebar-content');
       if (!panel) return;
       enhancedPanelRoot.current?.unmount();
@@ -274,6 +274,11 @@ export function AdminShell({
           root.render(<AdminInvite copy={copy.invite} model={invite} />);
           return;
         }
+        lastServerHtml = panel.innerHTML;
+        const root = enhancedPanelRoot.current ?? createRoot(panel);
+        enhancedPanelRoot.current = root;
+        root.render(<AdminGlobalInvite copy={copy.invite.global} />);
+        return;
       }
 
       if (section === 'change-password' || section === 'create-user' || section === 'create-sso') {

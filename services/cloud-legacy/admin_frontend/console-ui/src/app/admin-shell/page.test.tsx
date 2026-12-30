@@ -109,7 +109,17 @@ const copy: AdminShellCopy = {
     copied: 'Invitation link copied.',
     copyFallback: 'Copy failed. Copy the selected link manually.',
   },
-  invite: { noRecords: 'No records are available.' },
+  invite: {
+    noRecords: 'No records are available.',
+    global: {
+      title: 'Send a sign-in link',
+      description: 'Send a link by email.',
+      emailLabel: 'Email address',
+      sendLink: 'Send email',
+      workspaceUnavailableTitle: 'Workspace invitations unavailable',
+      workspaceUnavailableDescription: 'Workspace management API is unavailable.',
+    },
+  },
   templates: {
     title: 'Published templates',
     description: 'Manage published templates.',
@@ -516,5 +526,25 @@ describe('admin console shell', () => {
     expect(document.querySelector('#admin-invite-page [hx-get="../web/components/user/shared-workspaces"]')?.getAttribute('hx-trigger')).toBe('workspaceInvitationAccepted from:body');
     expect(document.querySelector('#admin-invite-page form[hx-post="../web-api/workspace/1/invite"]')).toBeTruthy();
     expect(document.querySelector('#admin-invite-page form[hx-post="../web-api/invite/2/accept"]')?.getAttribute('hx-swap')).toBe('delete');
+  });
+
+  it('opens the working email sign-in flow without requesting the failing workspace fragment', async () => {
+    const process = vi.fn();
+    vi.stubGlobal('htmx', { process });
+    render(<AdminShell {...props} />);
+    const legacyInvite = document.getElementById('console-legacy-nav-invite');
+    const requestedLegacyFragment = vi.fn();
+    legacyInvite?.addEventListener('click', requestedLegacyFragment);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Invitations' }));
+
+    expect(await screen.findByRole('heading', { name: 'Send a sign-in link' })).toBeTruthy();
+    const email = document.querySelector<HTMLInputElement>('#admin-global-invite-page input[name="email"]');
+    expect(email?.type).toBe('email');
+    expect(email?.required).toBe(true);
+    expect(document.querySelector('#admin-global-invite-page form[hx-post="../web-api/invite"]')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Workspace invitations unavailable' })).toBeTruthy();
+    expect(requestedLegacyFragment).not.toHaveBeenCalled();
+    await waitFor(() => expect(process).toHaveBeenCalledWith(document.getElementById('admin-global-invite-page')));
   });
 });
