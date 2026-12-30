@@ -1,3 +1,12 @@
+## انتشار فرم‌های Astryx کنسول — ۲۰۲۶-۱۲-۳۰
+
+- commit `4c79646310a11c881dadf428f5e6ec80a128402b` از `main` منتشر شد. image `hambaft/admin-frontend:main-4c79646310-console` از bundle Vite همان commit روی image قبلی `main-a8ced6b532-console` ساخته شد؛ باینری Rust تغییر نکرد.
+- تنظیم پیش از انتشار در `/root/.local/state/hambaft/console-release-main-4c79646310/hambaft.override.yml` با مجوز `0600` نگه‌داری شد؛ SHA-256 آن `f987e5ba20a668506cf7fd59e540297e6a4241c927c3a9c8b4f9612b849cbca0` است. `docker compose ... config --quiet` موفق بود و فقط `hambaft_admin_frontend` با `--no-deps --force-recreate --pull never` بازسازی شد. migration یا ارسال ایمیل نداشتیم. orphan `hambaft_file_explorer` دست‌نخورده ماند.
+- پس از انتشار `/` به `/console` با ۳۰۲ و `/console` به `/console/web` با ۳۰۸ رفت؛ `/console/web/login` با ۲۰۰ و فارسی/RTL پاسخ داد. `/console/web/home` بدون نشست ۳۰۳ به login و `/console/web/admin/home` به login-v2 رفت. هر ۱۳ فایل عمومی JS/CSS با build محلی byte-for-byte برابرند و container با image جدید بالا است.
+- SHA-256 فایل‌های اصلی: `console-app.js` برابر `a39ee97782ea5dfbbd8310d5727b788d70f5e060ecd97b208d2ef6ca9be46648`، `console-app.css` برابر `6607e0a0b34f5b56786f24ebee84d6a58cf9bc387fceee41b30760695a637cbb` و `console-page.js` برابر `843a8536f4e27e0b2b021156cc3ac5cf5e1b085416e7c98754e46fd04cdfab5b` هستند.
+- نشست مدیر برای پذیرش تعاملی فرم‌ها در دسترس نبود. خطاهای Cloud/profile قبلی همچنان بازند: workspace و چند fragment مدیریتی ۵۰۲ و دعوت کاربر ۵۰۰ دارند؛ این image آن خطاهای backend را رفع نمی‌کند.
+- بازگشت: تنظیم را با `install -m 644 /root/.local/state/hambaft/console-release-main-4c79646310/hambaft.override.yml /root/hambaft-deployment/cloud/hambaft.override.yml` بازیابی کنید، `docker compose -p hambaftstage --env-file .env.stage -f docker-compose.yml -f hambaft.override.yml -f hambaft.stage.yml config --quiet` را اجرا کنید و فقط `hambaft_admin_frontend` را با `up -d --no-deps --force-recreate --pull never` بازسازی کنید. image قبلی `hambaft/admin-frontend:main-a8ced6b532-console` روی میزبان حفظ شده است.
+
 ## انتشار آیکون دکمه‌های فرم و جزئیات کنسول — ۲۰۲۶-۱۲-۳۰
 
 - commit `a8ced6b532c2b62f467091ec28e05018105f7874` از `main` منتشر شد. image `hambaft/admin-frontend:main-a8ced6b532-console` از خروجی Vite همین commit و base قبلی `main-b85ba034cb-console` ساخته شد؛ باینری Rust تغییر نکرد.
