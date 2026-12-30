@@ -212,6 +212,7 @@ if (adminRoot && panelElement) {
     loading: messages.consoleNavLoading,
     failed: messages.consoleNavFailed,
     failedStatus: messages.consoleNavFailedStatus,
+    retry: messages.consoleNavRetry,
     directory: {
       actions: messages.adminDirectoryActions,
       search: messages.adminDirectorySearch,

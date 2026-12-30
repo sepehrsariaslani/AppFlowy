@@ -108,6 +108,13 @@ body {
   margin-inline: auto;
 }
 
+.console-shell-navigation-feedback {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  margin-block-end: var(--spacing-3);
+}
+
 .console-shell-navigation-status {
   margin: 0;
   color: var(--color-text-secondary);
@@ -116,6 +123,13 @@ body {
 
 .console-shell-navigation-status:empty {
   display: none;
+}
+
+@media (max-width: 40rem) {
+  .console-shell-navigation-feedback {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
 }
 
 .console-shell-brand {

@@ -67,6 +67,7 @@ export type AdminShellCopy = {
   loading: string;
   failed: string;
   failedStatus: string;
+  retry: string;
   directory: AdminDirectoryCopy;
   health: AdminHealthCopy;
   userDetail: AdminUserDetailCopy;
@@ -130,10 +131,16 @@ export function AdminShell({
   userPanelUrl,
 }: AdminShellProps) {
   const [selectedSection, setSelectedSection] = useState('dashboard');
+  const [canRetry, setCanRetry] = useState(false);
   const enhancedPanelRoot = useRef<Root | null>(null);
+  const failedRequest = useRef<HTMLElement | null>(null);
   const itemById = useMemo(() => new Map(navItems.map((item) => [item.id, item])), [navItems]);
 
   const navigate = (id: string) => {
+    failedRequest.current = null;
+    setCanRetry(false);
+    const navigationStatus = document.getElementById('admin-navigation-status');
+    if (navigationStatus) navigationStatus.textContent = '';
     if (id === 'support' || id === 'analytics' || id === 'communications' || id === 'invite') {
       const panel = document.getElementById('sidebar-content');
       if (!panel) return;
@@ -334,9 +341,11 @@ export function AdminShell({
     };
 
     const beforeRequest = (event: Event) => {
-      const detail = (event as CustomEvent<{ target?: Element }>).detail;
+      const detail = (event as CustomEvent<{ target?: Element; elt?: Element }>).detail;
       if (detail?.target === panel) {
         releaseTemplateRoot();
+        failedRequest.current = detail.elt instanceof HTMLElement ? detail.elt : null;
+        setCanRetry(false);
         const status = document.getElementById('admin-navigation-status');
         if (status) status.textContent = '';
       }
@@ -354,12 +363,16 @@ export function AdminShell({
         releaseTemplateRoot();
         panel.innerHTML = lastServerHtml;
         updateSelectedSection();
+        failedRequest.current = detail.elt instanceof HTMLElement ? detail.elt : failedRequest.current;
+        setCanRetry(failedRequest.current !== null);
         const status = document.getElementById('admin-navigation-status');
         if (status) {
           const responseStatus = detail.xhr?.status;
           status.textContent = responseStatus ? `${copy.failed} ${copy.failedStatus} ${responseStatus}` : copy.failed;
         }
       } else if (detail?.target === panel) {
+        failedRequest.current = null;
+        setCanRetry(false);
         const status = document.getElementById('admin-navigation-status');
         if (status) status.textContent = '';
       }
@@ -494,14 +507,25 @@ export function AdminShell({
         >
           <div className="console-shell-content">
             <a className="console-shell-skip" href="#sidebar-content">{copy.skipToContent}</a>
-            <p
-              aria-atomic="true"
-              className="console-shell-navigation-status"
-              data-failed={copy.failed}
-              data-loading={copy.loading}
-              id="admin-navigation-status"
-              role="status"
-            />
+            <div className="console-shell-navigation-feedback">
+              <p
+                aria-atomic="true"
+                className="console-shell-navigation-status"
+                data-failed={copy.failed}
+                data-loading={copy.loading}
+                id="admin-navigation-status"
+                role="status"
+              />
+              {canRetry && (
+                <Button
+                  icon={<RefreshCw aria-hidden="true" size={16} />}
+                  label={copy.retry}
+                  onClick={() => failedRequest.current?.click()}
+                  size="sm"
+                  variant="secondary"
+                />
+              )}
+            </div>
             <div aria-label={copy.management} className="console-shell-panel" id="sidebar-content" role="region" tabIndex={-1} />
           </div>
           <nav aria-hidden="true" hidden id="console-legacy-nav">

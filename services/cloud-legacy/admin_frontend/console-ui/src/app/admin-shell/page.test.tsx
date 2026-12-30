@@ -90,6 +90,7 @@ const copy: AdminShellCopy = {
   loading: 'Opening section…',
   failed: 'Section could not be opened.',
   failedStatus: 'Server status:',
+  retry: 'Retry',
   directory: {
     actions: 'Actions',
     search: 'Search this page',
@@ -209,14 +210,21 @@ describe('admin console shell', () => {
     if (!panel) throw new Error('admin panel was not rendered');
 
     fireEvent.click(screen.getByRole('button', { name: 'Users' }));
-    panel.dispatchEvent(new CustomEvent('htmx:beforeSend', { bubbles: true, detail: { target: panel } }));
+    const trigger = document.getElementById('console-legacy-nav-users');
+    const retryRequest = vi.fn();
+    trigger?.addEventListener('click', retryRequest);
+    panel.dispatchEvent(new CustomEvent('htmx:beforeSend', { bubbles: true, detail: { target: panel, elt: trigger } }));
     fireEvent(document.body, new CustomEvent('htmx:afterRequest', {
       bubbles: true,
-      detail: { target: panel, failed: true, xhr: { status: responseStatus } },
+      detail: { target: panel, elt: trigger, failed: true, xhr: { status: responseStatus } },
     }));
 
     expect(await screen.findByText('Overview from server')).toBeTruthy();
     expect(document.getElementById('admin-navigation-status')?.textContent).toBe(`${copy.failed} ${copy.failedStatus} ${responseStatus}`);
+    const retryButton = screen.getByRole('button', { name: copy.retry });
+    expect(retryButton.querySelector('svg')).toBeTruthy();
+    fireEvent.click(retryButton);
+    expect(retryRequest).toHaveBeenCalledOnce();
   });
 
   it('selects the section that HTMX actually placed in the panel', async () => {

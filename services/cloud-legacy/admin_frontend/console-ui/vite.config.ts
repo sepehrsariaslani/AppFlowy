@@ -56,6 +56,7 @@ const consoleTranslationKeys = [
   'consoleNavLoading',
   'consoleNavFailed',
   'consoleNavFailedStatus',
+  'consoleNavRetry',
   'consoleTopNavigation',
   'consoleSkipToContent',
   'userPanel',
