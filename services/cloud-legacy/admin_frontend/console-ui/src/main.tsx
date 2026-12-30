@@ -135,6 +135,13 @@ if (adminRoot && panelElement) {
           groupControl: messages.adminModuleAnalyticsGroupControl,
           groupEvent: messages.adminModuleAnalyticsGroupEvent,
           pendingValue: messages.adminModuleAnalyticsPendingValue,
+          loading: messages.adminModuleAnalyticsLoading,
+          failed: messages.adminModuleAnalyticsFailed,
+          noRows: messages.adminModuleAnalyticsNoRows,
+          breakdownTitle: messages.adminModuleAnalyticsBreakdownTitle,
+          pageViewsLabel: messages.adminModuleAnalyticsPageViewsLabel,
+          impressionsLabel: messages.adminModuleAnalyticsImpressionsLabel,
+          clicksLabel: messages.adminModuleAnalyticsClicksLabel,
           privacyTitle: messages.adminModuleAnalyticsPrivacyTitle,
           privacyDescription: messages.adminModuleAnalyticsPrivacyDescription,
           eventsTitle: messages.adminModuleAnalyticsEventsTitle,
@@ -294,6 +301,7 @@ if (adminRoot && panelElement) {
 
   const assetBase = adminRoot.dataset.consoleAssetBase ?? '/assets';
   const dashboardUrl = adminRoot.dataset.consoleDashboardUrl ?? window.location.pathname;
+  const analyticsUrl = adminRoot.dataset.consoleAnalyticsUrl ?? dashboardUrl.replace(/\/admin\/home\/?$/, '/admin/analytics');
   const panelHtml = panelElement.innerHTML;
   const userPanelUrl = adminRoot.dataset.consoleUserPanelUrl ?? '/web/home';
   void import('./app/admin-shell/page').then(({ AdminShell }) => {
@@ -302,6 +310,7 @@ if (adminRoot && panelElement) {
         assetBase={assetBase}
         copy={copy}
         dashboardUrl={dashboardUrl}
+        analyticsUrl={analyticsUrl}
         logoutUrl={logoutUrl}
         navItems={navItems}
         panelHtml={panelHtml}

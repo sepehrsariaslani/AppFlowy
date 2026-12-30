@@ -81,6 +81,7 @@ type AdminShellProps = {
   assetBase: string;
   copy: AdminShellCopy;
   dashboardUrl: string;
+  analyticsUrl: string;
   logoutUrl: string;
   navItems: AdminNavItem[];
   panelHtml: string;
@@ -124,6 +125,7 @@ export function AdminShell({
   assetBase,
   copy,
   dashboardUrl,
+  analyticsUrl,
   logoutUrl,
   navItems,
   panelHtml,
@@ -173,7 +175,7 @@ export function AdminShell({
         lastServerHtml = panel.innerHTML;
         const root = enhancedPanelRoot.current ?? createRoot(panel);
         enhancedPanelRoot.current = root;
-        root.render(<AdminModuleStatus copy={copy.modules[section]} section={section} />);
+        root.render(<AdminModuleStatus analyticsUrl={analyticsUrl} copy={copy.modules[section]} section={section} />);
         return;
       }
       if (section === 'dashboard' || section === 'tools') {

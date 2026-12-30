@@ -1,8 +1,8 @@
-## Handoff فعال — تکمیل بازطراحی کنسول مدیریت هم‌بافت (اصلاح مجوز قالب‌ها منتشر شد؛ پذیرش نشست‌دار باز است)
+## Handoff فعال — تکمیل بازطراحی کنسول مدیریت هم‌بافت (آمار first-party پیاده‌سازی شد؛ انتشار و پذیرش نشست‌دار باز است)
 
 ### هدف و مرز کار
 
-- مقصد `console.hambaft.ir` و سورس canonical رابط `services/cloud-legacy/admin_frontend` است. انتشار قبلی خطای محلی فرگمنت دعوت، نمایش سود/زیان و شکست آزمون رندر را اصلاح کرد؛ این گام دسترسی مدیریت قالب را با مجوز واقعی Cloud هم‌راستا می‌کند.
+- مقصد `console.hambaft.ir` و سورس canonical رابط `services/cloud-legacy/admin_frontend` است. این گام ثبت و نمایش واقعی آمار first-party را اضافه می‌کند و خطاهای قبلی رابط را در همان مسیر fail-soft نگه می‌دارد.
 - طبق محدودهٔ پروژه، Cloud و سرویس‌های Rust/native دیگر فقط‌خواندنی‌اند؛ بنابراین خطای ۵۰۲ خود endpoint فضاهای Cloud با این تغییر رفع نمی‌شود. رابط باید شکست API را واضح و fail-soft نشان دهد.
 
 ### پیاده‌سازی و بررسی
@@ -17,12 +17,16 @@
 - بررسی زنده: `/` برابر ۳۰۲ به `/console`، `/console` برابر ۳۰۸ به `/console/web`، login برابر ۲۰۰ با `lang=fa` و `dir=rtl`؛ مسیرهای محافظت‌شده بدون نشست ۳۰۳ به ورود. هر ۱۳ فایل JS/CSS عمومی با خروجی محلی یکسان شدند. در همان انتشار image قدیمی‌تر `main-4c79646310-console` هنگام نگه‌داشتن rollback مستقیم `main-6511271ec1-console` پاک شد.
 - اصلاح مجوز قالب‌ها با commit `71a98dfb13cbe0f135fbf4d9ffe2fa09a79ef701` روی `origin/main` منتشر شد. image فعال `hambaft/admin-frontend:main-71a98dfb13-console` با شناسهٔ `sha256:bf2d80b040ee92869f2aee34323f61b3d741459c08048c75a50a382e9046326b` است. فقط `hambaft_admin_frontend` بازسازی شد؛ Compose `config --quiet` موفق بود و migration یا تغییر Cloud انجام نشد. پشتیبان تنظیم در `/root/.local/state/hambaft/console-release-main-71a98dfb13/hambaft.override.yml` با مجوز `0600` و SHA-256 `6faa43ca57a12cbbafc80b4c28f249eb9c27b93815958cad3c6f2b44a006eb75` نگهداری می‌شود.
 - پس از انتشار `/` به `/console` با ۳۰۲، `/console` به `/console/web` با ۳۰۸، ورود با ۲۰۰ و فارسی/RTL، و `/console/web/home` بدون نشست با ۳۰۳ به ورود پاسخ داد. هر ۱۳ فایل عمومی JavaScript/CSS byte-for-byte با `console-ui/dist/assets` تطبیق داده شد. image قبلی مستقیم `main-6511271ec1-console` برای rollback باقی است.
+- آمار محصول به شکل واقعی و تجمیعی اضافه شد: `apps/web/src/components/main/FirstPartyAnalytics.tsx` فقط دستهٔ ثابت مسیر، ناحیهٔ رابط و نوع کنترل را ثبت می‌کند؛ `services/hambaft-core/analytics.js`, `server.js` و `schema.sql` رویدادهای `page_view`, `impression`, `click` را به شمارندهٔ روزانه تبدیل و پس از ۱۸۰ روز پاک می‌کنند. query و دسته‌ها allowlist هستند؛ متن، URL واقعی، query، cookie، IP خام و شناسهٔ کاربر ذخیره نمی‌شوند. rate limit از `X-Real-IP` تنظیم‌شده توسط Nginx استفاده می‌کند.
+- صفحهٔ Astryx آمار در بازه‌های ۷/۳۰/۹۰ روز و گروه‌بندی مسیر/جایگاه/کنترل/رویداد از API می‌خواند. `admin_frontend` نشست مدیر را بررسی و access token را فقط سروربه‌سرور می‌فرستد؛ Core همان توکن را با GoTrue اعتبارسنجی می‌کند. مسیرهای تنظیم‌شده در استقرار `ADMIN_FRONTEND_HAF_CORE_URL` و `HAF_CONSOLE_GOTRUE_URL` هستند. هیچ توکن به bundle مرورگر نمی‌رود.
+- فایل‌های این برش: `apps/web/src/components/main/{MainAppRoutes.tsx,FirstPartyAnalytics.tsx,first-party-analytics.ts,first-party-analytics.test.ts}`, `services/hambaft-core/{analytics.js,analytics.test.js,server.js,schema.sql,Dockerfile}`, `services/cloud-legacy/admin_frontend/{src/config.rs,src/web_app.rs,templates/pages/admin_home.html,console-ui/src/app/incident-console/page.tsx,console-ui/src/app/admin-shell/page.tsx,console-ui/src/app/admin-shell/page.test.tsx,console-ui/src/main.tsx,console-ui/src/styles.css,console-ui/vite.config.ts}`, ترجمه‌های `frontend/resources/translations/{fa.json,en-US.json}` و این نقشه به‌همراه قرارداد API.
+- بررسی‌های انجام‌شده: Core `npm test` برابر ۴۱ موفق و ۱ آزمون یکپارچهٔ PostgreSQL ردشده به‌علت نبود `HAF_TEST_DATABASE_URL`؛ کنسول React `45/45`، آزمون قرارداد ترجمه `4/4`، typecheck و Vite build موفق؛ Rust `25` واحد و `37` رندر موفق؛ وب اصلی build موفق و دو آزمون tracker و lint فایل‌های tracker موفق. build وب چند هشدار موجود Vite/Browserslist/Tailwind دارد و full type-check وب در این برش اجرا نشده است.
 
 ### محدودیت‌ها و گام بعد
 
 - پاسخ ۵۰۲ از endpoint فضاهای Cloud همچنان خطای upstream است و این گام backend را تغییر نمی‌دهد. آزمون نشست‌دار production و تأیید دیداری صفحه‌های محافظت‌شده بدون نشست مدیر در دسترس نیست.
-- APIهای تیکت/رخداد، آمار first-party، مدیریت قیمت/فاکتور/Zibal، SMS/email provider، عملیات میزبان/audit/backup و CRUD امن قالب هنوز به endpoint و مجوز واقعی نیاز دارند؛ صفحه‌های فعلی نبود آن‌ها را نشان می‌دهند و عملیات را فعال نمی‌کنند.
-- گام بعد: با نشست مدیرِ مجاز صفحه‌های محافظت‌شده و رفتار دعوت/فضا را در مرورگر بپذیر. endpoint فضاهای Cloud هنوز ۵۰۲ upstream می‌دهد؛ بدون تغییر مجاز Cloud نمی‌توان خطای backend را بست. قابلیت‌های نیازمند API در مرحله‌های ۴ تا ۷ این برنامه باز می‌مانند. جزئیات انتشار و rollback در runbook آمده است.
+- APIهای تیکت/رخداد، مدیریت قیمت/فاکتور/Zibal، SMS/email provider، عملیات میزبان/audit/backup و CRUD امن قالب هنوز API و مجوز واقعی ندارند؛ رابط آن‌ها همچنان unavailable می‌ماند.
+- پیش از انتشار باید تنظیمات Compose و دیتابیس Core پشتیبان شوند، schema افزایشی اعمال شود و فقط app web، Hambaft Core و کنسول مطابق runbook بازسازی شوند. نشست مدیر برای پذیرش خصوصی در دسترس نیست؛ پس از انتشار با نشست مجاز باید آمار، دعوت و صفحات محافظت‌شده پذیرفته شوند. endpoint فضاهای Cloud همچنان ۵۰۲ upstream می‌دهد و Cloud خارج از محدودهٔ تغییر است.
 
 ## پذیرش باز — ثبت‌نام مستقل هم‌بافت (سرویس زنده؛ پذیرش ثبت‌نام واقعی باز است)
 

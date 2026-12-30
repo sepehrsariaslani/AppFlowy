@@ -8,6 +8,14 @@ import pg from 'pg';
 import protobuf from 'protobufjs';
 import * as Y from 'yjs';
 
+import {
+  authorizeConsoleAdmin,
+  pruneAnalytics,
+  readAnalyticsSummary,
+  recordAnalyticsEvent,
+  validateAnalyticsEvent,
+  validateAnalyticsQuery,
+} from './analytics.js';
 import { AtomicDocumentError, createAtomicDocument } from './atomic-document.js';
 import { AtomicDatabaseError, createAtomicDatabase, validateDefaultDatabaseRequest } from './atomic-database.js';
 import {
@@ -50,6 +58,7 @@ const databaseUrl = process.env.HAF_DATABASE_URL;
 const jwtSecret = process.env.HAF_AUTH_JWT_SECRET;
 const port = Number(process.env.PORT ?? 8080);
 const publicBasePath = (process.env.HAF_PUBLIC_BASE_PATH ?? '').trim().replace(/\/+$/, '');
+let nextAnalyticsCleanupAt = 0;
 const maxBodyBytes = 32 * 1024;
 const maxFileSizeBytes = Number(process.env.HAF_FILE_MAX_BYTES ?? 100 * 1024 * 1024);
 const allowedOrigins = new Set(
@@ -1114,6 +1123,46 @@ async function route(request, response) {
       ai_enabled: false,
       enable_atomic_document_creation: true,
     }), origin);
+  }
+
+  if (request.method === 'POST' && path === '/api/analytics/events') {
+    if (!origin || !allowedOrigins.has(origin)) {
+      return sendJson(response, 403, failure('ORIGIN_NOT_ALLOWED', 'This origin is not allowed.'), null);
+    }
+    // Nginx overwrites X-Real-IP for the public Core proxy; use that value so
+    // one reverse-proxy connection does not share the limit across visitors.
+    await rateLimit(pool, {
+      socket: { remoteAddress: request.headers['x-real-ip'] ?? request.socket.remoteAddress },
+    }, 'analytics-event', 'public', 120);
+    const body = await readJson(request, { maxBytes: 4096 });
+    const event = validateAnalyticsEvent(body);
+    if (!event) return sendJson(response, 400, failure('INVALID_ANALYTICS_EVENT', 'The analytics event is invalid.'), origin);
+    await recordAnalyticsEvent(pool, event);
+    const now = Date.now();
+    if (now >= nextAnalyticsCleanupAt) {
+      nextAnalyticsCleanupAt = now + 24 * 60 * 60 * 1000;
+      void pruneAnalytics(pool).catch(() => {});
+    }
+    return sendJson(response, 202, success({ accepted: true }), origin);
+  }
+
+  if (request.method === 'GET' && path === '/api/admin/analytics') {
+    const match = /^Bearer\s+([^\s]+)$/i.exec(request.headers.authorization ?? '');
+    const authorization = await authorizeConsoleAdmin(match?.[1], {
+      gotrueUrl: process.env.HAF_CONSOLE_GOTRUE_URL,
+    });
+    if (!authorization.authorized) {
+      const code = authorization.status === 401 ? 'AUTH_REQUIRED' : authorization.status === 403 ? 'FORBIDDEN' : 'ADMIN_AUTH_UNAVAILABLE';
+      const message = authorization.status === 401
+        ? 'Sign in to continue.'
+        : authorization.status === 403
+          ? 'Administrator access is required.'
+          : 'Administrator verification is temporarily unavailable.';
+      return sendJson(response, authorization.status, failure(code, message), origin);
+    }
+    const query = validateAnalyticsQuery(new URL(request.url ?? '/', 'http://localhost').searchParams);
+    if (!query) return sendJson(response, 400, failure('INVALID_ANALYTICS_QUERY', 'The analytics query is invalid.'), origin);
+    return sendJson(response, 200, success(await readAnalyticsSummary(pool, query)), origin);
   }
 
   if (request.method === 'GET' && path === '/api/server-info/auth-providers') {

@@ -570,6 +570,18 @@ body {
   gap: var(--spacing-3);
 }
 
+.console-analytics-breakdown {
+  display: grid;
+  gap: var(--spacing-3);
+  min-width: 0;
+}
+
+.console-analytics-rows {
+  display: grid;
+  gap: var(--spacing-2);
+  min-width: 0;
+}
+
 .console-dashboard-metric,
 .console-dashboard-service {
   min-width: 0;

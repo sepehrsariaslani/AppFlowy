@@ -7,6 +7,7 @@ pub struct Config {
   pub redis_url: String,
   pub gotrue_url: String,
   pub appflowy_cloud_url: String,
+  pub hambaft_core_url: Option<String>,
   pub search_health_url: String,
   pub oauth: OAuthConfig,
   pub path_prefix: String,
@@ -32,6 +33,9 @@ impl Config {
         "ADMIN_FRONTEND_APPFLOWY_CLOUD_URL",
         "http://localhost:8000",
       ),
+      hambaft_core_url: std::env::var("ADMIN_FRONTEND_HAF_CORE_URL")
+        .ok()
+        .filter(|value| !value.trim().is_empty()),
       search_health_url: get_or_default(
         "ADMIN_FRONTEND_SEARCH_HEALTH_URL",
         "http://localhost:4002/health",

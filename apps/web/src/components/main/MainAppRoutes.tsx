@@ -6,6 +6,7 @@ import { MCP_CONSENT_PATH } from '@/application/mcp/consentUrl';
 import { MCP_SETUP_PAGE_PATH } from '@/application/mcp/setup';
 import { AUTH_CALLBACK_PATH } from '@/application/session/sign_in';
 import NotFound from '@/components/error/NotFound';
+import FirstPartyAnalytics from '@/components/main/FirstPartyAnalytics';
 import withAppWrapper from '@/components/main/withAppWrapper';
 import { Toaster } from '@/components/ui/sonner';
 import { registerAppflowyLinkPreviewProvider } from '@/utils/link-preview-remote';
@@ -48,6 +49,7 @@ const WrappedRoutes = withAppWrapper(() => {
 export default function MainAppRoutes() {
   return (
     <>
+      <FirstPartyAnalytics />
       <WrappedRoutes />
       <Toaster />
     </>

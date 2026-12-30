@@ -12,10 +12,11 @@ use crate::session::{self, new_session_cookie, UserSession};
 use askama::Template;
 use axum::extract::{Path, Query, State};
 use axum::response::{IntoResponse, Redirect, Result};
-use axum::{response::Html, routing::get, Router};
+use axum::{response::Html, routing::get, Json, Router};
 use axum_extra::extract::CookieJar;
 use chrono::{DateTime, Utc};
 use gotrue_entity::dto::User;
+use serde::Deserialize;
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -50,6 +51,7 @@ fn page_router() -> Router<AppState> {
     )
     .route("/home", get(home_handler))
     .route("/admin/home", get(admin_home_handler))
+    .route("/admin/analytics", get(admin_analytics_handler))
 }
 
 fn component_router() -> Router<AppState> {
@@ -1352,6 +1354,61 @@ async fn admin_home_handler(
     imports_nav_label: &import_labels.nav,
     commerce_nav_label: &commerce_labels.nav,
   })
+}
+
+#[derive(Deserialize)]
+struct AdminAnalyticsQuery {
+  days: u16,
+  group: String,
+}
+
+async fn admin_analytics_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Query(query): Query<AdminAnalyticsQuery>,
+) -> Result<Json<serde_json::Value>, WebAppError> {
+  require_admin(&state, &session).await?;
+  if ![7, 30, 90].contains(&query.days)
+    || !["route", "placement", "control", "event"].contains(&query.group.as_str())
+  {
+    return Err(WebAppError::BadRequest(
+      "بازه یا گروه‌بندی آمار معتبر نیست.".to_owned(),
+    ));
+  }
+  let core_url = state
+    .config
+    .hambaft_core_url
+    .as_deref()
+    .ok_or_else(|| WebAppError::BadGateway("سرویس آمار محصول در دسترس نیست.".to_owned()))?;
+  let response = reqwest::Client::builder()
+    .timeout(Duration::from_secs(12))
+    .build()
+    .map_err(|_| WebAppError::BadGateway("سرویس آمار محصول در دسترس نیست.".to_owned()))?
+    .get(format!(
+      "{}/api/admin/analytics?days={}&group={}",
+      core_url.trim_end_matches('/'),
+      query.days,
+      query.group
+    ))
+    .bearer_auth(&session.token.access_token)
+    .send()
+    .await
+    .map_err(|_| WebAppError::BadGateway("سرویس آمار محصول در دسترس نیست.".to_owned()))?;
+  if response.status() == reqwest::StatusCode::UNAUTHORIZED
+    || response.status() == reqwest::StatusCode::FORBIDDEN
+  {
+    return Err(WebAppError::Forbidden);
+  }
+  if !response.status().is_success() {
+    return Err(WebAppError::BadGateway(
+      "سرویس آمار محصول در دسترس نیست.".to_owned(),
+    ));
+  }
+  response
+    .json::<serde_json::Value>()
+    .await
+    .map(Json)
+    .map_err(|_| WebAppError::BadGateway("پاسخ آمار محصول خوانده نشد.".to_owned()))
 }
 
 async fn admin_users_handler(

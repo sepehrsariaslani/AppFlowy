@@ -362,4 +362,27 @@ CREATE TABLE IF NOT EXISTS hambaft_core.auth_rate_limits (
   request_count INTEGER NOT NULL CHECK (request_count > 0)
 );
 
+CREATE TABLE IF NOT EXISTS hambaft_core.analytics_daily (
+  event_day DATE NOT NULL,
+  route_key TEXT NOT NULL CHECK (route_key IN (
+    'app-home', 'workspace-home', 'workspace-view', 'trash', 'invite',
+    'auth', 'import', 'published-page', 'oauth', 'other'
+  )),
+  placement_key TEXT NOT NULL CHECK (placement_key IN (
+    'page', 'content', 'navigation', 'sidebar', 'header', 'toolbar', 'other'
+  )),
+  event_type TEXT NOT NULL CHECK (event_type IN ('page_view', 'impression', 'click')),
+  control_type TEXT NOT NULL CHECK (control_type IN ('none', 'button', 'link', 'other')),
+  event_count BIGINT NOT NULL CHECK (event_count > 0),
+  PRIMARY KEY (event_day, route_key, placement_key, event_type, control_type),
+  CHECK (
+    (event_type = 'page_view' AND placement_key = 'page' AND control_type = 'none') OR
+    (event_type = 'impression' AND control_type = 'none') OR
+    (event_type = 'click' AND placement_key <> 'page' AND control_type <> 'none')
+  )
+);
+
+CREATE INDEX IF NOT EXISTS hambaft_core_analytics_daily_range_idx
+  ON hambaft_core.analytics_daily (event_day DESC, route_key, event_type);
+
 COMMIT;

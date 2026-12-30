@@ -47,14 +47,21 @@ const copy: AdminShellCopy = {
         groupPlacement: 'Placement',
         groupControl: 'Control',
         groupEvent: 'Event',
-        pendingValue: 'Collection is not active',
+        pendingValue: 'Unavailable',
+        loading: 'Loading analytics…',
+        failed: 'Analytics could not be loaded. Try again.',
+        noRows: 'No events were recorded in this period.',
+        breakdownTitle: 'Breakdown',
+        pageViewsLabel: 'Page views',
+        impressionsLabel: 'Impressions',
+        clicksLabel: 'Clicks',
         privacyTitle: 'Privacy and measurement',
-        privacyDescription: 'Aggregated route and placement keys only.',
-        eventsTitle: 'Proposed allowed events',
+        privacyDescription: 'Daily aggregate counters only.',
+        eventsTitle: 'Recorded events',
         events: [
           { name: 'page_view', description: 'An allowlisted route was opened.' },
-          { name: 'placement_impression', description: 'A named placement was shown.' },
-          { name: 'placement_click', description: 'An allowlisted control was clicked.' },
+          { name: 'impression', description: 'The main content was shown.' },
+          { name: 'click', description: 'An allowlisted control was clicked.' },
         ],
       },
       cards: [
@@ -160,6 +167,7 @@ const props = {
   assetBase: '/console/assets',
   copy,
   dashboardUrl: '/console/web/admin/home',
+  analyticsUrl: '/console/web/admin/analytics',
   logoutUrl: '../../web-api/logout',
   navItems: [
     { id: 'users', label: 'Users', href: '../../web/components/admin/users' },
@@ -300,21 +308,35 @@ describe('admin console shell', () => {
     expect(screen.getByRole('heading', { name: 'Support areas' })).toBeTruthy();
   });
 
-  it('shows the first-party analytics shape without inventing metric values', async () => {
+  it('loads real first-party analytics and refetches when the grouping changes', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        data: {
+          totals: { page_views: '12', impressions: '8', clicks: '3' },
+          rows: [{ key: 'workspace-view', page_views: '12', impressions: '8', clicks: '3' }],
+        },
+      }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
     render(<AdminShell {...props} />);
     await screen.findByText('Overview from server');
 
     fireEvent.click(screen.getByRole('button', { name: 'Analytics' }));
 
     expect(await screen.findByRole('heading', { name: 'Product analytics' })).toBeTruthy();
-    expect(screen.getAllByText('Collection is not active')).toHaveLength(2);
-    expect(screen.getByRole('radio', { name: '30 days' }).getAttribute('aria-disabled')).toBe('true');
-    expect(screen.getByRole('radio', { name: 'Control' }).getAttribute('aria-disabled')).toBe('true');
+    expect(await screen.findByText('۱۲')).toBeTruthy();
+    expect(screen.getByRole('radio', { name: '30 days' }).getAttribute('aria-disabled')).not.toBe('true');
+    expect(screen.getByRole('radio', { name: 'Control' }).getAttribute('aria-disabled')).not.toBe('true');
     expect(screen.getByText('page_view')).toBeTruthy();
-    expect(screen.getByText('placement_impression')).toBeTruthy();
-    expect(screen.getByText('placement_click')).toBeTruthy();
-    expect(screen.getByText('Aggregated route and placement keys only.')).toBeTruthy();
+    expect(screen.getByText('impression')).toBeTruthy();
+    expect(screen.getByText('click')).toBeTruthy();
+    expect(screen.getByText('Daily aggregate counters only.')).toBeTruthy();
     expect(screen.queryByText('Google Search Console')).toBeNull();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Control' }));
+    expect(await screen.findByText('workspace-view')).toBeTruthy();
+    expect(fetchMock).toHaveBeenLastCalledWith('/console/web/admin/analytics?days=30&group=control', expect.objectContaining({ credentials: 'same-origin' }));
   });
 
   it('shows SMS, email, and delivery channels without enabling provider or send actions', async () => {
