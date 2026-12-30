@@ -249,6 +249,25 @@ describe('admin console shell', () => {
     expect(screen.getByRole('button', { name: 'Support' }).getAttribute('aria-current')).toBe('page');
   });
 
+  it('uses a cancel icon for invitation cancellation and keeps its server route', async () => {
+    render(<AdminShell {...props} />);
+    await screen.findByText('Overview from server');
+    const panel = document.getElementById('sidebar-content');
+    if (!panel) throw new Error('admin panel was not rendered');
+    panel.dispatchEvent(new CustomEvent('htmx:beforeSend', { bubbles: true, detail: { target: panel } }));
+    panel.innerHTML = `
+      <section data-console-section="invitations"><h2>Invitations</h2>
+        <table><caption>Invitation list</caption><thead><tr><th>Invitee</th><th>Actions</th></tr></thead><tbody>
+          <tr><td>guest@example.invalid</td><td><button hx-delete="../../web-api/admin/invitations/9/cancel" hx-target="#none" hx-confirm="Cancel this invitation?">Cancel</button></td></tr>
+        </tbody></table>
+      </section>`;
+    fireEvent(panel, new Event('htmx:afterSettle', { bubbles: true }));
+
+    const cancel = await screen.findByRole('button', { name: 'Cancel' });
+    expect(cancel.querySelector('svg')?.classList.contains('lucide-x')).toBe(true);
+    expect(document.getElementById('console-directory-action-invitations-0-0')?.getAttribute('hx-delete')).toBe('../../web-api/admin/invitations/9/cancel');
+  });
+
   it('moves support details below the queue on narrow screens', async () => {
     vi.stubGlobal('matchMedia', (media: string) => ({
       matches: media === '(max-width: 1024px)',

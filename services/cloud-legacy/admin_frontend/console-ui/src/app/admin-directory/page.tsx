@@ -223,15 +223,17 @@ function hiddenActionAttributes(action: AdminDirectoryAction): Record<string, st
 function ActionControl({ action, copy }: { action: AdminDirectoryAction; copy: AdminDirectoryCopy }) {
   const controlId = `console-directory-action-${action.id}`;
   const actionUrl = action.url.toLocaleLowerCase();
-  const icon = actionUrl.includes('/invite')
-    ? <MailPlus aria-hidden="true" size={16} />
-    : actionUrl.includes('/promote')
-      ? <UserRoundPlus aria-hidden="true" size={16} />
-      : actionUrl.includes('/demote') || actionUrl.includes('/remove')
-        ? <UserRound aria-hidden="true" size={16} />
-        : action.kind === 'delete'
-          ? <Trash2 aria-hidden="true" size={16} />
-          : <Eye aria-hidden="true" size={16} />;
+  const icon = actionUrl.includes('/cancel')
+    ? <X aria-hidden="true" size={16} />
+    : actionUrl.endsWith('/invite')
+      ? <MailPlus aria-hidden="true" size={16} />
+      : actionUrl.includes('/promote')
+        ? <UserRoundPlus aria-hidden="true" size={16} />
+        : actionUrl.includes('/demote') || actionUrl.includes('/remove')
+          ? <UserRound aria-hidden="true" size={16} />
+          : action.kind === 'delete'
+            ? <Trash2 aria-hidden="true" size={16} />
+            : <Eye aria-hidden="true" size={16} />;
   return (
     <>
       <button hidden id={controlId} type="button" {...hiddenActionAttributes(action)} />
