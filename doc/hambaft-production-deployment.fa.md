@@ -1,3 +1,11 @@
+## انتشار صفحه‌بندی فروش و هزینه‌ها — ۲۰۲۶-۱۲-۳۰
+
+- commit `26a53c03fa35b20bf9ad097d0804b7e43d5339ff` روی `main` و `origin/main` است. Console با image `hambaft/admin-frontend:main-26a53c03fa-commerce-pagination` و ID `sha256:bcb65b2d86bf379278cae0bb699e1fbc3d769601f1f5e0d3b73689443a3be9d3` فعال است. image قبلی `main-801bb9268a-console` حفظ شد. فقط `hambaft_admin_frontend` بازسازی شد؛ Core، PostgreSQL و وب اصلی تغییر نکردند.
+- backup تنظیمات در `/root/.local/state/hambaft/console-release-main-26a53c03fa`، پوشه `0700` و فایل‌ها `0600` است. SHA-256 نسخهٔ پیشین override برابر `596f7131fb06cc0dec2431a05029a11b79811dbeb7e9bff4770644166f73db34` و stage برابر `c0802065a6a5612b514eda73d2600e79bbe1c7f09bec7195a2d4beaa8a1bee5f` است. migration یا backup پایگاه لازم نبود؛ `config --quiet` و dry-run موفق شدند. هشدار orphan مربوط به file-explorer بود و سرویس حذف نشد.
+- بررسی HTTPS: login با `200` و فارسی/RTL؛ fragment مالی `/console/web/components/admin/commerce` بدون نشست `303` به ورود؛ Core healthy و analytics بدون bearer `401`. هر ۲۴ دارایی عمومی کنسول byte-for-byte با `dist` همین commit تطبیق دارد؛ mismatch صفر. پنل و Core restart count صفر هستند. نشست مدیر production موجود نبود و صفحهٔ مالی پس از ورود تعاملی پذیرفته نشد.
+- آزمون‌ها: تست متمرکز commerce `3/3`، کل React console `54/54`، template/translation `4/4`, typecheck/build و diff-check موفق؛ Vite هشدار chunk بالای `500 kB` دارد.
+- rollback: Compose را از `/root/.local/state/hambaft/console-release-main-26a53c03fa` برگردانید، فایل Compose با مجوز `0644` و `.env*` با `0600`؛ پس از `config --quiet` فقط `hambaft_admin_frontend` را با image حفظ‌شدهٔ `hambaft/admin-frontend:main-801bb9268a-console` بازسازی کنید.
+
 ## انتشار گزارش کلیک کنترل بر اساس صفحه — ۲۰۲۶-۱۲-۳۰
 
 - commit `801bb9268ab6041922df43bb5eb1785c75490d37` روی `main` و `origin/main` است. Core با `hambaft/hambaft-core:main-801bb9268a-analytics-route-target` و ID `sha256:c11d6af6e5e308719b044e3cccf101164d0e8df0a2ee499634796cdf1d876a51` و کنسول با `hambaft/admin-frontend:main-801bb9268a-console` و ID `sha256:c4eae1527e39f283dd6f7a31c6fcc12b23530d9925a7f60cc9d2789d847d20a8` فعال‌اند.
