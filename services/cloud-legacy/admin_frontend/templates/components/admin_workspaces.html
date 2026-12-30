@@ -2,6 +2,9 @@
   aria-labelledby="admin-workspaces-heading">
   <h2 id="admin-workspaces-heading">{{ labels.title|escape }}</h2>
   <p>{{ labels.description|escape }}</p>
+  {% if data_unavailable %}
+  <p class="admin-invite-notice" role="status">{{ labels.load_failed|escape }}</p>
+  {% else %}
   <p class="admin-users-count" role="status">{{ labels.total|escape }}: <strong>{{ total_count }}</strong></p>
 
   {% if rows.is_empty() %}
@@ -62,5 +65,6 @@
       hx-get="../../web/components/admin/workspaces?page={{ next_page }}&amp;page_size=50">{{ labels.next|escape }}</button>
     {% endif %}
   </nav>
+  {% endif %}
   {% endif %}
 </section>

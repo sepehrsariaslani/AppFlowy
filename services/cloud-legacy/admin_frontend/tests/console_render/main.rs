@@ -202,6 +202,7 @@ mod tests {
     }
 
     struct WorkspaceLabelsFixture {
+        load_failed: &'static str,
         title: &'static str,
         description: &'static str,
         total: &'static str,
@@ -236,6 +237,7 @@ mod tests {
     }
 
     struct WorkspaceMemberLabelsFixture {
+        load_failed: &'static str,
         title: &'static str,
         description: &'static str,
         total: &'static str,
@@ -443,6 +445,7 @@ mod tests {
         next_page: u32,
         show_previous: bool,
         show_next: bool,
+        data_unavailable: bool,
         labels: &'a WorkspaceLabelsFixture,
     }
 
@@ -460,6 +463,7 @@ mod tests {
         next_page: u32,
         show_previous: bool,
         show_next: bool,
+        data_unavailable: bool,
         labels: &'a WorkspaceMemberLabelsFixture,
     }
 
@@ -540,6 +544,7 @@ mod tests {
             is_deleted: true,
         }];
         let labels = WorkspaceLabelsFixture {
+            load_failed: "بارگذاری فضای کاری در دسترس نیست.",
             title: "فضاهای کاری",
             description: "فهرست سراسری فضاهای کاری ثبت‌شده در سرویس هم‌بافت.",
             total: "تعداد فضاهای کاری",
@@ -571,6 +576,7 @@ mod tests {
             next_page: 3,
             show_previous: true,
             show_next: false,
+            data_unavailable: false,
             labels: &labels,
         }
         .render()
@@ -587,6 +593,24 @@ mod tests {
         assert!(html.contains("page=1&amp;page_size=50"));
         assert!(!html.contains("page=3&amp;page_size=50"));
         assert!(!html.contains("<اصلی>"));
+
+        let unavailable_html = AdminWorkspacesFixture {
+            rows: &[],
+            total_count: 0,
+            current_page: 1,
+            page_count: 0,
+            previous_page: 0,
+            next_page: 2,
+            show_previous: false,
+            show_next: false,
+            data_unavailable: true,
+            labels: &labels,
+        }
+        .render()
+        .unwrap();
+        assert!(unavailable_html.contains("role=\"status\">بارگذاری فضای کاری در دسترس نیست."));
+        assert!(!unavailable_html.contains("تعداد فضاهای کاری"));
+        assert!(!unavailable_html.contains("فضای کاری برای نمایش وجود ندارد."));
     }
 
     #[test]
@@ -612,6 +636,7 @@ mod tests {
             },
         ];
         let labels = WorkspaceMemberLabelsFixture {
+            load_failed: "بارگذاری اعضا در دسترس نیست.",
             title: "اعضای فضای کاری",
             description: "اعضای فعال و نقش‌ها را ببینید و دعوت بفرستید.",
             total: "تعداد اعضا",
@@ -658,6 +683,7 @@ mod tests {
             next_page: 3,
             show_previous: true,
             show_next: false,
+            data_unavailable: false,
             labels: &labels,
         }
         .render()
@@ -697,6 +723,26 @@ mod tests {
         assert_eq!(html.matches("/demote\"").count(), 1, "owner role change must be hidden");
         assert!(html.contains("page=1&amp;page_size=50"));
         assert!(!html.contains("<مالک اصلی>"));
+
+        let unavailable_html = AdminWorkspaceMembersFixture {
+            rows: &[],
+            workspace_id: "a7e214a2-65a1-499c-ae69-68f29bedf4e1",
+            workspace_name: "ثبت نشده",
+            refresh_url: "../../web/components/admin/workspaces/a7e214a2-65a1-499c-ae69-68f29bedf4e1/members?page=1&page_size=50",
+            total_count: 0,
+            current_page: 1,
+            page_count: 0,
+            previous_page: 0,
+            next_page: 2,
+            show_previous: false,
+            show_next: false,
+            data_unavailable: true,
+            labels: &labels,
+        }
+        .render()
+        .unwrap();
+        assert!(unavailable_html.contains("role=\"status\">بارگذاری اعضا در دسترس نیست."));
+        assert!(!unavailable_html.contains("عضوی برای نمایش وجود ندارد."));
         assert!(!html.contains("page=3&amp;page_size=50"));
     }
 

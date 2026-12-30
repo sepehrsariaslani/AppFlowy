@@ -204,6 +204,7 @@ pub struct AdminWorkspaces<'a> {
   pub next_page: u32,
   pub show_previous: bool,
   pub show_next: bool,
+  pub data_unavailable: bool,
   pub labels: &'a AdminWorkspaceLabels,
 }
 
@@ -231,6 +232,7 @@ pub struct AdminWorkspaceMembers<'a> {
   pub next_page: u32,
   pub show_previous: bool,
   pub show_next: bool,
+  pub data_unavailable: bool,
   pub labels: &'a AdminWorkspaceMemberLabels,
 }
 

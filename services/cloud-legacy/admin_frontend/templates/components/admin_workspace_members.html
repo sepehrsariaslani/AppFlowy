@@ -10,7 +10,11 @@
   <p>{{ labels.description|escape }}</p>
   <p><strong>{{ labels.workspace_name|escape }}: {{ workspace_name|escape }}</strong></p>
   <p class="admin-workspace-id">{{ labels.workspace_id|escape }}: <bdi dir="ltr">{{ workspace_id|escape }}</bdi></p>
+  {% if data_unavailable %}
+  <p class="admin-invite-notice" role="status">{{ labels.load_failed|escape }}</p>
+  {% else %}
   <p class="admin-users-count" role="status">{{ labels.total|escape }}: <strong>{{ total_count }}</strong></p>
+  {% endif %}
   <button type="button" class="button" hx-target="#sidebar-content"
     hx-get="../../web/components/admin/workspaces">{{ labels.back|escape }}</button>
 
@@ -32,9 +36,9 @@
     </div>
   </form>
 
-  {% if rows.is_empty() %}
+  {% if !data_unavailable && rows.is_empty() %}
   <p>{{ labels.empty|escape }}</p>
-  {% else %}
+  {% else if !data_unavailable %}
   <div class="admin-users-scroll admin-workspace-members-scroll" role="region" aria-labelledby="admin-workspace-members-caption" tabindex="0">
     <table class="admin-users-table">
       <caption id="admin-workspace-members-caption">{{ labels.table_caption|escape }}</caption>

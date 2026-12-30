@@ -8,11 +8,11 @@ use crate::ext::api::{
   get_workspace_members, verify_token_cloud,
 };
 use crate::models::{LoginParams, OAuthLoginAction, WebAppOAuthLoginRequest};
-use crate::session::{self, new_session_cookie, UserSession};
+use crate::session::{self, UserSession, new_session_cookie};
 use askama::Template;
-use axum::extract::{rejection::JsonRejection, Path, Query, State};
+use axum::extract::{Path, Query, State, rejection::JsonRejection};
 use axum::response::{IntoResponse, Redirect, Result};
-use axum::{response::Html, routing::get, Json, Router};
+use axum::{Json, Router, response::Html, routing::get};
 use axum_extra::extract::CookieJar;
 use chrono::{DateTime, Utc};
 use gotrue_entity::dto::User;
@@ -20,7 +20,7 @@ use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use crate::{templates, AppState};
+use crate::{AppState, templates};
 
 static DEFAULT_OAUTH_REDIRECT_TO_WITHOUT_PREFIX: &str = "/web/login-callback";
 const ADMIN_USER_PAGE_SIZE: u32 = 1_000;
@@ -572,20 +572,28 @@ async fn admin_workspaces_handler(
   require_admin(&state, &session).await?;
   let labels = crate::i18n::admin_workspace_labels();
   let page_number = query.page.unwrap_or(1).max(1);
-  let page = get_admin_workspaces(
+  let page_result = get_admin_workspaces(
     &session.token.access_token,
     &state.appflowy_cloud_url,
     page_number,
     ADMIN_WORKSPACE_PAGE_SIZE,
   )
-  .await
-  .map_err(|error| {
-    tracing::error!("Error getting global workspace list: {:?}", error);
-    WebAppError::BadGateway(labels.load_failed.clone())
-  })?;
+  .await;
+  let (workspaces, total_count, current_page, page_size, data_unavailable) = match page_result {
+    Ok(page) => (
+      page.workspaces,
+      page.total_count,
+      page.page,
+      page.page_size,
+      false,
+    ),
+    Err(error) => {
+      tracing::warn!("Error getting global workspace list: {:?}", error);
+      (Vec::new(), 0, page_number, ADMIN_WORKSPACE_PAGE_SIZE, true)
+    },
+  };
 
-  let rows = page
-    .workspaces
+  let rows = workspaces
     .into_iter()
     .map(|workspace| templates::AdminWorkspaceRow {
       workspace_id: workspace.workspace_id.to_string(),
@@ -606,17 +614,18 @@ async fn admin_workspaces_handler(
       is_deleted: workspace.deleted_at.is_some(),
     })
     .collect::<Vec<_>>();
-  let page_count = admin_page_count(page.total_count, page.page_size);
+  let page_count = admin_page_count(total_count, page_size);
 
   render_template(templates::AdminWorkspaces {
     rows: &rows,
-    total_count: page.total_count,
-    current_page: page.page,
+    total_count,
+    current_page,
     page_count,
-    previous_page: page.page.saturating_sub(1),
-    next_page: page.page.saturating_add(1),
-    show_previous: page.page > 1,
-    show_next: page.page < page_count,
+    previous_page: current_page.saturating_sub(1),
+    next_page: current_page.saturating_add(1),
+    show_previous: current_page > 1 && !data_unavailable,
+    show_next: current_page < page_count && !data_unavailable,
+    data_unavailable,
     labels: &labels,
   })
 }
@@ -629,21 +638,51 @@ async fn admin_workspace_members_handler(
 ) -> Result<Html<String>, WebAppError> {
   require_admin(&state, &session).await?;
   let labels = crate::i18n::admin_workspace_member_labels();
-  let page = get_admin_workspace_members(
+  let requested_page = query.page.unwrap_or(1).max(1);
+  let page_result = get_admin_workspace_members(
     &session.token.access_token,
     &state.appflowy_cloud_url,
     &workspace_id,
-    query.page.unwrap_or(1).max(1),
+    requested_page,
     ADMIN_WORKSPACE_PAGE_SIZE,
   )
-  .await
-  .map_err(|error| {
-    tracing::error!("Error getting admin workspace members: {:?}", error);
-    WebAppError::BadGateway(labels.load_failed.clone())
-  })?;
+  .await;
+  let (
+    render_workspace_id,
+    members,
+    total_count,
+    current_page,
+    page_size,
+    workspace_name,
+    data_unavailable,
+  ) = match page_result {
+    Ok(page) => (
+      page.workspace_id.to_string(),
+      page.members,
+      page.total_count,
+      page.page,
+      page.page_size,
+      page
+        .workspace_name
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or_else(|| labels.not_recorded.clone()),
+      false,
+    ),
+    Err(error) => {
+      tracing::warn!("Error getting admin workspace members: {:?}", error);
+      (
+        workspace_id.clone(),
+        Vec::new(),
+        0,
+        requested_page,
+        ADMIN_WORKSPACE_PAGE_SIZE,
+        labels.not_recorded.clone(),
+        true,
+      )
+    },
+  };
 
-  let rows = page
-    .members
+  let rows = members
     .into_iter()
     .map(|member| templates::AdminWorkspaceMemberRow {
       user_id: member.user_id.to_string(),
@@ -663,34 +702,29 @@ async fn admin_workspace_members_handler(
       can_demote_to_guest: member.role_id == 2,
     })
     .collect::<Vec<_>>();
-  let page_count = admin_page_count(page.total_count, page.page_size);
-  let workspace_id = page.workspace_id.to_string();
-  let refresh_page = if rows.len() == 1 && page.page > 1 {
-    page.page - 1
+  let page_count = admin_page_count(total_count, page_size);
+  let refresh_page = if rows.len() == 1 && current_page > 1 {
+    current_page - 1
   } else {
-    page.page
+    current_page
   };
   let refresh_url = format!(
     "../../web/components/admin/workspaces/{}/members?page={}&page_size={}",
-    workspace_id, refresh_page, ADMIN_WORKSPACE_PAGE_SIZE
+    render_workspace_id, refresh_page, ADMIN_WORKSPACE_PAGE_SIZE
   );
-  let workspace_name = page
-    .workspace_name
-    .filter(|name| !name.trim().is_empty())
-    .unwrap_or_else(|| labels.not_recorded.clone());
-
   render_template(templates::AdminWorkspaceMembers {
     rows: &rows,
-    workspace_id: &workspace_id,
+    workspace_id: &render_workspace_id,
     workspace_name: &workspace_name,
     refresh_url: &refresh_url,
-    total_count: page.total_count,
-    current_page: page.page,
+    total_count,
+    current_page,
     page_count,
-    previous_page: page.page.saturating_sub(1),
-    next_page: page.page.saturating_add(1),
-    show_previous: page.page > 1,
-    show_next: page.page < page_count,
+    previous_page: current_page.saturating_sub(1),
+    next_page: current_page.saturating_add(1),
+    show_previous: current_page > 1 && !data_unavailable,
+    show_next: current_page < page_count && !data_unavailable,
+    data_unavailable,
     labels: &labels,
   })
 }
