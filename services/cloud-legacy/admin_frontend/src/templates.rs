@@ -321,8 +321,20 @@ pub struct AdminCommerce<'a> {
   pub checkout_enabled: bool,
   pub summary: &'a [AdminDashboardMetric],
   pub orders: &'a [AdminCommerceOrderRow],
+  pub orders_page: u32,
+  pub orders_unavailable: bool,
+  pub show_previous_orders: bool,
+  pub show_next_orders: bool,
+  pub previous_orders_page: u32,
+  pub next_orders_page: u32,
   pub subscriptions: &'a [AdminCommerceSubscriptionRow],
   pub expenses: &'a [AdminCommerceExpenseRow],
+  pub expenses_page: u32,
+  pub expenses_unavailable: bool,
+  pub show_previous_expenses: bool,
+  pub show_next_expenses: bool,
+  pub previous_expenses_page: u32,
+  pub next_expenses_page: u32,
 }
 
 #[derive(Template)]
@@ -459,8 +471,20 @@ mod commerce_template_tests {
       checkout_enabled: false,
       summary: &summary,
       orders: &[],
+      orders_page: 1,
+      orders_unavailable: false,
+      show_previous_orders: false,
+      show_next_orders: false,
+      previous_orders_page: 1,
+      next_orders_page: 2,
       subscriptions: &[],
       expenses: &[],
+      expenses_page: 1,
+      expenses_unavailable: false,
+      show_previous_expenses: false,
+      show_next_expenses: false,
+      previous_expenses_page: 1,
+      next_expenses_page: 2,
     }
     .render()
     .unwrap();
@@ -514,8 +538,20 @@ mod commerce_template_tests {
       checkout_enabled: true,
       summary: &[],
       orders: &orders,
+      orders_page: 2,
+      orders_unavailable: false,
+      show_previous_orders: true,
+      show_next_orders: true,
+      previous_orders_page: 1,
+      next_orders_page: 3,
       subscriptions: &subscriptions,
       expenses: &expenses,
+      expenses_page: 1,
+      expenses_unavailable: false,
+      show_previous_expenses: false,
+      show_next_expenses: false,
+      previous_expenses_page: 1,
+      next_expenses_page: 2,
     }
     .render()
     .unwrap();
@@ -526,7 +562,41 @@ mod commerce_template_tests {
     assert!(html.contains("12345"));
     assert!(html.contains("Monthly hosting"));
     assert!(html.contains("duplicate entry"));
+    assert!(html.contains("orders_page=1&amp;expenses_page=1"));
+    assert!(html.contains("orders_page=3&amp;expenses_page=1"));
     assert!(!html.contains("<workspace>"));
+  }
+
+  #[test]
+  fn commerce_panel_reports_unavailable_lists_without_showing_empty_states() {
+    let labels = crate::i18n::admin_commerce_labels();
+    let html = AdminCommerce {
+      labels: &labels,
+      checkout_enabled: false,
+      summary: &[],
+      orders: &[],
+      orders_page: 1,
+      orders_unavailable: true,
+      show_previous_orders: false,
+      show_next_orders: false,
+      previous_orders_page: 1,
+      next_orders_page: 2,
+      subscriptions: &[],
+      expenses: &[],
+      expenses_page: 1,
+      expenses_unavailable: true,
+      show_previous_expenses: false,
+      show_next_expenses: false,
+      previous_expenses_page: 1,
+      next_expenses_page: 2,
+    }
+    .render()
+    .unwrap();
+
+    assert!(html.contains("فهرست سفارش‌ها در دسترس نیست"));
+    assert!(html.contains("فهرست هزینه‌ها در دسترس نیست"));
+    assert!(!html.contains("هنوز پرداختی ثبت نشده است"));
+    assert!(!html.contains("هنوز هزینه‌ای ثبت نشده است"));
   }
 
   #[test]

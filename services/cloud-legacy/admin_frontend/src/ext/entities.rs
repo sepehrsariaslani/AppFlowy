@@ -80,9 +80,7 @@ pub struct AdminWorkspace {
 #[derive(Debug, Deserialize)]
 pub struct CommerceOverview {
   pub summary: CommerceSummary,
-  pub orders: Vec<CommerceOrder>,
   pub subscriptions: Vec<CommerceSubscription>,
-  pub expenses: Vec<CommerceExpense>,
   pub checkout_enabled: bool,
 }
 

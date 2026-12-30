@@ -56,7 +56,7 @@
   </div>
 
   <h3>{{ labels.orders|escape }}</h3>
-  {% if orders.is_empty() %}<p>{{ labels.no_orders|escape }}</p>{% else %}
+  {% if orders_unavailable %}<p role="status">{{ labels.orders_unavailable|escape }}</p>{% else if orders.is_empty() %}<p>{{ labels.no_orders|escape }}</p>{% else %}
   <div class="admin-users-scroll" role="region" aria-label="{{ labels.orders|escape }}" tabindex="0">
     <table class="admin-users-table">
       <thead><tr>
@@ -78,6 +78,19 @@
       </tr>{% endfor %}</tbody>
     </table>
   </div>{% endif %}
+  {% if !orders_unavailable %}
+  <nav class="admin-workspace-pagination" aria-label="{{ labels.orders|escape }}">
+    {% if show_previous_orders %}
+    <button type="button" class="button" hx-target="closest section" hx-swap="outerHTML"
+      hx-get="../../web/components/admin/commerce?orders_page={{ previous_orders_page }}&amp;expenses_page={{ expenses_page }}">{{ labels.previous|escape }}</button>
+    {% endif %}
+    <span>{{ labels.page|escape }} {{ orders_page }}</span>
+    {% if show_next_orders %}
+    <button type="button" class="button" hx-target="closest section" hx-swap="outerHTML"
+      hx-get="../../web/components/admin/commerce?orders_page={{ next_orders_page }}&amp;expenses_page={{ expenses_page }}">{{ labels.next|escape }}</button>
+    {% endif %}
+  </nav>
+  {% endif %}
 
   <h3>{{ labels.subscriptions|escape }}</h3>
   {% if subscriptions.is_empty() %}<p>{{ labels.no_subscriptions|escape }}</p>{% else %}
@@ -101,7 +114,7 @@
   </div>{% endif %}
 
   <h3>{{ labels.expenses|escape }}</h3>
-  {% if expenses.is_empty() %}<p>{{ labels.no_expenses|escape }}</p>{% else %}
+  {% if expenses_unavailable %}<p role="status">{{ labels.expenses_unavailable|escape }}</p>{% else if expenses.is_empty() %}<p>{{ labels.no_expenses|escape }}</p>{% else %}
   <div class="admin-users-scroll" role="region" aria-label="{{ labels.expenses|escape }}" tabindex="0">
     <table class="admin-users-table">
       <thead><tr><th>{{ labels.expense_category|escape }}</th><th>{{ labels.expense_description|escape }}</th>
@@ -125,4 +138,17 @@
       </tr>{% endfor %}</tbody>
     </table>
   </div>{% endif %}
+  {% if !expenses_unavailable %}
+  <nav class="admin-workspace-pagination" aria-label="{{ labels.expenses|escape }}">
+    {% if show_previous_expenses %}
+    <button type="button" class="button" hx-target="closest section" hx-swap="outerHTML"
+      hx-get="../../web/components/admin/commerce?orders_page={{ orders_page }}&amp;expenses_page={{ previous_expenses_page }}">{{ labels.previous|escape }}</button>
+    {% endif %}
+    <span>{{ labels.page|escape }} {{ expenses_page }}</span>
+    {% if show_next_expenses %}
+    <button type="button" class="button" hx-target="closest section" hx-swap="outerHTML"
+      hx-get="../../web/components/admin/commerce?orders_page={{ orders_page }}&amp;expenses_page={{ next_expenses_page }}">{{ labels.next|escape }}</button>
+    {% endif %}
+  </nav>
+  {% endif %}
 </section>

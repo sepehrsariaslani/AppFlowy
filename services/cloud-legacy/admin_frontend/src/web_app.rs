@@ -1,18 +1,19 @@
 use crate::askama_entities::WorkspaceWithMembers;
 use crate::error::WebAppError;
 use crate::ext::api::{
-  accept_workspace_invitation, get_accepted_workspace_invitations, get_admin_commerce_overview,
-  get_admin_guests, get_admin_import_tasks, get_admin_invitations, get_admin_workspace_members,
-  get_admin_workspaces, get_pending_workspace_invitations, get_user_owned_workspaces,
-  get_user_profile, get_user_workspace_limit, get_user_workspace_usages, get_user_workspaces,
-  get_workspace_members, verify_token_cloud,
+  accept_workspace_invitation, get_accepted_workspace_invitations, get_admin_commerce_expenses,
+  get_admin_commerce_orders, get_admin_commerce_overview, get_admin_guests, get_admin_import_tasks,
+  get_admin_invitations, get_admin_workspace_members, get_admin_workspaces,
+  get_pending_workspace_invitations, get_user_owned_workspaces, get_user_profile,
+  get_user_workspace_limit, get_user_workspace_usages, get_user_workspaces, get_workspace_members,
+  verify_token_cloud,
 };
 use crate::models::{LoginParams, OAuthLoginAction, WebAppOAuthLoginRequest};
-use crate::session::{self, UserSession, new_session_cookie};
+use crate::session::{self, new_session_cookie, UserSession};
 use askama::Template;
-use axum::extract::{Path, Query, State, rejection::JsonRejection};
+use axum::extract::{rejection::JsonRejection, Path, Query, State};
 use axum::response::{IntoResponse, Redirect, Result};
-use axum::{Json, Router, response::Html, routing::get};
+use axum::{response::Html, routing::get, Json, Router};
 use axum_extra::extract::CookieJar;
 use chrono::{DateTime, Utc};
 use gotrue_entity::dto::User;
@@ -20,7 +21,7 @@ use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use crate::{AppState, templates};
+use crate::{templates, AppState};
 
 static DEFAULT_OAUTH_REDIRECT_TO_WITHOUT_PREFIX: &str = "/web/login-callback";
 const ADMIN_USER_PAGE_SIZE: u32 = 1_000;
@@ -29,6 +30,7 @@ const ADMIN_WORKSPACE_PAGE_SIZE: u32 = 50;
 const ADMIN_INVITATION_PAGE_SIZE: u32 = 50;
 const ADMIN_GUEST_PAGE_SIZE: u32 = 50;
 const ADMIN_IMPORT_PAGE_SIZE: u32 = 50;
+const ADMIN_COMMERCE_PAGE_SIZE: u32 = 30;
 
 pub fn router(state: AppState) -> Router<AppState> {
   Router::new()
@@ -426,6 +428,7 @@ async fn admin_health_handler(
 async fn admin_commerce_handler(
   State(state): State<AppState>,
   session: UserSession,
+  Query(query): Query<AdminCommercePageQuery>,
 ) -> Result<Html<String>, WebAppError> {
   require_admin(&state, &session).await?;
   let labels = crate::i18n::admin_commerce_labels();
@@ -495,8 +498,44 @@ async fn admin_commerce_handler(
     },
   ];
 
-  let orders = overview
-    .orders
+  let orders_page = query.orders_page.unwrap_or(1).clamp(1, 1_000_000);
+  let expenses_page = query.expenses_page.unwrap_or(1).clamp(1, 1_000_000);
+  let (orders_result, expenses_result) = tokio::join!(
+    get_admin_commerce_orders(
+      &session.token.access_token,
+      &state.appflowy_cloud_url,
+      orders_page,
+      ADMIN_COMMERCE_PAGE_SIZE,
+    ),
+    get_admin_commerce_expenses(
+      &session.token.access_token,
+      &state.appflowy_cloud_url,
+      expenses_page,
+      ADMIN_COMMERCE_PAGE_SIZE,
+    ),
+  );
+  let (orders, orders_unavailable, orders_has_next) = match orders_result {
+    Ok(rows) => {
+      let has_next = rows.len() == ADMIN_COMMERCE_PAGE_SIZE as usize;
+      (rows, false, has_next)
+    },
+    Err(error) => {
+      tracing::warn!("Error getting Hambaft commerce order page: {:?}", error);
+      (Vec::new(), true, false)
+    },
+  };
+  let (expenses, expenses_unavailable, expenses_has_next) = match expenses_result {
+    Ok(rows) => {
+      let has_next = rows.len() == ADMIN_COMMERCE_PAGE_SIZE as usize;
+      (rows, false, has_next)
+    },
+    Err(error) => {
+      tracing::warn!("Error getting Hambaft commerce expense page: {:?}", error);
+      (Vec::new(), true, false)
+    },
+  };
+
+  let orders = orders
     .into_iter()
     .map(|order| templates::AdminCommerceOrderRow {
       order_id: order.order_id.to_string(),
@@ -538,8 +577,7 @@ async fn admin_commerce_handler(
       ends_at: subscription.ends_at.to_rfc3339(),
     })
     .collect::<Vec<_>>();
-  let expenses = overview
-    .expenses
+  let expenses = expenses
     .into_iter()
     .map(|expense| templates::AdminCommerceExpenseRow {
       expense_id: expense.expense_id.to_string(),
@@ -557,9 +595,27 @@ async fn admin_commerce_handler(
     checkout_enabled: overview.checkout_enabled,
     summary: &summary,
     orders: &orders,
+    orders_page,
+    orders_unavailable,
+    show_previous_orders: orders_page > 1 && !orders_unavailable,
+    show_next_orders: orders_has_next && !orders_unavailable,
+    previous_orders_page: orders_page.saturating_sub(1),
+    next_orders_page: orders_page.saturating_add(1),
     subscriptions: &subscriptions,
     expenses: &expenses,
+    expenses_page,
+    expenses_unavailable,
+    show_previous_expenses: expenses_page > 1 && !expenses_unavailable,
+    show_next_expenses: expenses_has_next && !expenses_unavailable,
+    previous_expenses_page: expenses_page.saturating_sub(1),
+    next_expenses_page: expenses_page.saturating_add(1),
   })
+}
+
+#[derive(Deserialize, Default)]
+struct AdminCommercePageQuery {
+  orders_page: Option<u32>,
+  expenses_page: Option<u32>,
 }
 
 async fn admin_sync_guide_handler(
@@ -2143,10 +2199,10 @@ fn is_template_manager(user: &User) -> bool {
 #[cfg(test)]
 mod tests {
   use super::{
-    AdminIncidentCreateRequest, AdminIncidentUpdateRequest, admin_home_redirect_for,
-    can_manage_user_access, estimated_profit, format_rial_amount, is_admin_role,
-    is_template_manager, is_uuid_v4, user_access_ban_status, valid_admin_incident_create,
-    valid_admin_incident_update,
+    admin_home_redirect_for, can_manage_user_access, estimated_profit, format_rial_amount,
+    is_admin_role, is_template_manager, is_uuid_v4, user_access_ban_status,
+    valid_admin_incident_create, valid_admin_incident_update, AdminIncidentCreateRequest,
+    AdminIncidentUpdateRequest,
   };
   use chrono::{DateTime, Utc};
   use gotrue_entity::dto::User;

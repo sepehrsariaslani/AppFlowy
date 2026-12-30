@@ -5,9 +5,9 @@ use super::{
   check_response,
   entities::{
     AdminGuestPage, AdminImportTaskPage, AdminInvitationPage, AdminWorkspaceMemberPage,
-    AdminWorkspacePage, CommerceOverview, CreateCommerceExpense, CreateCommerceOrder,
-    CreatedCommerceOrder, UserProfile, UserUsageLimit, VoidCommerceExpense, WorkspaceBlobUsage,
-    WorkspaceDocUsage, WorkspaceMember, WorkspaceUsageLimits,
+    AdminWorkspacePage, CommerceExpense, CommerceOrder, CommerceOverview, CreateCommerceExpense,
+    CreateCommerceOrder, CreatedCommerceOrder, UserProfile, UserUsageLimit, VoidCommerceExpense,
+    WorkspaceBlobUsage, WorkspaceDocUsage, WorkspaceMember, WorkspaceUsageLimits,
   },
   error::Error,
   from_json_response,
@@ -25,6 +25,48 @@ pub async fn get_admin_commerce_overview(
       "{}/api/admin/hambaft-commerce/overview",
       appflowy_cloud_base_url.trim_end_matches('/')
     ))
+    .header("Authorization", format!("Bearer {access_token}"))
+    .send()
+    .await?;
+  from_json_response(response).await
+}
+
+pub async fn get_admin_commerce_orders(
+  access_token: &str,
+  appflowy_cloud_base_url: &str,
+  page: u32,
+  page_size: u32,
+) -> Result<Vec<CommerceOrder>, Error> {
+  let client = reqwest::Client::builder()
+    .timeout(std::time::Duration::from_secs(12))
+    .build()?;
+  let response = client
+    .get(format!(
+      "{}/api/admin/hambaft-commerce/orders",
+      appflowy_cloud_base_url.trim_end_matches('/')
+    ))
+    .query(&[("page", page), ("page_size", page_size)])
+    .header("Authorization", format!("Bearer {access_token}"))
+    .send()
+    .await?;
+  from_json_response(response).await
+}
+
+pub async fn get_admin_commerce_expenses(
+  access_token: &str,
+  appflowy_cloud_base_url: &str,
+  page: u32,
+  page_size: u32,
+) -> Result<Vec<CommerceExpense>, Error> {
+  let client = reqwest::Client::builder()
+    .timeout(std::time::Duration::from_secs(12))
+    .build()?;
+  let response = client
+    .get(format!(
+      "{}/api/admin/hambaft-commerce/expenses",
+      appflowy_cloud_base_url.trim_end_matches('/')
+    ))
+    .query(&[("page", page), ("page_size", page_size)])
     .header("Authorization", format!("Bearer {access_token}"))
     .send()
     .await?;
