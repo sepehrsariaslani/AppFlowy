@@ -44,6 +44,17 @@ export type AdminSupportConsoleCopy = {
   categoryQuestion: string;
   categoryBilling: string;
   categoryOther: string;
+  priorityLabel: string;
+  priorityLow: string;
+  priorityNormal: string;
+  priorityHigh: string;
+  priorityUrgent: string;
+  savePriority: string;
+  updated: string;
+  assigneeLabel: string;
+  unassigned: string;
+  assignToMe: string;
+  historyLabel: string;
   adminSender: string;
   updatedLabel: string;
   replyLabel: string;
@@ -272,6 +283,7 @@ export function AdminModuleStatus({ copy, section, analyticsUrl, supportUrl, inc
 }
 
 type SupportStatus = 'open' | 'in_progress' | 'resolved' | 'closed';
+type SupportPriority = 'low' | 'normal' | 'high' | 'urgent';
 type SupportTicket = {
   ticket_id: string;
   requester_email: string;
@@ -279,6 +291,9 @@ type SupportTicket = {
   category: string;
   subject: string;
   status: SupportStatus;
+  priority: SupportPriority;
+  assigned_to: string | null;
+  assigned_email: string | null;
   created_at: string;
   updated_at: string;
   latest_message?: string;
@@ -290,7 +305,15 @@ type SupportMessage = {
   body: string;
   created_at: string;
 };
-type SupportTicketDetail = SupportTicket & { messages: SupportMessage[] };
+type SupportTicketUpdate = {
+  update_id: string;
+  update_type: 'status' | 'priority' | 'assignment';
+  actor_email: string;
+  old_value: string;
+  new_value: string;
+  created_at: string;
+};
+type SupportTicketDetail = SupportTicket & { messages: SupportMessage[]; updates: SupportTicketUpdate[] };
 
 function AdminSupportModule({ copy, supportUrl }: { copy: AdminModulePageCopy; supportUrl: string }) {
   const supportCopy = copy.support!;
@@ -300,6 +323,7 @@ function AdminSupportModule({ copy, supportUrl }: { copy: AdminModulePageCopy; s
   const [selectedId, setSelectedId] = useState('');
   const [detail, setDetail] = useState<SupportTicketDetail | null>(null);
   const [reply, setReply] = useState('');
+  const [draftPriority, setDraftPriority] = useState<SupportPriority>('normal');
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [hasFailed, setHasFailed] = useState(false);
@@ -350,17 +374,36 @@ function AdminSupportModule({ copy, supportUrl }: { copy: AdminModulePageCopy; s
       .then(async (response) => {
         if (!response.ok) throw new Error('support_ticket_unavailable');
         const payload = await response.json() as { data?: SupportTicketDetail };
-        if (!payload.data || !Array.isArray(payload.data.messages)) throw new Error('support_ticket_invalid_response');
+        if (!payload.data || !Array.isArray(payload.data.messages) || !Array.isArray(payload.data.updates)) throw new Error('support_ticket_invalid_response');
         return payload.data;
       })
       .then((ticket) => {
-        if (!controller.signal.aborted) setDetail(ticket);
+        if (!controller.signal.aborted) {
+          setDetail(ticket);
+          setDraftPriority(ticket.priority);
+        }
       })
       .catch(() => {
         if (!controller.signal.aborted) setHasFailed(true);
       });
     return () => controller.abort();
   }, [selectedId, supportUrl]);
+
+  const refreshTicket = async (ticketId: string) => {
+    const response = await fetch(`${supportUrl}/${encodeURIComponent(ticketId)}`, {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    });
+    if (!response.ok) throw new Error('support_ticket_unavailable');
+    const payload = await response.json() as { data?: SupportTicketDetail };
+    if (!payload.data || !Array.isArray(payload.data.messages) || !Array.isArray(payload.data.updates)) throw new Error('support_ticket_invalid_response');
+    setDetail(payload.data);
+    setDraftPriority(payload.data.priority);
+    setTickets((current) => current.map((item) => item.ticket_id === ticketId
+      ? { ...item, ...payload.data!, latest_message: item.latest_message }
+      : item));
+    return payload.data;
+  };
 
   const saveStatus = async (status: SupportStatus) => {
     if (!selectedId || isSaving) return;
@@ -376,8 +419,48 @@ function AdminSupportModule({ copy, supportUrl }: { copy: AdminModulePageCopy; s
       if (!response.ok) throw new Error('support_status_failed');
       const ticket = await response.json() as { data?: { status: SupportStatus } };
       if (!ticket.data?.status) throw new Error('support_status_invalid');
-      setDetail((current) => current ? { ...current, status: ticket.data!.status } : current);
-      setTickets((current) => current.map((item) => item.ticket_id === selectedId ? { ...item, status: ticket.data!.status } : item));
+      await refreshTicket(selectedId);
+    } catch {
+      setNotice(supportCopy.failed);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const savePriority = async () => {
+    if (!selectedId || !detail || isSaving || draftPriority === detail.priority) return;
+    setIsSaving(true);
+    setNotice('');
+    try {
+      const response = await fetch(`${supportUrl}/${encodeURIComponent(selectedId)}/priority`, {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ priority: draftPriority }),
+      });
+      if (!response.ok) throw new Error('support_priority_failed');
+      await refreshTicket(selectedId);
+      setNotice(supportCopy.updated);
+    } catch {
+      setNotice(supportCopy.failed);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const assignToMe = async () => {
+    if (!selectedId || isSaving) return;
+    setIsSaving(true);
+    setNotice('');
+    try {
+      const response = await fetch(`${supportUrl}/${encodeURIComponent(selectedId)}/assign-to-me`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      });
+      if (!response.ok) throw new Error('support_assignment_failed');
+      await refreshTicket(selectedId);
+      setNotice(supportCopy.updated);
     } catch {
       setNotice(supportCopy.failed);
     } finally {
@@ -402,16 +485,9 @@ function AdminSupportModule({ copy, supportUrl }: { copy: AdminModulePageCopy; s
       });
       if (!response.ok) throw new Error('support_reply_failed');
       setReply('');
-      const refreshed = await fetch(`${supportUrl}/${encodeURIComponent(selectedId)}`, {
-        credentials: 'same-origin',
-        headers: { Accept: 'application/json' },
-      });
-      if (!refreshed.ok) throw new Error('support_ticket_unavailable');
-      const payload = await refreshed.json() as { data?: SupportTicketDetail };
-      if (!payload.data?.messages) throw new Error('support_ticket_invalid_response');
-      setDetail(payload.data);
+      const refreshed = await refreshTicket(selectedId);
       setTickets((current) => current.map((item) => item.ticket_id === selectedId
-        ? { ...item, status: payload.data!.status, updated_at: payload.data!.updated_at, latest_message: message }
+        ? { ...item, latest_message: message, updated_at: refreshed.updated_at }
         : item));
     } catch {
       setNotice(supportCopy.failed);
@@ -432,6 +508,18 @@ function AdminSupportModule({ copy, supportUrl }: { copy: AdminModulePageCopy; s
     billing: supportCopy.categoryBilling,
     other: supportCopy.categoryOther,
   })[category as 'bug' | 'question' | 'billing' | 'other'] ?? supportCopy.categoryOther;
+  const priorityLabel = (priority: SupportPriority) => ({
+    low: supportCopy.priorityLow,
+    normal: supportCopy.priorityNormal,
+    high: supportCopy.priorityHigh,
+    urgent: supportCopy.priorityUrgent,
+  })[priority];
+  const priorityOptions = [
+    { value: 'low', label: supportCopy.priorityLow },
+    { value: 'normal', label: supportCopy.priorityNormal },
+    { value: 'high', label: supportCopy.priorityHigh },
+    { value: 'urgent', label: supportCopy.priorityUrgent },
+  ];
   const dateLabel = (value: string) => {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return value;
@@ -451,7 +539,18 @@ function AdminSupportModule({ copy, supportUrl }: { copy: AdminModulePageCopy; s
             </HStack>
             <Text color="secondary" type="supporting">{supportCopy.requesterLabel}: <bdi dir="ltr">{detail.requester_name || detail.requester_email}</bdi></Text>
             <Text color="secondary" type="supporting">{supportCopy.categoryLabel}: {categoryLabel(detail.category)}</Text>
+            <Text color="secondary" type="supporting">{supportCopy.assigneeLabel}: <bdi dir="ltr">{detail.assigned_email || supportCopy.unassigned}</bdi></Text>
           </VStack>
+          <HStack align="end" gap={2} wrap="wrap">
+            <Selector
+              label={supportCopy.priorityLabel}
+              onChange={(value) => setDraftPriority((value ?? detail.priority) as SupportPriority)}
+              options={priorityOptions}
+              value={draftPriority}
+            />
+            <Button isDisabled={isSaving || draftPriority === detail.priority} isLoading={isSaving} label={supportCopy.savePriority} onClick={() => void savePriority()} size="sm" />
+            <Button isDisabled={isSaving} isLoading={isSaving} label={supportCopy.assignToMe} onClick={() => void assignToMe()} size="sm" variant="secondary" />
+          </HStack>
           <VStack gap={2}>
             <Text type="label">{supportCopy.statusLabel}</Text>
             <HStack gap={2} wrap="wrap">
@@ -466,6 +565,27 @@ function AdminSupportModule({ copy, supportUrl }: { copy: AdminModulePageCopy; s
                 />
               ))}
             </HStack>
+          </VStack>
+          <VStack gap={2}>
+            <Heading level={4}>{supportCopy.historyLabel}</Heading>
+            {detail.updates.map((update) => (
+              <Card key={update.update_id} padding={3}>
+                <VStack gap={1}>
+                  <HStack align="start" justify="between" gap={2} wrap="wrap">
+                    <Text type="label">{update.update_type === 'assignment' ? supportCopy.assigneeLabel : update.update_type === 'priority' ? supportCopy.priorityLabel : supportCopy.statusLabel}</Text>
+                    <Text color="secondary" type="supporting">{dateLabel(update.created_at)}</Text>
+                  </HStack>
+                  <Text color="secondary" type="supporting"><bdi dir="ltr">{update.actor_email}</bdi></Text>
+                  <Text color="secondary" type="supporting">
+                    {update.update_type === 'status'
+                      ? `${statusLabel(update.old_value as SupportStatus)} ← ${statusLabel(update.new_value as SupportStatus)}`
+                      : update.update_type === 'priority'
+                        ? `${priorityLabel(update.old_value as SupportPriority)} ← ${priorityLabel(update.new_value as SupportPriority)}`
+                        : <><bdi dir="ltr">{update.old_value || supportCopy.unassigned}</bdi> ← <bdi dir="ltr">{update.new_value}</bdi></>}
+                  </Text>
+                </VStack>
+              </Card>
+            ))}
           </VStack>
           <VStack gap={3}>
             {detail.messages.map((message) => (
@@ -548,6 +668,8 @@ function AdminSupportModule({ copy, supportUrl }: { copy: AdminModulePageCopy; s
                             <StatusDot label={statusLabel(ticket.status)} variant={ticket.status === 'resolved' || ticket.status === 'closed' ? 'success' : 'warning'} />
                           </HStack>
                           <Text color="secondary" type="supporting"><bdi dir="ltr">{ticket.requester_email}</bdi></Text>
+                          <Text color="secondary" type="supporting">{supportCopy.priorityLabel}: {priorityLabel(ticket.priority)}</Text>
+                          <Text color="secondary" type="supporting">{supportCopy.assigneeLabel}: <bdi dir="ltr">{ticket.assigned_email || supportCopy.unassigned}</bdi></Text>
                           <Text color="secondary" type="supporting">{supportCopy.updatedLabel}: {dateLabel(ticket.updated_at)}</Text>
                           {ticket.latest_message && <Text color="secondary" type="body">{ticket.latest_message}</Text>}
                         </VStack>

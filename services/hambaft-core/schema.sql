@@ -392,12 +392,47 @@ CREATE TABLE IF NOT EXISTS hambaft_core.support_tickets (
   category TEXT NOT NULL CHECK (category IN ('bug', 'question', 'billing', 'other')),
   subject TEXT NOT NULL CHECK (char_length(subject) BETWEEN 3 AND 160),
   status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'in_progress', 'resolved', 'closed')),
+  priority TEXT NOT NULL DEFAULT 'normal',
+  assigned_to UUID,
+  assigned_email TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT hambaft_core_support_tickets_priority_allowed CHECK (priority IN ('low', 'normal', 'high', 'urgent')),
+  CONSTRAINT hambaft_core_support_tickets_assignee_pair CHECK ((assigned_to IS NULL) = (assigned_email IS NULL))
 );
+
+ALTER TABLE hambaft_core.support_tickets
+  ADD COLUMN IF NOT EXISTS priority TEXT NOT NULL DEFAULT 'normal',
+  ADD COLUMN IF NOT EXISTS assigned_to UUID,
+  ADD COLUMN IF NOT EXISTS assigned_email TEXT;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conrelid = 'hambaft_core.support_tickets'::regclass
+       AND conname = 'hambaft_core_support_tickets_priority_allowed'
+  ) THEN
+    ALTER TABLE hambaft_core.support_tickets
+      ADD CONSTRAINT hambaft_core_support_tickets_priority_allowed
+      CHECK (priority IN ('low', 'normal', 'high', 'urgent'));
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conrelid = 'hambaft_core.support_tickets'::regclass
+       AND conname = 'hambaft_core_support_tickets_assignee_pair'
+  ) THEN
+    ALTER TABLE hambaft_core.support_tickets
+      ADD CONSTRAINT hambaft_core_support_tickets_assignee_pair
+      CHECK ((assigned_to IS NULL) = (assigned_email IS NULL));
+  END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS hambaft_core_support_tickets_queue_idx
   ON hambaft_core.support_tickets (status, updated_at DESC);
+
+CREATE INDEX IF NOT EXISTS hambaft_core_support_tickets_priority_queue_idx
+  ON hambaft_core.support_tickets (status, priority, updated_at DESC);
 
 CREATE INDEX IF NOT EXISTS hambaft_core_support_tickets_requester_idx
   ON hambaft_core.support_tickets (requester_id, updated_at DESC);
@@ -414,6 +449,20 @@ CREATE TABLE IF NOT EXISTS hambaft_core.support_ticket_messages (
 
 CREATE INDEX IF NOT EXISTS hambaft_core_support_ticket_messages_thread_idx
   ON hambaft_core.support_ticket_messages (ticket_id, created_at, message_id);
+
+CREATE TABLE IF NOT EXISTS hambaft_core.support_ticket_updates (
+  update_id UUID PRIMARY KEY,
+  ticket_id UUID NOT NULL REFERENCES hambaft_core.support_tickets(ticket_id) ON DELETE CASCADE,
+  actor_id UUID NOT NULL,
+  actor_email TEXT NOT NULL,
+  update_type TEXT NOT NULL CHECK (update_type IN ('status', 'priority', 'assignment')),
+  old_value TEXT NOT NULL,
+  new_value TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS hambaft_core_support_ticket_updates_thread_idx
+  ON hambaft_core.support_ticket_updates (ticket_id, created_at, update_id);
 
 CREATE TABLE IF NOT EXISTS hambaft_core.incidents (
   incident_id UUID PRIMARY KEY,

@@ -3,6 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
+import { createServer as createHttpServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 
 import pg from 'pg';
@@ -115,6 +116,21 @@ async function startSmtpCapture() {
   return { server, messages, port: server.address().port };
 }
 
+async function startConsoleGotrueCapture() {
+  const server = createHttpServer((request, response) => {
+    const isAdmin = request.headers.authorization === 'Bearer admin-console-token';
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.end(JSON.stringify({
+      id: isAdmin ? '00000000-0000-4000-8000-000000000099' : '00000000-0000-4000-8000-000000000098',
+      email: isAdmin ? 'admin@example.test' : 'member@example.test',
+      role: isAdmin ? 'supabase_admin' : 'authenticated',
+    }));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  return { server, url: `http://127.0.0.1:${server.address().port}` };
+}
+
 async function waitForServer(baseUrl, process, getLog) {
   const timeout = Date.now() + 10_000;
   while (Date.now() < timeout) {
@@ -134,6 +150,7 @@ test('independent backend accepts separate accounts and persists an idempotent d
 }, async () => {
   const port = await availablePort();
   const smtp = await startSmtpCapture();
+  const consoleGotrue = await startConsoleGotrueCapture();
   const jwtSecret = randomBytes(48).toString('base64url');
   const environment = {
     ...process.env,
@@ -144,6 +161,7 @@ test('independent backend accepts separate accounts and persists an idempotent d
     HAF_AUTH_GOOGLE_CLIENT_ID: 'hambaft-test-google-client',
     HAF_AUTH_GOOGLE_CLIENT_SECRET: 'hambaft-test-google-secret',
     HAF_AUTH_GOOGLE_REDIRECT_URI: 'https://app.hambaft.ir/gotrue/callback',
+    HAF_CONSOLE_GOTRUE_URL: consoleGotrue.url,
     HAF_MAILER_AUTOCONFIRM: 'true',
     HAF_SMTP_HOST: '127.0.0.1',
     HAF_SMTP_PORT: String(smtp.port),
@@ -212,6 +230,41 @@ test('independent backend accepts separate accounts and persists an idempotent d
     const firstToken = await signup('First User', `${randomUUID()}@example.test`, firstWorkspaceName);
     const secondEmail = `${randomUUID()}@example.test`;
     const secondToken = await signup('Second User', secondEmail);
+    const supportTicket = await api('/api/user/support/tickets', {
+      method: 'POST',
+      token: firstToken,
+      body: { subject: 'Unable to invite a teammate', category: 'bug', message: 'The invitation button returns an error.' },
+    });
+    assert.equal(supportTicket.status, 201, JSON.stringify(supportTicket.data));
+    assert.equal(supportTicket.data.data.priority, undefined);
+    const regularUserAdminRequest = await api('/api/admin/support/tickets', { token: firstToken });
+    assert.equal(regularUserAdminRequest.status, 403);
+    const supportQueue = await api('/api/admin/support/tickets', { token: 'admin-console-token' });
+    assert.equal(supportQueue.status, 200, JSON.stringify(supportQueue.data));
+    const supportTicketId = supportTicket.data.data.ticket_id;
+    const queuedSupportTicket = supportQueue.data.data.find((ticket) => ticket.ticket_id === supportTicketId);
+    assert.ok(queuedSupportTicket, 'the current user ticket should be present in the admin queue');
+    assert.equal(queuedSupportTicket.priority, 'normal');
+    assert.equal(queuedSupportTicket.assigned_email, null);
+    const supportPriority = await api(`/api/admin/support/tickets/${supportTicketId}/priority`, {
+      method: 'PATCH', token: 'admin-console-token', body: { priority: 'urgent' },
+    });
+    assert.equal(supportPriority.status, 200, JSON.stringify(supportPriority.data));
+    assert.equal(supportPriority.data.data.priority, 'urgent');
+    const supportAssignment = await api(`/api/admin/support/tickets/${supportTicketId}/assign-to-me`, {
+      method: 'POST', token: 'admin-console-token',
+    });
+    assert.equal(supportAssignment.status, 200, JSON.stringify(supportAssignment.data));
+    assert.equal(supportAssignment.data.data.assigned_email, 'admin@example.test');
+    const supportDetail = await api(`/api/admin/support/tickets/${supportTicketId}`, { token: 'admin-console-token' });
+    assert.equal(supportDetail.status, 200, JSON.stringify(supportDetail.data));
+    assert.deepEqual(supportDetail.data.data.updates.map((update) => update.update_type), ['priority', 'assignment']);
+    assert.equal(supportDetail.data.data.updates[0].new_value, 'urgent');
+    assert.equal(supportDetail.data.data.updates[1].new_value, 'admin@example.test');
+    const supportUserDetail = await api(`/api/user/support/tickets/${supportTicketId}`, { token: firstToken });
+    assert.equal(supportUserDetail.status, 200, JSON.stringify(supportUserDetail.data));
+    assert.equal(supportUserDetail.data.data.assigned_email, undefined);
+    assert.equal(supportUserDetail.data.data.updates, undefined);
     const firstInfo = await api('/api/user/workspace', { token: firstToken });
     const secondInfo = await api('/api/user/workspace', { token: secondToken });
     assert.equal(firstInfo.status, 200, JSON.stringify(firstInfo.data));
@@ -1764,5 +1817,6 @@ test('independent backend accepts separate accounts and persists an idempotent d
       await exited;
     }
     await new Promise((resolve) => smtp.server.close(resolve));
+    await new Promise((resolve) => consoleGotrue.server.close(resolve));
   }
 });

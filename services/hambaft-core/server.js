@@ -24,7 +24,10 @@ import {
   readAdminSupportTicket,
   readUserSupportTicket,
   updateAdminSupportTicketStatus,
+  updateAdminSupportTicketPriority,
+  assignAdminSupportTicketToSelf,
   validateSupportMessage,
+  validateSupportPriority,
   validateSupportStatus,
   validateSupportTicketInput,
 } from './support.js';
@@ -1306,7 +1309,7 @@ async function route(request, response) {
     return sendJson(response, 405, failure('METHOD_NOT_ALLOWED', 'This incident operation is not available.'), origin);
   }
 
-  const supportAdminPath = /^\/api\/admin\/support\/tickets(?:\/([0-9a-f-]{36})(?:\/(messages|status))?)?$/i.exec(path);
+  const supportAdminPath = /^\/api\/admin\/support\/tickets(?:\/([0-9a-f-]{36})(?:\/(messages|status|priority|assign-to-me))?)?$/i.exec(path);
   if (supportAdminPath && ['GET', 'POST', 'PATCH'].includes(request.method)) {
     const tokenMatch = /^Bearer\s+([^\s]+)$/i.exec(request.headers.authorization ?? '');
     const authorization = await authorizeConsoleAdmin(tokenMatch?.[1], {
@@ -1341,7 +1344,22 @@ async function route(request, response) {
       const body = await readJson(request, { maxBytes: 4096 });
       const status = validateSupportStatus(body.status);
       if (!status) return sendJson(response, 400, failure('INVALID_SUPPORT_STATUS', 'The ticket status is invalid.'), origin);
-      const ticket = await updateAdminSupportTicketStatus(pool, ticketId, status);
+      const ticket = await updateAdminSupportTicketStatus(pool, ticketId, status, authorization.user);
+      return ticket
+        ? sendJson(response, 200, success(ticket), origin)
+        : sendJson(response, 404, failure('TICKET_NOT_FOUND', 'The ticket was not found.'), origin);
+    }
+    if (ticketId && request.method === 'PATCH' && action === 'priority') {
+      const body = await readJson(request, { maxBytes: 4096 });
+      const priority = validateSupportPriority(body.priority);
+      if (!priority) return sendJson(response, 400, failure('INVALID_SUPPORT_PRIORITY', 'The ticket priority is invalid.'), origin);
+      const ticket = await updateAdminSupportTicketPriority(pool, ticketId, priority, authorization.user);
+      return ticket
+        ? sendJson(response, 200, success(ticket), origin)
+        : sendJson(response, 404, failure('TICKET_NOT_FOUND', 'The ticket was not found.'), origin);
+    }
+    if (ticketId && request.method === 'POST' && action === 'assign-to-me') {
+      const ticket = await assignAdminSupportTicketToSelf(pool, ticketId, authorization.user);
       return ticket
         ? sendJson(response, 200, success(ticket), origin)
         : sendJson(response, 404, failure('TICKET_NOT_FOUND', 'The ticket was not found.'), origin);

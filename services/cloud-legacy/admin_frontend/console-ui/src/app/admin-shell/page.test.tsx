@@ -38,6 +38,17 @@ const copy: AdminShellCopy = {
         categoryQuestion: 'Question',
         categoryBilling: 'Billing',
         categoryOther: 'Other',
+        priorityLabel: 'Priority',
+        priorityLow: 'Low',
+        priorityNormal: 'Normal',
+        priorityHigh: 'High',
+        priorityUrgent: 'Urgent',
+        savePriority: 'Save priority',
+        updated: 'Ticket updated.',
+        assigneeLabel: 'Assigned to',
+        unassigned: 'Unassigned',
+        assignToMe: 'Assign to me',
+        historyLabel: 'Change history',
         adminSender: 'Support team',
         updatedLabel: 'Updated',
         replyLabel: 'Reply',
@@ -565,6 +576,9 @@ describe('admin console shell', () => {
       category: 'bug',
       subject: 'Page will not open',
       status: 'open',
+      priority: 'normal',
+      assigned_to: null,
+      assigned_email: null,
       created_at: '2026-12-30T08:00:00.000Z',
       updated_at: '2026-12-30T08:00:00.000Z',
       latest_message: 'The page shows an error.',
@@ -573,7 +587,7 @@ describe('admin console shell', () => {
       ok: true,
       json: async () => ({ data: url.endsWith(ticket.ticket_id) ? { ...ticket, messages: [
         { message_id: 'message-1', sender_type: 'user', sender_email: ticket.requester_email, body: ticket.latest_message, created_at: ticket.created_at },
-      ] } : [ticket] }),
+      ], updates: [] } : [ticket] }),
     })));
     render(<AdminShell {...props} />);
     await screen.findByText('Overview from server');
@@ -594,18 +608,39 @@ describe('admin console shell', () => {
       category: 'question',
       subject: 'Need help with sharing',
       status: 'open',
+      priority: 'normal',
+      assigned_to: 'another-admin',
+      assigned_email: 'other-admin@example.test',
       created_at: '2026-12-30T08:00:00.000Z',
       updated_at: '2026-12-30T08:00:00.000Z',
       latest_message: 'How do I share a page?',
     };
     let status = 'open';
+    let priority = 'normal';
+    let assignedTo: string | null = ticket.assigned_to;
+    let assignedEmail: string | null = ticket.assigned_email;
     const messages = [
       { message_id: 'message-1', sender_type: 'user', sender_email: ticket.requester_email, body: ticket.latest_message, created_at: ticket.created_at },
     ];
+    const updates: Array<{ update_id: string; update_type: string; actor_email: string; old_value: string; new_value: string; created_at: string }> = [];
     const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
       if (url.endsWith('/status')) {
+        const oldStatus = status;
         status = JSON.parse(String(init?.body)).status;
+        updates.push({ update_id: `status-${updates.length}`, update_type: 'status', actor_email: 'admin@example.test', old_value: oldStatus, new_value: status, created_at: ticket.updated_at });
         return { ok: true, json: async () => ({ data: { ticket_id: ticket.ticket_id, status, updated_at: ticket.updated_at } }) };
+      }
+      if (url.endsWith('/priority')) {
+        const oldPriority = priority;
+        priority = JSON.parse(String(init?.body)).priority;
+        updates.push({ update_id: `priority-${updates.length}`, update_type: 'priority', actor_email: 'admin@example.test', old_value: oldPriority, new_value: priority, created_at: ticket.updated_at });
+        return { ok: true, json: async () => ({ data: { ticket_id: ticket.ticket_id, priority, updated_at: ticket.updated_at } }) };
+      }
+      if (url.endsWith('/assign-to-me')) {
+        assignedTo = 'admin-id';
+        assignedEmail = 'admin@example.test';
+        updates.push({ update_id: `assignment-${updates.length}`, update_type: 'assignment', actor_email: assignedEmail, old_value: ticket.assigned_email, new_value: assignedEmail, created_at: ticket.updated_at });
+        return { ok: true, json: async () => ({ data: { ticket_id: ticket.ticket_id, assigned_to: assignedTo, assigned_email: assignedEmail, updated_at: ticket.updated_at } }) };
       }
       if (url.endsWith('/messages')) {
         const body = JSON.parse(String(init?.body)).message;
@@ -613,9 +648,9 @@ describe('admin console shell', () => {
         return { ok: true, json: async () => ({ data: { status } }) };
       }
       if (url.endsWith(ticket.ticket_id)) {
-        return { ok: true, json: async () => ({ data: { ...ticket, status, messages: [...messages] } }) };
+        return { ok: true, json: async () => ({ data: { ...ticket, status, priority, assigned_to: assignedTo, assigned_email: assignedEmail, messages: [...messages], updates: [...updates] } }) };
       }
-      return { ok: true, json: async () => ({ data: [{ ...ticket, status }] }) };
+      return { ok: true, json: async () => ({ data: [{ ...ticket, status, priority, assigned_to: assignedTo, assigned_email: assignedEmail }] }) };
     });
     vi.stubGlobal('fetch', fetchMock);
     render(<AdminShell {...props} />);
@@ -630,11 +665,25 @@ describe('admin console shell', () => {
       '/console/web/admin/support/tickets/00000000-0000-4000-8000-000000000002/status',
       expect.objectContaining({ method: 'PATCH' }),
     ));
+    fireEvent.click(screen.getByRole('combobox', { name: 'Priority' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Urgent' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save priority' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      '/console/web/admin/support/tickets/00000000-0000-4000-8000-000000000002/priority',
+      expect.objectContaining({ method: 'PATCH' }),
+    ));
+    fireEvent.click(screen.getByRole('button', { name: 'Assign to me' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      '/console/web/admin/support/tickets/00000000-0000-4000-8000-000000000002/assign-to-me',
+      expect.objectContaining({ method: 'POST' }),
+    ));
     fireEvent.change(screen.getByRole('textbox', { name: 'Reply' }), { target: { value: 'Open the share menu and choose Copy link.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send reply' }));
 
     expect(await screen.findByText('Open the share menu and choose Copy link.')).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledWith('/console/web/admin/support/tickets/00000000-0000-4000-8000-000000000002/status', expect.objectContaining({ method: 'PATCH' }));
+    expect(fetchMock).toHaveBeenCalledWith('/console/web/admin/support/tickets/00000000-0000-4000-8000-000000000002/priority', expect.objectContaining({ method: 'PATCH' }));
+    expect(fetchMock).toHaveBeenCalledWith('/console/web/admin/support/tickets/00000000-0000-4000-8000-000000000002/assign-to-me', expect.objectContaining({ method: 'POST' }));
     expect(fetchMock).toHaveBeenCalledWith('/console/web/admin/support/tickets/00000000-0000-4000-8000-000000000002/messages', expect.objectContaining({ method: 'POST' }));
   });
 

@@ -68,6 +68,14 @@ fn page_router() -> Router<AppState> {
       axum::routing::patch(admin_support_status_handler),
     )
     .route(
+      "/admin/support/tickets/:ticket_id/priority",
+      axum::routing::patch(admin_support_priority_handler),
+    )
+    .route(
+      "/admin/support/tickets/:ticket_id/assign-to-me",
+      axum::routing::post(admin_support_assign_handler),
+    )
+    .route(
       "/admin/incidents",
       get(admin_incidents_handler).post(admin_incident_create_handler),
     )
@@ -1603,6 +1611,11 @@ struct AdminSupportStatusRequest {
 }
 
 #[derive(Deserialize)]
+struct AdminSupportPriorityRequest {
+  priority: String,
+}
+
+#[derive(Deserialize)]
 struct AdminIncidentCreateRequest {
   title: String,
   description: String,
@@ -2001,6 +2014,72 @@ async fn admin_support_status_handler(
     .await
     .map_err(|_| WebAppError::BadGateway("سرویس پشتیبانی در دسترس نیست.".to_owned()))?;
   admin_support_core_json(response, "وضعیت تیکت ذخیره نشد.").await
+}
+
+async fn admin_support_priority_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Path(ticket_id): Path<String>,
+  request: Result<Json<AdminSupportPriorityRequest>, JsonRejection>,
+) -> Result<Json<serde_json::Value>, WebAppError> {
+  require_admin(&state, &session).await?;
+  let Json(request) =
+    request.map_err(|_| WebAppError::BadRequest("اولویت تیکت معتبر نیست.".to_owned()))?;
+  if !is_uuid_v4(&ticket_id)
+    || !["low", "normal", "high", "urgent"].contains(&request.priority.as_str())
+  {
+    return Err(WebAppError::BadRequest(
+      "شناسه یا اولویت تیکت معتبر نیست.".to_owned(),
+    ));
+  }
+  let core_url = state
+    .config
+    .hambaft_core_url
+    .as_deref()
+    .ok_or_else(|| WebAppError::BadGateway("سرویس پشتیبانی در دسترس نیست.".to_owned()))?;
+  let response = reqwest::Client::builder()
+    .timeout(Duration::from_secs(12))
+    .build()
+    .map_err(|_| WebAppError::BadGateway("سرویس پشتیبانی در دسترس نیست.".to_owned()))?
+    .patch(format!(
+      "{}/api/admin/support/tickets/{ticket_id}/priority",
+      core_url.trim_end_matches('/')
+    ))
+    .bearer_auth(&session.token.access_token)
+    .json(&serde_json::json!({ "priority": request.priority }))
+    .send()
+    .await
+    .map_err(|_| WebAppError::BadGateway("سرویس پشتیبانی در دسترس نیست.".to_owned()))?;
+  admin_support_core_json(response, "اولویت تیکت ذخیره نشد.").await
+}
+
+async fn admin_support_assign_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Path(ticket_id): Path<String>,
+) -> Result<Json<serde_json::Value>, WebAppError> {
+  require_admin(&state, &session).await?;
+  if !is_uuid_v4(&ticket_id) {
+    return Err(WebAppError::BadRequest("شناسهٔ تیکت معتبر نیست.".to_owned()));
+  }
+  let core_url = state
+    .config
+    .hambaft_core_url
+    .as_deref()
+    .ok_or_else(|| WebAppError::BadGateway("سرویس پشتیبانی در دسترس نیست.".to_owned()))?;
+  let response = reqwest::Client::builder()
+    .timeout(Duration::from_secs(12))
+    .build()
+    .map_err(|_| WebAppError::BadGateway("سرویس پشتیبانی در دسترس نیست.".to_owned()))?
+    .post(format!(
+      "{}/api/admin/support/tickets/{ticket_id}/assign-to-me",
+      core_url.trim_end_matches('/')
+    ))
+    .bearer_auth(&session.token.access_token)
+    .send()
+    .await
+    .map_err(|_| WebAppError::BadGateway("سرویس پشتیبانی در دسترس نیست.".to_owned()))?;
+  admin_support_core_json(response, "واگذاری تیکت انجام نشد.").await
 }
 
 async fn admin_support_core_json(
