@@ -234,6 +234,63 @@ test('independent backend accepts separate accounts and persists an idempotent d
     const finalizedWorkspace = await api('/api/user/workspace', { token: firstToken });
     assert.equal(finalizedWorkspace.data.data.visiting_workspace.workspace_name, firstWorkspaceName);
 
+    const sharedWithMe = await api(`/api/sharing/workspace/${firstWorkspace}/view/${firstWorkspace}?depth=50`, { token: firstToken });
+    assert.equal(sharedWithMe.status, 200, JSON.stringify(sharedWithMe.data));
+    assert.deepEqual(sharedWithMe.data.data.children, []);
+    const initialOutline = await api(`/api/workspace/${firstWorkspace}/view/${firstWorkspace}?depth=6`, { token: firstToken });
+    assert.equal(initialOutline.status, 200, JSON.stringify(initialOutline.data));
+    const initialSpace = initialOutline.data.data.children.find((view) => view.is_space);
+    const initialPage = initialSpace?.children?.[0];
+    assert.equal(initialPage?.layout, 0);
+    assert.equal(initialPage?.name, 'اولین یادداشت من');
+
+    const emptyComments = await api(`/api/workspace/${firstWorkspace}/document/${initialPage.view_id}/inline-comment`, { token: firstToken });
+    assert.equal(emptyComments.status, 200, JSON.stringify(emptyComments.data));
+    assert.deepEqual(emptyComments.data.data.comments, []);
+    const emptyReactions = await api(`/api/workspace/${firstWorkspace}/document/${initialPage.view_id}/inline-comment/reaction`, { token: firstToken });
+    assert.equal(emptyReactions.status, 200, JSON.stringify(emptyReactions.data));
+    assert.deepEqual(emptyReactions.data.data.reactions, []);
+
+    const initialPageView = await api(`/api/workspace/${firstWorkspace}/page-view/${initialPage.view_id}`, { token: firstToken });
+    assert.equal(initialPageView.status, 200, JSON.stringify(initialPageView.data));
+    const document = new Y.Doc({ guid: initialPage.view_id });
+    try {
+      Y.applyUpdate(document, Uint8Array.from(initialPageView.data.data.data.encoded_collab));
+      const documentRoot = document.getMap('data').get('document');
+      assert.ok(documentRoot instanceof Y.Map);
+      const metadata = documentRoot.get('meta');
+      assert.ok(metadata instanceof Y.Map);
+      const textMap = metadata.get('text_map');
+      assert.ok(textMap instanceof Y.Map);
+      const paragraphText = [...textMap.values()].filter((value) => value instanceof Y.Text).at(-1);
+      assert.ok(paragraphText instanceof Y.Text);
+      paragraphText.insert(0, 'signup-created documents are writable');
+
+      const update = CollabBatchSyncRequest.encode({
+        items: [{ objectId: initialPage.view_id, collabType: 0, compression: 0, docState: Y.encodeStateAsUpdate(document) }],
+        responseCompression: 0,
+      }).finish();
+      const savedPage = await api(`/api/workspace/v1/${firstWorkspace}/collab/full-sync/batch`, {
+        method: 'POST', token: firstToken, raw: update,
+      });
+      assert.equal(savedPage.status, 200, `${JSON.stringify(savedPage.data)}\n${serverLog}`);
+      assert.equal(CollabBatchSyncResponse.decode(savedPage.data).results[0].error, '');
+    } finally {
+      document.destroy();
+    }
+
+    const reloadedPage = await api(`/api/workspace/${firstWorkspace}/page-view/${initialPage.view_id}`, { token: firstToken });
+    assert.equal(reloadedPage.status, 200, JSON.stringify(reloadedPage.data));
+    const reloadedDocument = new Y.Doc({ guid: initialPage.view_id });
+    try {
+      Y.applyUpdate(reloadedDocument, Uint8Array.from(reloadedPage.data.data.data.encoded_collab));
+      const reloadedRoot = reloadedDocument.getMap('data').get('document');
+      const reloadedTextMap = reloadedRoot.get('meta').get('text_map');
+      assert.ok([...reloadedTextMap.values()].some((value) => value instanceof Y.Text && value.toString() === 'signup-created documents are writable'));
+    } finally {
+      reloadedDocument.destroy();
+    }
+
     const blobView = randomUUID();
     const uploadedContent = Buffer.from('Hambaft attachment test');
     const uploadedBlob = await api(`/api/file_storage/${firstWorkspace}/v1/blob/${blobView}`, {

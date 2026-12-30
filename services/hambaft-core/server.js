@@ -3337,6 +3337,46 @@ async function route(request, response) {
     return sendJson(response, 200, success(null), origin);
   }
 
+  const shareWithMeMatch = /^\/api\/sharing\/workspace\/([0-9a-f-]{36})\/view\/([0-9a-f-]{36})$/i.exec(path);
+  if (request.method === 'GET' && shareWithMeMatch) {
+    const [, workspaceId, viewId] = shareWithMeMatch;
+    const workspace = await requireWorkspaceMembership(user.auth_subject, workspaceId);
+    if (!workspace || viewId !== workspaceId) {
+      return sendJson(response, 404, failure('WORKSPACE_NOT_FOUND', localeName(request, 'فضای کاری پیدا نشد.', 'Workspace not found.')), origin);
+    }
+    // Per-page sharing is not available in Hambaft Core yet. Return the valid
+    // empty Share with me view so clients do not mistake unsupported sharing
+    // for a missing page while loading a user's own workspace.
+    return sendJson(response, 200, success({
+      view_id: workspaceId,
+      name: localeName(request, 'اشتراک‌گذاری‌شده با من', 'Shared with me'),
+      icon: null,
+      layout: 0,
+      extra: { is_space: true, is_hidden_space: true },
+      children: [],
+      has_children: false,
+      is_space: true,
+      is_hidden_space: true,
+      is_published: false,
+      is_private: false,
+      is_favorite: false,
+      workspace_id: workspaceId,
+    }), origin);
+  }
+
+  const inlineCommentReadMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/document\/([0-9a-f-]{36})\/inline-comment(?:\/(reaction))?$/i.exec(path);
+  if (request.method === 'GET' && inlineCommentReadMatch) {
+    const [, workspaceId, viewId, operation] = inlineCommentReadMatch;
+    const access = await requirePage(user.auth_subject, workspaceId, viewId);
+    if (!access || access.page.layout !== 0) {
+      return sendJson(response, 404, failure('VIEW_NOT_FOUND', localeName(request, 'صفحه پیدا نشد.', 'Page not found.')), origin);
+    }
+    // Comment writes are not supported yet, so the authenticated read contract
+    // returns the only state Hambaft Core can truthfully provide: no comments.
+    if (operation === 'reaction') return sendJson(response, 200, success({ reactions: [] }), origin);
+    return sendJson(response, 200, success({ comments: [], has_more: false, next_offset: null }), origin);
+  }
+
   const pageMatch = /^\/api\/workspace\/([0-9a-f-]{36})\/page-view\/([0-9a-f-]{36})(?:\/(update-name|update-icon|remove-icon|update-extra|update-extra-if-unchanged))?$/i.exec(path);
   if (pageMatch && request.method === 'GET') {
     const access = await requirePage(user.auth_subject, pageMatch[1], pageMatch[2]);
