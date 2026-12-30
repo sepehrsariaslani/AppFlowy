@@ -333,7 +333,7 @@ export function AdminShell({
         .map((row, index): AdminTemplateRow => {
           const actions = [...row.querySelectorAll<HTMLAnchorElement>('td a')];
           return {
-            id: `template-${index}`,
+            id: row.dataset.templateId ?? `template-${index}`,
             name: row.querySelector('th[scope="row"]')?.textContent?.trim() ?? '',
             description: row.querySelector('td')?.textContent?.trim() ?? '',
             descriptionMissing: row.querySelector('td')?.getAttribute('data-template-description-missing') === 'true',
@@ -343,12 +343,14 @@ export function AdminShell({
         });
       const addUrl = templateSection.querySelector<HTMLAnchorElement>('p > a')?.getAttribute('href') ?? '';
       const categoryApiUrl = templateSection.dataset.templateCategoryApiUrl ?? '';
+      const templateApiUrl = templateSection.dataset.templateApiUrl ?? '';
+      const creatorApiUrl = templateSection.dataset.templateCreatorApiUrl ?? '';
       lastServerHtml = panel.innerHTML;
       const root = enhancedPanelRoot.current ?? createRoot(panel);
       enhancedPanelRoot.current = root;
       root.render(
         <Suspense fallback={<Text role="status">{copy.loading}</Text>}>
-          <AdminTemplates addUrl={addUrl} categoryApiUrl={categoryApiUrl} canManage={canManage} copy={copy.templates} rows={rows} />
+          <AdminTemplates addUrl={addUrl} categoryApiUrl={categoryApiUrl} creatorApiUrl={creatorApiUrl} templateApiUrl={templateApiUrl} canManage={canManage} copy={copy.templates} rows={rows} />
         </Suspense>,
       );
     };

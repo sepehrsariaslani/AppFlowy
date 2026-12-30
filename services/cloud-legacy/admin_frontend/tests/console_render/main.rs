@@ -1175,11 +1175,13 @@ mod tests {
             ("admin-templates.html", AdminTemplatesFixture {
                 can_manage: true,
                 rows: &[AdminTemplateRowFixture {
+                    id: "00000000-0000-0000-0000-000000000012",
                     name: "QA-12 (قالب نمونهٔ مدیریت پروژه)",
                     description: "توضیحات ساختگی برای QA-12 (desktop)",
                     view_url: "https://app.example.invalid/preview",
                     edit_url: "https://app.example.invalid/edit",
                 }, AdminTemplateRowFixture {
+                    id: "00000000-0000-0000-0000-000000000013",
                     name: "نمونهٔ دوم QA-13",
                     description: "توضیح دوم",
                     view_url: "https://app.example.invalid/second",
@@ -1187,6 +1189,8 @@ mod tests {
                 }],
                 app_url: "https://app.example.invalid",
                 category_api_url: "/console/web-api/admin/template-categories",
+                template_api_url: "/console/web-api/admin/templates",
+                creator_api_url: "/console/web-api/admin/template-creators",
             }.render().unwrap()),
             ("self-profile.html", render_self_profile("<example>")),
             ("self-profile-role.html", render_self_profile("authenticated")),
@@ -1236,10 +1240,13 @@ mod tests {
         rows: &'a [AdminTemplateRowFixture],
         app_url: &'a str,
         category_api_url: &'a str,
+        template_api_url: &'a str,
+        creator_api_url: &'a str,
         can_manage: bool,
     }
 
     struct AdminTemplateRowFixture {
+        id: &'static str,
         name: &'static str,
         description: &'static str,
         view_url: &'static str,
@@ -1253,6 +1260,8 @@ mod tests {
             rows: &[],
             app_url,
             category_api_url: "/console/web-api/admin/template-categories",
+            template_api_url: "/console/web-api/admin/templates",
+            creator_api_url: "/console/web-api/admin/template-creators",
             can_manage: true,
         }.render().unwrap();
         assert!(empty.contains(r#"<section lang="fa" dir="rtl" data-console-section="templates""#));
@@ -1266,11 +1275,13 @@ mod tests {
         let populated = AdminTemplatesFixture {
             can_manage: true,
             rows: &[AdminTemplateRowFixture {
+                id: "00000000-0000-0000-0000-000000000014",
                 name: "<b>قالب نمونه</b>",
                 description: "پروژهٔ ساختگی",
                 view_url: "https://app.example.invalid/preview",
                 edit_url: "https://app.example.invalid/edit",
             }, AdminTemplateRowFixture {
+                id: "00000000-0000-0000-0000-000000000015",
                 name: "   ",
                 description: "\t ",
                 view_url: "https://app.example.invalid/unnamed",
@@ -1278,6 +1289,8 @@ mod tests {
             }],
             app_url,
             category_api_url: "/console/web-api/admin/template-categories",
+            template_api_url: "/console/web-api/admin/templates",
+            creator_api_url: "/console/web-api/admin/template-creators",
         }.render().unwrap();
         assert!(populated.contains(r#"<th scope="col">نام قالب</th>"#));
         assert!(populated.contains(r#"role="region" aria-labelledby="admin-templates-caption" tabindex="0""#));
@@ -1304,6 +1317,7 @@ mod tests {
         let read_only = AdminTemplatesFixture {
             can_manage: false,
             rows: &[AdminTemplateRowFixture {
+                id: "00000000-0000-0000-0000-000000000016",
                 name: "قالب فقط‌خواندنی",
                 description: "توضیح",
                 view_url: "https://app.example.invalid/preview",
@@ -1311,6 +1325,8 @@ mod tests {
             }],
             app_url,
             category_api_url: "/console/web-api/admin/template-categories",
+            template_api_url: "/console/web-api/admin/templates",
+            creator_api_url: "/console/web-api/admin/template-creators",
         }.render().unwrap();
         assert!(read_only.contains(r#"data-template-can-manage="false""#));
         assert!(read_only.contains(r#"href="https://app.example.invalid/preview""#));

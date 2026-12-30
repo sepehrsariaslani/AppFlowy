@@ -213,6 +213,43 @@ const copy: AdminShellCopy = {
     categorySaved: 'Category saved.',
     categoryDeleted: 'Category deleted.',
     categoryActions: 'Category actions',
+    editMetadata: 'Edit template details',
+    templateAbout: 'About this template',
+    templateViewUrl: 'Template display URL',
+    templateCategories: 'Categories',
+    templateCreator: 'Creator',
+    templateNew: 'New template',
+    templateFeatured: 'Featured template',
+    templateRelated: 'Related template IDs',
+    templateRelatedHelp: 'One ID per line.',
+    templateLoading: 'Loading template details',
+    templateLoadFailed: 'Could not load template details.',
+    saveTemplate: 'Save template',
+    templateSaved: 'Template saved.',
+    templateSaveFailed: 'Could not save template.',
+    deleteTemplate: 'Remove from catalog',
+    templateDeleteTitle: 'Remove template?',
+    templateDeleteDescription: 'Only the catalog record is removed.',
+    templateDeleted: 'Template removed.',
+    templateDeleteFailed: 'Could not remove template.',
+    creatorsTitle: 'Template creators',
+    creatorsDescription: 'Manage creators.',
+    addCreator: 'Add creator',
+    creatorName: 'Creator name',
+    creatorAvatar: 'Avatar URL',
+    creatorLinks: 'Creator links',
+    creatorLinksHelp: 'One type|URL pair per line.',
+    editCreator: 'Edit creator',
+    saveCreator: 'Save creator',
+    creatorsLoading: 'Loading creators',
+    creatorsFailed: 'Could not load creators.',
+    creatorsEmpty: 'No creators.',
+    creatorNameRequired: 'Enter the creator name.',
+    creatorLinksInvalid: 'Use type|URL.',
+    creatorSaved: 'Creator saved.',
+    creatorSaveFailed: 'Could not save creator.',
+    creatorCount: 'Template count',
+    creatorIdRequired: 'Select a creator.',
   },
   commerce: {
     search: 'Search', searchHint: 'Search loaded records.', clearSearch: 'Clear search', noResults: 'No results.',
@@ -534,9 +571,9 @@ describe('admin console shell', () => {
     if (!panel) throw new Error('admin panel was not rendered');
     panel.dispatchEvent(new CustomEvent('htmx:beforeSend', { bubbles: true, detail: { target: panel } }));
     panel.innerHTML = `
-      <section data-console-section="templates" data-template-can-manage="true">
+      <section data-console-section="templates" data-template-can-manage="true" data-template-api-url="/web-api/admin/templates">
         <p><a href="https://app.example.invalid/templates/new">Open Hambaft</a></p>
-        <table><tbody><tr>
+        <table><tbody><tr data-template-id="00000000-0000-0000-0000-000000000101">
           <th scope="row">Starter workspace</th>
           <td data-template-description-missing="false">A workspace template</td>
           <td><a href="https://app.example.invalid/template/1">Preview</a><a href="https://app.example.invalid/template/1/edit">Edit</a></td>
@@ -552,6 +589,7 @@ describe('admin console shell', () => {
     expect(await screen.findByText('Starter workspace', {}, { timeout: 10_000 })).toBeTruthy();
     expect(screen.getAllByRole('link', { name: 'Preview' })[0]?.getAttribute('href')).toBe('https://app.example.invalid/template/1');
     expect(screen.getAllByRole('link', { name: 'Edit details' })[0]?.getAttribute('href')).toBe('https://app.example.invalid/template/1/edit');
+    expect(screen.getAllByRole('button', { name: copy.templates.editMetadata })).toHaveLength(2);
     expect(screen.getByRole('heading', { name: 'Needs review' })).toBeTruthy();
     expect(screen.getByText('Blank description')).toBeTruthy();
     expect(screen.getAllByRole('link', { name: 'Preview' })[0]?.querySelector('svg')).toBeTruthy();

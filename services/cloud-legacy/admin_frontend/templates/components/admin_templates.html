@@ -1,4 +1,4 @@
-<section lang="fa" dir="rtl" data-console-section="templates" data-template-can-manage="{{ can_manage }}" data-template-category-api-url="{{ category_api_url|escape }}" aria-labelledby="admin-templates-heading">
+<section lang="fa" dir="rtl" data-console-section="templates" data-template-can-manage="{{ can_manage }}" data-template-category-api-url="{{ category_api_url|escape }}" data-template-api-url="{{ template_api_url|escape }}" data-template-creator-api-url="{{ creator_api_url|escape }}" aria-labelledby="admin-templates-heading">
   <h2 id="admin-templates-heading">مدیریت قالب‌های هم‌بافت</h2>
   {% if can_manage %}
   <p>قالب‌ها از صفحه‌های منتشرشده ساخته می‌شوند. برای افزودن قالب، صفحه را در اپ باز کنید و از بخش اشتراک‌گذاری، آن را به‌عنوان قالب ثبت کنید.</p>
@@ -18,7 +18,7 @@
       <thead><tr><th scope="col">نام قالب</th><th scope="col">توضیحات</th><th scope="col">عملیات</th></tr></thead>
       <tbody>
         {% for row in rows %}
-        <tr>
+        <tr data-template-id="{{ row.id|escape }}">
           <th scope="row">{% if row.name.trim().is_empty() %}<span id="console-template-name-{{ loop.index }}">عنوانی ثبت نشده است.</span>{% else %}<bdi id="console-template-name-{{ loop.index }}" dir="auto">{{ row.name|escape }}</bdi>{% endif %}</th>
           <td data-template-description-missing="{% if row.description.trim().is_empty() %}true{% else %}false{% endif %}">{% if row.description.trim().is_empty() %}<span>توضیحی ثبت نشده است.</span>{% else %}<bdi dir="auto">{{ row.description|escape }}</bdi>{% endif %}</td>
           <td class="admin-template-actions">

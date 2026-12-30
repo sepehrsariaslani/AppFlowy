@@ -87,6 +87,32 @@ pub struct WebApiTemplateCategoryRequest {
 }
 
 #[derive(Deserialize)]
+pub struct WebApiTemplateAccountLinkRequest {
+  pub link_type: String,
+  pub url: String,
+}
+
+#[derive(Deserialize)]
+pub struct WebApiTemplateCreatorRequest {
+  pub name: String,
+  pub avatar_url: String,
+  pub account_links: Vec<WebApiTemplateAccountLinkRequest>,
+}
+
+#[derive(Deserialize)]
+pub struct WebApiTemplateUpdateRequest {
+  pub name: String,
+  pub description: String,
+  pub about: String,
+  pub view_url: String,
+  pub category_ids: Vec<uuid::Uuid>,
+  pub creator_id: uuid::Uuid,
+  pub is_new_template: bool,
+  pub is_featured: bool,
+  pub related_view_ids: Vec<uuid::Uuid>,
+}
+
+#[derive(Deserialize)]
 pub struct WebApiCreateSSOProviderRequest {
   #[serde(rename = "type")]
   pub type_: String,

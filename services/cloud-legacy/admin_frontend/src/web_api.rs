@@ -13,19 +13,19 @@ use crate::models::{
   WebApiAdminCreateUserRequest, WebApiAdminWorkspaceInviteRequest, WebApiChangePasswordRequest,
   WebApiCommerceExpenseRequest, WebApiCommerceOrderRequest, WebApiCommerceVoidExpenseRequest,
   WebApiCreateSSOProviderRequest, WebApiInviteUserRequest, WebApiPutUserRequest,
-  WebApiTemplateCategoryRequest,
+  WebApiTemplateCategoryRequest, WebApiTemplateCreatorRequest, WebApiTemplateUpdateRequest,
 };
 use crate::response::WebApiResponse;
-use crate::session::{self, new_session_cookie, CodeSession, UserSession};
+use crate::session::{self, CodeSession, UserSession, new_session_cookie};
 use askama::Template;
 use axum::extract::{Path, Query};
-use axum::http::{status, HeaderMap, StatusCode};
+use axum::http::{HeaderMap, StatusCode, status};
 use axum::response::{Html, IntoResponse, Redirect, Result};
 use axum::routing::{delete, get};
-use axum::{extract::State, routing::post, Router};
 use axum::{Form, Json};
-use axum_extra::extract::cookie::Cookie;
+use axum::{Router, extract::State, routing::post};
 use axum_extra::extract::CookieJar;
+use axum_extra::extract::cookie::Cookie;
 use base64::engine::Engine;
 use base64::prelude::BASE64_STANDARD_NO_PAD;
 use database_entity::dto::{AFRole, TemplateCategoryType};
@@ -34,8 +34,8 @@ use gotrue::params::{
   GenerateLinkParams, MagicLinkParams,
 };
 use gotrue_entity::dto::{GotrueTokenResponse, SignUpResponse, UpdateGotrueUserParams, User};
-use rand::distributions::Alphanumeric;
 use rand::Rng;
+use rand::distributions::Alphanumeric;
 use sha2::Digest;
 use tracing::info;
 
@@ -111,6 +111,20 @@ pub fn router() -> Router<AppState> {
       axum::routing::put(admin_template_category_update_handler)
         .delete(admin_template_category_delete_handler),
     )
+    .route(
+      "/admin/template-creators",
+      get(admin_template_creators_handler).post(admin_template_creator_create_handler),
+    )
+    .route(
+      "/admin/template-creators/:creator_id",
+      axum::routing::put(admin_template_creator_update_handler),
+    )
+    .route(
+      "/admin/templates/:view_id",
+      get(admin_template_details_handler)
+        .put(admin_template_update_handler)
+        .delete(admin_template_delete_handler),
+    )
 }
 
 async fn admin_template_categories_handler(
@@ -127,6 +141,118 @@ async fn admin_template_categories_handler(
   )
   .await?;
   Ok(Json(WebApiResponse::new("success".into(), payload)))
+}
+
+async fn admin_template_creators_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+) -> Result<Json<WebApiResponse<serde_json::Value>>, WebApiError<'static>> {
+  require_template_manager(&state, &session).await?;
+  let payload = call_template_cloud(
+    &state,
+    &session,
+    reqwest::Method::GET,
+    "/api/template-center/creator".to_owned(),
+    None,
+  )
+  .await?;
+  Ok(Json(WebApiResponse::new("success".into(), payload)))
+}
+
+async fn admin_template_creator_create_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  headers: HeaderMap,
+  Json(form): Json<WebApiTemplateCreatorRequest>,
+) -> Result<Json<WebApiResponse<serde_json::Value>>, WebApiError<'static>> {
+  require_template_manager_same_origin(&state, &session, &headers).await?;
+  let creator = validate_template_creator(form)?;
+  let payload = call_template_cloud(
+    &state,
+    &session,
+    reqwest::Method::POST,
+    "/api/template-center/creator".to_owned(),
+    Some(creator),
+  )
+  .await?;
+  Ok(Json(WebApiResponse::new("success".into(), payload)))
+}
+
+async fn admin_template_creator_update_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Path(creator_id): Path<uuid::Uuid>,
+  headers: HeaderMap,
+  Json(form): Json<WebApiTemplateCreatorRequest>,
+) -> Result<Json<WebApiResponse<serde_json::Value>>, WebApiError<'static>> {
+  require_template_manager_same_origin(&state, &session, &headers).await?;
+  let creator = validate_template_creator(form)?;
+  let payload = call_template_cloud(
+    &state,
+    &session,
+    reqwest::Method::PUT,
+    format!("/api/template-center/creator/{creator_id}"),
+    Some(creator),
+  )
+  .await?;
+  Ok(Json(WebApiResponse::new("success".into(), payload)))
+}
+
+async fn admin_template_details_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Path(view_id): Path<uuid::Uuid>,
+) -> Result<Json<WebApiResponse<serde_json::Value>>, WebApiError<'static>> {
+  require_template_manager(&state, &session).await?;
+  let payload = call_template_cloud(
+    &state,
+    &session,
+    reqwest::Method::GET,
+    format!("/api/template-center/template/{view_id}"),
+    None,
+  )
+  .await?;
+  Ok(Json(WebApiResponse::new("success".into(), payload)))
+}
+
+async fn admin_template_update_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Path(view_id): Path<uuid::Uuid>,
+  headers: HeaderMap,
+  Json(form): Json<WebApiTemplateUpdateRequest>,
+) -> Result<Json<WebApiResponse<serde_json::Value>>, WebApiError<'static>> {
+  require_template_manager_same_origin(&state, &session, &headers).await?;
+  let template = validate_template_update(form, view_id)?;
+  let payload = call_template_cloud(
+    &state,
+    &session,
+    reqwest::Method::PUT,
+    format!("/api/template-center/template/{view_id}"),
+    Some(template),
+  )
+  .await?;
+  Ok(Json(WebApiResponse::new("success".into(), payload)))
+}
+
+async fn admin_template_delete_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Path(view_id): Path<uuid::Uuid>,
+  headers: HeaderMap,
+) -> Result<Json<WebApiResponse<()>>, WebApiError<'static>> {
+  require_template_manager_same_origin(&state, &session, &headers).await?;
+  call_template_cloud(
+    &state,
+    &session,
+    reqwest::Method::DELETE,
+    format!("/api/template-center/template/{view_id}"),
+    None,
+  )
+  .await?;
+  Ok(Json(WebApiResponse::from_str(
+    "قالب از فهرست حذف شد.".into(),
+  )))
 }
 
 async fn admin_template_category_create_handler(
@@ -287,6 +413,91 @@ fn validate_template_category(
   }))
 }
 
+fn validate_template_creator(
+  form: WebApiTemplateCreatorRequest,
+) -> Result<serde_json::Value, WebApiError<'static>> {
+  let name = form.name.trim();
+  let avatar_url = form.avatar_url.trim();
+  if !(1..=120).contains(&name.chars().count()) || avatar_url.chars().count() > 2048 {
+    return Err(WebApiError::new(
+      StatusCode::BAD_REQUEST,
+      "نام یا نشانی تصویر سازنده معتبر نیست.",
+    ));
+  }
+  if form.account_links.len() > 20 {
+    return Err(WebApiError::new(
+      StatusCode::BAD_REQUEST,
+      "تعداد پیوندهای سازنده بیش از حد مجاز است.",
+    ));
+  }
+  let mut account_links = Vec::with_capacity(form.account_links.len());
+  for link in form.account_links {
+    let link_type = link.link_type.trim();
+    let url = link.url.trim();
+    if link_type.is_empty()
+      || link_type.chars().count() > 64
+      || url.is_empty()
+      || url.chars().count() > 2048
+    {
+      return Err(WebApiError::new(
+        StatusCode::BAD_REQUEST,
+        "نوع یا نشانی یکی از پیوندهای سازنده معتبر نیست.",
+      ));
+    }
+    account_links.push(serde_json::json!({"link_type": link_type, "url": url}));
+  }
+  Ok(serde_json::json!({
+    "name": name,
+    "avatar_url": avatar_url,
+    "account_links": account_links,
+  }))
+}
+
+fn validate_template_update(
+  form: WebApiTemplateUpdateRequest,
+  view_id: uuid::Uuid,
+) -> Result<serde_json::Value, WebApiError<'static>> {
+  let name = form.name.trim();
+  let description = form.description.trim();
+  let about = form.about.trim();
+  let view_url = form.view_url.trim();
+  let unique_ids = |ids: &[uuid::Uuid]| {
+    ids
+      .iter()
+      .copied()
+      .collect::<std::collections::HashSet<_>>()
+      .len()
+      == ids.len()
+  };
+  if !(1..=120).contains(&name.chars().count())
+    || description.chars().count() > 2000
+    || about.chars().count() > 20_000
+    || view_url.is_empty()
+    || view_url.chars().count() > 2048
+    || form.category_ids.len() > 50
+    || form.related_view_ids.len() > 50
+    || !unique_ids(&form.category_ids)
+    || !unique_ids(&form.related_view_ids)
+    || form.related_view_ids.contains(&view_id)
+  {
+    return Err(WebApiError::new(
+      StatusCode::BAD_REQUEST,
+      "اطلاعات قالب یا فهرست دسته‌بندی‌ها و قالب‌های مرتبط معتبر نیست.",
+    ));
+  }
+  Ok(serde_json::json!({
+    "name": name,
+    "description": description,
+    "about": about,
+    "view_url": view_url,
+    "category_ids": form.category_ids,
+    "creator_id": form.creator_id,
+    "is_new_template": form.is_new_template,
+    "is_featured": form.is_featured,
+    "related_view_ids": form.related_view_ids,
+  }))
+}
+
 async fn call_template_cloud(
   state: &AppState,
   session: &UserSession,
@@ -355,8 +566,14 @@ async fn call_template_cloud(
 
 #[cfg(test)]
 mod template_category_admin_tests {
-  use super::{is_template_manager_identity, validate_template_category};
-  use crate::models::WebApiTemplateCategoryRequest;
+  use super::{
+    is_template_manager_identity, validate_template_category, validate_template_creator,
+    validate_template_update,
+  };
+  use crate::models::{
+    WebApiTemplateAccountLinkRequest, WebApiTemplateCategoryRequest, WebApiTemplateCreatorRequest,
+    WebApiTemplateUpdateRequest,
+  };
   use axum::http::StatusCode;
 
   fn category_request() -> WebApiTemplateCategoryRequest {
@@ -367,6 +584,31 @@ mod template_category_admin_tests {
       description: "Team templates".to_owned(),
       category_type: 0,
       priority: 10,
+    }
+  }
+
+  fn creator_request() -> WebApiTemplateCreatorRequest {
+    WebApiTemplateCreatorRequest {
+      name: "  Hambaft  ".to_owned(),
+      avatar_url: "avatar-url".to_owned(),
+      account_links: vec![WebApiTemplateAccountLinkRequest {
+        link_type: " twitter ".to_owned(),
+        url: " https://example.com/profile ".to_owned(),
+      }],
+    }
+  }
+
+  fn template_request() -> WebApiTemplateUpdateRequest {
+    WebApiTemplateUpdateRequest {
+      name: "  Roadmap  ".to_owned(),
+      description: " A plan ".to_owned(),
+      about: " More detail ".to_owned(),
+      view_url: "https://app.example.invalid/view".to_owned(),
+      category_ids: vec![uuid::Uuid::new_v4()],
+      creator_id: uuid::Uuid::new_v4(),
+      is_new_template: true,
+      is_featured: false,
+      related_view_ids: vec![uuid::Uuid::new_v4()],
     }
   }
 
@@ -441,6 +683,54 @@ mod template_category_admin_tests {
     missing_description.description = "  ".to_owned();
     assert_eq!(
       validate_template_category(missing_description)
+        .unwrap_err()
+        .status_code,
+      StatusCode::BAD_REQUEST
+    );
+  }
+
+  #[test]
+  fn template_creator_validation_trims_and_checks_account_links() {
+    let payload = match validate_template_creator(creator_request()) {
+      Ok(payload) => payload,
+      Err(_) => panic!("valid template creator was rejected"),
+    };
+    assert_eq!(payload["name"], "Hambaft");
+    assert_eq!(payload["account_links"][0]["link_type"], "twitter");
+
+    let mut invalid = creator_request();
+    invalid.account_links[0].url = " ".to_owned();
+    assert_eq!(
+      validate_template_creator(invalid).unwrap_err().status_code,
+      StatusCode::BAD_REQUEST
+    );
+  }
+
+  #[test]
+  fn template_update_validation_preserves_supported_fields_and_rejects_bad_relations() {
+    let view_id = uuid::Uuid::new_v4();
+    let payload = match validate_template_update(template_request(), view_id) {
+      Ok(payload) => payload,
+      Err(_) => panic!("valid template update was rejected"),
+    };
+    assert_eq!(payload["name"], "Roadmap");
+    assert_eq!(payload["is_new_template"], true);
+    assert_eq!(payload["related_view_ids"].as_array().unwrap().len(), 1);
+
+    let mut self_related = template_request();
+    self_related.related_view_ids = vec![view_id];
+    assert_eq!(
+      validate_template_update(self_related, view_id)
+        .unwrap_err()
+        .status_code,
+      StatusCode::BAD_REQUEST
+    );
+
+    let mut duplicate_category = template_request();
+    let duplicate = uuid::Uuid::new_v4();
+    duplicate_category.category_ids = vec![duplicate, duplicate];
+    assert_eq!(
+      validate_template_update(duplicate_category, view_id)
         .unwrap_err()
         .status_code,
       StatusCode::BAD_REQUEST

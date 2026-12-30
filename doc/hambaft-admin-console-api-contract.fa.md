@@ -13,10 +13,11 @@
 
 ## مدیریت قالب‌های محصول
 
-- BFF کنسول: `GET /web-api/admin/templates`, `GET /web-api/admin/templates/{template_id}`, `POST /web-api/admin/templates`, `PATCH /web-api/admin/templates/{template_id}`, `POST /web-api/admin/templates/{template_id}/publish` و `POST /web-api/admin/templates/{template_id}/archive`.
-- دسته‌ها و سازندگان: `GET/POST /web-api/admin/template-categories`, `PATCH/DELETE /web-api/admin/template-categories/{category_id}`, `GET/POST /web-api/admin/template-creators` و `PATCH/DELETE /web-api/admin/template-creators/{creator_id}`. پاسخ فهرست باید جست‌وجو، فیلتر وضعیت، دسته، سازنده و صفحه‌بندی محدود داشته باشد.
-- هر نوشتن `expected_revision` و `Idempotency-Key` می‌گیرد. قالب شامل نام، توضیح، category، creator، تصویر/preview مجاز، وضعیت draft/published/archived و زمان انتشار است. انتشار و آرشیو جدا از ویرایش پیش‌نویس ثبت می‌شود.
-- Cloud باید مجوزهای scoped مانند `template_catalog.read` و `template_catalog.write` را برای principal کنسول بررسی کند. BFF نباید نشست مدیر را به `supabase_admin` تبدیل کند یا allowlist ایمیلی فعلی را دور بزند؛ migration مجوز باید جداگانه بررسی و پذیرفته شود. تا آن زمان CRUD UI غیرفعال می‌ماند.
+- فهرست عمومی و SSR صفحه از `GET /api/template-center/template` می‌آید. BFF کنسول برای مدیر مجاز `GET /web-api/admin/templates/{view_id}`، `PUT /web-api/admin/templates/{view_id}` و `DELETE /web-api/admin/templates/{view_id}` را به GET/PUT/DELETE واقعی Cloud وصل می‌کند. مسیر ساخت اصلی همان جریان اشتراک‌گذاری اپ است؛ کنسول شناسهٔ view را جعل نمی‌کند.
+- دسته‌ها از BFFهای `GET/POST /web-api/admin/template-categories` و `PUT/DELETE /web-api/admin/template-categories/{category_id}` مدیریت می‌شوند. سازنده‌ها از `GET/POST /web-api/admin/template-creators` و `PUT /web-api/admin/template-creators/{creator_id}` خوانده و ویرایش می‌شوند.
+- هر mutation نشست GoTrue را سمت سرور بررسی می‌کند، درخواست نوشتن را به same-origin محدود می‌کند و نقش `supabase_admin` را همراه با ایمیل `admin@hambaft.ir` یا دامنهٔ `@appflowy.io` می‌سنجد؛ Cloud همین allowlist را مستقل هم اعمال می‌کند. توکن به مرورگر برنمی‌گردد.
+- API Cloud برای حذف سازنده `ON DELETE CASCADE` دارد؛ کنسول حذف سازنده را ارائه نمی‌کند تا قالب‌های وابسته ناخواسته پاک نشوند. حذف قالب فقط رکورد کاتالوگ را حذف می‌کند و صفحهٔ منتشرشده را پاک نمی‌کند.
+- API فعلی version/revision، idempotency key، draft/publish/archive جدا، فیلتر و صفحه‌بندی مدیریتی ندارد. تغییر قیمت/تخفیف قالب نیز جزو مدل فعلی نیست؛ این‌ها برای پیاده‌سازی کامل کاتالوگ به API و مجوز بازنگری‌شده نیاز دارند و در UI عملیاتی وانمود نمی‌شوند.
 
 ## قرارداد مشترک
 
