@@ -107,6 +107,17 @@ pub struct AdminHealthLabels {
   pub health_check_failure: String,
   pub session_check_success: String,
   pub session_check_failure: String,
+  pub email_title: String,
+  pub email_configured: String,
+  pub email_not_configured: String,
+  pub email_unavailable: String,
+  pub email_config_note: String,
+  pub email_test_button: String,
+  pub email_test_accepted: String,
+  pub sms_title: String,
+  pub sms_unavailable: String,
+  pub zibal_title: String,
+  pub zibal_unavailable: String,
 }
 
 pub struct AdminCommerceLabels {
@@ -454,6 +465,17 @@ pub fn admin_health_labels() -> AdminHealthLabels {
     health_check_failure: text("healthCheckFailure"),
     session_check_success: text("sessionCheckSuccess"),
     session_check_failure: text("sessionCheckFailure"),
+    email_title: text("emailTitle"),
+    email_configured: text("emailConfigured"),
+    email_not_configured: text("emailNotConfigured"),
+    email_unavailable: text("emailUnavailable"),
+    email_config_note: text("emailConfigNote"),
+    email_test_button: text("emailTestButton"),
+    email_test_accepted: text("emailTestAccepted"),
+    sms_title: text("smsTitle"),
+    sms_unavailable: text("smsUnavailable"),
+    zibal_title: text("zibalTitle"),
+    zibal_unavailable: text("zibalUnavailable"),
   }
 }
 
@@ -997,6 +1019,17 @@ mod tests {
         "healthCheckFailure",
         "sessionCheckSuccess",
         "sessionCheckFailure",
+        "emailTitle",
+        "emailConfigured",
+        "emailNotConfigured",
+        "emailUnavailable",
+        "emailConfigNote",
+        "emailTestButton",
+        "emailTestAccepted",
+        "smsTitle",
+        "smsUnavailable",
+        "zibalTitle",
+        "zibalUnavailable",
       ] {
         assert!(section
           .get(key)

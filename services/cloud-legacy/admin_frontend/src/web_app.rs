@@ -406,7 +406,7 @@ async fn admin_health_handler(
     state.config.appflowy_cloud_url.trim_end_matches('/')
   );
   let gotrue_health_url = format!("{}/health", state.config.gotrue_url.trim_end_matches('/'));
-  let (cloud, auth, search, redis) = tokio::join!(
+  let (cloud, auth, search, redis, email_configuration) = tokio::join!(
     check_http_health(&client, labels.cloud.clone(), &cloud_health_url, &labels),
     check_http_health(&client, labels.auth.clone(), &gotrue_health_url, &labels),
     check_http_health(
@@ -416,13 +416,64 @@ async fn admin_health_handler(
       &labels
     ),
     check_redis_health(&state.session_store, &labels),
+    get_admin_email_configuration(
+      state.config.hambaft_core_url.as_deref(),
+      &session.token.access_token,
+    ),
   );
   let checks = vec![cloud, auth, search, redis];
+  let (email_configured, email_unavailable) = match email_configuration {
+    Ok(configured) => (configured, false),
+    Err(_) => {
+      tracing::warn!("Error getting admin email configuration status");
+      (false, true)
+    },
+  };
 
   render_template(templates::AdminHealth {
     checks: &checks,
+    email_configured,
+    email_unavailable,
     labels: &labels,
   })
+}
+
+async fn get_admin_email_configuration(
+  core_url: Option<&str>,
+  access_token: &str,
+) -> Result<bool, WebAppError> {
+  let core_url = core_url
+    .ok_or_else(|| WebAppError::BadGateway("وضعیت ایمیل سامانه در دسترس نیست.".to_owned()))?;
+  let response = reqwest::Client::builder()
+    .timeout(Duration::from_secs(12))
+    .build()
+    .map_err(|_| WebAppError::BadGateway("وضعیت ایمیل سامانه در دسترس نیست.".to_owned()))?
+    .get(format!(
+      "{}/api/admin/integrations",
+      core_url.trim_end_matches('/')
+    ))
+    .bearer_auth(access_token)
+    .send()
+    .await
+    .map_err(|_| WebAppError::BadGateway("وضعیت ایمیل سامانه در دسترس نیست.".to_owned()))?;
+  if response.status() == reqwest::StatusCode::UNAUTHORIZED
+    || response.status() == reqwest::StatusCode::FORBIDDEN
+  {
+    return Err(WebAppError::Forbidden);
+  }
+  if !response.status().is_success() {
+    return Err(WebAppError::BadGateway(
+      "وضعیت ایمیل سامانه در دسترس نیست.".to_owned(),
+    ));
+  }
+  let body = response
+    .json::<serde_json::Value>()
+    .await
+    .map_err(|_| WebAppError::BadGateway("پاسخ وضعیت ایمیل خوانده نشد.".to_owned()))?;
+  body
+    .pointer("/data/email_configured")
+    .and_then(serde_json::Value::as_bool)
+    .ok_or_else(|| WebAppError::BadGateway("پاسخ وضعیت ایمیل خوانده نشد.".to_owned()))
 }
 
 async fn admin_commerce_handler(

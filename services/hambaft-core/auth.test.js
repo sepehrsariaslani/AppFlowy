@@ -168,6 +168,43 @@ test('workspace invitation email is bilingual and fails closed without SMTP', as
   assert.match(messages[0].text, /invited_id=invite-id/);
 });
 
+test('admin test email only uses the configured mailer and targets the signed-in admin address', async () => {
+  const unavailable = createHarness({}, globalThis.fetch, null);
+  await assert.rejects(
+    unavailable.handler.sendAdminTestEmail('admin@example.test'),
+    { status: 503, code: 'email_delivery_unavailable' }
+  );
+
+  const messages = [];
+  const ready = createHarness({}, globalThis.fetch, {
+    from: 'noreply@example.test',
+    transport: { sendMail: async (message) => {
+      messages.push(message);
+      return { messageId: '<test-message@example.test>' };
+    } },
+  });
+  const result = await ready.handler.sendAdminTestEmail(' Admin@Example.test ');
+  assert.equal(result.accepted, true);
+  assert.equal(result.message_id, '<test-message@example.test>');
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].to, 'admin@example.test');
+  assert.match(messages[0].subject, /آزمایش ارسال ایمیل/);
+  assert.match(messages[0].text, /Hambaft/);
+  await assert.rejects(
+    ready.handler.sendAdminTestEmail('not-an-email'),
+    { status: 400, code: 'invalid_test_recipient' }
+  );
+
+  const failed = createHarness({}, globalThis.fetch, {
+    from: 'noreply@example.test',
+    transport: { sendMail: async () => { throw new Error('SMTP auth rejected'); } },
+  });
+  await assert.rejects(
+    failed.handler.sendAdminTestEmail('admin@example.test'),
+    { status: 503, code: 'email_delivery_failed' }
+  );
+});
+
 test('Google OAuth authorization uses an allowlisted callback, S256 PKCE, and single-use hashed state', async () => {
   const harness = createHarness({ clientId: 'client-id', clientSecret: 'client-secret', redirectUri: callbackUri });
   assert.equal(harness.handler.googleEnabled, true);

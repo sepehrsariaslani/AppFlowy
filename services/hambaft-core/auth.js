@@ -833,5 +833,21 @@ export function createAuthHandler({
       throw httpError(503, 'email_delivery_failed', 'The workspace invitation email could not be sent.');
     }
   };
+  handler.sendAdminTestEmail = async (to) => {
+    if (!mailer) throw httpError(503, 'email_delivery_unavailable', 'Email delivery is not configured.');
+    const recipient = normalizeEmail(to);
+    if (!validEmail(recipient)) throw httpError(400, 'invalid_test_recipient', 'A valid administrator email is required.');
+    try {
+      const result = await mailer.transport.sendMail({
+        from: mailer.from,
+        to: recipient,
+        subject: 'آزمایش ارسال ایمیل کنسول هم‌بافت | Hambaft console email test',
+        text: 'ارسال آزمایشی ایمیل از کنسول مدیریت هم‌بافت پذیرفته شد.\n\nThis Hambaft admin console test email was accepted by the configured mail service.',
+      });
+      return { accepted: true, message_id: result?.messageId ?? null };
+    } catch {
+      throw httpError(503, 'email_delivery_failed', 'The test email could not be accepted by the configured mail service.');
+    }
+  };
   return handler;
 }

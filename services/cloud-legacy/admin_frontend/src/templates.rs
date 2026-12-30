@@ -311,6 +311,8 @@ pub struct AdminHealthCheck {
 #[template(path = "components/admin_health.html")]
 pub struct AdminHealth<'a> {
   pub checks: &'a [AdminHealthCheck],
+  pub email_configured: bool,
+  pub email_unavailable: bool,
   pub labels: &'a AdminHealthLabels,
 }
 

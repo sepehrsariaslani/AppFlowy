@@ -192,12 +192,24 @@ mod tests {
         description: &'static str,
         response_time: &'static str,
         milliseconds: &'static str,
+        email_title: &'static str,
+        email_configured: &'static str,
+        email_not_configured: &'static str,
+        email_unavailable: &'static str,
+        email_config_note: &'static str,
+        email_test_button: &'static str,
+        sms_title: &'static str,
+        sms_unavailable: &'static str,
+        zibal_title: &'static str,
+        zibal_unavailable: &'static str,
     }
 
     #[derive(Template)]
     #[template(path = "components/admin_health.html")]
     struct AdminHealthFixture<'a> {
         checks: &'a [HealthCheckFixture],
+        email_configured: bool,
+        email_unavailable: bool,
         labels: &'a HealthLabelsFixture,
     }
 
@@ -494,8 +506,23 @@ mod tests {
             description: "وضعیت لحظه‌ای سرویس‌هایی که برای ورود و کار کنسول لازم‌اند.",
             response_time: "زمان پاسخ",
             milliseconds: "میلی‌ثانیه",
+            email_title: "ایمیل‌های سامانه",
+            email_configured: "SMTP تنظیم شده است.",
+            email_not_configured: "SMTP تنظیم نشده است.",
+            email_unavailable: "وضعیت ایمیل خوانده نشد.",
+            email_config_note: "گذرواژه نمایش داده نمی‌شود.",
+            email_test_button: "ارسال آزمایشی به ایمیل حساب من",
+            sms_title: "پیامک",
+            sms_unavailable: "ارسال پیامک در دسترس نیست.",
+            zibal_title: "درگاه Zibal",
+            zibal_unavailable: "اتصال Zibal در دسترس نیست.",
         };
-        let html = AdminHealthFixture { checks: &checks, labels: &labels }.render().unwrap();
+        let html = AdminHealthFixture {
+            checks: &checks,
+            email_configured: true,
+            email_unavailable: false,
+            labels: &labels,
+        }.render().unwrap();
 
         assert!(html.contains(r#"data-console-section="health""#));
         assert!(html.contains("سلامت سرویس‌های هم‌بافت"));
@@ -506,6 +533,19 @@ mod tests {
         assert!(html.contains("جست‌وجو"));
         assert!(html.contains("زمان پاسخ: <strong>18 میلی‌ثانیه</strong>"));
         assert!(html.contains("زمان پاسخ: <strong>3000 میلی‌ثانیه</strong>"));
+        assert!(html.contains("ایمیل‌های سامانه"));
+        assert!(html.contains("admin/integrations/email-test"));
+        assert!(html.contains("ارسال پیامک در دسترس نیست."));
+        assert!(html.contains("اتصال Zibal در دسترس نیست."));
+
+        let unconfigured = AdminHealthFixture {
+            checks: &checks,
+            email_configured: false,
+            email_unavailable: false,
+            labels: &labels,
+        }.render().unwrap();
+        assert!(unconfigured.contains("SMTP تنظیم نشده است."));
+        assert!(unconfigured.contains("type=\"submit\" disabled"));
     }
 
     #[test]

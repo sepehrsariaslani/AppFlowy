@@ -1,5 +1,7 @@
 ## بازطراحی کنسول مدیریت هم‌بافت — ۲۰۲۶-۱۲-۳۰ (آمار، helpdesk، رخداد و مدیریت سازنده/قالب منتشر شد؛ پذیرش مدیر و APIهای مالی/عملیاتی ادامه دارد)
 
+- **SMTP در سلامت کنسول — آمادهٔ انتشار:** اتصال به تنظیمات واقعی SMTP سرویس Core، نمایش فقط وضعیت پیکربندی و دکمهٔ ارسال آزمایشی به ایمیل مدیر واردشده پیاده شد. دسترسی در Core دوباره از GoTrue بررسی و ارسال rate-limit شده است؛ هیچ راز SMTP به مرورگر برنمی‌گردد. برای SMS فرستندهٔ backend و برای Zibal API پرداخت/تأیید وجود ندارد، پس UI هر دو را غیرفعال نشان می‌دهد. آزمون‌ها `56+1 skipped` در Core و `36+37` در Rust موفق بودند؛ انتشار و پذیرش نشست‌دار باقی است.
+
 - **MinIO Console در `/minio/`:** gzip در پراکسی داخلی و TLS edge خاموش شد؛ صفحه و JS/SVG پنج بار با طول کامل و بدون encoding یا chunked پاسخ دادند و MinIO healthy است. مسیر داده یا image MinIO تغییر نکرد. hash پشتیبان هر دو Nginx و روش بازگشت در [handoff](notion-execution-plan.fa.md) و [runbook](hambaft-production-deployment.fa.md) آمده است.
 
 - **رفع مسیر آغاز کنسول و خطای fragmentها (منتشر شد):** مدیر واردشده از صفحهٔ حساب به داشبورد هدایت می‌شود؛ خطای Cloud در دعوت و مهمان پیام فارسی وضعیت می‌دهد و count/empty ساختگی رندر نمی‌شود. آزمون Rust `31+37` و بررسی format/diff موفق شدند. image `main-7c9858c402-console` فعال است؛ Nginx بدون gzip و cache کنسول reload شده و فایل‌های JS/Peyda در production با منابع byte-for-byte برابرند. تغییر API Cloud یا پذیرش نشست‌دار production انجام نشده؛ جزئیات انتشار و rollback در [handoff اجرای کنسول](notion-execution-plan.fa.md) و [runbook](hambaft-production-deployment.fa.md) است.

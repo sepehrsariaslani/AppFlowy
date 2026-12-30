@@ -12,5 +12,29 @@
       <p class="admin-health-latency">{{ labels.response_time|escape }}: <strong>{{ check.response_time_ms }} {{ labels.milliseconds|escape }}</strong></p>
     </li>
     {% endfor %}
+    <li data-health-state="{% if email_configured && !email_unavailable %}healthy{% else %}unavailable{% endif %}">
+      <div class="admin-health-heading">
+        <h3>{{ labels.email_title|escape }}</h3>
+        <strong class="admin-health-status" role="status">
+          {% if email_unavailable %}{{ labels.email_unavailable|escape }}
+          {% else if email_configured %}{{ labels.email_configured|escape }}
+          {% else %}{{ labels.email_not_configured|escape }}{% endif %}
+        </strong>
+      </div>
+      <p>{{ labels.email_config_note|escape }}</p>
+      <form class="admin-user-form" hx-post="../../web-api/admin/integrations/email-test"
+        hx-target="#admin-email-test-result" hx-swap="innerHTML">
+        <button class="button" type="submit" {% if email_unavailable || !email_configured %}disabled{% endif %}>{{ labels.email_test_button|escape }}</button>
+      </form>
+      <p id="admin-email-test-result" role="status" aria-live="polite"></p>
+    </li>
+    <li data-health-state="unavailable">
+      <div class="admin-health-heading"><h3>{{ labels.sms_title|escape }}</h3></div>
+      <p role="status">{{ labels.sms_unavailable|escape }}</p>
+    </li>
+    <li data-health-state="unavailable">
+      <div class="admin-health-heading"><h3>{{ labels.zibal_title|escape }}</h3></div>
+      <p role="status">{{ labels.zibal_unavailable|escape }}</p>
+    </li>
   </ul>
 </section>

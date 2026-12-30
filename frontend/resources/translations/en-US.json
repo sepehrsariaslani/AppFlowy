@@ -4840,7 +4840,7 @@
   "adminHealth": {
     "nav": "Service health",
     "title": "Hambaft service health",
-    "description": "Live status of services needed for sign-in and the console.",
+    "description": "Live status of console services and outbound email configuration.",
     "cloud": "Workspace service",
     "auth": "User sign-in",
     "search": "Search",
@@ -4852,7 +4852,18 @@
     "healthCheckSuccess": "Health check succeeded.",
     "healthCheckFailure": "The service connection or health check failed.",
     "sessionCheckSuccess": "The session store is connected.",
-    "sessionCheckFailure": "The session store connection failed."
+    "sessionCheckFailure": "The session store connection failed.",
+    "emailTitle": "System email",
+    "emailConfigured": "SMTP settings are present. Send a test message to check delivery.",
+    "emailNotConfigured": "SMTP settings are incomplete and email delivery is disabled.",
+    "emailUnavailable": "Email status could not be read from Hambaft Core.",
+    "emailConfigNote": "Settings come from the deployment environment. Passwords and secrets are never shown.",
+    "emailTestButton": "Send a test to my account email",
+    "emailTestAccepted": "The mail service accepted the request. Check your inbox for final delivery.",
+    "smsTitle": "SMS",
+    "smsUnavailable": "SMS delivery and the SMS provider API are not connected. This console cannot send SMS.",
+    "zibalTitle": "Zibal payment gateway",
+    "zibalUnavailable": "Zibal checkout and payment verification are not implemented in the current API. Payments through this gateway stay disabled."
   },
   "adminDashboard": {
     "title": "System overview",

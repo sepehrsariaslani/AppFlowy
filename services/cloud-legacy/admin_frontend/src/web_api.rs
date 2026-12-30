@@ -16,16 +16,16 @@ use crate::models::{
   WebApiTemplateCategoryRequest, WebApiTemplateCreatorRequest, WebApiTemplateUpdateRequest,
 };
 use crate::response::WebApiResponse;
-use crate::session::{self, CodeSession, UserSession, new_session_cookie};
+use crate::session::{self, new_session_cookie, CodeSession, UserSession};
 use askama::Template;
 use axum::extract::{Path, Query};
-use axum::http::{HeaderMap, StatusCode, status};
+use axum::http::{status, HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Redirect, Result};
 use axum::routing::{delete, get};
+use axum::{extract::State, routing::post, Router};
 use axum::{Form, Json};
-use axum::{Router, extract::State, routing::post};
-use axum_extra::extract::CookieJar;
 use axum_extra::extract::cookie::Cookie;
+use axum_extra::extract::CookieJar;
 use base64::engine::Engine;
 use base64::prelude::BASE64_STANDARD_NO_PAD;
 use database_entity::dto::{AFRole, TemplateCategoryType};
@@ -34,8 +34,8 @@ use gotrue::params::{
   GenerateLinkParams, MagicLinkParams,
 };
 use gotrue_entity::dto::{GotrueTokenResponse, SignUpResponse, UpdateGotrueUserParams, User};
-use rand::Rng;
 use rand::distributions::Alphanumeric;
+use rand::Rng;
 use sha2::Digest;
 use tracing::info;
 
@@ -101,6 +101,10 @@ pub fn router() -> Router<AppState> {
     .route(
       "/admin/commerce/expenses/:expense_id/void",
       post(admin_commerce_expense_void_handler),
+    )
+    .route(
+      "/admin/integrations/email-test",
+      post(admin_email_test_handler),
     )
     .route(
       "/admin/template-categories",
@@ -1056,6 +1060,67 @@ fn commerce_api_error(
   };
   tracing::error!("Hambaft commerce request failed: {:?}", error);
   WebApiError::new(status_code, localized_message)
+}
+
+async fn admin_email_test_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  headers: HeaderMap,
+) -> Result<axum::response::Response, WebApiError<'static>> {
+  require_admin_htmx_request(&state, &session, &headers).await?;
+  let core_url = state.config.hambaft_core_url.as_deref().ok_or_else(|| {
+    WebApiError::new(
+      StatusCode::SERVICE_UNAVAILABLE,
+      "سرویس ایمیل هم‌بافت در دسترس نیست.",
+    )
+  })?;
+  let response = reqwest::Client::builder()
+    .timeout(std::time::Duration::from_secs(25))
+    .build()
+    .map_err(|_| WebApiError::new(StatusCode::BAD_GATEWAY, "درخواست آزمایشی ایمیل ارسال نشد."))?
+    .post(format!(
+      "{}/api/admin/integrations/email-test",
+      core_url.trim_end_matches('/')
+    ))
+    .bearer_auth(&session.token.access_token)
+    .send()
+    .await
+    .map_err(|_| {
+      WebApiError::new(
+        StatusCode::BAD_GATEWAY,
+        "سرویس ایمیل پاسخ نداد؛ ارسال آزمایشی انجام نشد.",
+      )
+    })?;
+  match response.status() {
+    StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
+      return Err(WebApiError::new(
+        StatusCode::FORBIDDEN,
+        "نشست مدیر معتبر نیست.",
+      ));
+    },
+    StatusCode::TOO_MANY_REQUESTS => {
+      return Err(WebApiError::new(
+        StatusCode::TOO_MANY_REQUESTS,
+        "برای ارسال آزمایشی کمی بعد دوباره تلاش کنید.",
+      ));
+    },
+    StatusCode::SERVICE_UNAVAILABLE => {
+      return Err(WebApiError::new(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "تنظیم SMTP کامل نیست یا سرویس ایمیل ارسال را نپذیرفت.",
+      ));
+    },
+    status if !status.is_success() => {
+      return Err(WebApiError::new(
+        StatusCode::BAD_GATEWAY,
+        "ارسال آزمایشی ایمیل انجام نشد.",
+      ));
+    },
+    _ => {},
+  }
+
+  let accepted_message = crate::i18n::admin_health_labels().email_test_accepted;
+  Ok(Html(format!("<p role=\"status\">{accepted_message}</p>")).into_response())
 }
 
 fn is_zarinpal_payment_url(url: &str) -> bool {

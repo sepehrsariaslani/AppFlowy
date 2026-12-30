@@ -1169,6 +1169,58 @@ async function route(request, response) {
     return sendJson(response, 202, success({ accepted: true }), origin);
   }
 
+  if (request.method === 'GET' && path === '/api/admin/integrations') {
+    const tokenMatch = /^Bearer\s+([^\s]+)$/i.exec(request.headers.authorization ?? '');
+    const authorization = await authorizeConsoleAdmin(tokenMatch?.[1], {
+      gotrueUrl: process.env.HAF_CONSOLE_GOTRUE_URL,
+    });
+    if (!authorization.authorized) {
+      const code = authorization.status === 401 ? 'AUTH_REQUIRED' : authorization.status === 403 ? 'FORBIDDEN' : 'ADMIN_AUTH_UNAVAILABLE';
+      const message = authorization.status === 401
+        ? 'Sign in to continue.'
+        : authorization.status === 403
+          ? 'Administrator access is required.'
+          : 'Administrator verification is temporarily unavailable.';
+      return sendJson(response, authorization.status, failure(code, message), origin);
+    }
+    return sendJson(response, 200, success({ email_configured: authHandler.mailerConfigured }), origin);
+  }
+
+  if (request.method === 'POST' && path === '/api/admin/integrations/email-test') {
+    const tokenMatch = /^Bearer\s+([^\s]+)$/i.exec(request.headers.authorization ?? '');
+    const authorization = await authorizeConsoleAdmin(tokenMatch?.[1], {
+      gotrueUrl: process.env.HAF_CONSOLE_GOTRUE_URL,
+    });
+    if (!authorization.authorized) {
+      const code = authorization.status === 401 ? 'AUTH_REQUIRED' : authorization.status === 403 ? 'FORBIDDEN' : 'ADMIN_AUTH_UNAVAILABLE';
+      const message = authorization.status === 401
+        ? 'Sign in to continue.'
+        : authorization.status === 403
+          ? 'Administrator access is required.'
+          : 'Administrator verification is temporarily unavailable.';
+      return sendJson(response, authorization.status, failure(code, message), origin);
+    }
+    try {
+      await rateLimit(pool, request, 'admin-email-test', authorization.user.id, 2);
+    } catch (error) {
+      if (error?.status === 429) return sendJson(response, 429, failure('rate_limit_exceeded', 'Too many email checks. Try again later.'), origin);
+      throw error;
+    }
+    try {
+      const result = await authHandler.sendAdminTestEmail(authorization.user.email);
+      return sendJson(response, 202, success(result), origin);
+    } catch (error) {
+      const status = error?.status === 400 ? 400 : 503;
+      const code = error?.code === 'invalid_test_recipient' ? error.code : error?.code === 'email_delivery_unavailable' ? error.code : 'email_delivery_failed';
+      const message = status === 400
+        ? 'A valid administrator email is required.'
+        : code === 'email_delivery_unavailable'
+          ? 'Email delivery is not configured.'
+          : 'The test email could not be accepted by the configured mail service.';
+      return sendJson(response, status, failure(code, message), origin);
+    }
+  }
+
   if (request.method === 'GET' && path === '/api/admin/analytics') {
     const match = /^Bearer\s+([^\s]+)$/i.exec(request.headers.authorization ?? '');
     const authorization = await authorizeConsoleAdmin(match?.[1], {
