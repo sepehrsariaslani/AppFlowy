@@ -272,6 +272,7 @@ if (adminRoot && panelElement) {
       needsDescriptionLabel: messages.adminTemplatesNeedsDescriptionLabel,
       describedGroup: messages.adminTemplatesDescribedGroup,
       needsDescriptionGroup: messages.adminTemplatesNeedsDescriptionGroup,
+      readOnlyHint: messages.adminTemplatesReadOnlyHint,
     },
     commerce: {
       search: messages.adminDirectorySearch,

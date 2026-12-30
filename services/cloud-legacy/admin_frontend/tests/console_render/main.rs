@@ -1081,6 +1081,7 @@ mod tests {
             ("admin-missing-email.html", render_admin_user_contact("authenticated", "  ")),
             ("admin-console-role.html", render_admin_user_role("supabase_admin")),
             ("admin-templates.html", AdminTemplatesFixture {
+                can_manage: true,
                 rows: &[AdminTemplateRowFixture {
                     name: "QA-12 (قالب نمونهٔ مدیریت پروژه)",
                     description: "توضیحات ساختگی برای QA-12 (desktop)",
@@ -1141,6 +1142,7 @@ mod tests {
     struct AdminTemplatesFixture<'a> {
         rows: &'a [AdminTemplateRowFixture],
         app_url: &'a str,
+        can_manage: bool,
     }
 
     struct AdminTemplateRowFixture {
@@ -1153,7 +1155,7 @@ mod tests {
     #[test]
     fn renders_persian_template_catalog_empty_and_populated() {
         let app_url = "https://app.example.invalid";
-        let empty = AdminTemplatesFixture { rows: &[], app_url }.render().unwrap();
+        let empty = AdminTemplatesFixture { rows: &[], app_url, can_manage: true }.render().unwrap();
         assert!(empty.contains(r#"<section lang="fa" dir="rtl" data-console-section="templates""#));
         assert!(empty.contains("مدیریت قالب‌های هم‌بافت"));
         assert!(empty.contains(r#"<p role="status">هنوز قالبی ثبت نشده است.</p>"#));
@@ -1163,6 +1165,7 @@ mod tests {
         assert!(!empty.contains("admin-templates-caption"));
 
         let populated = AdminTemplatesFixture {
+            can_manage: true,
             rows: &[AdminTemplateRowFixture {
                 name: "<b>قالب نمونه</b>",
                 description: "پروژهٔ ساختگی",
@@ -1197,6 +1200,21 @@ mod tests {
         assert!(populated.contains(r#"<th scope="row"><span id="console-template-name-2">عنوانی ثبت نشده است.</span></th>"#));
         assert!(populated.contains(r#"<td data-template-description-missing="true"><span>توضیحی ثبت نشده است.</span></td>"#));
         assert!(!populated.contains("هنوز قالبی ثبت نشده است."));
+
+        let read_only = AdminTemplatesFixture {
+            can_manage: false,
+            rows: &[AdminTemplateRowFixture {
+                name: "قالب فقط‌خواندنی",
+                description: "توضیح",
+                view_url: "https://app.example.invalid/preview",
+                edit_url: "",
+            }],
+            app_url,
+        }.render().unwrap();
+        assert!(read_only.contains(r#"data-template-can-manage="false""#));
+        assert!(read_only.contains(r#"href="https://app.example.invalid/preview""#));
+        assert!(!read_only.contains(r#"href="https://app.example.invalid""#));
+        assert!(!read_only.contains("ویرایش اطلاعات قالب"));
     }
 
     #[test]

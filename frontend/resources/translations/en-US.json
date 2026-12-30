@@ -5228,6 +5228,7 @@
     "adminTemplatesNeedsDescriptionLabel": "Need descriptions",
     "adminTemplatesDescribedGroup": "Descriptions complete",
     "adminTemplatesNeedsDescriptionGroup": "Needs review",
+    "adminTemplatesReadOnlyHint": "This account can view templates only. Editing requires the Hambaft administrator or an authorized AppFlowy account.",
     "navNavigate": "Tools",
     "navChangePassword": "Change password",
     "navInvite": "Invitations and workspaces",

@@ -38,15 +38,17 @@ export type AdminTemplatesCopy = {
   needsDescriptionLabel: string;
   describedGroup: string;
   needsDescriptionGroup: string;
+  readOnlyHint: string;
 };
 
 type AdminTemplatesProps = {
   addUrl: string;
+  canManage: boolean;
   copy: AdminTemplatesCopy;
   rows: AdminTemplateRow[];
 };
 
-export function AdminTemplates({ addUrl, copy, rows }: AdminTemplatesProps) {
+export function AdminTemplates({ addUrl, canManage, copy, rows }: AdminTemplatesProps) {
   const [query, setQuery] = useState('');
   const visibleRows = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
@@ -86,7 +88,7 @@ export function AdminTemplates({ addUrl, copy, rows }: AdminTemplatesProps) {
               variant="secondary"
             />
           )}
-          {row.editUrl && (
+          {canManage && row.editUrl && (
             <Button
               href={row.editUrl}
               icon={<Pencil aria-hidden="true" size={16} />}
@@ -109,9 +111,9 @@ export function AdminTemplates({ addUrl, copy, rows }: AdminTemplatesProps) {
           <div>
             <Heading accessibilityLevel={1} id="admin-templates-heading" level={2}>{copy.title}</Heading>
             <Text color="secondary" type="body">{copy.description}</Text>
-            <Text color="secondary" size="sm" type="supporting">{copy.addHint}</Text>
+            <Text color="secondary" size="sm" type="supporting">{canManage ? copy.addHint : copy.readOnlyHint}</Text>
           </div>
-          <Button href={addUrl} icon={<ExternalLink aria-hidden="true" size={16} />} label={copy.openApp} rel="noopener noreferrer" size="md" target="_blank" variant="primary" />
+          {canManage && <Button href={addUrl} icon={<ExternalLink aria-hidden="true" size={16} />} label={copy.openApp} rel="noopener noreferrer" size="md" target="_blank" variant="primary" />}
         </div>
 
         <div className="console-templates-search">
@@ -153,7 +155,7 @@ export function AdminTemplates({ addUrl, copy, rows }: AdminTemplatesProps) {
 
         {visibleRows.length === 0 ? (
           <EmptyState
-            description={query ? undefined : copy.addHint}
+            description={query ? undefined : canManage ? copy.addHint : copy.readOnlyHint}
             headingLevel={3}
             isCompact
             title={query ? copy.noResults : copy.none}

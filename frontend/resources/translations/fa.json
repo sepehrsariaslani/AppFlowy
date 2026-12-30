@@ -2911,6 +2911,7 @@
     "adminTemplatesNeedsDescriptionLabel": "نیازمند توضیحات",
     "adminTemplatesDescribedGroup": "توضیحات کامل",
     "adminTemplatesNeedsDescriptionGroup": "نیازمند بازبینی",
+    "adminTemplatesReadOnlyHint": "این حساب فقط می‌تواند قالب‌ها را ببیند؛ ویرایش به مدیر هم‌بافت یا حساب مجاز AppFlowy نیاز دارد.",
     "navNavigate": "ابزارها",
     "navChangePassword": "تغییر رمز عبور",
     "navInvite": "دعوت‌ها و فضاهای کاری",

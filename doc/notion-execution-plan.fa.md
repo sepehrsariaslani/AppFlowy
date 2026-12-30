@@ -1,8 +1,8 @@
-## Handoff فعال — تکمیل بازطراحی کنسول مدیریت هم‌بافت (انتشار انجام شد؛ پذیرش نشست‌دار باز است)
+## Handoff فعال — تکمیل بازطراحی کنسول مدیریت هم‌بافت (اصلاح مجوز قالب‌ها آمادهٔ انتشار؛ پذیرش نشست‌دار باز است)
 
 ### هدف و مرز کار
 
-- مقصد `console.hambaft.ir` و سورس canonical رابط `services/cloud-legacy/admin_frontend` است. این گام خطای فرگمنت دعوت، نمایش سود/زیان و شکست آزمون رندر را در لایهٔ وب اصلاح می‌کند.
+- مقصد `console.hambaft.ir` و سورس canonical رابط `services/cloud-legacy/admin_frontend` است. انتشار قبلی خطای محلی فرگمنت دعوت، نمایش سود/زیان و شکست آزمون رندر را اصلاح کرد؛ این گام دسترسی مدیریت قالب را با مجوز واقعی Cloud هم‌راستا می‌کند.
 - طبق محدودهٔ پروژه، Cloud و سرویس‌های Rust/native دیگر فقط‌خواندنی‌اند؛ بنابراین خطای ۵۰۲ خود endpoint فضاهای Cloud با این تغییر رفع نمی‌شود. رابط باید شکست API را واضح و fail-soft نشان دهد.
 
 ### پیاده‌سازی و بررسی
@@ -10,6 +10,8 @@
 - `src/web_app.rs` درخواست‌های فضا و پروفایل را موازی می‌خواند و خطای دادهٔ فضای کاری، اعضا یا دعوت‌ها را به پاسخ ۵۰۰ تبدیل نمی‌کند؛ fragment پیام وضعیت فارسی/انگلیسی می‌دهد و فرم پیوند ورود سراسری را نگه می‌دارد. سود تخمینی با عدد علامت‌دار ۱۲۸بیتی محاسبه می‌شود تا زیان منفی یا سرریز subtraction پنهان نشود.
 - `src/templates.rs`، `templates/components/invite.html`، `templates/components/shared_workspaces.html`، `src/i18n.rs` و ترجمه‌های `fa.json`/`en-US.json` وضعیت بارگذاری ناقص و برچسب سود/زیان را اضافه می‌کنند. `assets/console.css` از توکن‌های موجود برای پیام وضعیت استفاده می‌کند.
 - آزمون‌های `src/web_app.rs` و `src/templates.rs` زیان، سرریز و نمایش فرم دعوت هنگام شکست Cloud را پوشش می‌دهند. مسیر include فایل‌های CSS در `tests/console_render/main.rs` به ساختار واقعی پوشه اصلاح شد.
+- در اصلاح جاری، `web_app.rs` نقش مدیر کنسول را با allowlist واقعی Cloud (`admin@hambaft.ir` یا دامنهٔ `@appflowy.io`) تطبیق می‌دهد. سایر مدیران همچنان فهرست قالب‌ها و پیش‌نمایش را می‌بینند ولی پیوند افزودن/ویرایش برایشان رندر نمی‌شود؛ رابط React 19 نیز همین پرچم SSR را رعایت می‌کند. آزمون نقش/ایمیل و آزمون رندر حالت فقط‌خواندنی اضافه شد. فایل‌های تغییرکرده: `services/cloud-legacy/admin_frontend/src/web_app.rs`, `src/templates.rs`, `templates/components/admin_templates.html`, `tests/console_render/main.rs`, `console-ui/src/app/admin-templates/page.tsx`, `console-ui/src/app/admin-templates/page.test.tsx`, `console-ui/src/app/admin-shell/page.tsx`, `console-ui/src/app/admin-shell/page.test.tsx`, `console-ui/src/main.tsx`, `console-ui/vite.config.ts`, `frontend/resources/translations/fa.json`, `frontend/resources/translations/en-US.json`, `doc/notion-execution-plan.fa.md` و `doc/notion-feature-parity-roadmap.fa.md`.
+- بررسی اصلاح جاری: آزمون Rust با ۲۵ آزمون واحد و ۳۷ آزمون رندر موفق؛ `pnpm test` با ۴۵ آزمون Vitest و ۴ آزمون Node موفق؛ `pnpm typecheck`, `pnpm build`, `rustfmt --check` هدفمند با پیکربندی پروژه و `git diff --check` موفق. بررسی سراسری `cargo fmt --all -- --check` به‌علت اختلاف قالب‌بندی موجود در فایل‌های نامرتبط مخزن شکست؛ فایل‌های Rust این تغییر در بررسی هدفمند پاک‌اند.
 - بررسی‌ها: `rustfmt --check` روی سه فایل Rust تغییرکرده موفق؛ `cargo test --manifest-path services/cloud-legacy/Cargo.toml -p admin_frontend --lib --bin admin_frontend --test console_render` با ۲۴ آزمون واحد و ۳۷ آزمون رندر موفق؛ `pnpm test` با ۴۴ آزمون Vitest و ۴ آزمون Node موفق؛ `pnpm typecheck` و `pnpm build` موفق؛ `git diff --check` موفق.
 - commit `6511271ec1cb45d237bb3cdaabc012a19b1ad3dc` روی `main` push و image `hambaft/admin-frontend:main-6511271ec1-console` با digest `sha256:b3cdc5679c335c321cd4d8ccd332218af897c5291ba35f88e0df583488803250` منتشر شد. پشتیبان Compose با مجوز `0600` در `/root/.local/state/hambaft/console-release-main-6511271ec1/hambaft.override.yml` و SHA-256 `46cd5b196eaa221c7fd727a72346afdeed0bd033947f3d423036cd2db4522f91` ثبت است؛ فقط `hambaft_admin_frontend` بازسازی شد.
 - بررسی زنده: `/` برابر ۳۰۲ به `/console`، `/console` برابر ۳۰۸ به `/console/web`، login برابر ۲۰۰ با `lang=fa` و `dir=rtl`؛ مسیرهای محافظت‌شده بدون نشست ۳۰۳ به ورود. هر ۱۳ فایل JS/CSS عمومی با خروجی محلی یکسان شدند. image قبلی مستقیم `main-4c79646310-console` برای rollback باقی است.
@@ -18,7 +20,7 @@
 
 - پاسخ ۵۰۲ از endpoint فضاهای Cloud همچنان خطای upstream است و این گام backend را تغییر نمی‌دهد. آزمون نشست‌دار production و تأیید دیداری صفحه‌های محافظت‌شده بدون نشست مدیر در دسترس نیست.
 - APIهای تیکت/رخداد، آمار first-party، مدیریت قیمت/فاکتور/Zibal، SMS/email provider، عملیات میزبان/audit/backup و CRUD امن قالب هنوز به endpoint و مجوز واقعی نیاز دارند؛ صفحه‌های فعلی نبود آن‌ها را نشان می‌دهند و عملیات را فعال نمی‌کنند.
-- گام بعد: با نشست مدیرِ مجاز صفحه‌های محافظت‌شده و رفتار دعوت/فضا را در مرورگر بپذیر. endpoint فضاهای Cloud هنوز ۵۰۲ upstream می‌دهد؛ بدون تغییر مجاز Cloud نمی‌توان خطای backend را بست. جزئیات انتشار و rollback در runbook آمده است.
+- گام بعد: این اصلاح را از `main` منتشر و login/redirect و فایل‌های عمومی را با build تطبیق بده؛ سپس با نشست مدیرِ مجاز صفحه‌های محافظت‌شده و رفتار دعوت/فضا را در مرورگر بپذیر. endpoint فضاهای Cloud هنوز ۵۰۲ upstream می‌دهد؛ بدون تغییر مجاز Cloud نمی‌توان خطای backend را بست. قابلیت‌های نیازمند API در مرحله‌های ۴ تا ۷ این برنامه باز می‌مانند. جزئیات انتشار و rollback در runbook آمده است.
 
 ## پذیرش باز — ثبت‌نام مستقل هم‌بافت (سرویس زنده؛ پذیرش ثبت‌نام واقعی باز است)
 

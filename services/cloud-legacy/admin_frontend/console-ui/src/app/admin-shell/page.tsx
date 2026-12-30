@@ -322,6 +322,7 @@ export function AdminShell({
 
       const templateSection = panel.querySelector<HTMLElement>(':scope > [data-console-section="templates"]');
       if (!templateSection) return;
+      const canManage = templateSection.dataset.templateCanManage === 'true';
       const rows = [...templateSection.querySelectorAll<HTMLTableRowElement>('tbody tr')]
         .map((row, index): AdminTemplateRow => {
           const actions = [...row.querySelectorAll<HTMLAnchorElement>('td a')];
@@ -338,7 +339,7 @@ export function AdminShell({
       lastServerHtml = panel.innerHTML;
       const root = enhancedPanelRoot.current ?? createRoot(panel);
       enhancedPanelRoot.current = root;
-      root.render(<AdminTemplates addUrl={addUrl} copy={copy.templates} rows={rows} />);
+      root.render(<AdminTemplates addUrl={addUrl} canManage={canManage} copy={copy.templates} rows={rows} />);
     };
 
     const beforeRequest = (event: Event) => {

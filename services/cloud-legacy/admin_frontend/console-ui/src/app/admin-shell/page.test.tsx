@@ -143,6 +143,7 @@ const copy: AdminShellCopy = {
     needsDescriptionLabel: 'Need descriptions',
     describedGroup: 'Descriptions complete',
     needsDescriptionGroup: 'Needs review',
+    readOnlyHint: 'Read-only templates.',
   },
   commerce: {
     search: 'Search', searchHint: 'Search loaded records.', clearSearch: 'Clear search', noResults: 'No results.',
@@ -379,7 +380,7 @@ describe('admin console shell', () => {
     if (!panel) throw new Error('admin panel was not rendered');
     panel.dispatchEvent(new CustomEvent('htmx:beforeSend', { bubbles: true, detail: { target: panel } }));
     panel.innerHTML = `
-      <section data-console-section="templates">
+      <section data-console-section="templates" data-template-can-manage="true">
         <p><a href="https://app.example.invalid/templates/new">Open Hambaft</a></p>
         <table><tbody><tr>
           <th scope="row">Starter workspace</th>

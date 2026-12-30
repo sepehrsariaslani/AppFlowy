@@ -1415,9 +1415,7 @@ async fn admin_templates_handler(
   session: UserSession,
 ) -> Result<Html<String>, WebAppError> {
   let user = require_admin(&state, &session).await?;
-  if !is_template_manager(&user) {
-    return Err(WebAppError::Forbidden);
-  }
+  let can_manage_templates = is_template_manager(&user);
 
   let client = reqwest::Client::builder()
     .timeout(Duration::from_secs(10))
@@ -1470,7 +1468,11 @@ async fn admin_templates_handler(
         name,
         description,
         view_url,
-        edit_url,
+        edit_url: if can_manage_templates {
+          edit_url
+        } else {
+          String::new()
+        },
       })
     })
     .collect::<Vec<_>>();
@@ -1478,6 +1480,7 @@ async fn admin_templates_handler(
   render_template(templates::AdminTemplates {
     rows: &rows,
     app_url: &app_base,
+    can_manage: can_manage_templates,
   })
 }
 
@@ -1546,13 +1549,15 @@ async fn require_admin(state: &AppState, session: &UserSession) -> Result<User, 
 
 fn is_template_manager(user: &User) -> bool {
   is_admin(user)
+    && (user.email.eq_ignore_ascii_case("admin@hambaft.ir")
+      || user.email.to_ascii_lowercase().ends_with("@appflowy.io"))
 }
 
 #[cfg(test)]
 mod tests {
   use super::{
     can_manage_user_access, estimated_profit, format_rial_amount, is_admin_role,
-    user_access_ban_status,
+    is_template_manager, user_access_ban_status,
   };
   use chrono::{DateTime, Utc};
   use gotrue_entity::dto::User;
@@ -1591,6 +1596,25 @@ mod tests {
   fn admin_authorization_uses_the_local_role_only() {
     assert!(is_admin_role("supabase_admin"));
     assert!(!is_admin_role("authenticated"));
+  }
+
+  #[test]
+  fn template_management_matches_cloud_role_and_email_allowlist() {
+    let mut hambaft_admin = user("hambaft-admin", "supabase_admin");
+    hambaft_admin.email = "admin@hambaft.ir".to_owned();
+    assert!(is_template_manager(&hambaft_admin));
+
+    let mut appflowy_admin = user("appflowy-admin", "supabase_admin");
+    appflowy_admin.email = "Template-Admin@AppFlowy.io".to_owned();
+    assert!(is_template_manager(&appflowy_admin));
+
+    let mut console_admin = user("console-admin", "supabase_admin");
+    console_admin.email = "other@hambaft.ir".to_owned();
+    assert!(!is_template_manager(&console_admin));
+
+    let mut non_admin = user("non-admin", "authenticated");
+    non_admin.email = "admin@hambaft.ir".to_owned();
+    assert!(!is_template_manager(&non_admin));
   }
 
   #[test]

@@ -22,6 +22,7 @@ const copy: AdminTemplatesCopy = {
   needsDescriptionLabel: 'Need descriptions',
   describedGroup: 'Descriptions complete',
   needsDescriptionGroup: 'Needs review',
+  readOnlyHint: 'Read-only templates.',
 };
 
 afterEach(cleanup);
@@ -31,6 +32,7 @@ describe('admin template table', () => {
     render(
       <AdminTemplates
         addUrl="https://app.example.invalid/templates/new"
+        canManage
         copy={copy}
         rows={[
           {
@@ -57,6 +59,7 @@ describe('admin template table', () => {
     render(
       <AdminTemplates
         addUrl="https://app.example.invalid/templates/new"
+        canManage
         copy={copy}
         rows={[
           { id: 'template-1', name: 'Starter workspace', description: 'Starter', descriptionMissing: false, previewUrl: '/view/1', editUrl: '/edit/1' },
@@ -78,6 +81,7 @@ describe('admin template table', () => {
     render(
       <AdminTemplates
         addUrl="/templates/new"
+        canManage
         copy={copy}
         rows={[
           { id: 'template-1', name: 'Has description', description: 'Details', descriptionMissing: false, previewUrl: '/view/1', editUrl: '/edit/1' },
@@ -91,5 +95,22 @@ describe('admin template table', () => {
     expect(screen.getByText('Has description')).toBeTruthy();
     expect(screen.getByText('Needs description')).toBeTruthy();
     expect(screen.getAllByRole('table')).toHaveLength(2);
+  });
+
+  it('keeps template rows readable and hides mutation links for admins outside the Cloud allowlist', () => {
+    render(
+      <AdminTemplates
+        addUrl=""
+        canManage={false}
+        copy={copy}
+        rows={[{ id: 'template-1', name: 'Starter workspace', description: 'Starter', descriptionMissing: false, previewUrl: '/view/1', editUrl: '/edit/1' }]}
+      />,
+    );
+
+    expect(screen.getByText('Starter workspace')).toBeTruthy();
+    expect(screen.getByText(copy.readOnlyHint)).toBeTruthy();
+    expect(screen.getByRole('link', { name: copy.preview }).getAttribute('href')).toBe('/view/1');
+    expect(screen.queryByRole('link', { name: copy.edit })).toBeNull();
+    expect(screen.queryByRole('link', { name: copy.openApp })).toBeNull();
   });
 });

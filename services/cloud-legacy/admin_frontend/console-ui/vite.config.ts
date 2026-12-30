@@ -176,6 +176,7 @@ const consoleTranslationKeys = [
   'adminTemplatesNeedsDescriptionLabel',
   'adminTemplatesDescribedGroup',
   'adminTemplatesNeedsDescriptionGroup',
+  'adminTemplatesReadOnlyHint',
 ] as const;
 
 function readConsoleTranslations(filename: string): Record<(typeof consoleTranslationKeys)[number], string> {
