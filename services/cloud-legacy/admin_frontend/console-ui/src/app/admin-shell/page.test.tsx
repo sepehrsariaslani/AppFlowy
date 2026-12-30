@@ -31,6 +31,14 @@ const copy: AdminShellCopy = {
         loading: 'Loading tickets',
         failed: 'Failed to load support data',
         noTickets: 'No tickets',
+        searchLabel: 'Search tickets',
+        searchPlaceholder: 'Subject, name, email, or conversation text',
+        searchButton: 'Search',
+        noSearchResults: 'No tickets matched this search.',
+        previousPage: 'Previous page',
+        nextPage: 'Next page',
+        pageLabel: 'Page',
+        pageOf: 'of',
         selectTicket: 'Select a ticket',
         requesterLabel: 'Requester',
         categoryLabel: 'Category',
@@ -386,7 +394,7 @@ describe('admin console shell', () => {
   });
 
   it('loads the support queue without inventing reports', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ data: [] }) }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ data: { tickets: [], page: 1, page_size: 50, total_count: 0, total_pages: 1 } }) }));
     render(<AdminShell {...props} />);
     await screen.findByText('Overview from server');
 
@@ -397,6 +405,53 @@ describe('admin console shell', () => {
     expect(screen.getByText('New reports will appear here.')).toBeTruthy();
     expect(screen.queryByText('INC-2417')).toBeNull();
     expect(screen.getByRole('button', { name: 'Support' }).getAttribute('aria-current')).toBe('page');
+  });
+
+  it('searches support tickets and moves through server pages', async () => {
+    const ticketFor = (id: string, subject: string) => ({
+      ticket_id: id,
+      requester_email: 'member@example.test',
+      requester_name: 'Member',
+      category: 'question',
+      subject,
+      status: 'open',
+      priority: 'normal',
+      assigned_to: null,
+      assigned_email: null,
+      created_at: '2026-12-30T08:00:00.000Z',
+      updated_at: '2026-12-30T08:00:00.000Z',
+      latest_message: 'A support request.',
+    });
+    const firstTicket = ticketFor('00000000-0000-4000-8000-000000000010', 'First page ticket');
+    const secondTicket = ticketFor('00000000-0000-4000-8000-000000000011', 'Second page ticket');
+    const queueRequests: URL[] = [];
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      const request = new URL(url, 'http://localhost');
+      if (request.pathname.endsWith('/support/tickets')) {
+        queueRequests.push(request);
+        const page = Number(request.searchParams.get('page'));
+        const search = request.searchParams.get('q');
+        const tickets = search ? [] : [page === 1 ? firstTicket : secondTicket];
+        return { ok: true, json: async () => ({ data: { tickets, page, page_size: 50, total_count: search ? 0 : 51, total_pages: search ? 1 : 2 } }) };
+      }
+      return { ok: true, json: async () => ({ data: {} }) };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<AdminShell {...props} />);
+    await screen.findByText('Overview from server');
+    fireEvent.click(screen.getByRole('button', { name: 'Support' }));
+
+    expect(await screen.findByText('First page ticket')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(await screen.findByText('Second page ticket')).toBeTruthy();
+    expect(await screen.findByText('Page 2 of 2')).toBeTruthy();
+    expect(queueRequests.at(-1)?.searchParams.get('page')).toBe('2');
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search tickets' }), { target: { value: 'invite' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    expect(await screen.findByText('No tickets matched this search.')).toBeTruthy();
+    expect(queueRequests.at(-1)?.searchParams.get('q')).toBe('invite');
+    expect(queueRequests.at(-1)?.searchParams.get('page')).toBe('1');
   });
 
   it('loads a real incident timeline and persists status and ownership changes', async () => {
@@ -587,7 +642,7 @@ describe('admin console shell', () => {
       ok: true,
       json: async () => ({ data: url.endsWith(ticket.ticket_id) ? { ...ticket, messages: [
         { message_id: 'message-1', sender_type: 'user', sender_email: ticket.requester_email, body: ticket.latest_message, created_at: ticket.created_at },
-      ], updates: [] } : [ticket] }),
+      ], updates: [] } : { tickets: [ticket], page: 1, page_size: 50, total_count: 1, total_pages: 1 } }),
     })));
     render(<AdminShell {...props} />);
     await screen.findByText('Overview from server');
@@ -650,7 +705,7 @@ describe('admin console shell', () => {
       if (url.endsWith(ticket.ticket_id)) {
         return { ok: true, json: async () => ({ data: { ...ticket, status, priority, assigned_to: assignedTo, assigned_email: assignedEmail, messages: [...messages], updates: [...updates] } }) };
       }
-      return { ok: true, json: async () => ({ data: [{ ...ticket, status, priority, assigned_to: assignedTo, assigned_email: assignedEmail }] }) };
+      return { ok: true, json: async () => ({ data: { tickets: [{ ...ticket, status, priority, assigned_to: assignedTo, assigned_email: assignedEmail }], page: 1, page_size: 50, total_count: 51, total_pages: 2 } }) };
     });
     vi.stubGlobal('fetch', fetchMock);
     render(<AdminShell {...props} />);

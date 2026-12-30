@@ -9,6 +9,8 @@ import {
   listUserSupportTickets,
   validateSupportMessage,
   validateSupportPriority,
+  validateSupportQueuePage,
+  validateSupportQueueSearch,
   validateSupportStatus,
   validateSupportTicketInput,
   updateAdminSupportTicketPriority,
@@ -34,6 +36,11 @@ test('support ticket input accepts bounded fields and rejects unknown categories
   assert.equal(validateSupportStatus('delete'), null);
   assert.equal(validateSupportPriority('urgent'), 'urgent');
   assert.equal(validateSupportPriority('immediate'), null);
+  assert.equal(validateSupportQueuePage('3'), 3);
+  assert.equal(validateSupportQueuePage('0'), null);
+  assert.equal(validateSupportQueuePage('1.5'), null);
+  assert.equal(validateSupportQueueSearch('  دعوت  '), 'دعوت');
+  assert.equal(validateSupportQueueSearch('x'.repeat(121)), null);
 });
 
 test('ticket creation stores the authenticated requester and first message in one transaction', async () => {
@@ -91,16 +98,24 @@ test('user reply query is scoped to the requester and reopens resolved tickets',
   assert.deepEqual(calls[4][1].slice(1), ['ticket-id', 'user-id', 'person@example.test', 'resolved', 'open']);
 });
 
-test('admin queue query only interpolates a validated status into fixed SQL', async () => {
-  let call;
-  const pool = { query: async (...args) => { call = args; return { rows: [] }; } };
-  await listAdminSupportTickets(pool, 'in_progress');
-  assert.match(call[0], /WHERE t\.status = \$1/);
-  assert.match(call[0], /CASE t\.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1/);
-  assert.deepEqual(call[1], ['in_progress']);
+test('admin support queue searches real ticket fields and pages with bound values', async () => {
+  const calls = [];
+  const pool = { query: async (...args) => {
+    calls.push(args);
+    return /count\(\*\)/.test(args[0]) ? { rows: [{ total_count: '73' }] } : { rows: [{ ticket_id: 'ticket-id' }] };
+  } };
+  const result = await listAdminSupportTickets(pool, { status: 'in_progress', search: 'دعوت', page: 2 });
+  assert.match(calls[0][0], /t\.status = \$1/);
+  assert.match(calls[0][0], /strpos\(lower\(t\.subject\), lower\(\$2\)\)/);
+  assert.match(calls[0][0], /searched_message\.body/);
+  assert.deepEqual(calls[0][1], ['in_progress', 'دعوت']);
+  assert.match(calls[1][0], /CASE t\.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1/);
+  assert.match(calls[1][0], /LIMIT \$3 OFFSET \$4/);
+  assert.deepEqual(calls[1][1], ['in_progress', 'دعوت', 50, 50]);
+  assert.deepEqual(result, { tickets: [{ ticket_id: 'ticket-id' }], page: 2, page_size: 50, total_count: 73, total_pages: 2 });
   await listUserSupportTickets(pool, 'user-id');
-  assert.match(call[0], /WHERE t\.requester_id = \$1/);
-  assert.deepEqual(call[1], ['user-id']);
+  assert.match(calls.at(-1)[0], /WHERE t\.requester_id = \$1/);
+  assert.deepEqual(calls.at(-1)[1], ['user-id']);
 });
 
 test('admin status and priority changes are locked, audited, and skip unchanged updates', async () => {

@@ -28,6 +28,8 @@ import {
   assignAdminSupportTicketToSelf,
   validateSupportMessage,
   validateSupportPriority,
+  validateSupportQueuePage,
+  validateSupportQueueSearch,
   validateSupportStatus,
   validateSupportTicketInput,
 } from './support.js';
@@ -1331,7 +1333,11 @@ async function route(request, response) {
       if (status !== 'all' && !validateSupportStatus(status)) {
         return sendJson(response, 400, failure('INVALID_SUPPORT_STATUS', 'The ticket status is invalid.'), origin);
       }
-      return sendJson(response, 200, success(await listAdminSupportTickets(pool, status)), origin);
+      const search = validateSupportQueueSearch(url.searchParams.get('q') ?? '');
+      const page = validateSupportQueuePage(url.searchParams.get('page'));
+      if (search === null) return sendJson(response, 400, failure('INVALID_SUPPORT_SEARCH', 'The ticket search is invalid.'), origin);
+      if (page === null) return sendJson(response, 400, failure('INVALID_SUPPORT_PAGE', 'The ticket page is invalid.'), origin);
+      return sendJson(response, 200, success(await listAdminSupportTickets(pool, { status, search, page })), origin);
     }
     if (ticketId && !isUuid(ticketId)) return sendJson(response, 400, failure('INVALID_TICKET_ID', 'The ticket id is invalid.'), origin);
     if (ticketId && request.method === 'GET' && !action) {

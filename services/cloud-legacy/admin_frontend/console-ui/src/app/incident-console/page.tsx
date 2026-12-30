@@ -55,6 +55,14 @@ export type AdminSupportConsoleCopy = {
   unassigned: string;
   assignToMe: string;
   historyLabel: string;
+  searchLabel: string;
+  searchPlaceholder: string;
+  searchButton: string;
+  noSearchResults: string;
+  previousPage: string;
+  nextPage: string;
+  pageLabel: string;
+  pageOf: string;
   adminSender: string;
   updatedLabel: string;
   replyLabel: string;
@@ -319,6 +327,10 @@ function AdminSupportModule({ copy, supportUrl }: { copy: AdminModulePageCopy; s
   const supportCopy = copy.support!;
   const isNarrow = useMediaQuery('(max-width: 1024px)');
   const [filter, setFilter] = useState<'all' | SupportStatus>('all');
+  const [page, setPage] = useState(1);
+  const [searchDraft, setSearchDraft] = useState('');
+  const [search, setSearch] = useState('');
+  const [totalPages, setTotalPages] = useState(1);
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [detail, setDetail] = useState<SupportTicketDetail | null>(null);
@@ -333,21 +345,27 @@ function AdminSupportModule({ copy, supportUrl }: { copy: AdminModulePageCopy; s
     const controller = new AbortController();
     setIsLoading(true);
     setHasFailed(false);
-    void fetch(`${supportUrl}?status=${filter}`, {
+    const params = new URLSearchParams({ status: filter, page: String(page), q: search });
+    void fetch(`${supportUrl}?${params.toString()}`, {
       credentials: 'same-origin',
       headers: { Accept: 'application/json' },
       signal: controller.signal,
     })
       .then(async (response) => {
         if (!response.ok) throw new Error('support_unavailable');
-        const payload = await response.json() as { data?: SupportTicket[] };
-        if (!Array.isArray(payload.data)) throw new Error('support_invalid_response');
+        const payload = await response.json() as { data?: { tickets?: SupportTicket[]; page?: number; total_pages?: number } };
+        if (!Array.isArray(payload.data?.tickets)
+          || !Number.isInteger(payload.data.page)
+          || !Number.isInteger(payload.data.total_pages)
+          || (payload.data.total_pages ?? 0) < 1) throw new Error('support_invalid_response');
         return payload.data;
       })
-      .then((rows) => {
+      .then((result) => {
         if (!controller.signal.aborted) {
-          setTickets(rows);
-          setSelectedId((current) => rows.some((ticket) => ticket.ticket_id === current) ? current : rows[0]?.ticket_id ?? '');
+          setTickets(result.tickets!);
+          setPage(result.page!);
+          setTotalPages(result.total_pages!);
+          setSelectedId((current) => result.tickets!.some((ticket) => ticket.ticket_id === current) ? current : result.tickets![0]?.ticket_id ?? '');
         }
       })
       .catch(() => {
@@ -357,7 +375,7 @@ function AdminSupportModule({ copy, supportUrl }: { copy: AdminModulePageCopy; s
         if (!controller.signal.aborted) setIsLoading(false);
       });
     return () => controller.abort();
-  }, [filter, supportUrl]);
+  }, [filter, page, search, supportUrl]);
 
   useEffect(() => {
     if (!selectedId) {
@@ -528,6 +546,11 @@ function AdminSupportModule({ copy, supportUrl }: { copy: AdminModulePageCopy; s
       timeStyle: 'short',
     }).format(date);
   };
+  const submitSearch = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPage(1);
+    setSearch(searchDraft.trim());
+  };
   const detailPanel = (
     <VStack gap={4}>
       {detail ? (
@@ -632,6 +655,17 @@ function AdminSupportModule({ copy, supportUrl }: { copy: AdminModulePageCopy; s
                 </VStack>
                 <StatusDot label={hasFailed ? supportCopy.failed : copy.status} variant={hasFailed ? 'error' : isLoading ? 'warning' : 'success'} />
               </HStack>
+              <form aria-label={supportCopy.searchLabel} onSubmit={submitSearch} role="search">
+                <HStack align="end" gap={2} wrap="wrap">
+                  <TextInput
+                    label={supportCopy.searchLabel}
+                    onChange={setSearchDraft}
+                    placeholder={supportCopy.searchPlaceholder}
+                    value={searchDraft}
+                  />
+                  <Button isDisabled={isLoading} label={supportCopy.searchButton} size="sm" type="submit" />
+                </HStack>
+              </form>
               <div role="group" aria-label={supportCopy.filterLabel}>
                 <HStack align="center" gap={2} wrap="wrap">
                   {([
@@ -641,7 +675,7 @@ function AdminSupportModule({ copy, supportUrl }: { copy: AdminModulePageCopy; s
                     ['resolved', supportCopy.resolvedStatus],
                     ['closed', supportCopy.closedStatus],
                   ] as const).map(([value, label]) => (
-                    <Button key={value} label={label} onClick={() => setFilter(value)} size="sm" variant={filter === value ? 'primary' : 'secondary'} />
+                    <Button key={value} label={label} onClick={() => { setPage(1); setFilter(value); }} size="sm" variant={filter === value ? 'primary' : 'secondary'} />
                   ))}
                 </HStack>
               </div>
@@ -651,7 +685,7 @@ function AdminSupportModule({ copy, supportUrl }: { copy: AdminModulePageCopy; s
         content={(
           <LayoutContent padding={4} role="main">
             {hasFailed ? <EmptyState description={supportCopy.unavailableDescription} headingLevel={2} title={supportCopy.failed} />
-              : !tickets.length && !isLoading ? <EmptyState description={supportCopy.emptyDescription} headingLevel={2} title={supportCopy.noTickets} />
+              : !tickets.length && !isLoading ? <EmptyState description={search ? supportCopy.noSearchResults : supportCopy.emptyDescription} headingLevel={2} title={supportCopy.noTickets} />
                 : <VStack gap={3}>
                   {tickets.map((ticket) => (
                     <button
@@ -676,6 +710,13 @@ function AdminSupportModule({ copy, supportUrl }: { copy: AdminModulePageCopy; s
                       </Card>
                     </button>
                   ))}
+                  {totalPages > 1 && (
+                    <HStack align="center" justify="between" gap={3} wrap="wrap">
+                      <Button isDisabled={isLoading || page <= 1} label={supportCopy.previousPage} onClick={() => setPage((current) => Math.max(1, current - 1))} size="sm" variant="secondary" />
+                      <Text color="secondary" type="supporting">{supportCopy.pageLabel} {page} {supportCopy.pageOf} {totalPages}</Text>
+                      <Button isDisabled={isLoading || page >= totalPages} label={supportCopy.nextPage} onClick={() => setPage((current) => Math.min(totalPages, current + 1))} size="sm" variant="secondary" />
+                    </HStack>
+                  )}
                 </VStack>}
           </LayoutContent>
         )}
