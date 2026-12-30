@@ -284,6 +284,7 @@ mod tests {
     }
 
     struct InvitationLabelsFixture {
+        load_failed: &'static str,
         title: &'static str,
         description: &'static str,
         total: &'static str,
@@ -325,6 +326,7 @@ mod tests {
     }
 
     struct GuestLabelsFixture {
+        load_failed: &'static str,
         title: &'static str,
         description: &'static str,
         total: &'static str,
@@ -410,6 +412,7 @@ mod tests {
     #[template(path = "components/admin_guests.html")]
     struct AdminGuestsFixture<'a> {
         rows: &'a [GuestRowFixture],
+        data_unavailable: bool,
         total_count: i64,
         current_page: u32,
         page_count: u32,
@@ -424,6 +427,7 @@ mod tests {
     #[template(path = "components/admin_invitations.html")]
     struct AdminInvitationsFixture<'a> {
         rows: &'a [InvitationRowFixture],
+        data_unavailable: bool,
         total_count: i64,
         current_page: u32,
         page_count: u32,
@@ -777,6 +781,7 @@ mod tests {
             },
         ];
         let labels = InvitationLabelsFixture {
+            load_failed: "فهرست دعوت‌ها در دسترس نیست.",
             title: "دعوت‌های فضاهای کاری",
             description: "دعوت‌های ثبت‌شده؛ دعوت‌های درانتظار قابل لغو هستند.",
             total: "تعداد دعوت‌ها",
@@ -804,6 +809,7 @@ mod tests {
         };
         let html = AdminInvitationsFixture {
             rows: &rows,
+            data_unavailable: false,
             total_count: 51,
             current_page: 2,
             page_count: 2,
@@ -830,6 +836,25 @@ mod tests {
         assert!(!html.contains("<guest>"));
         assert!(!html.contains("<اصلی>"));
         assert!(!html.contains("page=3&amp;page_size=50"));
+
+        let unavailable_html = AdminInvitationsFixture {
+            rows: &[],
+            data_unavailable: true,
+            total_count: 0,
+            current_page: 1,
+            page_count: 1,
+            previous_page: 0,
+            next_page: 2,
+            show_previous: false,
+            show_next: false,
+            labels: &labels,
+        }
+        .render()
+        .unwrap();
+        assert!(unavailable_html.contains("role=\"status\">فهرست دعوت‌ها در دسترس نیست."));
+        assert!(!unavailable_html.contains("تعداد دعوت‌ها"));
+        assert!(!unavailable_html.contains("دعوتی برای نمایش وجود ندارد."));
+        assert!(!unavailable_html.contains("<table"));
     }
 
     #[test]
@@ -843,6 +868,7 @@ mod tests {
             joined_at: "2026-12-12T10:30:00Z",
         }];
         let labels = GuestLabelsFixture {
+            load_failed: "فهرست مهمان‌ها در دسترس نیست.",
             title: "مهمان‌های فضاهای کاری",
             description: "مهمان فعال را به عضو تبدیل یا از فضا حذف کنید.",
             total: "تعداد مهمان‌ها",
@@ -871,6 +897,7 @@ mod tests {
         };
         let html = AdminGuestsFixture {
             rows: &rows,
+            data_unavailable: false,
             total_count: 51,
             current_page: 2,
             page_count: 2,
@@ -897,6 +924,25 @@ mod tests {
         assert!(!html.contains("<ویژه>"));
         assert!(!html.contains("<اصلی>"));
         assert!(!html.contains("page=3&amp;page_size=50"));
+
+        let unavailable_html = AdminGuestsFixture {
+            rows: &[],
+            data_unavailable: true,
+            total_count: 0,
+            current_page: 1,
+            page_count: 1,
+            previous_page: 0,
+            next_page: 2,
+            show_previous: false,
+            show_next: false,
+            labels: &labels,
+        }
+        .render()
+        .unwrap();
+        assert!(unavailable_html.contains("role=\"status\">فهرست مهمان‌ها در دسترس نیست."));
+        assert!(!unavailable_html.contains("تعداد مهمان‌ها"));
+        assert!(!unavailable_html.contains("مهمانی برای نمایش وجود ندارد."));
+        assert!(!unavailable_html.contains("<table"));
     }
 
     #[test]
@@ -1140,6 +1186,7 @@ mod tests {
                     edit_url: "https://app.example.invalid/edit-second",
                 }],
                 app_url: "https://app.example.invalid",
+                category_api_url: "/console/web-api/admin/template-categories",
             }.render().unwrap()),
             ("self-profile.html", render_self_profile("<example>")),
             ("self-profile-role.html", render_self_profile("authenticated")),
@@ -1188,6 +1235,7 @@ mod tests {
     struct AdminTemplatesFixture<'a> {
         rows: &'a [AdminTemplateRowFixture],
         app_url: &'a str,
+        category_api_url: &'a str,
         can_manage: bool,
     }
 
@@ -1201,7 +1249,12 @@ mod tests {
     #[test]
     fn renders_persian_template_catalog_empty_and_populated() {
         let app_url = "https://app.example.invalid";
-        let empty = AdminTemplatesFixture { rows: &[], app_url, can_manage: true }.render().unwrap();
+        let empty = AdminTemplatesFixture {
+            rows: &[],
+            app_url,
+            category_api_url: "/console/web-api/admin/template-categories",
+            can_manage: true,
+        }.render().unwrap();
         assert!(empty.contains(r#"<section lang="fa" dir="rtl" data-console-section="templates""#));
         assert!(empty.contains("مدیریت قالب‌های هم‌بافت"));
         assert!(empty.contains(r#"<p role="status">هنوز قالبی ثبت نشده است.</p>"#));
@@ -1224,6 +1277,7 @@ mod tests {
                 edit_url: "https://app.example.invalid/edit-unnamed",
             }],
             app_url,
+            category_api_url: "/console/web-api/admin/template-categories",
         }.render().unwrap();
         assert!(populated.contains(r#"<th scope="col">نام قالب</th>"#));
         assert!(populated.contains(r#"role="region" aria-labelledby="admin-templates-caption" tabindex="0""#));
@@ -1256,6 +1310,7 @@ mod tests {
                 edit_url: "",
             }],
             app_url,
+            category_api_url: "/console/web-api/admin/template-categories",
         }.render().unwrap();
         assert!(read_only.contains(r#"data-template-can-manage="false""#));
         assert!(read_only.contains(r#"href="https://app.example.invalid/preview""#));

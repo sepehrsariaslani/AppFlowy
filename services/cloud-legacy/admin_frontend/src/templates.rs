@@ -250,6 +250,7 @@ pub struct AdminWorkspaceMemberRow {
 #[template(path = "components/admin_invitations.html")]
 pub struct AdminInvitations<'a> {
   pub rows: &'a [AdminInvitationRow],
+  pub data_unavailable: bool,
   pub total_count: i64,
   pub current_page: u32,
   pub page_count: u32,
@@ -278,6 +279,7 @@ pub struct AdminInvitationRow {
 #[template(path = "components/admin_guests.html")]
 pub struct AdminGuests<'a> {
   pub rows: &'a [AdminGuestRow],
+  pub data_unavailable: bool,
   pub total_count: i64,
   pub current_page: u32,
   pub page_count: u32,

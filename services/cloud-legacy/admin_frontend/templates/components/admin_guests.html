@@ -4,8 +4,10 @@
   data-remove-success="{{ labels.remove_success|escape }}" aria-labelledby="admin-guests-heading">
   <h2 id="admin-guests-heading">{{ labels.title|escape }}</h2>
   <p>{{ labels.description|escape }}</p>
+  {% if data_unavailable %}
+  <p class="admin-invite-notice" role="status">{{ labels.load_failed|escape }}</p>
+  {% else %}
   <p class="admin-users-count" role="status">{{ labels.total|escape }}: <strong>{{ total_count }}</strong></p>
-
   {% if rows.is_empty() %}
   <p>{{ labels.empty|escape }}</p>
   {% else %}
@@ -57,7 +59,7 @@
   </div>
   {% endif %}
 
-  {% if page_count > 1 %}
+  {% if page_count > 1 && !data_unavailable %}
   <nav class="admin-workspace-pagination" aria-label="{{ labels.pagination|escape }}">
     {% if show_previous %}
     <button type="button" class="button" hx-target="#sidebar-content"
@@ -69,5 +71,6 @@
       hx-get="../../web/components/admin/guests?page={{ next_page }}&amp;page_size=50">{{ labels.next|escape }}</button>
     {% endif %}
   </nav>
+  {% endif %}
   {% endif %}
 </section>

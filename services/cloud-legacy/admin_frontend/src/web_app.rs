@@ -736,65 +736,71 @@ async fn admin_invitations_handler(
 ) -> Result<Html<String>, WebAppError> {
   require_admin(&state, &session).await?;
   let labels = crate::i18n::admin_invitation_labels();
-  let page = get_admin_invitations(
+  let page_result = get_admin_invitations(
     &session.token.access_token,
     &state.appflowy_cloud_url,
     query.page.unwrap_or(1).max(1),
     ADMIN_INVITATION_PAGE_SIZE,
   )
-  .await
-  .map_err(|error| {
-    tracing::error!("Error getting global invitation list: {:?}", error);
-    WebAppError::BadGateway(labels.load_failed.clone())
-  })?;
+  .await;
 
-  let rows = page
-    .invitations
-    .into_iter()
-    .map(|invitation| templates::AdminInvitationRow {
-      invite_id: invitation.invite_id.to_string(),
-      workspace_id: invitation.workspace_id.to_string(),
-      workspace_name: invitation
-        .workspace_name
-        .filter(|name| !name.trim().is_empty())
-        .unwrap_or_else(|| labels.unnamed_workspace.clone()),
-      invitee_email: invitation.invitee_email,
-      inviter_name: invitation
-        .inviter_name
-        .filter(|name| !name.trim().is_empty())
-        .unwrap_or_else(|| labels.not_recorded.clone()),
-      inviter_email: invitation
-        .inviter_email
-        .filter(|email| !email.trim().is_empty())
-        .unwrap_or_else(|| labels.not_recorded.clone()),
-      role: match invitation.role_id {
-        1 => labels.owner_role.clone(),
-        2 => labels.member_role.clone(),
-        3 => labels.guest_role.clone(),
-        _ => labels.unknown_role.clone(),
-      },
-      status: match invitation.status {
-        0 => labels.pending.clone(),
-        1 => labels.accepted.clone(),
-        2 => labels.rejected.clone(),
-        _ => labels.unknown_status.clone(),
-      },
-      is_pending: invitation.status == 0,
-      created_at: invitation.created_at.unwrap_or_default(),
-      updated_at: invitation.updated_at,
-    })
-    .collect::<Vec<_>>();
-  let page_count = admin_page_count(page.total_count, page.page_size);
+  let (rows, total_count, current_page, page_count, data_unavailable) = match page_result {
+    Ok(page) => {
+      let rows = page
+        .invitations
+        .into_iter()
+        .map(|invitation| templates::AdminInvitationRow {
+          invite_id: invitation.invite_id.to_string(),
+          workspace_id: invitation.workspace_id.to_string(),
+          workspace_name: invitation
+            .workspace_name
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| labels.unnamed_workspace.clone()),
+          invitee_email: invitation.invitee_email,
+          inviter_name: invitation
+            .inviter_name
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| labels.not_recorded.clone()),
+          inviter_email: invitation
+            .inviter_email
+            .filter(|email| !email.trim().is_empty())
+            .unwrap_or_else(|| labels.not_recorded.clone()),
+          role: match invitation.role_id {
+            1 => labels.owner_role.clone(),
+            2 => labels.member_role.clone(),
+            3 => labels.guest_role.clone(),
+            _ => labels.unknown_role.clone(),
+          },
+          status: match invitation.status {
+            0 => labels.pending.clone(),
+            1 => labels.accepted.clone(),
+            2 => labels.rejected.clone(),
+            _ => labels.unknown_status.clone(),
+          },
+          is_pending: invitation.status == 0,
+          created_at: invitation.created_at.unwrap_or_default(),
+          updated_at: invitation.updated_at,
+        })
+        .collect::<Vec<_>>();
+      let page_count = admin_page_count(page.total_count, page.page_size);
+      (rows, page.total_count, page.page, page_count, false)
+    },
+    Err(error) => {
+      tracing::error!("Error getting global invitation list: {:?}", error);
+      (Vec::new(), 0, 1, 1, true)
+    },
+  };
 
   render_template(templates::AdminInvitations {
     rows: &rows,
-    total_count: page.total_count,
-    current_page: page.page,
+    data_unavailable,
+    total_count,
+    current_page,
     page_count,
-    previous_page: page.page.saturating_sub(1),
-    next_page: page.page.saturating_add(1),
-    show_previous: page.page > 1,
-    show_next: page.page < page_count,
+    previous_page: current_page.saturating_sub(1),
+    next_page: current_page.saturating_add(1),
+    show_previous: current_page > 1 && !data_unavailable,
+    show_next: current_page < page_count && !data_unavailable,
     labels: &labels,
   })
 }
@@ -806,47 +812,53 @@ async fn admin_guests_handler(
 ) -> Result<Html<String>, WebAppError> {
   require_admin(&state, &session).await?;
   let labels = crate::i18n::admin_guest_labels();
-  let page = get_admin_guests(
+  let page_result = get_admin_guests(
     &session.token.access_token,
     &state.appflowy_cloud_url,
     query.page.unwrap_or(1).max(1),
     ADMIN_GUEST_PAGE_SIZE,
   )
-  .await
-  .map_err(|error| {
-    tracing::error!("Error getting global guest list: {:?}", error);
-    WebAppError::BadGateway(labels.load_failed.clone())
-  })?;
+  .await;
 
-  let rows = page
-    .guests
-    .into_iter()
-    .map(|guest| templates::AdminGuestRow {
-      guest_id: guest.guest_id.to_string(),
-      guest_name: guest
-        .guest_name
-        .filter(|name| !name.trim().is_empty())
-        .unwrap_or_else(|| labels.unknown_guest.clone()),
-      guest_email: guest.guest_email,
-      workspace_id: guest.workspace_id.to_string(),
-      workspace_name: guest
-        .workspace_name
-        .filter(|name| !name.trim().is_empty())
-        .unwrap_or_else(|| labels.unnamed_workspace.clone()),
-      joined_at: guest.joined_at.unwrap_or_default(),
-    })
-    .collect::<Vec<_>>();
-  let page_count = admin_page_count(page.total_count, page.page_size);
+  let (rows, total_count, current_page, page_count, data_unavailable) = match page_result {
+    Ok(page) => {
+      let rows = page
+        .guests
+        .into_iter()
+        .map(|guest| templates::AdminGuestRow {
+          guest_id: guest.guest_id.to_string(),
+          guest_name: guest
+            .guest_name
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| labels.unknown_guest.clone()),
+          guest_email: guest.guest_email,
+          workspace_id: guest.workspace_id.to_string(),
+          workspace_name: guest
+            .workspace_name
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| labels.unnamed_workspace.clone()),
+          joined_at: guest.joined_at.unwrap_or_default(),
+        })
+        .collect::<Vec<_>>();
+      let page_count = admin_page_count(page.total_count, page.page_size);
+      (rows, page.total_count, page.page, page_count, false)
+    },
+    Err(error) => {
+      tracing::error!("Error getting global guest list: {:?}", error);
+      (Vec::new(), 0, 1, 1, true)
+    },
+  };
 
   render_template(templates::AdminGuests {
     rows: &rows,
-    total_count: page.total_count,
-    current_page: page.page,
+    data_unavailable,
+    total_count,
+    current_page,
     page_count,
-    previous_page: page.page.saturating_sub(1),
-    next_page: page.page.saturating_add(1),
-    show_previous: page.page > 1,
-    show_next: page.page < page_count,
+    previous_page: current_page.saturating_sub(1),
+    next_page: current_page.saturating_add(1),
+    show_previous: current_page > 1 && !data_unavailable,
+    show_next: current_page < page_count && !data_unavailable,
     labels: &labels,
   })
 }
@@ -1311,6 +1323,9 @@ pub async fn home_handler(
     .user_info(&session.token.access_token)
     .await
     .map_err(|_| WebAppError::LoginRedirectRequired(state.config.path_prefix.clone()))?;
+  if let Some(admin_home) = admin_home_redirect_for(&user, &state.config.path_prefix) {
+    return Ok((jar, Redirect::to(&admin_home)).into_response());
+  }
   let web_console = crate::i18n::web_console_labels();
   let home_html_str = render_template(templates::Home {
     user: &user,
@@ -1804,6 +1819,10 @@ fn is_admin(user: &User) -> bool {
   is_admin_role(&user.role)
 }
 
+fn admin_home_redirect_for(user: &User, path_prefix: &str) -> Option<String> {
+  is_admin(user).then(|| format!("{path_prefix}/web/admin/home"))
+}
+
 pub(crate) fn is_admin_role(role: &str) -> bool {
   role == "supabase_admin"
 }
@@ -1841,8 +1860,8 @@ fn is_template_manager(user: &User) -> bool {
 #[cfg(test)]
 mod tests {
   use super::{
-    can_manage_user_access, estimated_profit, format_rial_amount, is_admin_role,
-    is_support_ticket_id, is_template_manager, user_access_ban_status,
+    admin_home_redirect_for, can_manage_user_access, estimated_profit, format_rial_amount,
+    is_admin_role, is_support_ticket_id, is_template_manager, user_access_ban_status,
   };
   use chrono::{DateTime, Utc};
   use gotrue_entity::dto::User;
@@ -1881,6 +1900,17 @@ mod tests {
   fn admin_authorization_uses_the_local_role_only() {
     assert!(is_admin_role("supabase_admin"));
     assert!(!is_admin_role("authenticated"));
+  }
+
+  #[test]
+  fn admin_account_home_redirects_to_the_console_dashboard() {
+    let admin = user("admin-id", "supabase_admin");
+    let member = user("member-id", "authenticated");
+    assert_eq!(
+      admin_home_redirect_for(&admin, "/console").as_deref(),
+      Some("/console/web/admin/home")
+    );
+    assert_eq!(admin_home_redirect_for(&member, "/console"), None);
   }
 
   #[test]

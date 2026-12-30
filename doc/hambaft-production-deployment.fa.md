@@ -1,3 +1,9 @@
+## اصلاح پراکسی و ورودی کنسول — ۲۰۲۶-۱۲-۳۰
+
+- `/root/hambaft-deployment/cloud/docker/nginx/nginx.conf` برای `/console` هدر `Connection` را با map موجود `$connection_upgrade` تنظیم می‌کند، `Accept-Encoding` upstream را خالی می‌فرستد، gzip را خاموش می‌کند و پاسخ‌ها را `no-store` می‌کند. فایل پیشین با SHA-256 `c2de1d4be238c78d301e892c6314ba3adee8d4fcc1e68f0d87ab1ea97956b1af` در `/root/.local/state/hambaft/console-nginx-recovery-20261230/nginx.conf` با مجوز `0600` نگه‌داری می‌شود؛ hash نسخهٔ فعال `765d232b883be5ecbead2f9483f770170cc0937d888763e4f3dd76775abe18e8` است.
+- `docker exec hambaftstage-nginx-1 nginx -t` و reload موفق شدند. با درخواست دارای `Accept-Encoding: gzip`، JS کنسول `200` و `Content-Length: 465751` و فونت `Peyda-Medium.ttf` برابر `200` و `Content-Length: 202328` گرفت؛ پاسخ‌ها `Content-Encoding` ندارند و hash فایل‌های عمومی با `console-ui/dist` و asset محلی فونت یکسان است. `/console` همچنان به `/console/web` می‌رود؛ تغییر کد برای فرستادن مدیر به داشبورد پس از push و انتشار کنسول فعال می‌شود.
+- برای بازگشت فقط پس از بررسی، فایل Nginx را از مسیر پشتیبان بازیابی، `nginx -t` را اجرا و سپس reload کنید. تنظیم Compose یا سرویس Nginx بازسازی نشده است.
+
 ## انتشار مدیریت دسته‌بندی قالب‌های کنسول — ۲۰۲۶-۱۲-۳۰
 
 - commit `4d81b1585d` از `main` روی `origin/main` منتشر شد. image فعال `hambaft/admin-frontend:main-4d81b1585d-console` با شناسهٔ `sha256:af4e0cbc6fbad423c688c07c4be5dcfae6ab296671bd2ca0f7dff3d254d2294b` است. این image از snapshot commit ساخته شد؛ bundle Vite `8.4.6` و باینری Rust release هر دو داخل آن هستند.
