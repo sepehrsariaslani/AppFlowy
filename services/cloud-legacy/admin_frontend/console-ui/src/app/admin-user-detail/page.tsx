@@ -4,6 +4,8 @@ import { Card } from '@astryxdesign/core/Card';
 import { Heading } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/Stack';
 
+import { enhanceLegacyActionIcons } from '../legacy-actions';
+
 export type AdminUserDetailCopy = { copyEmpty: string; copied: string; copyFallback: string };
 export type AdminUserDetailModel = {
   title: string;
@@ -40,12 +42,13 @@ export function AdminUserDetail({ copy, model }: { copy: AdminUserDetailCopy; mo
     const htmx = (window as Window & { htmx?: { process: (element: Element) => void } }).htmx;
     if (!root) return;
     htmx?.process(root);
+    const cleanupActionIcons = enhanceLegacyActionIcons(root);
     root.querySelector<HTMLElement>('[data-console-detail-heading]')?.focus();
 
     const button = root.querySelector<HTMLButtonElement>('#copyInviteLinkBtn');
     const textarea = root.querySelector<HTMLTextAreaElement>('#inviteLink');
     const status = root.querySelector<HTMLElement>('#admin-invite-copy-status');
-    if (!button || !textarea || !status) return;
+    if (!button || !textarea || !status) return cleanupActionIcons;
     let copying = false;
     const handleCopy = async () => {
       if (copying) return;
@@ -84,7 +87,10 @@ export function AdminUserDetail({ copy, model }: { copy: AdminUserDetailCopy; mo
       }
     };
     button.addEventListener('click', handleCopy);
-    return () => button.removeEventListener('click', handleCopy);
+    return () => {
+      button.removeEventListener('click', handleCopy);
+      cleanupActionIcons();
+    };
   }, [copy, model]);
 
   return (

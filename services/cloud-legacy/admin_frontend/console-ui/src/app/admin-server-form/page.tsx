@@ -4,6 +4,8 @@ import { Card } from '@astryxdesign/core/Card';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/Stack';
 
+import { enhanceLegacyActionIcons } from '../legacy-actions';
+
 export type AdminServerFormModel = {
   section: string;
   title: string;
@@ -39,7 +41,9 @@ export function AdminServerForm({ model }: { model: AdminServerFormModel }) {
   useEffect(() => {
     const htmx = (window as Window & { htmx?: { process: (element: Element) => void } }).htmx;
     const root = document.getElementById(`admin-server-form-${model.section}`);
-    if (root) htmx?.process(root);
+    if (!root) return;
+    htmx?.process(root);
+    return enhanceLegacyActionIcons(root);
   }, [model]);
 
   return (

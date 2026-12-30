@@ -4,6 +4,8 @@ import { Card } from '@astryxdesign/core/Card';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/Stack';
 
+import { enhanceLegacyActionIcons } from '../legacy-actions';
+
 export type AdminSsoDetailBlock = { id: string; title: string; html: string };
 export type AdminSsoDetailModel = {
   title: string;
@@ -47,7 +49,9 @@ export function AdminSsoDetail({ model }: { model: AdminSsoDetailModel }) {
     const htmx = (window as Window & { htmx?: { process: (element: Element) => void } }).htmx;
     if (root) {
       htmx?.process(root);
+      const cleanupActionIcons = enhanceLegacyActionIcons(root);
       root.querySelector<HTMLElement>('[data-console-detail-heading]')?.focus();
+      return cleanupActionIcons;
     }
   }, [model]);
 

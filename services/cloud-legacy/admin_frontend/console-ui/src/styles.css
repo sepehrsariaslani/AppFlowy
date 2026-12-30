@@ -175,6 +175,19 @@ body {
   font-family: inherit;
 }
 
+.console-legacy-action-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  margin-inline-end: var(--spacing-2);
+  vertical-align: middle;
+}
+
+.console-legacy-action-icon svg {
+  display: block;
+  width: 1rem;
+  height: 1rem;
+}
+
 .console-templates {
   width: 100%;
   min-width: 0;

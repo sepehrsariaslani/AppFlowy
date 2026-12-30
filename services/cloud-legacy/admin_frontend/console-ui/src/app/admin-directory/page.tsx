@@ -10,6 +10,8 @@ import { Table, proportional, useTableSortable, useTableSortableState } from '@a
 import type { TableColumn } from '@astryxdesign/core/Table';
 import { Eye, MailPlus, Trash2, UserRound, UserRoundPlus, X } from 'lucide-react';
 
+import { enhanceLegacyActionIcons } from '../legacy-actions';
+
 export type AdminDirectoryCopy = {
   actions: string;
   search: string;
@@ -284,7 +286,9 @@ export function AdminDirectory({ copy, model }: AdminDirectoryProps) {
   useEffect(() => {
     const htmx = (window as Window & { htmx?: { process: (element: Element) => void } }).htmx;
     const root = document.getElementById(model.id);
-    if (root) htmx?.process(root);
+    if (!root) return;
+    htmx?.process(root);
+    return enhanceLegacyActionIcons(root.closest<HTMLElement>('section.console-directory-page') ?? root);
   }, [model]);
 
   const rootProps = model.section === 'users'

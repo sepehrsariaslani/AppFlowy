@@ -10,6 +10,8 @@ import { Table, proportional } from '@astryxdesign/core/Table';
 import type { TableColumn } from '@astryxdesign/core/Table';
 import { X } from 'lucide-react';
 
+import { enhanceLegacyActionIcons } from '../legacy-actions';
+
 export type AdminCommerceMetric = { id: string; label: string; value: string };
 export type AdminCommerceCell = { html: string; text: string };
 export type AdminCommerceRow = { id: string; cells: AdminCommerceCell[]; searchText: string };
@@ -113,7 +115,9 @@ export function AdminCommerce({ copy, model }: AdminCommerceProps) {
   useEffect(() => {
     const htmx = (window as Window & { htmx?: { process: (element: Element) => void } }).htmx;
     const root = document.querySelector<HTMLElement>('[data-console-section="commerce"]');
-    if (root) htmx?.process(root);
+    if (!root) return;
+    htmx?.process(root);
+    return enhanceLegacyActionIcons(root);
   }, [model]);
 
   return (
