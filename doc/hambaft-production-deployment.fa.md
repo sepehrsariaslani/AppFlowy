@@ -1,3 +1,10 @@
+## انتشار تلاش دوبارهٔ خطای ناوبری کنسول — ۲۰۲۶-۱۲-۳۰
+
+- commit `b85ba034cbb98e1aa22afe34f3398e3e3cd83cf2` از `main` منتشر شد. image `hambaft/admin-frontend:main-b85ba034cb-console` با bundle ساخته‌شده از همین commit و base قبلی `main-00261cc07b-console` ساخته شد؛ باینری Rust تغییر نکرد.
+- پیش از تغییر Compose، تنظیم فعلی در `/root/.local/state/hambaft/console-release-main-b85ba034cb/hambaft.override.yml` با مجوز `0600` پشتیبان شد و `docker compose ... config --quiet` موفق بود. فقط `hambaft_admin_frontend` با `--no-deps` بازسازی شد؛ هیچ migration یا ارسال ایمیلی انجام نشد. Compose فقط orphan موجود `hambaft_file_explorer` را گزارش کرد؛ حذف یا بازسازی نشد.
+- login عمومی ۲۰۰ و فارسی/RTL است، ریشه ۳۰۲ می‌دهد، و مسیر محافظت‌شده بدون نشست ۳۰۳ به login می‌رود. هر ۱۳ فایل JS/CSS عمومی با bundle محلی byte-for-byte برابرند. image قبلی `hambaft/admin-frontend:main-00261cc07b-console` برای rollback باقی ماند. نشست مدیر پس از انتشار بررسی نشد.
+- SHA-256 فایل‌های اصلی: `console-app.js` برابر `f60908baa22416b28c20400c01983fd7fbcd3982ae92894ac1f20b0591017cb3` و `console-app.css` برابر `2316c29456d769cf4b478441b70240ebbac6075b53229d80b0b067f373b7f3eb` است. rollback با برگرداندن image به `main-00261cc07b-console` در تنظیم پشتیبان و اجرای Compose همانند بخش انتشار آیکون عملیات انجام می‌شود.
+
 ## انتشار اصلاح آیکون لغو دعوت — ۲۰۲۶-۱۲-۳۰
 
 - commit `00261cc07b48ccbb14a8bb4b8b5601fa54e5978b` از `main` منتشر شد. image `hambaft/admin-frontend:main-00261cc07b-console` از خروجی Vite همین commit و base قبلی `main-1c3b1d8e19-console` ساخته شد؛ باینری Rust تغییر نکرد.
