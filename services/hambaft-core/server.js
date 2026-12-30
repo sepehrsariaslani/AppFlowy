@@ -28,6 +28,16 @@ import {
   validateSupportStatus,
   validateSupportTicketInput,
 } from './support.js';
+import {
+  assignAdminIncidentToSelf,
+  createAdminIncident,
+  listAdminIncidents,
+  readAdminIncident,
+  updateAdminIncident,
+  validateIncidentFilters,
+  validateIncidentInput,
+  validateIncidentUpdate,
+} from './incidents.js';
 import { handleBundledErrorCatalogRequest } from './error-catalog.js';
 import { AtomicDocumentError, createAtomicDocument } from './atomic-document.js';
 import { AtomicDatabaseError, createAtomicDatabase, validateDefaultDatabaseRequest } from './atomic-database.js';
@@ -1176,6 +1186,72 @@ async function route(request, response) {
     const query = validateAnalyticsQuery(new URL(request.url ?? '/', 'http://localhost').searchParams);
     if (!query) return sendJson(response, 400, failure('INVALID_ANALYTICS_QUERY', 'The analytics query is invalid.'), origin);
     return sendJson(response, 200, success(await readAnalyticsSummary(pool, query)), origin);
+  }
+
+  const incidentAdminPath = /^\/api\/admin\/incidents(?:\/([0-9a-f-]{36})(?:\/(assign-to-me))?)?$/i.exec(path);
+  if (incidentAdminPath && ['GET', 'POST', 'PATCH'].includes(request.method)) {
+    const tokenMatch = /^Bearer\s+([^\s]+)$/i.exec(request.headers.authorization ?? '');
+    const authorization = await authorizeConsoleAdmin(tokenMatch?.[1], {
+      gotrueUrl: process.env.HAF_CONSOLE_GOTRUE_URL,
+    });
+    if (!authorization.authorized) {
+      const code = authorization.status === 401 ? 'AUTH_REQUIRED' : authorization.status === 403 ? 'FORBIDDEN' : 'ADMIN_AUTH_UNAVAILABLE';
+      const message = authorization.status === 401
+        ? 'Sign in to continue.'
+        : authorization.status === 403
+          ? 'Administrator access is required.'
+          : 'Administrator verification is temporarily unavailable.';
+      return sendJson(response, authorization.status, failure(code, message), origin);
+    }
+    const incidentId = incidentAdminPath[1];
+    const action = incidentAdminPath[2];
+    const adminUser = authorization.user;
+    if (!incidentId && request.method === 'GET') {
+      const filters = validateIncidentFilters(url.searchParams);
+      if (!filters) return sendJson(response, 400, failure('INVALID_INCIDENT_FILTER', 'The incident filter is invalid.'), origin);
+      return sendJson(response, 200, success(await listAdminIncidents(pool, filters)), origin);
+    }
+    if (!incidentId && request.method === 'POST') {
+      const body = await readJson(request, { maxBytes: maxBodyBytes });
+      const input = validateIncidentInput(body);
+      if (!input) return sendJson(response, 400, failure('INVALID_INCIDENT', 'The incident details are invalid.'), origin);
+      const incident = await createAdminIncident(pool, {
+        incidentId: randomUUID(),
+        actorId: adminUser.id,
+        actorEmail: adminUser.email,
+        ...input,
+      });
+      return sendJson(response, 201, success(incident), origin);
+    }
+    if (!incidentId || !isUuid(incidentId)) {
+      return sendJson(response, 400, failure('INVALID_INCIDENT_ID', 'The incident id is invalid.'), origin);
+    }
+    if (incidentId && request.method === 'GET' && !action) {
+      const incident = await readAdminIncident(pool, incidentId);
+      return incident
+        ? sendJson(response, 200, success(incident), origin)
+        : sendJson(response, 404, failure('INCIDENT_NOT_FOUND', 'The incident was not found.'), origin);
+    }
+    if (incidentId && request.method === 'PATCH' && !action) {
+      const body = await readJson(request, { maxBytes: maxBodyBytes });
+      const update = validateIncidentUpdate(body);
+      if (!update) return sendJson(response, 400, failure('INVALID_INCIDENT_UPDATE', 'The incident update is invalid.'), origin);
+      const incident = await updateAdminIncident(pool, incidentId, {
+        actorId: adminUser.id,
+        actorEmail: adminUser.email,
+        ...update,
+      });
+      return incident
+        ? sendJson(response, 200, success(incident), origin)
+        : sendJson(response, 404, failure('INCIDENT_NOT_FOUND', 'The incident was not found.'), origin);
+    }
+    if (incidentId && request.method === 'POST' && action === 'assign-to-me') {
+      const incident = await assignAdminIncidentToSelf(pool, incidentId, { actorId: adminUser.id, actorEmail: adminUser.email });
+      return incident
+        ? sendJson(response, 200, success(incident), origin)
+        : sendJson(response, 404, failure('INCIDENT_NOT_FOUND', 'The incident was not found.'), origin);
+    }
+    return sendJson(response, 405, failure('METHOD_NOT_ALLOWED', 'This incident operation is not available.'), origin);
   }
 
   const supportAdminPath = /^\/api\/admin\/support\/tickets(?:\/([0-9a-f-]{36})(?:\/(messages|status))?)?$/i.exec(path);

@@ -652,6 +652,18 @@ body {
   border-block-start: 1px solid var(--color-border-subtle);
 }
 
+.console-incident-create-form {
+  display: grid;
+  gap: var(--spacing-4);
+  min-width: 0;
+}
+
+.console-incident-services {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: var(--spacing-3);
+}
+
 .console-analytics-breakdown {
   display: grid;
   gap: var(--spacing-3);

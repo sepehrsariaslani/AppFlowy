@@ -14,8 +14,8 @@ const copy: AdminShellCopy = {
   groupAccess: 'Access',
   modules: {
     support: {
-      title: 'Support and incidents',
-      description: 'Review reports and incidents.',
+      title: 'User support',
+      description: 'Review reports.',
       status: 'Server API required',
       emptyTitle: 'Data is not available yet',
       support: {
@@ -48,8 +48,27 @@ const copy: AdminShellCopy = {
       },
       cards: [
         { title: 'Bug reports', description: 'User requests', detail: 'Ticket API is unavailable.' },
-        { title: 'Service incidents', description: 'Incident details', detail: 'Incident API is unavailable.' },
       ],
+    },
+    incidents: {
+      title: 'Service incidents',
+      description: 'Severity and timeline.',
+      status: 'Manual incident management',
+      emptyTitle: 'No incidents yet',
+      incidents: {
+        manualNotice: 'Incidents are declared by an admin.', allStatuses: 'All', emptyTitle: 'No incidents yet',
+        create: 'Declare incident', createTitle: 'Declare a service incident', titleLabel: 'Incident title',
+        descriptionLabel: 'Description', severityLabel: 'Severity', severityMinor: 'Minor', severityMajor: 'Major', severityCritical: 'Critical',
+        servicesLabel: 'Affected services', services: { console: 'Admin console', minio: 'MinIO' }, filterStatus: 'Status', filterSeverity: 'Severity', allSeverities: 'All severities',
+        statusInvestigating: 'Investigating', statusIdentified: 'Cause identified', statusMonitoring: 'Monitoring', statusResolved: 'Resolved',
+        loading: 'Loading incidents', failed: 'Could not load incidents', createFailed: 'Could not create incident', created: 'Incident declared', updated: 'Incident updated',
+        updatedAt: 'Last updated', noItems: 'No incidents for these filters', selectIncident: 'Select an incident', details: 'Incident details', statusLabel: 'Status',
+        assignedTo: 'Owner', createdBy: 'Declared by', affectedServices: 'Affected services', assignToMe: 'Assign to me', saveSeverity: 'Save severity',
+        updateMessageLabel: 'Progress note', updateMessagePlaceholder: 'Write a note', addUpdate: 'Add note', timeline: 'History',
+        timelineCreated: 'Declared', timelineUpdate: 'Updated', timelineAssignment: 'Owner changed', createRequired: 'Complete required fields',
+        updateRequired: 'Enter an update', cancel: 'Cancel',
+      },
+      cards: [{ title: 'Service incidents', description: 'Severity and timeline.', detail: 'Manual incident management.' }],
     },
     analytics: {
       title: 'Product analytics',
@@ -268,6 +287,7 @@ const props = {
   dashboardUrl: '/console/web/admin/home',
   analyticsUrl: '/console/web/admin/analytics',
   supportUrl: '/console/web/admin/support/tickets',
+  incidentsUrl: '/console/web/admin/incidents',
   logoutUrl: '../../web-api/logout',
   navItems: [
     { id: 'users', label: 'Users', href: '../../web/components/admin/users' },
@@ -276,6 +296,7 @@ const props = {
     { id: 'create-user', label: 'Create user', href: '../../web/components/admin/user/create' },
     { id: 'invite', label: 'Invitations', href: '../web/components/user/invite' },
     { id: 'support', label: 'Support', href: '#support' },
+    { id: 'incidents', label: 'Incidents', href: '#incidents' },
     { id: 'analytics', label: 'Analytics', href: '#analytics' },
     { id: 'communications', label: 'SMS and email', href: '#communications' },
   ],
@@ -353,18 +374,158 @@ describe('admin console shell', () => {
     });
   });
 
-  it('loads the support queue without inventing reports or incidents', async () => {
+  it('loads the support queue without inventing reports', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ data: [] }) }));
     render(<AdminShell {...props} />);
     await screen.findByText('Overview from server');
 
     fireEvent.click(screen.getByRole('button', { name: 'Support' }));
 
-    expect(await screen.findByRole('heading', { name: 'Support and incidents' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'User support' })).toBeTruthy();
     expect(await screen.findByText('No tickets')).toBeTruthy();
     expect(screen.getByText('New reports will appear here.')).toBeTruthy();
     expect(screen.queryByText('INC-2417')).toBeNull();
     expect(screen.getByRole('button', { name: 'Support' }).getAttribute('aria-current')).toBe('page');
+  });
+
+  it('loads a real incident timeline and persists status and ownership changes', async () => {
+    const incidentId = '00000000-0000-4000-8000-000000000003';
+    let status = 'investigating';
+    let assignedEmail = 'admin@example.test';
+    const updates: Array<{
+      update_id: string;
+      update_type: 'created' | 'update' | 'assignment';
+      actor_id: string;
+      actor_email: string;
+      message: string | null;
+      status: string | null;
+      severity: string | null;
+      assigned_to: string | null;
+      assigned_email: string | null;
+      created_at: string;
+    }> = [
+      { update_id: 'incident-update-1', update_type: 'created', actor_id: 'admin-id', actor_email: assignedEmail, message: null, status: 'investigating', severity: 'major', assigned_to: null, assigned_email: null, created_at: '2026-12-30T08:00:00.000Z' },
+    ];
+    const incident = {
+      incident_id: incidentId,
+      title: 'Search is unavailable',
+      description: 'Users cannot open search results from the web app.',
+      status,
+      severity: 'major',
+      affected_services: ['console'],
+      assigned_to: 'admin-id',
+      assigned_email: assignedEmail,
+      created_by: 'admin-id',
+      created_by_email: assignedEmail,
+      created_at: '2026-12-30T08:00:00.000Z',
+      updated_at: '2026-12-30T08:00:00.000Z',
+      resolved_at: null,
+      updates,
+    };
+    const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/assign-to-me')) {
+        assignedEmail = 'admin@example.test';
+        updates.push({ update_id: 'incident-update-3', update_type: 'assignment', actor_id: 'admin-id', actor_email: assignedEmail, message: null, status: null, severity: null, assigned_to: 'admin-id', assigned_email: assignedEmail, created_at: '2026-12-30T08:02:00.000Z' });
+        return { ok: true, json: async () => ({ data: { ...incident, assigned_email: assignedEmail, updates: [...updates] } }) };
+      }
+      if (init?.method === 'PATCH') {
+        const change = JSON.parse(String(init.body));
+        status = change.status ?? status;
+        return { ok: true, json: async () => ({ data: { ...incident, status, assigned_email: assignedEmail, updates: [...updates] } }) };
+      }
+      if (url.endsWith(incidentId)) return { ok: true, json: async () => ({ data: { ...incident, status, assigned_email: assignedEmail, updates: [...updates] } }) };
+      return { ok: true, json: async () => ({ data: [{ ...incident, status, assigned_email: assignedEmail }] }) };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<AdminShell {...props} />);
+    await screen.findByText('Overview from server');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Incidents' }));
+
+    expect(await screen.findByRole('heading', { name: 'Service incidents' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Search is unavailable' })).toBeTruthy();
+    expect(screen.getByText('Incidents are declared by an admin.')).toBeTruthy();
+    expect(screen.getByText('Declared')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cause identified' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      `/console/web/admin/incidents/${incidentId}`,
+      expect.objectContaining({ method: 'PATCH' }),
+    ));
+    fireEvent.click(screen.getByRole('button', { name: 'Assign to me' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      `/console/web/admin/incidents/${incidentId}/assign-to-me`,
+      expect.objectContaining({ method: 'POST' }),
+    ));
+  });
+
+  it('creates an incident with selected services through the admin API', async () => {
+    vi.stubGlobal('CSS', { escape: (value: string) => value });
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+      configurable: true,
+      value(this: HTMLDialogElement) { this.setAttribute('open', ''); },
+    });
+    Object.defineProperty(HTMLDialogElement.prototype, 'close', {
+      configurable: true,
+      value(this: HTMLDialogElement) { this.removeAttribute('open'); },
+    });
+    const incidentId = '00000000-0000-4000-8000-000000000004';
+    const incident = {
+      incident_id: incidentId,
+      title: 'Storage access is degraded',
+      description: 'Some users cannot open files stored in the workspace.',
+      status: 'investigating',
+      severity: 'major',
+      affected_services: ['minio'],
+      assigned_to: 'admin-id',
+      assigned_email: 'admin@example.test',
+      created_by: 'admin-id',
+      created_by_email: 'admin@example.test',
+      created_at: '2026-12-30T08:00:00.000Z',
+      updated_at: '2026-12-30T08:00:00.000Z',
+      resolved_at: null,
+      updates: [{ update_id: 'incident-update-1', update_type: 'created', actor_id: 'admin-id', actor_email: 'admin@example.test', message: null, status: 'investigating', severity: 'major', assigned_to: null, assigned_email: null, created_at: '2026-12-30T08:00:00.000Z' }],
+    };
+    let created = false;
+    const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        created = true;
+        return { ok: true, json: async () => ({ data: incident }) };
+      }
+      if (url.endsWith(incidentId)) return { ok: true, json: async () => ({ data: incident }) };
+      return { ok: true, json: async () => ({ data: created ? [incident] : [] }) };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<AdminShell {...props} />);
+    await screen.findByText('Overview from server');
+    fireEvent.click(screen.getByRole('button', { name: 'Incidents' }));
+    await screen.findByText('No incidents for these filters');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Declare incident' }));
+    await waitFor(() => expect(document.querySelector('dialog')?.hasAttribute('open')).toBe(true));
+    const dialog = document.querySelector('dialog');
+    if (!dialog) throw new Error('incident creation dialog was not rendered');
+    const titleInput = dialog.querySelector('input[type="text"]');
+    const descriptionInput = dialog.querySelector('textarea');
+    const serviceInputs = dialog.querySelectorAll('input[type="checkbox"]');
+    if (!titleInput || !descriptionInput || !serviceInputs[5]) throw new Error('incident creation fields were not rendered');
+    fireEvent.change(titleInput, { target: { value: 'Storage access is degraded' } });
+    fireEvent.change(descriptionInput, { target: { value: 'Some users cannot open files stored in the workspace.' } });
+    fireEvent.click(serviceInputs[5]);
+    const createButtons = screen.getAllByRole('button', { name: 'Declare incident' });
+    fireEvent.click(createButtons[createButtons.length - 1]);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      '/console/web/admin/incidents',
+      expect.objectContaining({ method: 'POST' }),
+    ));
+    expect((await screen.findAllByRole('heading', { name: 'Storage access is degraded' })).length).toBeGreaterThan(0);
+    const createCall = fetchMock.mock.calls.find(([url, init]) => url === '/console/web/admin/incidents' && init?.method === 'POST');
+    expect(JSON.parse(String(createCall?.[1]?.body))).toEqual({
+      title: 'Storage access is degraded',
+      description: 'Some users cannot open files stored in the workspace.',
+      severity: 'major',
+      affected_services: ['minio'],
+    });
   });
 
   it('uses a cancel icon for invitation cancellation and keeps its server route', async () => {

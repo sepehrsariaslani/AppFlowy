@@ -76,6 +76,7 @@ const navItems: AdminNavItem[] = adminRoot
 if (adminRoot) {
   navItems.push(
     { id: 'support', label: messages.consoleNavSupport, href: '#support' },
+    { id: 'incidents', label: messages.consoleNavIncidents, href: '#incidents' },
     { id: 'analytics', label: messages.consoleNavAnalytics, href: '#analytics' },
     { id: 'communications', label: messages.consoleNavCommunications, href: '#communications' },
   );
@@ -131,12 +132,74 @@ if (adminRoot && panelElement) {
             description: messages.adminModuleTicketsDescription,
             detail: messages.adminModuleTicketsDetail,
           },
-          {
-            title: messages.adminModuleIncidentsTitle,
-            description: messages.adminModuleIncidentsDescription,
-            detail: messages.adminModuleIncidentsDetail,
-          },
         ],
+      },
+      incidents: {
+        title: messages.adminModuleIncidentsTitle,
+        description: messages.adminModuleIncidentsDescription,
+        status: messages.adminModuleIncidentsStatus,
+        emptyTitle: messages.adminIncidentEmptyTitle,
+        incidents: {
+          manualNotice: messages.adminIncidentManualNotice,
+          allStatuses: messages.adminModuleAllStatuses,
+          emptyTitle: messages.adminIncidentEmptyTitle,
+          create: messages.adminIncidentCreate,
+          createTitle: messages.adminIncidentCreateTitle,
+          titleLabel: messages.adminIncidentTitleLabel,
+          descriptionLabel: messages.adminIncidentDescriptionLabel,
+          severityLabel: messages.adminIncidentSeverityLabel,
+          severityMinor: messages.adminIncidentSeverityMinor,
+          severityMajor: messages.adminIncidentSeverityMajor,
+          severityCritical: messages.adminIncidentSeverityCritical,
+          servicesLabel: messages.adminIncidentServicesLabel,
+          services: {
+            appflowy_web: messages.adminIncidentServiceWeb,
+            appflowy_cloud: messages.adminIncidentServiceCloud,
+            gotrue: messages.adminIncidentServiceAuth,
+            appflowy_agent: messages.adminIncidentServiceAgent,
+            hambaft_core: messages.adminIncidentServiceCore,
+            minio: messages.adminIncidentServiceMinio,
+            console: messages.adminIncidentServiceConsole,
+            other: messages.adminIncidentServiceOther,
+          },
+          filterStatus: messages.adminIncidentFilterStatus,
+          filterSeverity: messages.adminIncidentFilterSeverity,
+          allSeverities: messages.adminIncidentAllSeverities,
+          statusInvestigating: messages.adminIncidentStatusInvestigating,
+          statusIdentified: messages.adminIncidentStatusIdentified,
+          statusMonitoring: messages.adminIncidentStatusMonitoring,
+          statusResolved: messages.adminIncidentStatusResolved,
+          loading: messages.adminIncidentLoading,
+          failed: messages.adminIncidentFailed,
+          createFailed: messages.adminIncidentCreateFailed,
+          created: messages.adminIncidentCreated,
+          updated: messages.adminIncidentUpdated,
+          updatedAt: messages.adminIncidentUpdatedAt,
+          noItems: messages.adminIncidentNoItems,
+          selectIncident: messages.adminIncidentSelect,
+          details: messages.adminIncidentDetails,
+          statusLabel: messages.adminIncidentStatusLabel,
+          assignedTo: messages.adminIncidentAssignedTo,
+          createdBy: messages.adminIncidentCreatedBy,
+          affectedServices: messages.adminIncidentAffectedServices,
+          assignToMe: messages.adminIncidentAssignToMe,
+          saveSeverity: messages.adminIncidentSaveSeverity,
+          updateMessageLabel: messages.adminIncidentUpdateMessageLabel,
+          updateMessagePlaceholder: messages.adminIncidentUpdateMessagePlaceholder,
+          addUpdate: messages.adminIncidentAddUpdate,
+          timeline: messages.adminIncidentTimeline,
+          timelineCreated: messages.adminIncidentTimelineCreated,
+          timelineUpdate: messages.adminIncidentTimelineUpdate,
+          timelineAssignment: messages.adminIncidentTimelineAssignment,
+          createRequired: messages.adminIncidentCreateRequired,
+          updateRequired: messages.adminIncidentUpdateRequired,
+          cancel: messages.adminIncidentCancel,
+        },
+        cards: [{
+          title: messages.adminModuleIncidentsTitle,
+          description: messages.adminModuleIncidentsDescription,
+          detail: messages.adminModuleIncidentsDetail,
+        }],
       },
       analytics: {
         title: messages.adminModuleAnalyticsTitle,
@@ -402,6 +465,7 @@ if (adminRoot && panelElement) {
   const dashboardUrl = adminRoot.dataset.consoleDashboardUrl ?? window.location.pathname;
   const analyticsUrl = adminRoot.dataset.consoleAnalyticsUrl ?? dashboardUrl.replace(/\/admin\/home\/?$/, '/admin/analytics');
   const supportUrl = adminRoot.dataset.consoleSupportUrl ?? dashboardUrl.replace(/\/admin\/home\/?$/, '/admin/support/tickets');
+  const incidentsUrl = adminRoot.dataset.consoleIncidentsUrl ?? dashboardUrl.replace(/\/admin\/home\/?$/, '/admin/incidents');
   const panelHtml = panelElement.innerHTML;
   const userPanelUrl = adminRoot.dataset.consoleUserPanelUrl ?? '/web/home';
   void import('./app/admin-shell/page').then(({ AdminShell }) => {
@@ -412,6 +476,7 @@ if (adminRoot && panelElement) {
         dashboardUrl={dashboardUrl}
         analyticsUrl={analyticsUrl}
         supportUrl={supportUrl}
+        incidentsUrl={incidentsUrl}
         logoutUrl={logoutUrl}
         navItems={navItems}
         panelHtml={panelHtml}

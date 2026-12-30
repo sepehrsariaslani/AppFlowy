@@ -65,6 +65,18 @@ fn page_router() -> Router<AppState> {
       "/admin/support/tickets/:ticket_id/status",
       axum::routing::patch(admin_support_status_handler),
     )
+    .route(
+      "/admin/incidents",
+      get(admin_incidents_handler).post(admin_incident_create_handler),
+    )
+    .route(
+      "/admin/incidents/:incident_id",
+      get(admin_incident_handler).patch(admin_incident_update_handler),
+    )
+    .route(
+      "/admin/incidents/:incident_id/assign-to-me",
+      axum::routing::post(admin_incident_assign_handler),
+    )
 }
 
 fn component_router() -> Router<AppState> {
@@ -1483,6 +1495,272 @@ struct AdminSupportStatusRequest {
   status: String,
 }
 
+#[derive(Deserialize)]
+struct AdminIncidentCreateRequest {
+  title: String,
+  description: String,
+  severity: String,
+  affected_services: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct AdminIncidentUpdateRequest {
+  status: Option<String>,
+  severity: Option<String>,
+  message: Option<String>,
+}
+
+async fn admin_incidents_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Query(query): Query<HashMap<String, String>>,
+) -> Result<Json<serde_json::Value>, WebAppError> {
+  require_admin(&state, &session).await?;
+  let status = query.get("status").map(String::as_str).unwrap_or("all");
+  let severity = query.get("severity").map(String::as_str).unwrap_or("all");
+  if !(status == "all"
+    || ["investigating", "identified", "monitoring", "resolved"].contains(&status))
+    || !(severity == "all" || ["minor", "major", "critical"].contains(&severity))
+  {
+    return Err(WebAppError::BadRequest(
+      "فیلتر رخداد معتبر نیست.".to_owned(),
+    ));
+  }
+  let core_url = state
+    .config
+    .hambaft_core_url
+    .as_deref()
+    .ok_or_else(|| WebAppError::BadGateway("سرویس رخدادها در دسترس نیست.".to_owned()))?;
+  let response = reqwest::Client::builder()
+    .timeout(Duration::from_secs(12))
+    .build()
+    .map_err(|_| WebAppError::BadGateway("سرویس رخدادها در دسترس نیست.".to_owned()))?
+    .get(format!(
+      "{}/api/admin/incidents?status={status}&severity={severity}",
+      core_url.trim_end_matches('/')
+    ))
+    .bearer_auth(&session.token.access_token)
+    .send()
+    .await
+    .map_err(|_| WebAppError::BadGateway("سرویس رخدادها در دسترس نیست.".to_owned()))?;
+  admin_incidents_core_json(response, "پاسخ صف رخدادها خوانده نشد.").await
+}
+
+async fn admin_incident_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Path(incident_id): Path<String>,
+) -> Result<Json<serde_json::Value>, WebAppError> {
+  require_admin(&state, &session).await?;
+  if !is_uuid_v4(&incident_id) {
+    return Err(WebAppError::BadRequest(
+      "شناسهٔ رخداد معتبر نیست.".to_owned(),
+    ));
+  }
+  let core_url = state
+    .config
+    .hambaft_core_url
+    .as_deref()
+    .ok_or_else(|| WebAppError::BadGateway("سرویس رخدادها در دسترس نیست.".to_owned()))?;
+  let response = reqwest::Client::builder()
+    .timeout(Duration::from_secs(12))
+    .build()
+    .map_err(|_| WebAppError::BadGateway("سرویس رخدادها در دسترس نیست.".to_owned()))?
+    .get(format!(
+      "{}/api/admin/incidents/{incident_id}",
+      core_url.trim_end_matches('/')
+    ))
+    .bearer_auth(&session.token.access_token)
+    .send()
+    .await
+    .map_err(|_| WebAppError::BadGateway("سرویس رخدادها در دسترس نیست.".to_owned()))?;
+  admin_incidents_core_json(response, "پاسخ جزئیات رخداد خوانده نشد.").await
+}
+
+async fn admin_incident_create_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  request: Result<Json<AdminIncidentCreateRequest>, JsonRejection>,
+) -> Result<Json<serde_json::Value>, WebAppError> {
+  require_admin(&state, &session).await?;
+  let Json(request) =
+    request.map_err(|_| WebAppError::BadRequest("اطلاعات رخداد معتبر نیست.".to_owned()))?;
+  if !valid_admin_incident_create(&request) {
+    return Err(WebAppError::BadRequest(
+      "عنوان، شرح، شدت یا سرویس‌های رخداد معتبر نیستند.".to_owned(),
+    ));
+  }
+  let core_url = state
+    .config
+    .hambaft_core_url
+    .as_deref()
+    .ok_or_else(|| WebAppError::BadGateway("سرویس رخدادها در دسترس نیست.".to_owned()))?;
+  let response = reqwest::Client::builder()
+    .timeout(Duration::from_secs(12))
+    .build()
+    .map_err(|_| WebAppError::BadGateway("سرویس رخدادها در دسترس نیست.".to_owned()))?
+    .post(format!(
+      "{}/api/admin/incidents",
+      core_url.trim_end_matches('/')
+    ))
+    .bearer_auth(&session.token.access_token)
+    .json(&serde_json::json!({
+      "title": request.title.trim(),
+      "description": request.description.trim(),
+      "severity": request.severity,
+      "affected_services": request.affected_services,
+    }))
+    .send()
+    .await
+    .map_err(|_| WebAppError::BadGateway("سرویس رخدادها در دسترس نیست.".to_owned()))?;
+  admin_incidents_core_json(response, "رخداد ثبت نشد.").await
+}
+
+async fn admin_incident_update_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Path(incident_id): Path<String>,
+  request: Result<Json<AdminIncidentUpdateRequest>, JsonRejection>,
+) -> Result<Json<serde_json::Value>, WebAppError> {
+  require_admin(&state, &session).await?;
+  let Json(request) =
+    request.map_err(|_| WebAppError::BadRequest("تغییر رخداد معتبر نیست.".to_owned()))?;
+  if !is_uuid_v4(&incident_id) || !valid_admin_incident_update(&request) {
+    return Err(WebAppError::BadRequest(
+      "شناسه یا تغییر رخداد معتبر نیست.".to_owned(),
+    ));
+  }
+  let core_url = state
+    .config
+    .hambaft_core_url
+    .as_deref()
+    .ok_or_else(|| WebAppError::BadGateway("سرویس رخدادها در دسترس نیست.".to_owned()))?;
+  let response = reqwest::Client::builder()
+    .timeout(Duration::from_secs(12))
+    .build()
+    .map_err(|_| WebAppError::BadGateway("سرویس رخدادها در دسترس نیست.".to_owned()))?
+    .patch(format!(
+      "{}/api/admin/incidents/{incident_id}",
+      core_url.trim_end_matches('/')
+    ))
+    .bearer_auth(&session.token.access_token)
+    .json(&serde_json::json!({
+      "status": request.status,
+      "severity": request.severity,
+      "message": request.message.as_deref().map(str::trim),
+    }))
+    .send()
+    .await
+    .map_err(|_| WebAppError::BadGateway("سرویس رخدادها در دسترس نیست.".to_owned()))?;
+  admin_incidents_core_json(response, "تغییر رخداد ذخیره نشد.").await
+}
+
+async fn admin_incident_assign_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Path(incident_id): Path<String>,
+) -> Result<Json<serde_json::Value>, WebAppError> {
+  require_admin(&state, &session).await?;
+  if !is_uuid_v4(&incident_id) {
+    return Err(WebAppError::BadRequest(
+      "شناسهٔ رخداد معتبر نیست.".to_owned(),
+    ));
+  }
+  let core_url = state
+    .config
+    .hambaft_core_url
+    .as_deref()
+    .ok_or_else(|| WebAppError::BadGateway("سرویس رخدادها در دسترس نیست.".to_owned()))?;
+  let response = reqwest::Client::builder()
+    .timeout(Duration::from_secs(12))
+    .build()
+    .map_err(|_| WebAppError::BadGateway("سرویس رخدادها در دسترس نیست.".to_owned()))?
+    .post(format!(
+      "{}/api/admin/incidents/{incident_id}/assign-to-me",
+      core_url.trim_end_matches('/')
+    ))
+    .bearer_auth(&session.token.access_token)
+    .send()
+    .await
+    .map_err(|_| WebAppError::BadGateway("سرویس رخدادها در دسترس نیست.".to_owned()))?;
+  admin_incidents_core_json(response, "مسئول رخداد تغییر نکرد.").await
+}
+
+async fn admin_incidents_core_json(
+  response: reqwest::Response,
+  failure_message: &str,
+) -> Result<Json<serde_json::Value>, WebAppError> {
+  if response.status() == reqwest::StatusCode::UNAUTHORIZED
+    || response.status() == reqwest::StatusCode::FORBIDDEN
+  {
+    return Err(WebAppError::Forbidden);
+  }
+  if response.status() == reqwest::StatusCode::NOT_FOUND {
+    return Err(WebAppError::NotFound);
+  }
+  if !response.status().is_success() {
+    return Err(WebAppError::BadGateway(
+      "سرویس رخدادها درخواست را نپذیرفت.".to_owned(),
+    ));
+  }
+  response
+    .json::<serde_json::Value>()
+    .await
+    .map(Json)
+    .map_err(|_| WebAppError::BadGateway(failure_message.to_owned()))
+}
+
+fn valid_admin_incident_create(request: &AdminIncidentCreateRequest) -> bool {
+  let services = [
+    "appflowy_web",
+    "appflowy_cloud",
+    "gotrue",
+    "appflowy_agent",
+    "hambaft_core",
+    "minio",
+    "console",
+    "other",
+  ];
+  let title_len = request.title.trim().chars().count();
+  let description_len = request.description.trim().chars().count();
+  (3..=160).contains(&title_len)
+    && (10..=8_000).contains(&description_len)
+    && ["minor", "major", "critical"].contains(&request.severity.as_str())
+    && (1..=8).contains(&request.affected_services.len())
+    && request
+      .affected_services
+      .iter()
+      .all(|service| services.contains(&service.as_str()))
+    && request
+      .affected_services
+      .iter()
+      .collect::<HashSet<_>>()
+      .len()
+      == request.affected_services.len()
+}
+
+fn valid_admin_incident_update(request: &AdminIncidentUpdateRequest) -> bool {
+  let valid_status = request
+    .status
+    .as_deref()
+    .map(|status| ["investigating", "identified", "monitoring", "resolved"].contains(&status))
+    .unwrap_or(true);
+  let valid_severity = request
+    .severity
+    .as_deref()
+    .map(|severity| ["minor", "major", "critical"].contains(&severity))
+    .unwrap_or(true);
+  let valid_message = request
+    .message
+    .as_deref()
+    .map(|message| (2..=8_000).contains(&message.trim().chars().count()))
+    .unwrap_or(true);
+  valid_status
+    && valid_severity
+    && valid_message
+    && (request.status.is_some() || request.severity.is_some() || request.message.is_some())
+}
+
 async fn admin_support_tickets_handler(
   State(state): State<AppState>,
   session: UserSession,
@@ -1520,7 +1798,7 @@ async fn admin_support_ticket_handler(
   Path(ticket_id): Path<String>,
 ) -> Result<Json<serde_json::Value>, WebAppError> {
   require_admin(&state, &session).await?;
-  if !is_support_ticket_id(&ticket_id) {
+  if !is_uuid_v4(&ticket_id) {
     return Err(WebAppError::BadRequest("شناسهٔ تیکت معتبر نیست.".to_owned()));
   }
   let core_url = state
@@ -1552,7 +1830,7 @@ async fn admin_support_reply_handler(
   require_admin(&state, &session).await?;
   let Json(request) =
     request.map_err(|_| WebAppError::BadRequest("متن پاسخ تیکت معتبر نیست.".to_owned()))?;
-  if !is_support_ticket_id(&ticket_id)
+  if !is_uuid_v4(&ticket_id)
     || request.message.trim().len() < 2
     || request.message.trim().len() > 8_000
   {
@@ -1590,7 +1868,7 @@ async fn admin_support_status_handler(
   require_admin(&state, &session).await?;
   let Json(request) =
     request.map_err(|_| WebAppError::BadRequest("وضعیت تیکت معتبر نیست.".to_owned()))?;
-  if !is_support_ticket_id(&ticket_id)
+  if !is_uuid_v4(&ticket_id)
     || !["open", "in_progress", "resolved", "closed"].contains(&request.status.as_str())
   {
     return Err(WebAppError::BadRequest(
@@ -1642,7 +1920,7 @@ async fn admin_support_core_json(
     .map_err(|_| WebAppError::BadGateway(failure_message.to_owned()))
 }
 
-fn is_support_ticket_id(value: &str) -> bool {
+fn is_uuid_v4(value: &str) -> bool {
   value.len() == 36
     && value.bytes().enumerate().all(|(index, byte)| match index {
       8 | 13 | 18 | 23 => byte == b'-',
@@ -1865,8 +2143,10 @@ fn is_template_manager(user: &User) -> bool {
 #[cfg(test)]
 mod tests {
   use super::{
-    admin_home_redirect_for, can_manage_user_access, estimated_profit, format_rial_amount,
-    is_admin_role, is_support_ticket_id, is_template_manager, user_access_ban_status,
+    AdminIncidentCreateRequest, AdminIncidentUpdateRequest, admin_home_redirect_for,
+    can_manage_user_access, estimated_profit, format_rial_amount, is_admin_role,
+    is_template_manager, is_uuid_v4, user_access_ban_status, valid_admin_incident_create,
+    valid_admin_incident_update,
   };
   use chrono::{DateTime, Utc};
   use gotrue_entity::dto::User;
@@ -1919,12 +2199,47 @@ mod tests {
   }
 
   #[test]
-  fn support_ticket_path_ids_are_uuid_shaped() {
-    assert!(is_support_ticket_id("00000000-0000-4000-8000-000000000001"));
-    assert!(!is_support_ticket_id("../../admin/users"));
-    assert!(!is_support_ticket_id(
-      "00000000-0000-0000-0000-000000000000"
-    ));
+  fn support_and_incident_ids_are_uuid_shaped() {
+    assert!(is_uuid_v4("00000000-0000-4000-8000-000000000001"));
+    assert!(!is_uuid_v4("../../admin/users"));
+    assert!(!is_uuid_v4("00000000-0000-0000-0000-000000000000"));
+  }
+
+  #[test]
+  fn incident_create_validation_enforces_bounded_fields_and_known_services() {
+    let request = AdminIncidentCreateRequest {
+      title: "Search is unavailable".to_owned(),
+      description: "Users cannot open search results from the web app.".to_owned(),
+      severity: "major".to_owned(),
+      affected_services: vec!["appflowy_web".to_owned(), "appflowy_cloud".to_owned()],
+    };
+    assert!(valid_admin_incident_create(&request));
+
+    let mut invalid = request;
+    invalid.affected_services.push("other".to_owned());
+    invalid.affected_services.push("other".to_owned());
+    assert!(!valid_admin_incident_create(&invalid));
+    invalid.affected_services = vec!["unknown".to_owned()];
+    assert!(!valid_admin_incident_create(&invalid));
+  }
+
+  #[test]
+  fn incident_update_validation_rejects_empty_or_unknown_changes() {
+    assert!(valid_admin_incident_update(&AdminIncidentUpdateRequest {
+      status: Some("monitoring".to_owned()),
+      severity: None,
+      message: Some("Impact is stable.".to_owned()),
+    }));
+    assert!(!valid_admin_incident_update(&AdminIncidentUpdateRequest {
+      status: None,
+      severity: None,
+      message: None,
+    }));
+    assert!(!valid_admin_incident_update(&AdminIncidentUpdateRequest {
+      status: Some("closed".to_owned()),
+      severity: None,
+      message: None,
+    }));
   }
 
   #[test]

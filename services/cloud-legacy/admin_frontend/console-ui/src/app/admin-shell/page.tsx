@@ -21,6 +21,7 @@ import {
   RefreshCw,
   ShieldCheck,
   ShieldPlus,
+  Siren,
   UserRound,
   UserRoundPlus,
   UsersRound,
@@ -85,6 +86,7 @@ type AdminShellProps = {
   dashboardUrl: string;
   analyticsUrl: string;
   supportUrl: string;
+  incidentsUrl: string;
   logoutUrl: string;
   navItems: AdminNavItem[];
   panelHtml: string;
@@ -96,7 +98,7 @@ type AdminShellProps = {
 const groups = [
   { title: 'groupCore', ids: ['tools', 'navigate'] },
   { title: 'groupPeople', ids: ['users', 'workspaces', 'invitations', 'guests', 'invite', 'user-usage', 'workspace-usage'] },
-  { title: 'groupOperations', ids: ['health', 'support', 'analytics', 'communications', 'sync-guide', 'imports', 'commerce', 'templates'] },
+  { title: 'groupOperations', ids: ['health', 'support', 'incidents', 'analytics', 'communications', 'sync-guide', 'imports', 'commerce', 'templates'] },
   { title: 'groupAccess', ids: ['change-password', 'create-user', 'sso', 'create-sso'] },
 ] as const;
 
@@ -112,6 +114,7 @@ const navigationIcons = {
   'workspace-usage': HardDrive,
   health: Activity,
   support: LifeBuoy,
+  incidents: Siren,
   analytics: ChartNoAxesCombined,
   communications: MessagesSquare,
   'sync-guide': RefreshCw,
@@ -130,6 +133,7 @@ export function AdminShell({
   dashboardUrl,
   analyticsUrl,
   supportUrl,
+  incidentsUrl,
   logoutUrl,
   navItems,
   panelHtml,
@@ -148,7 +152,7 @@ export function AdminShell({
     setCanRetry(false);
     const navigationStatus = document.getElementById('admin-navigation-status');
     if (navigationStatus) navigationStatus.textContent = '';
-    if (id === 'support' || id === 'analytics' || id === 'communications' || id === 'invite') {
+    if (id === 'support' || id === 'incidents' || id === 'analytics' || id === 'communications' || id === 'invite') {
       const panel = document.getElementById('sidebar-content');
       if (!panel) return;
       enhancedPanelRoot.current?.unmount();
@@ -175,11 +179,11 @@ export function AdminShell({
     const updateSelectedSection = () => {
       const section = panel.querySelector<HTMLElement>(':scope > [data-console-section]')?.dataset.consoleSection;
       setSelectedSection(section === 'workspace-members' ? 'workspaces' : section ?? 'dashboard');
-      if (section === 'support' || section === 'analytics' || section === 'communications') {
+      if (section === 'support' || section === 'incidents' || section === 'analytics' || section === 'communications') {
         lastServerHtml = panel.innerHTML;
         const root = enhancedPanelRoot.current ?? createRoot(panel);
         enhancedPanelRoot.current = root;
-        root.render(<AdminModuleStatus analyticsUrl={analyticsUrl} supportUrl={supportUrl} copy={copy.modules[section]} section={section} />);
+        root.render(<AdminModuleStatus analyticsUrl={analyticsUrl} supportUrl={supportUrl} incidentsUrl={incidentsUrl} copy={copy.modules[section]} section={section} />);
         return;
       }
       if (section === 'dashboard' || section === 'tools') {

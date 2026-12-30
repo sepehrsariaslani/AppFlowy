@@ -36,6 +36,7 @@ test('Askama admin template preserves server metrics and real navigation routes 
   for (const contract of [
     'id="admin-console-root"',
     'data-console-dashboard-url="{{ path_prefix }}/web/admin/home"',
+    'data-console-incidents-url="{{ path_prefix }}/web/admin/incidents"',
     'data-console-user-panel-url="{{ path_prefix }}/web/home"',
     'id="console-legacy-nav"',
     'id="sidebar-content"',

@@ -415,4 +415,48 @@ CREATE TABLE IF NOT EXISTS hambaft_core.support_ticket_messages (
 CREATE INDEX IF NOT EXISTS hambaft_core_support_ticket_messages_thread_idx
   ON hambaft_core.support_ticket_messages (ticket_id, created_at, message_id);
 
+CREATE TABLE IF NOT EXISTS hambaft_core.incidents (
+  incident_id UUID PRIMARY KEY,
+  title TEXT NOT NULL CHECK (char_length(title) BETWEEN 3 AND 160),
+  description TEXT NOT NULL CHECK (char_length(description) BETWEEN 10 AND 8000),
+  status TEXT NOT NULL DEFAULT 'investigating'
+    CHECK (status IN ('investigating', 'identified', 'monitoring', 'resolved')),
+  severity TEXT NOT NULL CHECK (severity IN ('minor', 'major', 'critical')),
+  affected_services TEXT[] NOT NULL CHECK (
+    cardinality(affected_services) BETWEEN 1 AND 8 AND
+    affected_services <@ ARRAY[
+      'appflowy_web', 'appflowy_cloud', 'gotrue', 'appflowy_agent',
+      'hambaft_core', 'minio', 'console', 'other'
+    ]::TEXT[]
+  ),
+  assigned_to UUID NOT NULL,
+  assigned_email TEXT NOT NULL,
+  created_by UUID NOT NULL,
+  created_by_email TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  resolved_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS hambaft_core_incidents_queue_idx
+  ON hambaft_core.incidents (status, severity, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS hambaft_core.incident_updates (
+  update_id UUID PRIMARY KEY,
+  incident_id UUID NOT NULL REFERENCES hambaft_core.incidents(incident_id) ON DELETE RESTRICT,
+  update_type TEXT NOT NULL CHECK (update_type IN ('created', 'update', 'assignment')),
+  actor_id UUID NOT NULL,
+  actor_email TEXT NOT NULL,
+  message TEXT CHECK (message IS NULL OR char_length(message) BETWEEN 2 AND 8000),
+  status TEXT CHECK (status IS NULL OR status IN ('investigating', 'identified', 'monitoring', 'resolved')),
+  severity TEXT CHECK (severity IS NULL OR severity IN ('minor', 'major', 'critical')),
+  assigned_to UUID,
+  assigned_email TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK ((assigned_to IS NULL) = (assigned_email IS NULL))
+);
+
+CREATE INDEX IF NOT EXISTS hambaft_core_incident_updates_thread_idx
+  ON hambaft_core.incident_updates (incident_id, created_at, update_id);
+
 COMMIT;
