@@ -1,6 +1,8 @@
 import isURL from 'validator/lib/isURL';
 
+import { getActiveApiBaseURL } from '@/utils/active-api-base-url';
 import { getConfigValue } from '@/utils/runtime-config';
+import { getSameOriginBaseURL } from '@/utils/runtime-config-value';
 
 const UUID_PATH_SEGMENT = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const PUBLIC_FORM_UPLOAD_PATH = new RegExp(
@@ -17,19 +19,19 @@ const PUBLIC_FORM_UPLOAD_PATH = new RegExp(
  * Gets the base URL for file storage API
  */
 function getFileStorageBaseUrl(): string {
-  return getConfigValue('APPFLOWY_BASE_URL', '') + '/api/file_storage';
+  return getActiveApiBaseURL().replace(/\/$/, '') + '/api/file_storage';
 }
 
-function resolveAppflowyOriginAndPathname(): {
+function resolveAppflowyOriginAndPathname(baseUrl = getActiveApiBaseURL()): {
   origin: string | null;
   pathname: string | null;
   basePathname: string | null;
 } {
-  const baseUrl = getConfigValue('APPFLOWY_BASE_URL', '').trim();
+  const configuredBaseUrl = baseUrl.trim();
 
-  if (baseUrl) {
+  if (configuredBaseUrl) {
     try {
-      const parsed = new URL(baseUrl);
+      const parsed = new URL(configuredBaseUrl, getSameOriginBaseURL() || undefined);
 
       return {
         origin: parsed.origin,
@@ -106,7 +108,9 @@ export function isAppFlowyFileStorageUrl(url: string): boolean {
 export function isAppFlowyPublicFormUploadUrl(url: string): boolean {
   if (!url) return false;
 
-  const { origin, basePathname } = resolveAppflowyOriginAndPathname();
+  const { origin, basePathname } = resolveAppflowyOriginAndPathname(
+    getConfigValue('APPFLOWY_BASE_URL', getSameOriginBaseURL())
+  );
 
   if (!origin || basePathname === null) return false;
 

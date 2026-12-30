@@ -32,14 +32,14 @@
 
 | بخش | قرارداد موردنیاز | وضعیت Hambaft Core | مانع اتصال وب |
 |---|---|---|---|
-| ساخت هویت | `POST /gotrue/signup`, `POST /gotrue/verify`, `POST /gotrue/token?grant_type=password` | مستقل، بدون سقف تعداد حساب؛ محدودسازی نرخ فقط برای جلوگیری از سوءاستفاده | رابط وب هنوز GoTrue/Cloud فعلی را صدا می‌زند |
-| تأیید نشست | `GET /api/user/verify/:access-token`, `GET /api/user/profile`, `GET /api/user/workspace`, `POST /api/user/update` | در Core پیاده و مسیر bootstrap با PostgreSQL آزمایش شده | منبع نشست باید برای درخواست بعدی حفظ شود |
+| ساخت هویت | `POST /gotrue/signup`, `POST /gotrue/verify`, `POST /gotrue/token?grant_type=password` | مستقل، بدون سقف تعداد حساب؛ محدودسازی نرخ فقط برای جلوگیری از سوءاستفاده | سورس وب به GoTrue مستقل وصل است؛ production هنوز تنظیم نشده |
+| تأیید نشست | `GET /api/user/verify/:access-token`, `GET /api/user/profile`, `GET /api/user/workspace`, `POST /api/user/update` | در Core پیاده و مسیر bootstrap با PostgreSQL آزمایش شده | نشانگر backend در نشست و مسیریابی per-session اضافه شده؛ پذیرش مرورگری این تغییر باز است |
 | فضای کاری | فهرست/ساخت workspace، عضو، space و درخت view | مسیرهای پایه و مجوز عضویت در Core موجود است | درخواست‌های کاربر Core نباید به Cloud بروند |
 | نخستین سند | خواندن/نوشتن Yjs، batch/full-sync و WebSocket برای Document | Core پیاده و با دو حساب و بازخوانی متن آزمایش شده | مسیر HTTP و WebSocket وب باید هم‌زمان به Core هدایت شوند |
 | قابلیت‌های پیرامونی | اعلان‌ها، اعلان Agent، نظر/واکنش و APIهای بقیهٔ ماژول‌های وب | کامل نیست؛ بعضی مسیرها هنوز پیاده نشده‌اند | تا پیاده‌سازی واقعی باید با خطای روشن بسته بمانند، نه fallback به Cloud |
 | ورود Google | authorize/callback با PKCE و state یک‌بارمصرف | کد و آزمون mock موجود است | Client ID/Secret واقعی و secretهای استقرار فراهم نیست |
 
-مسیر «ثبت‌نام تا اولین سند» در مرورگر محلی کار کرده است؛ این پذیرش به معنی اتصال وب تولید یا parity کامل نیست. پیش از هر انتشار عمومی، client باید API و WebSocket هر نشست را با backend همان نشست مسیریابی کند. افزودن routeهای تازه به reverse proxy بدون این تفکیک، توکن هسته را به Cloud می‌فرستد و مجاز نیست.
+مسیر «ثبت‌نام تا اولین سند» در مرورگر محلی با نسخهٔ پیشین وب کار کرده است. سورس فعلی اکنون هر نشست را به backend صادرکننده‌اش می‌فرستد و Core می‌تواند زیر پیشوند `/hambaft-core` در HTTP و WebSocket اجرا شود؛ این تغییر هنوز در مرورگر پذیرش یا در production مستقر نشده و به معنی parity کامل نیست. Compose فعلی production زنده است، نه staging؛ انتشار عمومی نیازمند محیط جدا، پشتیبان و rollback تمرین‌شده است.
 
 ## وضعیت
 
@@ -55,6 +55,13 @@ APIهای پایهٔ صفحه، ساخت اتمی سند، HTTP Yjs و WebSocket
 - جدول‌های `file_blobs`, `file_upload_sessions` و `file_upload_parts` به schema افزوده شدند. API سازگار با upload تکی وب، بارگذاری چندبخشی و قابل‌ادامه، فهرست بخش‌ها، تکمیل تکرارپذیر و لغو نشست دارد؛ دریافت URL-محور با Range، حذف، فراداده، فهرست فایل workspace و مصرف فضا نیز پیاده شدند. نوشتن فقط برای Owner/Member همان workspace مجاز است؛ شناسه و parent path به‌صورت fail-closed اعتبارسنجی می‌شوند.
 - بررسی‌ها: `npm test` با PostgreSQL موقت، ۳۶/۳۶ موفق و صفر مورد ردشده؛ آزمون یکپارچهٔ دو حساب، payload واقعی ثبت‌نام وب (`name` و `hambaft_onboarding`)، حفظ metadata، تغییر نام workspace و تکمیل onboarding را همراه با upload/download، محتوای multipart، retry تکمیل، metadata، Range، مصرف فضا، حذف و رد نوشتن از workspace دیگر بررسی می‌کند. `node --check` برای server، ماژول فایل و آزمون یکپارچه، آزمون واحد فایل ۳/۳ و `git diff --check` موفق‌اند.
 - محدودیت: فایل‌ها فعلاً BYTEA در PostgreSQL هستند و سقف پیش‌فرض هر فایل ۱۰۰ MiB است. APIهای public form upload، `create_presigned_url` جلسه و اتصال browser/staging باقی‌اند. سایت زنده هنوز AppFlowy Cloud خودمیزبان است. اقدام بعد، استخراج و پیاده‌سازی APIهای باقی‌ماندهٔ وب و اتصال محیط staging مستقل است؛ انتشار فقط پس از تطبیق داده و rollback انجام می‌شود.
+
+### اتصال وب برای backend مستقل — ۲۰۲۶-۱۲-۳۰
+
+- متغیر اختیاری `HAMBAFT_CORE_BASE_URL` در runtime config وب افزوده شد. GoTrue ثبت‌نام، refresh، تأیید نشست و بازیابی به Core می‌روند؛ نشانگر `backend` داخل نشست، درخواست‌های مرکزی HTTP، فایل، server-info و WebSocket را به صادرکنندهٔ همان توکن هدایت می‌کند. نشست Cloud پیشین، تا زمان مهاجرت، Cloud می‌ماند.
+- `HAF_PUBLIC_BASE_PATH` در Core برای strip کردن پیشوند proxy در درخواست HTTP و WebSocket اضافه شد؛ callback گوگل و نمونهٔ `.env` با مسیر `/hambaft-core/gotrue/callback` هماهنگ شدند. Google واقعی همچنان به Client ID/Secret واقعی در secretهای استقرار نیاز دارد.
+- بررسی همین تغییر: `git diff --check` و `node --check` سه فایل Core موفق‌اند؛ build وب با `NODE_OPTIONS=--max-old-space-size=3072 pnpm run build` کامل شد. ESLint فایل‌های TypeScript تغییرکرده خطای تازه نداشت، اما ۱۰ فاصله‌گذاری پیشین در `AppAuthLayer.tsx` و ردشدن دو فایل shell توسط parser باقی است. type-check با heapهای ۲ و ۳ گیگابایت به سقف حافظه رسید. مرورگر و آزمون تازه اجرا نشدند.
+- محدودیت production بدون تغییر باقی است: سایت هنوز Cloud با `max_users=1` را ارائه می‌کند، Compose فعلی زنده است و Core/DB/route ندارند. روی میزبان فقط `1.3 GiB` فضای آزاد از دیسک `84 GiB` مانده است؛ تا آزادسازی امن فضا، ساخت image و پایگاه مستقل انجام نمی‌شود. اقدام بعد فراهم‌کردن فضای لازم، staging جدا و پذیرش مرورگری دو حساب است؛ سپس backup/rollback و cutover باید بررسی شوند.
 
 ### پذیرش مسیر ثبت‌نام و سند نخست — ۲۰۲۶-۱۲-۳۰
 

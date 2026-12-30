@@ -3,6 +3,8 @@ export interface RuntimeConfig {
   APPFLOWY_BASE_URL?: string;
   APPFLOWY_GOTRUE_BASE_URL?: string;
   APPFLOWY_WS_BASE_URL?: string;
+  /** Public base path for the independent Hambaft Core API (for example `/hambaft-core`). */
+  HAMBAFT_CORE_BASE_URL?: string;
   APPFLOWY_WEBSITE_URL?: string;
   APPFLOWY_GOOGLE_DRIVE_PICKER_APP_ID?: string;
   APPFLOWY_GOOGLE_DRIVE_PICKER_API_KEY?: string;
@@ -50,7 +52,7 @@ export function getSameOriginWebSocketURL(
  * with the other URL keys empty and never inject the Google Drive picker
  * keys, so an empty value of any other key falls back as before.
  */
-const OPTIONAL_KEYS: ReadonlySet<keyof RuntimeConfig> = new Set(['APPFLOWY_MCP_BASE_URL']);
+const OPTIONAL_KEYS: ReadonlySet<keyof RuntimeConfig> = new Set(['APPFLOWY_MCP_BASE_URL', 'HAMBAFT_CORE_BASE_URL']);
 
 /**
  * The value of `key`: the injected runtime config, else the build-time env,

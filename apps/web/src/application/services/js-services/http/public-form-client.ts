@@ -245,6 +245,10 @@ function createHTTPError(response: Response, data: unknown): PublicFormHTTPError
 function readStoredRequestToken(): StoredRequestToken | null {
   const value = readStoredTokenRecord();
 
+  // Public form submissions are a separate Cloud endpoint. Never forward a
+  // Hambaft Core credential to it; public access uses the form's own token.
+  if (value?.backend === 'hambaft') return null;
+
   if (
     !value ||
     typeof value.access_token !== 'string' ||

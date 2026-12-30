@@ -1,7 +1,18 @@
 import axios, { AxiosInstance } from 'axios';
 
 import { readErrorIdentity, userFriendlyErrorMessage } from '@/application/errors/error-message';
-import { captureTokenSession, getTokenParsed, invalidToken, saveGoTrueAuth, type GoTrueAuthUser } from '@/application/session/token';
+import {
+  captureTokenSession,
+  clearPendingAuthBackend,
+  getAuthBackend,
+  getPendingAuthBackend,
+  getTokenParsed,
+  invalidToken,
+  saveGoTrueAuth,
+  setPendingAuthBackend,
+  type AuthBackend,
+  type GoTrueAuthUser,
+} from '@/application/session/token';
 import { CUSTOM_PROVIDER_PREFIX } from '@/application/types';
 import { Log } from '@/utils/log';
 
@@ -11,6 +22,7 @@ import { GoTrueErrorCode, parseGoTrueError, parseGoTrueFailure } from './gotrue-
 export * from './gotrue-error';
 
 let axiosInstance: AxiosInstance | null = null;
+let hambaftAxiosInstance: AxiosInstance | null = null;
 
 interface VerifyAndRefreshGoTrueTokenParams {
   accessToken: string;
@@ -19,18 +31,13 @@ interface VerifyAndRefreshGoTrueTokenParams {
   verifyErrorMessage?: string;
   refreshErrorMessage?: string;
   useVerifyErrorMessage?: boolean;
+  backend?: AuthBackend;
 }
 
-export function initGrantService(baseURL: string) {
-  if (axiosInstance) {
-    return;
-  }
+function createGrantInstance(baseURL: string) {
+  const instance = axios.create({ baseURL });
 
-  axiosInstance = axios.create({
-    baseURL,
-  });
-
-  axiosInstance.interceptors.request.use((config) => {
+  instance.interceptors.request.use((config) => {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
     };
@@ -42,7 +49,7 @@ export function initGrantService(baseURL: string) {
 
     return config;
   });
-  axiosInstance.interceptors.response.use(undefined, (error: unknown) => {
+  instance.interceptors.response.use(undefined, (error: unknown) => {
     // Keep Axios status/response fields intact for refresh and session handling.
     // Direct callers still need to know that numeric GoTrue codes are HTTP.
     if (axios.isAxiosError(error)) {
@@ -51,6 +58,16 @@ export function initGrantService(baseURL: string) {
 
     return Promise.reject(error);
   });
+  return instance;
+}
+
+export function initGrantService(baseURL: string, hambaftBaseURL?: string) {
+  if (!axiosInstance) axiosInstance = createGrantInstance(baseURL);
+  if (hambaftBaseURL && !hambaftAxiosInstance) hambaftAxiosInstance = createGrantInstance(hambaftBaseURL);
+}
+
+function grantService(backend: AuthBackend = 'cloud'): AxiosInstance | null {
+  return backend === 'hambaft' ? hambaftAxiosInstance : axiosInstance;
 }
 
 interface RefreshedToken {
@@ -67,8 +84,9 @@ interface RefreshedToken {
 // promise or the later request can consume an already-used token.
 const refreshInFlightByToken = new Map<string, Promise<RefreshedToken>>();
 
-export async function refreshToken(refresh_token: string) {
-  const inFlight = refreshInFlightByToken.get(refresh_token);
+export async function refreshToken(refresh_token: string, backend: AuthBackend = getAuthBackend()) {
+  const refreshKey = `${backend}:${refresh_token}`;
+  const inFlight = refreshInFlightByToken.get(refreshKey);
 
   if (inFlight) {
     Log.debug('[Auth] refreshToken: joining in-flight refresh');
@@ -85,7 +103,7 @@ export async function refreshToken(refresh_token: string) {
   Log.info('[Auth] refreshToken: requesting new token');
 
   const promise = (async (): Promise<RefreshedToken> => {
-    const response = await axiosInstance?.post<RefreshedToken>('/token?grant_type=refresh_token', {
+    const response = await grantService(backend)?.post<RefreshedToken>('/token?grant_type=refresh_token', {
       refresh_token,
     });
 
@@ -93,7 +111,7 @@ export async function refreshToken(refresh_token: string) {
 
     if (newToken) {
       Log.info('[Auth] refreshToken: success, saving token');
-      if (!saveGoTrueAuth(JSON.stringify(newToken), refreshingSession)) {
+      if (!saveGoTrueAuth(JSON.stringify(newToken), refreshingSession, backend)) {
         throw new Error('Failed to persist refreshed token');
       }
     } else {
@@ -104,13 +122,13 @@ export async function refreshToken(refresh_token: string) {
     return newToken;
   })();
 
-  refreshInFlightByToken.set(refresh_token, promise);
+  refreshInFlightByToken.set(refreshKey, promise);
 
   try {
     return await promise;
   } finally {
-    if (refreshInFlightByToken.get(refresh_token) === promise) {
-      refreshInFlightByToken.delete(refresh_token);
+    if (refreshInFlightByToken.get(refreshKey) === promise) {
+      refreshInFlightByToken.delete(refreshKey);
     }
   }
 }
@@ -132,6 +150,7 @@ export async function verifyAndRefreshGoTrueToken({
   verifyErrorMessage = 'Failed to verify token',
   refreshErrorMessage = 'Failed to refresh token',
   useVerifyErrorMessage = true,
+  backend = 'cloud',
 }: VerifyAndRefreshGoTrueTokenParams) {
   // Clear the previous session before AppFlowy Cloud verification so axios
   // interceptors cannot refresh or invalidate an old token during the new login.
@@ -140,9 +159,9 @@ export async function verifyAndRefreshGoTrueToken({
     localStorage.removeItem('token');
   }
 
-  Log.info(`[Auth] ${logContext}: verifying token with AppFlowy Cloud`);
+  Log.info(`[Auth] ${logContext}: verifying token with ${backend === 'hambaft' ? 'Hambaft Core' : 'AppFlowy Cloud'}`);
   try {
-    const result = await verifyToken(accessToken);
+    const result = await verifyToken(accessToken, backend);
 
     Log.info(`[Auth] ${logContext}: verifyToken completed`, { isNewUser: result.is_new });
   } catch (error: unknown) {
@@ -154,7 +173,8 @@ export async function verifyAndRefreshGoTrueToken({
 
   Log.info(`[Auth] ${logContext}: refreshing token`);
   try {
-    await refreshToken(refresh_token);
+    await refreshToken(refresh_token, backend);
+    clearPendingAuthBackend();
   } catch (error: unknown) {
     const normalized = normalizeAuthFlowError(error, refreshErrorMessage, false);
 
@@ -165,51 +185,57 @@ export async function verifyAndRefreshGoTrueToken({
 
 export async function signInWithPassword(params: { email: string; password: string; redirectTo: string }) {
   Log.info('[Auth] signInWithPassword: starting', { email: params.email });
-  try {
-    const response = await axiosInstance?.post<{
-      access_token: string;
-      expires_at: number;
-      refresh_token: string;
-    }>('/token?grant_type=password', {
-      email: params.email,
-      password: params.password,
-    });
+  const backends: AuthBackend[] = hambaftAxiosInstance ? ['hambaft', 'cloud'] : ['cloud'];
+  let lastError: unknown;
 
-    const data = response?.data;
+  for (const backend of backends) {
+    try {
+      const response = await grantService(backend)?.post<{
+        access_token: string;
+        expires_at: number;
+        refresh_token: string;
+      }>('/token?grant_type=password', {
+        email: params.email,
+        password: params.password,
+      });
+      const data = response?.data;
 
-    if (data) {
-      Log.info('[Auth] signInWithPassword: GoTrue returned tokens, completing auth flow');
-      return verifyAndRefreshGoTrueToken({
+      if (!data) throw new Error('GoTrue returned no token data');
+
+      await verifyAndRefreshGoTrueToken({
         accessToken: data.access_token,
         refreshToken: data.refresh_token,
         logContext: 'signInWithPassword',
+        backend,
       });
-    } else {
-      Log.error('[Auth] signInWithPassword: GoTrue returned no data');
-      return Promise.reject({
-        code: -1,
-        message: 'Failed to sign in with password',
-      });
+      setPendingAuthBackend(backend);
+      return;
+    } catch (error: unknown) {
+      lastError = error;
+
+      const responseData = (error as { response?: { data?: Record<string, unknown> } }).response?.data;
+      const canTryCloud = backend === 'hambaft' &&
+        (responseData?.error === 'invalid_grant' || responseData?.error === 'email_not_confirmed');
+
+      if (!canTryCloud) {
+        const normalized = parseGoTrueFailure(error);
+
+        Log.error('[Auth] signInWithPassword: failed', { code: normalized.code, message: normalized.message });
+        return Promise.reject(normalized);
+      }
     }
-    // eslint-disable-next-line
-  } catch (e: any) {
-    // Parse error from response
-    const error = parseGoTrueFailure(e);
-
-    Log.error('[Auth] signInWithPassword: failed', {
-      status: e.response?.status,
-      code: error.code,
-      message: error.message,
-    });
-
-    return Promise.reject(error);
   }
+
+  return Promise.reject(parseGoTrueFailure(lastError));
 }
 
 export async function signUpWithPassword(params: { email: string; password: string; redirectTo: string; name?: string; workspaceName?: string }) {
+  const backend: AuthBackend = hambaftAxiosInstance ? 'hambaft' : 'cloud';
+  const service = grantService(backend);
+
   Log.info('[Auth] signUpWithPassword: starting', { email: params.email });
   try {
-    const response = await axiosInstance?.post<{
+    const response = await service?.post<{
       access_token?: string;
       expires_at?: number;
       refresh_token?: string;
@@ -248,7 +274,7 @@ export async function signUpWithPassword(params: { email: string; password: stri
         // For already-existing unconfirmed users, GoTrue won't resend the confirmation
         // email on /signup. Call /resend to ensure the user receives a new OTP.
         try {
-          const resendRes = await axiosInstance?.post('/resend', {
+          const resendRes = await service?.post('/resend', {
             type: 'signup',
             email: params.email,
           });
@@ -260,6 +286,7 @@ export async function signUpWithPassword(params: { email: string; password: stri
           Log.warn('Resend confirmation email failed', resendErr);
         }
 
+        setPendingAuthBackend(backend);
         return Promise.reject({
           code: 0,
           message: 'confirmation_email_sent',
@@ -271,6 +298,7 @@ export async function signUpWithPassword(params: { email: string; password: stri
         accessToken: data.access_token as string,
         refreshToken: data.refresh_token as string,
         logContext: 'signUpWithPassword',
+        backend,
       });
     } else {
       Log.error('[Auth] signUpWithPassword: GoTrue returned no data');
@@ -283,6 +311,8 @@ export async function signUpWithPassword(params: { email: string; password: stri
   } catch (e: any) {
     const error = parseGoTrueFailure(e);
 
+    if (error.message !== 'confirmation_email_sent') clearPendingAuthBackend();
+
     Log.error('[Auth] signUpWithPassword: failed', {
       status: e.response?.status,
       code: error.code,
@@ -294,9 +324,13 @@ export async function signUpWithPassword(params: { email: string; password: stri
 }
 
 export async function forgotPassword(params: { email: string }) {
+  const backend = getPendingAuthBackend(hambaftAxiosInstance ? 'hambaft' : 'cloud');
+  const service = grantService(backend);
+
+  setPendingAuthBackend(backend);
   Log.info('[Auth] forgotPassword: sending recovery email', { email: params.email });
   try {
-    const response = await axiosInstance?.post<{
+    const response = await service?.post<{
       access_token: string;
       expires_at: number;
       refresh_token: string;
@@ -331,7 +365,8 @@ export interface GoTrueUserAuthInfo {
 }
 
 export async function getUserAuthInfo(): Promise<GoTrueUserAuthInfo> {
-  const access_token = getTokenParsed()?.access_token;
+  const token = getTokenParsed();
+  const access_token = token?.access_token;
 
   if (!access_token) {
     return Promise.reject({
@@ -341,7 +376,7 @@ export async function getUserAuthInfo(): Promise<GoTrueUserAuthInfo> {
   }
 
   try {
-    const response = await axiosInstance?.get<GoTrueUserAuthInfo>('/user/auth-info', {
+    const response = await grantService(token?.backend ?? 'cloud')?.get<GoTrueUserAuthInfo>('/user/auth-info', {
       headers: {
         Authorization: `Bearer ${access_token}`,
       },
@@ -367,7 +402,8 @@ export async function getUserAuthInfo(): Promise<GoTrueUserAuthInfo> {
 // opened with an emailed code, which is all a user who forgot it can provide.
 export async function resetPassword(params: { password: string }) {
   Log.info('[Auth] resetPassword: starting');
-  const access_token = getTokenParsed()?.access_token;
+  const token = getTokenParsed();
+  const access_token = token?.access_token;
 
   if (!access_token) {
     Log.warn('[Auth] resetPassword: no access token found');
@@ -378,7 +414,7 @@ export async function resetPassword(params: { password: string }) {
   }
 
   try {
-    await axiosInstance?.put(
+    await grantService(token?.backend ?? 'cloud')?.put(
       '/user',
       { password: params.password },
       {
@@ -417,7 +453,7 @@ export async function changePassword(params: { password: string; currentPassword
       });
     }
 
-    await axiosInstance?.post<{
+    await grantService(token.backend ?? 'cloud')?.post<{
       code: number;
       msg: string;
     }>(
@@ -462,9 +498,12 @@ export async function signInOTP({
   code: string;
   type?: 'magiclink' | 'recovery' | 'signup';
 }) {
+  const backend = getPendingAuthBackend(hambaftAxiosInstance ? 'hambaft' : 'cloud');
+  const service = grantService(backend);
+
   Log.info('[Auth] signInOTP: starting', { email, type });
   try {
-    const response = await axiosInstance?.post<{
+    const response = await service?.post<{
       access_token: string;
       expires_at: number;
       refresh_token: string;
@@ -481,13 +520,16 @@ export async function signInOTP({
     if (data) {
       if (!data.code) {
         Log.info('[Auth] signInOTP: GoTrue returned tokens, completing auth flow');
-        return verifyAndRefreshGoTrueToken({
+        await verifyAndRefreshGoTrueToken({
           accessToken: data.access_token,
           refreshToken: data.refresh_token,
           logContext: 'signInOTP',
           verifyErrorMessage: 'Failed to create user account',
           useVerifyErrorMessage: false,
+          backend,
         });
+        setPendingAuthBackend(backend);
+        return;
       } else {
         Log.error('[Auth] signInOTP: GoTrue returned error', { code: data.code, msg: data.msg });
         return Promise.reject({
@@ -517,7 +559,8 @@ export async function signInOTP({
 
 export async function signInWithMagicLink(email: string, authUrl: string) {
   Log.info('[Auth] signInWithMagicLink: requesting magic link', { email });
-  const res = await axiosInstance?.post(
+  setPendingAuthBackend('cloud');
+  const res = await grantService('cloud')?.post(
     '/magiclink',
     {
       code_challenge: '',
@@ -537,7 +580,8 @@ export async function signInWithMagicLink(email: string, authUrl: string) {
 }
 
 export async function settings() {
-  const res = await axiosInstance?.get('/settings');
+  const backend = hambaftAxiosInstance ? 'hambaft' : 'cloud';
+  const res = await grantService(backend)?.get('/settings');
 
   return res?.data;
 }
@@ -548,8 +592,11 @@ function redirectToAuthProvider(url: string) {
 
 export function signInGoogle(authUrl: string) {
   const provider = 'google';
-  const redirectTo = encodeURIComponent(authUrl);
-  const baseURL = axiosInstance?.defaults.baseURL;
+  const callback = new URL(authUrl, window.location.origin);
+
+  if (hambaftAxiosInstance) callback.searchParams.set('auth_backend', 'hambaft');
+  const redirectTo = encodeURIComponent(callback.toString());
+  const baseURL = (hambaftAxiosInstance ?? axiosInstance)?.defaults.baseURL;
   const url = `${baseURL}/authorize?provider=${provider}&redirect_to=${redirectTo}&prompt=consent`;
 
   Log.info('[Auth] signInGoogle: redirecting to Google OAuth');

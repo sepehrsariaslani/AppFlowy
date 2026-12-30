@@ -2,12 +2,12 @@ import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, us
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import { UserService, WorkspaceService } from '@/application/services/domains';
-import { defaultConfig } from '@/application/services/js-services/http/cloud-config';
 import { buildLoginUrl, isAuthPath } from '@/application/session/sign_in';
 import { invalidToken } from '@/application/session/token';
 import { UserWorkspaceInfo } from '@/application/types';
 import { determineErrorType, ErrorType } from '@/application/utils/error-utils';
 import { AFConfigContext } from '@/components/main/app.hooks';
+import { getActiveApiBaseURL } from '@/utils/active-api-base-url';
 import { Log } from '@/utils/log';
 
 import { ClientCompatibilityProvider } from '../compatibility/ClientCompatibility';
@@ -72,7 +72,8 @@ export const AppAuthLayer: React.FC<AppAuthLayerProps> = ({ children }) => {
 
   const [userWorkspaceInfo, setUserWorkspaceInfo] = useState<UserWorkspaceInfo | undefined>(undefined);
   const [workspaceInfoError, setWorkspaceInfoError] = useState<Error | undefined>(undefined);
-  const serverInfo = useServerInfo(!!isAuthenticated, defaultConfig.baseURL);
+  const activeServerUrl = getActiveApiBaseURL();
+  const serverInfo = useServerInfo(!!isAuthenticated, activeServerUrl);
   const enablePageHistory = serverInfo.info?.enable_page_history ??
     (serverInfo.status === 'unavailable' || serverInfo.status === 'unsupported' ? true : undefined);
   const enableDatabaseHistory = serverInfo.info?.enable_database_history === true;
@@ -411,7 +412,7 @@ export const AppAuthLayer: React.FC<AppAuthLayerProps> = ({ children }) => {
 
   return (
     <AuthInternalContext.Provider value={authContextValue}>
-      <ClientCompatibilityProvider serverInfo={serverInfo.info} serverUrl={defaultConfig.baseURL}>
+      <ClientCompatibilityProvider serverInfo={serverInfo.info} serverUrl={activeServerUrl}>
         {children}
         <SignupOnboardingGate isAuthenticated={!!isAuthenticated} workspaceInfo={userWorkspaceInfo} />
       </ClientCompatibilityProvider>

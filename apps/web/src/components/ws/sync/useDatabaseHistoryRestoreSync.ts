@@ -13,12 +13,12 @@ import { DATABASE_RESTORE_MARKER_PREFIX } from '@/application/db/database-storag
 import { getDatabaseRestoreState } from '@/application/services/domains/database-history';
 import { cacheCanonicalRowDoc, getCachedDatabaseRowIds, getCachedRowDatabaseId,
   invalidateDatabaseRowCache } from '@/application/services/js-services/cache';
-import { defaultConfig } from '@/application/services/js-services/http/cloud-config';
 import { getCollab } from '@/application/services/js-services/http/collab-api';
 import { bindSyncContext, SyncContext } from '@/application/services/js-services/sync-protocol';
 import { deleteOutboxByObjectId, startDrainAll } from '@/application/sync-outbox';
 import { Types, YDatabase, YDoc, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
 import { notification } from '@/proto/messages';
+import { getActiveApiBaseURL } from '@/utils/active-api-base-url';
 import { Log } from '@/utils/log';
 
 import { DatabaseRestoreState, DatabaseRestoreTracker } from './databaseRestoreState';
@@ -287,7 +287,7 @@ export function useDatabaseHistoryRestoreSync(deps: Dependencies) {
   }, []);
 
   const tracker = useMemo(() => new DatabaseRestoreTracker(
-    `${DATABASE_RESTORE_MARKER_PREFIX}v1:${defaultConfig.baseURL}:${userId}:${deps.workspaceId}:`,
+    `${DATABASE_RESTORE_MARKER_PREFIX}v1:${getActiveApiBaseURL()}:${userId}:${deps.workspaceId}:`,
     async (databaseId) => {
       const witness = await captureDatabaseStorageFence(databaseId, { required: true });
       const state = await getDatabaseRestoreState(deps.workspaceId, databaseId);

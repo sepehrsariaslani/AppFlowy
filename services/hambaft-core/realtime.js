@@ -155,11 +155,12 @@ const DATABASE_ACCESS_QUERY = `
    FOR UPDATE OF collaboration`;
 
 export class RealtimeGateway {
-  constructor({ server, pool, allowedOrigins, verifyAccessToken }) {
+  constructor({ server, pool, allowedOrigins, verifyAccessToken, publicBasePath = '' }) {
     this.server = server;
     this.pool = pool;
     this.allowedOrigins = allowedOrigins;
     this.verifyAccessToken = verifyAccessToken;
+    this.publicBasePath = publicBasePath.replace(/\/+$/, '');
     this.wss = new WebSocketServer({ noServer: true, maxPayload: MAX_SOCKET_PAYLOAD_BYTES, perMessageDeflate: false });
     this.subscribers = new Map();
     this.socketSubscriptions = new WeakMap();
@@ -191,7 +192,10 @@ export class RealtimeGateway {
   async handleUpgrade(request, socket, head) {
     let url;
     try { url = new URL(request.url ?? '/', 'http://localhost'); } catch { return writeError(socket, 400, 'Bad Request'); }
-    const match = /^\/ws\/v2\/([0-9a-f-]{36})\/?$/i.exec(url.pathname);
+    const path = this.publicBasePath && (url.pathname === this.publicBasePath || url.pathname.startsWith(`${this.publicBasePath}/`))
+      ? url.pathname.slice(this.publicBasePath.length) || '/'
+      : url.pathname;
+    const match = /^\/ws\/v2\/([0-9a-f-]{36})\/?$/i.exec(path);
     if (!match) return writeError(socket, 404, 'Not Found');
     const origin = request.headers.origin;
     if (origin && this.allowedOrigins.size > 0 && !this.allowedOrigins.has(origin)) return writeError(socket, 403, 'Forbidden');

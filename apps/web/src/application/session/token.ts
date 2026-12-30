@@ -2,6 +2,9 @@ import { emit, EventType } from '@/application/session/event';
 import { purgeAllOutbox } from '@/application/sync-outbox';
 
 const TOKEN_STORAGE_KEY = 'token';
+const PENDING_AUTH_BACKEND_KEY = 'pending-auth-backend';
+
+export type AuthBackend = 'cloud' | 'hambaft';
 
 export interface GoTrueAuthUser {
   id: string;
@@ -19,6 +22,8 @@ export interface GoTrueAuthToken {
   expires_at: number;
   refresh_token: string;
   user: GoTrueAuthUser;
+  /** Selects the issuer that owns this session; missing values are legacy Cloud sessions. */
+  backend?: AuthBackend;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -173,7 +178,7 @@ function removeStoredToken() {
   }
 }
 
-export function saveGoTrueAuth(tokenData: string, refreshingSession?: TokenSessionWitness): boolean {
+export function saveGoTrueAuth(tokenData: string, refreshingSession?: TokenSessionWitness, backend?: AuthBackend): boolean {
   const parsed = parseAuthToken(tokenData);
 
   if (!parsed) return false;
@@ -181,7 +186,11 @@ export function saveGoTrueAuth(tokenData: string, refreshingSession?: TokenSessi
   if (refreshingSession && (!isTokenSessionCurrent(refreshingSession) ||
     (refreshingSession.userId !== null && refreshingSession.userId !== parsed.user.id))) return false;
 
-  const serialized = JSON.stringify(parsed);
+  const currentBackend = getTokenParsed()?.backend ?? 'cloud';
+  const serialized = JSON.stringify({
+    ...parsed,
+    backend: backend ?? (refreshingSession ? currentBackend : parsed.backend ?? 'cloud'),
+  });
 
   try {
     window.localStorage.setItem(TOKEN_STORAGE_KEY, serialized);
@@ -246,4 +255,35 @@ export function getTokenParsed(): GoTrueAuthToken | null {
 
   memoizeParsedToken(token, parsed);
   return parsed;
+}
+
+export function getAuthBackend(): AuthBackend {
+  return getTokenParsed()?.backend === 'hambaft' ? 'hambaft' : 'cloud';
+}
+
+export function setPendingAuthBackend(backend: AuthBackend): void {
+  try {
+    window.sessionStorage.setItem(PENDING_AUTH_BACKEND_KEY, backend);
+  } catch {
+    // The active flow still works in memory when browser storage is restricted.
+  }
+}
+
+export function getPendingAuthBackend(fallback: AuthBackend = 'cloud'): AuthBackend {
+  try {
+    const backend = window.sessionStorage.getItem(PENDING_AUTH_BACKEND_KEY);
+
+    if (backend === 'hambaft' || backend === 'cloud') return backend;
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function clearPendingAuthBackend(): void {
+  try {
+    window.sessionStorage.removeItem(PENDING_AUTH_BACKEND_KEY);
+  } catch {
+    // The active flow still works in memory when browser storage is restricted.
+  }
 }

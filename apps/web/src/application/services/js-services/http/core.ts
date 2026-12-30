@@ -22,6 +22,8 @@ declare module 'axios' {
     authRefreshAttempted?: boolean;
     /** Best-effort telemetry must not refresh credentials or invalidate its caller's login. */
     skipAuthRefresh?: boolean;
+    /** Public capability discovery must not forward a stored session to its target. */
+    skipSessionAuth?: boolean;
     skipResponseCache?: boolean;
     /** Streaming reads can incur work even when their response is interrupted. Never replay them. */
     skipTransportRetry?: boolean;
@@ -29,6 +31,7 @@ declare module 'axios' {
 }
 
 let axiosInstance: AxiosInstance | null = null;
+let hambaftCoreBaseURL: string | undefined;
 
 // References to the ETag/response stores created inside initAPIService, so the
 // session layer can clear them on logout/session invalidation.
@@ -54,7 +57,7 @@ export function getAxiosInstance() {
   return axiosInstance;
 }
 
-type EtagCacheConfig = Pick<InternalAxiosRequestConfig, 'data' | 'headers' | 'method' | 'params' | 'url' | 'skipResponseCache'>;
+type EtagCacheConfig = Pick<InternalAxiosRequestConfig, 'baseURL' | 'data' | 'headers' | 'method' | 'params' | 'url' | 'skipResponseCache'>;
 
 function stableSerialize(value: unknown): string {
   if (value === undefined || value === null) return '';
@@ -102,7 +105,9 @@ function getEtagCacheKey(config: EtagCacheConfig): string | undefined {
 
   if (method === 'get') {
     const params = stableSerialize(config.params);
-    const key = params ? `GET ${url}?${params}` : `GET ${url}`;
+    const requestBase = config.baseURL?.replace(/\/+$/, '') ?? '';
+    const requestPath = `${requestBase}${url.startsWith('/') ? url : `/${url}`}`;
+    const key = params ? `GET ${requestPath}?${params}` : `GET ${requestPath}`;
     // Server info has different bodies for web and native clients. Connections
     // reads the native provider list without replacing the web capability cache.
     const platform =
@@ -476,6 +481,7 @@ export async function withRetry<T>(
 }
 
 export function initAPIService(config: AFCloudConfig) {
+  hambaftCoreBaseURL = config.hambaftCoreBaseURL?.replace(/\/$/, '') || undefined;
   if (axiosInstance) {
     return;
   }
@@ -497,7 +503,10 @@ export function initAPIService(config: AFCloudConfig) {
     },
   });
 
-  initGrantService(config.gotrueURL);
+  initGrantService(
+    config.gotrueURL,
+    config.hambaftCoreBaseURL ? `${config.hambaftCoreBaseURL.replace(/\/$/, '')}/gotrue` : undefined
+  );
   const apiClient = axiosInstance;
 
   axiosInstance.interceptors.request.use(
@@ -506,6 +515,8 @@ export function initAPIService(config: AFCloudConfig) {
       if (config.authSessionWitness && !isTokenSessionCurrent(config.authSessionWitness)) {
         throw new Error('Request session changed');
       }
+
+      if (config.skipSessionAuth) return config;
 
       // Ordinary requests can join the same refresh as an atomic command. Every
       // waiter must retain its original login lifetime before that shared await.
@@ -520,6 +531,19 @@ export function initAPIService(config: AFCloudConfig) {
           url: requestUrlForLog(config.url),
         });
         return config;
+      }
+
+      // Each token is sent only to its issuing backend. Hambaft sessions use
+      // the independent Core base URL; existing Cloud sessions keep the
+      // configured Cloud URL until an explicit data migration is completed.
+      const explicitlySelectedHambaftBase = Boolean(hambaftCoreBaseURL && config.baseURL === hambaftCoreBaseURL);
+
+      if (!explicitlySelectedHambaftBase) {
+        if (token.backend === 'hambaft' && hambaftCoreBaseURL) {
+          config.baseURL = hambaftCoreBaseURL;
+        } else {
+          config.baseURL = baseURL;
+        }
       }
 
       const isExpired = dayjs().isAfter(dayjs.unix(token.expires_at));

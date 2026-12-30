@@ -23,7 +23,7 @@ API مستقل تازه در `services/hambaft-core` طرح هویتی بدون 
 
 - یک build فعلی وب با Hambaft Core محلی و PostgreSQL آزمایشی بررسی شد: ثبت‌نام با ایمیل، دریافت و واردکردن کد از SMTP آزمایشی، ورود، ساخت workspace و سند نخست، نوشتن متن و بازخوانی پس از reload موفق‌اند. فهرست خالی اشتراک و نظر/واکنش هم پاسخ قراردادی دارد تا ورود کاربر تازه خطای محتوای گم‌شده نشان ندهد.
 - پیکربندی آزمایشی Google در هسته، `google` را به providerهای قابل‌نمایش وب اضافه می‌کند؛ نگاشت API و Login/LoginProvider وب `6/6` موفق‌اند و callback mock، PKCE و state یک‌بارمصرف در آزمون هسته پوشش دارند. Client ID/Secret واقعی در استقرار حاضر نیستند و Google زنده هنوز فعال نشده است.
-- آزمون هسته `36/36` گذشت. این پذیرش محلی به معنی انتشار یا رفع محدودیت production نیست: `app.hambaft.ir` هنوز AppFlowy Cloud با `max_users=1` است، Hambaft Core در Compose production قرار ندارد و APIهای باقی‌مانده، مهاجرت داده، rollback و OAuth واقعی Google بازند. ثبت دقیق آزمون و اقدام بعد در [handoff اجرای ثبت‌نام](notion-execution-plan.fa.md) و [طرح backend مستقل](hambaft-backend-replacement-plan.fa.md) است.
+- آزمون هسته `36/36` گذشت. سورس وب اکنون مسیر نشست‌محور GoTrue/API/فایل/WebSocket و پیشوند Core را دارد و build کامل موفق شد؛ type-check به سقف حافظه رسید و مرورگر این اتصال پذیرش نشده است. Production همچنان AppFlowy Cloud با `max_users=1` است، Core در Compose فعال نیست و میزبان `99%` پر است. APIهای پیرامونی، مهاجرت داده، rollback و OAuth واقعی Google بازند. ثبت دقیق وضعیت در [handoff اجرا](notion-execution-plan.fa.md) و [طرح backend مستقل](hambaft-backend-replacement-plan.fa.md) آمده است.
 
 ## هم‌ترازی داده و بازخورد پیش‌نمایش Worker MCP — ۲۰۲۶-۱۲-۲۷
 
@@ -6527,6 +6527,6 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 
 - API زنده `app.hambaft.ir` هنوز AppFlowy Cloud `0.22.2` را نشان می‌دهد: `data.limit.max_users=1`، فقط provider ایمیل، و Google خاموش. GoTrue signup خاموش نیست؛ سقف از گزارش Cloud می‌آید.
 - Hambaft Core signup و workspace/document اولیه را بدون سقف تعداد حساب پیاده کرده و دو حساب را با PostgreSQL مستقل نگه می‌دارد. مسیر مرورگری محلی تا ثبت‌نام، تأیید ایمیل، ویرایش و بازخوانی سند آزمایش شده است؛ این نتیجه انتشار زنده نیست.
-- وب هنوز مسیر نشست را بین backendها تفکیک نمی‌کند و Core هنوز با همهٔ APIهای وب parity ندارد. توکن Core نباید به Cloud ارسال شود. migration داده‌های فعلی و rollback تمرین‌شده وجود ندارد.
-- Google OAuth در Core با mock آزموده شده، اما Client ID/Secret واقعی در secret سرور نصب نشده است؛ callback لازم `https://app.hambaft.ir/gotrue/callback` است.
-- گام بعد تکمیل قرارداد API نخستین ورود و مسیریابی نشست‌محور HTTP/WebSocket است؛ سپس staging جدا، backup/migration و پذیرش چندحسابی. تا آن موقع سقف ثبت‌نام زنده رفع نشده است.
+- سورس وب اکنون نشست را با backend صادرکنندهٔ token مسیریابی می‌کند؛ `HAMBAFT_CORE_BASE_URL` برای GoTrue/API/فایل و `HAF_PUBLIC_BASE_PATH` برای HTTP/WebSocket با پیشوند `/hambaft-core` اضافه شده‌اند. build کامل و پذیرش مرورگری این تغییر هنوز موفق نشده‌اند؛ Core هم در Compose production نیست. APIهای پیرامونی، migration داده‌های فعلی و rollback تمرین‌شده وجود ندارند.
+- Google OAuth در Core با mock آزموده شده، اما Client ID/Secret واقعی در secret سرور نصب نشده است؛ callback لازم `https://app.hambaft.ir/hambaft-core/gotrue/callback` است.
+- گام بعد آزادسازی امن دیسک، راه‌اندازی staging واقعاً جدا با DB مستقل و پذیرش دو نشست در مرورگر است؛ سپس backup/migration و rollback. تا آن موقع سقف ثبت‌نام زنده رفع نشده است.

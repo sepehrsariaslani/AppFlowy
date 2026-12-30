@@ -1,15 +1,17 @@
 import * as random from 'lib0/random';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useWebSocket } from './useWebSocket';
 
 import { CollabSendWindow } from '@/application/realtime/send-window';
 import { isAuthRefreshFailure } from '@/application/services/js-services/http/auth-refresh-error';
+import { defaultConfig } from '@/application/services/js-services/http/cloud-config';
 import { refreshToken } from '@/application/services/js-services/http/gotrue';
 import { captureTokenSession, getTokenParsed, invalidToken, isTokenSessionCurrent } from '@/application/session/token';
 import { messages } from '@/proto/messages';
 import { Log } from '@/utils/log';
 import { getConfigValue } from '@/utils/runtime-config';
 import { getSameOriginWebSocketURL } from '@/utils/runtime-config-value';
+
+import { useWebSocket } from './useWebSocket';
 
 const wsURL = getConfigValue('APPFLOWY_WS_BASE_URL', getSameOriginWebSocketURL());
 
@@ -145,11 +147,23 @@ export const useAppflowyWebSocket = (options: Options): AppflowyWebSocketType =>
   // during normal renders while ensuring each actual connection uses the
   // freshest session token.
   const socketUrl = useCallback(() => {
-    const token = options.token || getTokenParsed()?.access_token;
-    const baseUrl = `${wsUrl}/${options.workspaceId}/?clientId=${clientId}&deviceId=${deviceId}&token=${token}&cv=0.10.0&cp=web`;
+    const sessionToken = getTokenParsed();
+    const token = options.token || sessionToken?.access_token;
+    let activeWsUrl = wsUrl;
+
+    if (!options.url && sessionToken?.backend === 'hambaft' && defaultConfig.hambaftCoreBaseURL) {
+      const base = new URL(defaultConfig.hambaftCoreBaseURL, window.location.origin);
+      const protocol = base.protocol === 'https:' ? 'wss:' : 'ws:';
+
+      activeWsUrl = `${protocol}//${base.host}${base.pathname.replace(/\/$/, '')}/ws/v2`;
+    }
+
+    const selectedWsUrl = options.url || activeWsUrl;
+
+    const baseUrl = `${selectedWsUrl}/${options.workspaceId}/?clientId=${clientId}&deviceId=${deviceId}&token=${token}&cv=0.10.0&cp=web`;
 
     return reconnectNonce > 0 ? `${baseUrl}&_rc=${reconnectNonce}` : baseUrl;
-  }, [wsUrl, options.workspaceId, options.token, clientId, deviceId, reconnectNonce]);
+  }, [wsUrl, options.url, options.workspaceId, options.token, clientId, deviceId, reconnectNonce]);
 
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const [retryScheduled, setRetryScheduled] = useState(false);

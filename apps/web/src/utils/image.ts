@@ -1,11 +1,11 @@
 import { getTokenParsed } from '@/application/session/token';
+import { getActiveApiBaseURL } from '@/utils/active-api-base-url';
 import {
   isAppFlowyAuthenticatedFileUrl,
   isAppFlowyFileStorageUrl,
   isAppFlowyPublicFormUploadUrl,
 } from '@/utils/file-storage-url';
 import { Log } from '@/utils/log';
-import { getConfigValue } from '@/utils/runtime-config';
 
 const HEIC_MIME_TYPES = new Set(['image/heic', 'image/heif', 'image/heic-sequence', 'image/heif-sequence']);
 const TIFF_MIME_TYPES = new Set(['image/tiff', 'image/tif', 'image/x-tiff']);
@@ -76,7 +76,7 @@ export const transcodeIfUnsupported = async (blob: Blob, url?: string): Promise<
 
 const resolveImageUrl = (url: string): string => {
   if (!url) return '';
-  return url.startsWith('http') ? url : `${getConfigValue('APPFLOWY_BASE_URL', '')}${url}`;
+  return url.startsWith('http') ? url : `${getActiveApiBaseURL()}${url}`;
 };
 
 /**

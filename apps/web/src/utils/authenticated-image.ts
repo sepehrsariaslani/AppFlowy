@@ -1,13 +1,13 @@
 import { getTokenParsed } from '@/application/session/token';
+import { getActiveApiBaseURL } from '@/utils/active-api-base-url';
 import { isAppFlowyAuthenticatedFileUrl, isAppFlowyPublicFormUploadUrl } from '@/utils/file-storage-url';
 import { transcodeIfUnsupported } from '@/utils/image';
 import { Log } from '@/utils/log';
-import { getConfigValue } from '@/utils/runtime-config';
 
 const resolveImageUrl = (url: string): string => {
   if (!url) return '';
 
-  return url.startsWith('http') ? url : `${getConfigValue('APPFLOWY_BASE_URL', '')}${url}`;
+  return url.startsWith('http') ? url : `${getActiveApiBaseURL()}${url}`;
 };
 
 /**

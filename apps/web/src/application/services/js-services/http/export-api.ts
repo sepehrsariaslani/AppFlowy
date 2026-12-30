@@ -1,6 +1,6 @@
 import axios, { type AxiosResponse } from 'axios';
 
-import { getConfigValue } from '@/utils/runtime-config';
+import { getActiveApiOrigin } from '@/utils/active-api-base-url';
 
 import { readBinaryErrorResponse } from './binary-error';
 import {
@@ -63,7 +63,7 @@ export async function exportWorkspace(workspaceId: string, includeFileAttachment
       { include_file_attachments: includeFileAttachments },
       {
         headers: {
-          'X-Host': getConfigValue('APPFLOWY_BASE_URL', ''),
+          'X-Host': getActiveApiOrigin(),
         },
       }
     )

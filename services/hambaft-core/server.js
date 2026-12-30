@@ -49,6 +49,7 @@ const { Pool } = pg;
 const databaseUrl = process.env.HAF_DATABASE_URL;
 const jwtSecret = process.env.HAF_AUTH_JWT_SECRET;
 const port = Number(process.env.PORT ?? 8080);
+const publicBasePath = (process.env.HAF_PUBLIC_BASE_PATH ?? '').trim().replace(/\/+$/, '');
 const maxBodyBytes = 32 * 1024;
 const maxFileSizeBytes = Number(process.env.HAF_FILE_MAX_BYTES ?? 100 * 1024 * 1024);
 const allowedOrigins = new Set(
@@ -61,6 +62,9 @@ const mailerAutoconfirm = process.env.HAF_MAILER_AUTOCONFIRM === 'true';
 
 if (!databaseUrl) throw new Error('HAF_DATABASE_URL is required');
 if (!jwtSecret || jwtSecret.length < 32) throw new Error('HAF_AUTH_JWT_SECRET must be at least 32 characters');
+if (publicBasePath && !/^\/[A-Za-z0-9._~/-]+$/.test(publicBasePath)) {
+  throw new Error('HAF_PUBLIC_BASE_PATH must be an absolute URL path without query or fragment');
+}
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be a valid TCP port');
 if (!Number.isSafeInteger(maxFileSizeBytes) || maxFileSizeBytes < 1 || maxFileSizeBytes > 2 ** 31) throw new Error('HAF_FILE_MAX_BYTES must be between 1 and 2147483648');
 
@@ -1071,7 +1075,9 @@ async function route(request, response) {
   }
 
   const url = new URL(request.url ?? '/', 'http://localhost');
-  const path = url.pathname;
+  const path = publicBasePath && (url.pathname === publicBasePath || url.pathname.startsWith(`${publicBasePath}/`))
+    ? url.pathname.slice(publicBasePath.length) || '/'
+    : url.pathname;
   const fileRoute = parseFileStorageRoute(path);
 
   if (await authHandler(request, response, path, origin)) return;
@@ -3856,7 +3862,7 @@ const server = createServer((request, response) => {
   });
 });
 
-const realtime = new RealtimeGateway({ server, pool, allowedOrigins, verifyAccessToken });
+const realtime = new RealtimeGateway({ server, pool, allowedOrigins, verifyAccessToken, publicBasePath });
 await realtime.start();
 
 server.listen(port, process.env.HAF_BIND_HOST || '0.0.0.0', () => {

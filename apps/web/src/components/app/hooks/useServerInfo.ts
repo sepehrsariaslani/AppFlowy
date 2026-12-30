@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 
 import { AuthService } from '@/application/services/domains';
+import { getTokenParsed } from '@/application/session/token';
+import { getActiveApiBaseURL } from '@/utils/active-api-base-url';
 import { Log } from '@/utils/log';
 import {
   getServerInfoSnapshot,
@@ -36,9 +38,10 @@ export function useServerInfoState(): ServerInfoState {
 
 /** One cancellable refresh loop owns server capabilities and compatibility metadata. */
 export function useServerInfo(enabled: boolean, serverUrl: string): ServerInfoState {
+  const sessionServerUrl = getTokenParsed()?.backend === 'hambaft' ? getActiveApiBaseURL() : serverUrl;
   const getSnapshot = useCallback(
-    () => (enabled ? getServerInfoSnapshot(serverUrl) : SERVER_INFO_LOADING),
-    [enabled, serverUrl]
+    () => (enabled ? getServerInfoSnapshot(sessionServerUrl) : SERVER_INFO_LOADING),
+    [enabled, sessionServerUrl]
   );
   const snapshot = useSyncExternalStore(subscribeToServerInfo, getSnapshot, getSnapshot);
 
@@ -51,7 +54,7 @@ export function useServerInfo(enabled: boolean, serverUrl: string): ServerInfoSt
     let lastAttemptAt = 0;
     let retryAttempt = 0;
 
-    updateServerInfo(serverUrl, SERVER_INFO_LOADING);
+    updateServerInfo(sessionServerUrl, SERVER_INFO_LOADING);
 
     const refresh = async () => {
       if (inFlight || controller.signal.aborted) return;
@@ -65,7 +68,7 @@ export function useServerInfo(enabled: boolean, serverUrl: string): ServerInfoSt
 
         if (controller.signal.aborted) return;
         retryAttempt = 0;
-        updateServerInfo(serverUrl, { status: 'available', info });
+        updateServerInfo(sessionServerUrl, { status: 'available', info });
       } catch (error) {
         if (controller.signal.aborted) return;
         Log.error('[AppAuthLayer] Failed to load server info:', error);
@@ -75,7 +78,7 @@ export function useServerInfo(enabled: boolean, serverUrl: string): ServerInfoSt
         // A missing endpoint confirms legacy capabilities; transient failures
         // cannot safely decide whether database restore fencing is required.
         // Neither failure can confirm a previous compatibility warning.
-        updateServerInfo(serverUrl, { status: unsupported ? 'unsupported' : 'unavailable' });
+        updateServerInfo(sessionServerUrl, { status: unsupported ? 'unsupported' : 'unavailable' });
         if (!unsupported) {
           nextDelay = Math.min(30_000, 1_000 * 2 ** retryAttempt);
           retryAttempt = Math.min(retryAttempt + 1, 5);
@@ -101,13 +104,13 @@ export function useServerInfo(enabled: boolean, serverUrl: string): ServerInfoSt
 
     return () => {
       controller.abort();
-      updateServerInfo(serverUrl, SERVER_INFO_LOADING);
+      updateServerInfo(sessionServerUrl, SERVER_INFO_LOADING);
       if (timer) clearTimeout(timer);
       window.removeEventListener('online', revalidate);
       window.removeEventListener('focus', revalidate);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [enabled, serverUrl]);
+  }, [enabled, sessionServerUrl]);
 
   return snapshot;
 }

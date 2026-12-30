@@ -2,8 +2,7 @@ import { db } from '@/application/db';
 import { ClientValidationError } from '@/application/errors/client-validation-error';
 import { postAtomicCreation } from '@/application/services/js-services/http/atomic-creation-api';
 import { captureTokenSession, isTokenSessionCurrent } from '@/application/session/token';
-import { getConfigValue } from '@/utils/runtime-config';
-import { getSameOriginBaseURL } from '@/utils/runtime-config-value';
+import { getActiveApiBaseURL } from '@/utils/active-api-base-url';
 
 import { assertAtomicCreationAvailable, type AtomicCreationOwner } from './owner';
 import { validateAtomicCreationReceipt } from './receipt';
@@ -103,7 +102,7 @@ export async function listPendingAtomicCreations(owner: AtomicCreationOwner): Pr
 export async function discardPageCreationsFromEarlierLoads(workspaceId: string): Promise<void> {
   const session = captureTokenSession();
   const userId = session.userId;
-  const serverUrl = getConfigValue('APPFLOWY_BASE_URL', getSameOriginBaseURL());
+  const serverUrl = getActiveApiBaseURL();
 
   if (!userId) return;
   await db.transaction('rw', db.atomic_creation, async () => {

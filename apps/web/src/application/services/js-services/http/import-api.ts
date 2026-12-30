@@ -9,8 +9,8 @@ import {
   DocumentFileImportRequest,
   DocumentFileImportStatusResponse,
 } from '@/application/types';
+import { getActiveApiOrigin } from '@/utils/active-api-base-url';
 import { Log } from '@/utils/log';
-import { getConfigValue } from '@/utils/runtime-config';
 
 import { APIResponse, executeAPIRequest, executeAPIVoidRequest, getAxios } from './core';
 
@@ -72,7 +72,7 @@ export async function createImportTask(file: File, taskType: CreateImportTaskTyp
       },
       {
         headers: {
-          'X-Host': getConfigValue('APPFLOWY_BASE_URL', ''),
+          'X-Host': getActiveApiOrigin(),
         },
       }
     )
@@ -110,7 +110,7 @@ async function createZipImportTask(
         page_id: parentViewId,
       },
       headers: {
-        'X-Host': getConfigValue('APPFLOWY_BASE_URL', ''),
+        'X-Host': getActiveApiOrigin(),
       },
     })
   ).then(toImportUploadTask);
@@ -279,7 +279,7 @@ export async function createDatabaseCsvImportTask(
   return executeAPIRequest<DatabaseCsvImportCreateResponse>(() =>
     getAxios()?.post<APIResponse<DatabaseCsvImportCreateResponse>>(url, payload, {
       headers: {
-        'X-Host': getConfigValue('APPFLOWY_BASE_URL', ''),
+        'X-Host': getActiveApiOrigin(),
       },
     })
   );
@@ -353,7 +353,7 @@ export async function createDocumentFileImportTask(
   return executeAPIRequest<DocumentFileImportCreateResponse>(() =>
     getAxios()?.post<APIResponse<DocumentFileImportCreateResponse>>(url, payload, {
       headers: {
-        'X-Host': getConfigValue('APPFLOWY_BASE_URL', ''),
+        'X-Host': getActiveApiOrigin(),
       },
     })
   );

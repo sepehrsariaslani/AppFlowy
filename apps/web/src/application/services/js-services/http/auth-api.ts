@@ -1,4 +1,5 @@
 import { WEB_CLIENT_VERSION } from '@/application/compatibility/client-version';
+import { setPendingAuthBackend } from '@/application/session/token';
 import {
   AuthProvider,
   CUSTOM_PROVIDER_PREFIX,
@@ -10,6 +11,7 @@ import {
 import { getErrorDiagnostic } from '@/utils/errors';
 import { Log } from '@/utils/log';
 
+import { defaultConfig } from './cloud-config';
 import { APIResponse, executeAPIRequest, getAxios } from './core';
 import { verifyAndRefreshGoTrueToken } from './gotrue';
 import { parseGoTrueErrorFromUrl } from './gotrue-error';
@@ -112,6 +114,7 @@ export async function signInWithUrl(url: string) {
   }
 
   const params = new URLSearchParams(hash.slice(1));
+  const backend = urlObj.searchParams.get('auth_backend') === 'hambaft' ? 'hambaft' : 'cloud';
   const accessToken = params.get('access_token');
   const refresh_token = params.get('refresh_token');
 
@@ -128,14 +131,16 @@ export async function signInWithUrl(url: string) {
 
   Log.info('[Auth] signInWithUrl: tokens extracted from callback URL');
 
-  return verifyAndRefreshGoTrueToken({
+  await verifyAndRefreshGoTrueToken({
     accessToken,
     refreshToken: refresh_token,
     logContext: 'signInWithUrl',
     verifyErrorMessage: 'Verify token failed',
     refreshErrorMessage: 'Refresh token failed',
     useVerifyErrorMessage: false,
+    backend,
   });
+  setPendingAuthBackend(backend);
 }
 
 /**
@@ -245,7 +250,10 @@ export async function getAuthProviders(): Promise<LoginProviders> {
 
   try {
     const payload = await executeAPIRequest<AuthProvidersPayload>(() =>
-      getAxios()?.get<APIResponse<AuthProvidersPayload>>(url)
+      getAxios()?.get<APIResponse<AuthProvidersPayload>>(url, {
+        ...(defaultConfig.hambaftCoreBaseURL ? { baseURL: defaultConfig.hambaftCoreBaseURL } : {}),
+        skipSessionAuth: true,
+      })
     );
 
     const providers = payload.providers

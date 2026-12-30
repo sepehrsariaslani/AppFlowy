@@ -1,14 +1,13 @@
 import axios, { InternalAxiosRequestConfig } from 'axios';
 
-import { getConfigValue } from '@/utils/runtime-config';
-import { getSameOriginBaseURL } from '@/utils/runtime-config-value';
+import { getActiveApiBaseURL } from '@/utils/active-api-base-url';
 
 /* Create an axios instance with the default configuration
  * **Note**: This function is used to create the initial instance of axios, it's used in development mode
  */
 export function createInitialInstance() {
   return axios.create({
-    baseURL: getConfigValue('APPFLOWY_BASE_URL', getSameOriginBaseURL()),
+    baseURL: getActiveApiBaseURL(),
     headers: {
       'Content-Type': 'application/json',
     },

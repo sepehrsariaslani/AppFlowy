@@ -185,6 +185,7 @@ export function createAuthHandler({
   mailerOverride,
 }) {
   const mailer = mailerOverride === undefined ? createMailer() : mailerOverride;
+  const publicBasePath = (process.env.HAF_PUBLIC_BASE_PATH ?? '').trim().replace(/\/+$/, '');
   const googleConfig = {
     clientId: (configuredGoogleConfig?.clientId ?? process.env.HAF_AUTH_GOOGLE_CLIENT_ID)?.trim(),
     clientSecret: configuredGoogleConfig?.clientSecret ?? process.env.HAF_AUTH_GOOGLE_CLIENT_SECRET,
@@ -195,7 +196,7 @@ export function createAuthHandler({
     const callback = new URL(googleConfig.redirectUri);
     const localHttp = callback.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(callback.hostname);
     googleCallbackAllowed = (callback.protocol === 'https:' || localHttp) &&
-      allowedOrigins.has(callback.origin) && callback.pathname === '/gotrue/callback' &&
+      allowedOrigins.has(callback.origin) && callback.pathname === `${publicBasePath}/gotrue/callback` &&
       !callback.username && !callback.password && !callback.search && !callback.hash;
   } catch {
     googleCallbackAllowed = false;

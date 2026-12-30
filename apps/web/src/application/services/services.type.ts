@@ -33,6 +33,7 @@ export interface AFCloudConfig {
   baseURL: string;
   gotrueURL: string;
   wsURL: string;
+  hambaftCoreBaseURL?: string;
 }
 
 export interface WorkspaceMemberProfileUpdate {

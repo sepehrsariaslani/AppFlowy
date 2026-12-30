@@ -10,5 +10,6 @@ import { getSameOriginBaseURL, getSameOriginGoTrueURL } from '@/utils/runtime-co
 export const defaultConfig: AFCloudConfig = {
   baseURL: getConfigValue('APPFLOWY_BASE_URL', getSameOriginBaseURL()),
   gotrueURL: getConfigValue('APPFLOWY_GOTRUE_BASE_URL', getSameOriginGoTrueURL()),
+  hambaftCoreBaseURL: getConfigValue('HAMBAFT_CORE_BASE_URL', ''),
   wsURL: '', // Legacy field - not used, keeping for backward compatibility.
 };

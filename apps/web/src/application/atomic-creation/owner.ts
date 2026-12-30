@@ -1,8 +1,7 @@
 import { ClientValidationError } from '@/application/errors/client-validation-error';
 import { captureTokenSession, isTokenSessionCurrent } from '@/application/session/token';
 import { getCurrentOutboxSession, getCurrentOutboxSessionGeneration } from '@/application/sync-outbox';
-import { getConfigValue } from '@/utils/runtime-config';
-import { getSameOriginBaseURL } from '@/utils/runtime-config-value';
+import { getActiveApiBaseURL } from '@/utils/active-api-base-url';
 import { getServerInfoSnapshot } from '@/utils/server-info';
 
 import type { AtomicCreationKind } from './types';
@@ -15,7 +14,7 @@ export interface AtomicCreationOwner {
 }
 
 function serverUrl(): string {
-  return getConfigValue('APPFLOWY_BASE_URL', getSameOriginBaseURL());
+  return getActiveApiBaseURL();
 }
 
 /** Token rotation preserves this witness; logout, workspace cutover and remount do not. */

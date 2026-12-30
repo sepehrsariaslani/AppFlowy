@@ -67,7 +67,8 @@ function parseLoginProviders(value: unknown): LoginProviders | null {
 }
 
 export function getLoginProvidersCacheKey(): string {
-  const backend = getConfigValue('APPFLOWY_BASE_URL', '').trim() || 'same-origin';
+  const hambaftBackend = getConfigValue('HAMBAFT_CORE_BASE_URL', '').trim();
+  const backend = hambaftBackend || getConfigValue('APPFLOWY_BASE_URL', '').trim() || 'same-origin';
 
   return `${LOGIN_PROVIDERS_CACHE_PREFIX}:${encodeURIComponent(backend)}`;
 }
