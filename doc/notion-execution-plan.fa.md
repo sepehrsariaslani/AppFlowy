@@ -1,4 +1,4 @@
-## Handoff فعال — بازطراحی کنسول مدیریت هم‌بافت (آمار و helpdesk واقعی پیاده شده؛ انتشار این برش در جریان است)
+## Handoff فعال — بازطراحی کنسول مدیریت هم‌بافت (آمار و helpdesk واقعی منتشر شده؛ پذیرش مدیر و قابلیت‌های مالی/عملیاتی ادامه دارد)
 
 ### هدف و مرز کار
 
@@ -28,11 +28,15 @@
 - **Helpdesk واقعی (۲۰۲۶-۱۲-۳۰):** `services/hambaft-core/{Dockerfile,support.js,schema.sql,server.js}` تیکت و گفتگو را در Core نگه می‌دارند؛ ایجاد و خواندن/پاسخ‌دادن کاربر به مالکیت token محدود و ساخت/پاسخ rate-limit شده‌اند. `admin_frontend/src/web_app.rs` فقط پس از نشست مدیر به Core proxy می‌کند. `apps/web/src/components/_shared/help/Help.tsx` ثبت باگ و فهرست/جزئیات/پاسخ درخواست‌های خود کاربر را دارد. `console-ui/src/app/incident-console/page.tsx` صف واقعی، فیلتر وضعیت، گفتگو، پاسخ و تغییر وضعیت را با Astryx نشان می‌دهد. اولویت، مسئول، پیوست، رخداد سرویس و RBAC جدا هنوز API ندارند.
 - **بررسی‌های این برش:** HAF Core `45` آزمون موفق و `1` آزمون PostgreSQL ردشده به‌علت نبود `HAF_TEST_DATABASE_URL`; ابزار تیکت وب `3/3`; کنسول با اجرای سریالی `46/46` و قرارداد قالب `4/4`; `pnpm typecheck`, `pnpm build`, full web production build، آزمون پوشش فارسی `2/2`, Rust `26` واحد و `37` رندر، `rustfmt --check` هدفمند و `git diff --check` موفق. بررسی full web type-check به‌خاطر OOM پیشین تکمیل نشد؛ بیلد تولیدی وب موفق است.
 
+- **انتشار helpdesk (۲۰۲۶-۱۲-۳۰):** `16fa5ffb1e` روی `origin/main` منتشر شد. Core image `hambaft/hambaft-core:main-16fa5ffb1e-support` با digest `sha256:e9b8b800b7596f96c3c322bbea7088d92090542e434c27f5e9338aeb1165d9c7`; کنسول image `hambaft/admin-frontend:main-16fa5ffb1e-console` با digest `sha256:f373ed2e2c0310e4936f7409d4c6f29b02855377a6e9e48bf27ce0d36a07bc07` است. وب در `/srv/hambaft/web-main-16fa5ffb1e-support` و inventory در `/root/.local/state/hambaft/web-inventories/16fa5ffb1e-support.json` فعال شد؛ `/srv/hambaft/web-main-51ff03da3c88-analytics` برای rollback حفظ شد.
+- تنظیمات Compose و envها با مجوز محدود در `/root/.local/state/hambaft/console-support-before-release-16fa5ffb1e` ذخیره شدند. dump پایگاه Core، ۶۳٬۵۰۸ بایت و SHA-256 `8aa7b1116ab6717e390dd4c7bcaf34d8c092373f892029278f6c1c895c4aa26f`، با `pg_restore -l` معتبر بود. migration افزایشی موفق شد و وجود دو جدول تیکت و شمار صفر اولیه تأیید شد.
+- `hambaft_core`, `hambaft_admin_frontend`, `appflowy_web` بازسازی شدند؛ Core healthy، login کنسول ۲۰۰ با فارسی/RTL، API تیکت بدون نشست ۴۰۱، مسیر محافظت‌شده بدون نشست ۳۰۳ و صفحهٔ عمومی ۲۰۰ هستند. ۲۱ asset کنسول و bundle اصلی وب با build همین commit تطبیق byte-for-byte شدند. فایل کامل rollback و جزئیات در [راهنمای انتشار](hambaft-production-deployment.fa.md) است.
+
 ### محدودیت‌ها و گام بعد
 
 - پاسخ ۵۰۲ endpoint فضاهای Cloud هنوز upstream است و با این برش تغییر نمی‌کند. نشست مدیر production برای پذیرش تعاملی موجود نیست؛ پس رفتار مجاز تیکت، آمار و صفحه‌های محافظت‌شده پس از انتشار هنوز نشست‌دار بررسی نشده است.
-- مرحلهٔ انتشار فعلی به dump تازه از پایگاه HAF Core، پشتیبان تنظیم Compose، اجرای migration افزایشی و بازسازی Core، کنسول و وب وابسته است. پس از انتشار باید تیکت بدون نشست ۴۰۱، کنسول بدون نشست redirect، سلامت Core، bundleها و نگه‌داری rollback تأیید شوند.
-- **گام بعد پس از انتشار:** پذیرش تیکت با نشست مدیر؛ سپس اجرای endpointهای رخداد سرویس و تکمیل صورتحساب/Zibal، پیامک/ایمیل، عملیات میزبان و audit، قالب‌ها و خطای upstream workspace. تا داشتن API و مجوز واقعی، رفتارهای فاقد سرویس باید صریحاً unavailable بمانند.
+- انتشار این برش انجام شده است: dump و تنظیمات پیش از تغییر ذخیره شدند، migration افزایشی موفق بود و Core، کنسول و وب از commit ثبت‌شده بالا فعال‌اند. پاسخ‌های ۴۰۱/redirect بدون نشست، سلامت Core و تطبیق bundleها تأیید شدند.
+- **گام بعد:** با نشست مدیر، پذیرش تعاملی صف تیکت و صفحات آمار را انجام بده؛ سپس ماژول مالی را از APIهای موجود حسابرسی کن و نخستین CRUD واقعی که مجوز/endpoint امن دارد تکمیل کن. بعد از آن endpointهای رخداد سرویس، Zibal، فاکتور، SMS/email، عملیات میزبان و audit را به‌ترتیب با backend واقعی پیاده کن. خطای workspace در Cloud upstream باقی است و تا رفع سرویس، UI باید fail-soft بماند.
 
 ## پذیرش باز — ثبت‌نام مستقل هم‌بافت (سرویس زنده؛ پذیرش ثبت‌نام واقعی باز است)
 

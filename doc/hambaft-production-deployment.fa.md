@@ -1,3 +1,13 @@
+## انتشار مرکز پشتیبانی واقعی — ۲۰۲۶-۱۲-۳۰
+
+- commit `16fa5ffb1e` از `main` روی `origin/main` منتشر شد. image هسته `hambaft/hambaft-core:main-16fa5ffb1e-support` با digest `sha256:e9b8b800b7596f96c3c322bbea7088d92090542e434c27f5e9338aeb1165d9c7` و image کنسول `hambaft/admin-frontend:main-16fa5ffb1e-console` با digest `sha256:f373ed2e2c0310e4936f7409d4c6f29b02855377a6e9e48bf27ce0d36a07bc07` ساخته و فعال شدند.
+- وب از build همان commit در `/srv/hambaft/web-main-16fa5ffb1e-support` منتشر شد؛ فهرست فایل‌ها `/root/.local/state/hambaft/web-inventories/16fa5ffb1e-support.json` است. نسخهٔ قبلی `/srv/hambaft/web-main-51ff03da3c88-analytics` حفظ شد.
+- پیش از تغییر، تنظیمات Compose و envها در `/root/.local/state/hambaft/console-support-before-release-16fa5ffb1e` با مجوز پوشهٔ `0700` و فایل‌های `0600` پشتیبان شدند. dump پایگاه `hambaft_core` در همان مسیر، ۶۳٬۵۰۸ بایت و SHA-256 `8aa7b1116ab6717e390dd4c7bcaf34d8c092373f892029278f6c1c895c4aa26f` دارد؛ `pg_restore -l` موفق بود. فایل پشتیبان را برای rollback migration نگه دارید.
+- Compose `config --quiet` موفق شد. migration افزایشی `node migrate.js` جدول‌های `support_tickets` و `support_ticket_messages` را ساخت و شمار اولیهٔ تیکت‌ها صفر بود. فقط `hambaft_core`, `hambaft_admin_frontend`, `appflowy_web` بازسازی شدند؛ سرویس‌های دیگر و orphan دست‌نخورده ماندند.
+- Core healthy است. `https://console.hambaft.ir/console/web/login` با ۲۰۰ و `lang=fa`, `dir=rtl` پاسخ داد؛ BFF مدیر و API کاربر بدون نشست به‌ترتیب redirect ورود و ۴۰۱ می‌دهند. صفحهٔ اصلی `https://app.hambaft.ir/` برابر ۲۰۰ است. ۲۱ asset کنسول و bundle اصلی وب byte-for-byte با release مقایسه شدند.
+- آزمون تعاملی با نشست معتبر مدیر در دسترس نبود؛ بنابراین پذیرش ارسال/پاسخ تیکت با نشست واقعی هنوز باز است. پاسخ ۵۰۲ endpoint workspace از Cloud upstream و خارج از این انتشار است.
+- برای بازگشت، تنظیمات Compose را از مسیر پشتیبان بالا بازیابی کنید، `config --quiet` را بررسی و فقط سه سرویس بالا را با imageهای قبلی بازسازی کنید. وب را به مسیر قبلی برگردانید. جدول‌های افزایشی را حذف نکنید؛ dump پیش از انتشار برای بازیابی اضطراری داده محفوظ است و نباید بدون بررسی داده‌های جدید restore شود.
+
 ## انتشار آمار first-party و کنسول Astryx — ۲۰۲۶-۱۲-۳۰
 
 - commit `51ff03da3c88e5e33357c6ba7dca98224c831516` از `main` روی `origin/main` تأیید شد. Core با image `hambaft/hambaft-core:main-51ff03da3c-analytics` و digest `sha256:432716f22c9291736dcc7c7f4a918074e2db07359e4b4c2305fa305e1d048430`، کنسول با image `hambaft/admin-frontend:main-51ff03da3c-console` و digest `sha256:63b6a3ca48f93edd098429c24ce6536b1e556850670a6d44e2f641409a8762f1` فعال‌اند.
