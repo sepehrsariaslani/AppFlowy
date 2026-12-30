@@ -104,7 +104,8 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
   const box=vault(env.AGENTS_VAULT_KEY);
   if (!env.APPFLOWY_GOTRUE_JWT_SECRET || !env.APPFLOWY_CLOUD_BASE_URL || !env.AGENTS_PUBLIC_ORIGIN) throw new Error('Missing agent configuration');
   const origin=new URL(env.AGENTS_PUBLIC_ORIGIN).origin;
-  const store=new Store(pool), auth=makeAuth({pool,secret:env.APPFLOWY_GOTRUE_JWT_SECRET,cloudUrl:env.APPFLOWY_CLOUD_BASE_URL,fetchImpl,logger});
+  const store=new Store(pool), auth=makeAuth({pool,secret:env.APPFLOWY_GOTRUE_JWT_SECRET,cloudUrl:env.APPFLOWY_CLOUD_BASE_URL,
+    hambaftCoreUrl:env.AGENTS_HAF_CORE_URL,fetchImpl,logger});
   const nativeSkills=makeNativeSkillLibrary({pool,auth});
   const nativeDatabases=makeNativeDatabaseLibrary({pool,auth,origin});
   const localDictation=makeLocalDictation({env,fetchImpl});
@@ -252,8 +253,10 @@ export function createAgentServer({pool,env,fetchImpl=fetch,logger=console}) {
       const placementRoute=parts[3]==='workers' && parts[4]==='instances' && Boolean(parts[5]) &&
         (parts.length===6 && req.method==='GET' || parts.length===7 &&
           (parts[6]==='grants' && ['GET','POST','DELETE'].includes(req.method) || parts[6]==='call' && req.method==='POST'));
+      const builderNotificationRoute=parts[3]==='builder-notifications' && parts.length===4 && req.method==='POST';
       const p=placementRoute ? await auth.authenticatePlacement(req.headers.authorization,parts[2])
-        : await auth.authenticate(req.headers.authorization,parts[2]);
+        : builderNotificationRoute ? await auth.authenticateBuilderNotifications(req.headers.authorization,parts[2])
+          : await auth.authenticate(req.headers.authorization,parts[2]);
       const [, , ,resource, id, action] = parts;
       if (resource==='local-dictation' && id==='capabilities' && !action && req.method==='GET')
         return json(res,200,await localDictation.capabilities());

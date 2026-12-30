@@ -28,6 +28,7 @@ import {
   validateSupportStatus,
   validateSupportTicketInput,
 } from './support.js';
+import { handleBundledErrorCatalogRequest } from './error-catalog.js';
 import { AtomicDocumentError, createAtomicDocument } from './atomic-document.js';
 import { AtomicDatabaseError, createAtomicDatabase, validateDefaultDatabaseRequest } from './atomic-database.js';
 import {
@@ -1241,6 +1242,8 @@ async function route(request, response) {
     const providers = authHandler.googleEnabled ? ['email', 'google'] : ['email'];
     return sendJson(response, 200, success({ count: providers.length, providers, signup_disabled: false, mailer_autoconfirm: mailerAutoconfirm }), origin);
   }
+
+  if (handleBundledErrorCatalogRequest(request, response, path)) return;
 
   const verifyMatch = /^\/api\/user\/verify\/([^/]+)$/.exec(path);
   if (request.method === 'GET' && verifyMatch) {

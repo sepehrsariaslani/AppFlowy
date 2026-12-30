@@ -6547,3 +6547,9 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - سورس وب اکنون نشست را با backend صادرکنندهٔ token مسیریابی می‌کند؛ `HAMBAFT_CORE_BASE_URL` برای GoTrue/API/فایل و `HAF_PUBLIC_BASE_PATH` برای HTTP/WebSocket با پیشوند `/hambaft-core` اضافه شده‌اند. build کامل و پذیرش مرورگری این تغییر هنوز موفق نشده‌اند؛ Core هم در Compose production نیست. APIهای پیرامونی، migration داده‌های فعلی و rollback تمرین‌شده وجود ندارند.
 - Google OAuth در Core با mock آزموده شده، اما Client ID/Secret واقعی در secret سرور نصب نشده است؛ callback لازم `https://app.hambaft.ir/hambaft-core/gotrue/callback` است.
 - گام بعد آزادسازی امن دیسک، راه‌اندازی staging واقعاً جدا با DB مستقل و پذیرش دو نشست در مرورگر است؛ سپس backup/migration و rollback. تا آن موقع سقف ثبت‌نام زنده رفع نشده است.
+
+## خطاهای احراز هویت پس از ورود — ۲۰۲۶-۱۲-۳۰ (آمادهٔ انتشار)
+
+- پاسخ اختیاری کاتالوگ خطا در Hambaft Core از `401` به `204` تغییر می‌کند تا وب از نسخهٔ فارسی/انگلیسی بسته‌بندی‌شده استفاده کند.
+- اعلان‌های سازنده با توکن Hambaft فقط پس از تأیید امضای توکن و عضویت در همان فضای کاری از Core عبور می‌کنند. این استثنا به همان `POST builder-notifications` محدود است و APIهای دیگر Agent را باز نمی‌کند.
+- آزمون‌های Agent و Core موفق‌اند؛ ۲۹ آزمون Agent و آزمون یکپارچهٔ PostgreSQL Core به‌دلیل وابستگی محیطی اجرا نشده‌اند. انتشار و پذیرش زنده با نشست کاربر هنوز باقی است.

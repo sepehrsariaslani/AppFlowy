@@ -1,9 +1,10 @@
+import { decodeJwt } from 'jose';
 import { verifyGoTrueToken, signGoTrueToken } from '../local-mcp/oauth.js';
 import { Problem, requireId } from './security.js';
 
 const memberRole = role => [1,2,'Owner','Member','owner','member'].includes(role);
 
-export function makeAuth({pool,secret,cloudUrl,fetchImpl=fetch,logger}) {
+export function makeAuth({pool,secret,cloudUrl,hambaftCoreUrl,fetchImpl=fetch,logger}) {
   async function cloud(path, token, options={}) {
     const method=options.method ?? 'GET', signal=AbortSignal.timeout(20000);
     const attempts=method==='GET' ? 3 : 1;
@@ -79,9 +80,48 @@ export function makeAuth({pool,secret,cloudUrl,fetchImpl=fetch,logger}) {
     if (!member || !memberRole(member.role)) throw new Problem(403,'access_denied');
     return p;
   }
+  async function authenticateBuilderNotifications(header,workspaceId) {
+    try { return await authenticate(header,workspaceId); }
+    catch (error) {
+      if (!(error instanceof Problem) || error.status!==401 || !hambaftCoreUrl) throw error;
+    }
+
+    requireId(workspaceId);
+    if (typeof header!=='string' || !header.startsWith('Bearer ')) throw new Problem(401,'session_expired');
+    const bearer=header.slice(7);
+    let response;
+    try {
+      response=await fetchImpl(new URL('/api/workspace',hambaftCoreUrl),{
+        redirect:'error',signal:AbortSignal.timeout(10000),
+        headers:{authorization:'Bearer '+bearer,accept:'application/json'}
+      });
+    } catch {
+      throw new Problem(502,'hambaft_core_unavailable');
+    }
+    if (response.status===401) throw new Problem(401,'session_expired');
+    if (response.status===403) throw new Problem(403,'access_denied');
+    if (!response.ok) {
+      await response.body?.cancel().catch(()=>{});
+      throw new Problem(502,'hambaft_core_unavailable');
+    }
+    let payload;
+    try { payload=await response.json(); } catch { throw new Problem(502,'hambaft_core_unavailable'); }
+    if (payload?.code!==0 || !Array.isArray(payload.data)) throw new Problem(502,'hambaft_core_unavailable');
+    const member=payload.data.find(w=>String(w?.workspace_id ?? w?.id).toLowerCase()===workspaceId.toLowerCase());
+    if (!member || !memberRole(member.role)) throw new Problem(403,'access_denied');
+
+    // Hambaft Core has validated this exact bearer token and the workspace
+    // membership above. Its signed subject is therefore safe to use as the
+    // notification owner without granting the token access to other Agent APIs.
+    let claims;
+    try { claims=decodeJwt(bearer); } catch { throw new Problem(401,'session_expired'); }
+    const user=requireId(claims.sub);
+    return {user,session:typeof claims.session_id==='string' ? claims.session_id : null,
+      workspace:workspaceId,role:member.role,audience:claims.aud,backend:'hambaft'};
+  }
   // Only for placement routes that independently check the host and every bound resource.
   async function authenticatePlacement(header,workspaceId) {
     return { ...await identify(header,workspaceId), placementOnly:true };
   }
-  return {authenticate,authenticatePlacement,workspace,token,cloud,session};
+  return {authenticate,authenticateBuilderNotifications,authenticatePlacement,workspace,token,cloud,session};
 }
