@@ -10,6 +10,8 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import type { TableColumn } from '@astryxdesign/core/Table';
 import { MailPlus } from 'lucide-react';
 
+import { AdminI18n } from '../admin-i18n';
+
 export type AdminInviteCell = { html: string };
 export type AdminInviteRow = { id: string; cells: AdminInviteCell[] };
 export type AdminInviteTable = { id: string; title: string; headers: string[]; rows: AdminInviteRow[] };
@@ -24,6 +26,7 @@ export type AdminGlobalInviteCopy = {
   title: string;
   description: string;
   emailLabel: string;
+  requiredText: string;
   sendLink: string;
   workspaceUnavailableTitle: string;
   workspaceUnavailableDescription: string;
@@ -42,41 +45,43 @@ export function AdminGlobalInvite({ copy }: { copy: AdminGlobalInviteCopy }) {
   }, []);
 
   return (
-    <section aria-labelledby="admin-global-invite-heading" className="console-invite" data-console-section="invite" id="admin-global-invite-page">
-      <VStack gap={4}>
-        <div>
-          <Heading accessibilityLevel={1} id="admin-global-invite-heading" level={2}>{copy.title}</Heading>
-          <Text>{copy.description}</Text>
-        </div>
-        <Card className="console-invite-form" padding={4}>
-          <form
-            {...{ 'hx-post': '../web-api/invite', 'hx-target': '#none' }}
-            className="console-global-invite-form"
-          >
-            <VStack gap={3}>
-              <TextInput
-                autoComplete="email"
-                htmlName="email"
-                isRequired
-                label={copy.emailLabel}
-                onChange={setEmail}
-                type="email"
-                value={email}
-              />
-              <div>
-                <Button icon={<MailPlus aria-hidden="true" size={16} />} label={copy.sendLink} type="submit" variant="primary" />
-              </div>
+    <AdminI18n requiredText={copy.requiredText}>
+      <section aria-labelledby="admin-global-invite-heading" className="console-invite" data-console-section="invite" id="admin-global-invite-page">
+        <VStack gap={4}>
+          <div>
+            <Heading accessibilityLevel={1} id="admin-global-invite-heading" level={2}>{copy.title}</Heading>
+            <Text>{copy.description}</Text>
+          </div>
+          <Card className="console-invite-form" padding={4}>
+            <form
+              {...{ 'hx-post': '../web-api/invite', 'hx-target': '#none' }}
+              className="console-global-invite-form"
+            >
+              <VStack gap={3}>
+                <TextInput
+                  autoComplete="email"
+                  htmlName="email"
+                  isRequired
+                  label={copy.emailLabel}
+                  onChange={setEmail}
+                  type="email"
+                  value={email}
+                />
+                <div>
+                  <Button icon={<MailPlus aria-hidden="true" size={16} />} label={copy.sendLink} type="submit" variant="primary" />
+                </div>
+              </VStack>
+            </form>
+          </Card>
+          <Card className="console-invite-workspace-status" padding={4}>
+            <VStack gap={2}>
+              <Heading level={3}>{copy.workspaceUnavailableTitle}</Heading>
+              <Text>{copy.workspaceUnavailableDescription}</Text>
             </VStack>
-          </form>
-        </Card>
-        <Card className="console-invite-workspace-status" padding={4}>
-          <VStack gap={2}>
-            <Heading level={3}>{copy.workspaceUnavailableTitle}</Heading>
-            <Text>{copy.workspaceUnavailableDescription}</Text>
-          </VStack>
-        </Card>
-      </VStack>
-    </section>
+          </Card>
+        </VStack>
+      </section>
+    </AdminI18n>
   );
 }
 

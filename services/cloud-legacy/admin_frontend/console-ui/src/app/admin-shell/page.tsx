@@ -53,6 +53,7 @@ export type AdminShellCopy = {
   brand: string;
   management: string;
   dashboard: string;
+  fieldRequired: string;
   groupCore: string;
   groupPeople: string;
   groupOperations: string;
@@ -296,7 +297,7 @@ export function AdminShell({
           lastServerHtml = panel.innerHTML;
           const root = enhancedPanelRoot.current ?? createRoot(panel);
           enhancedPanelRoot.current = root;
-          root.render(<AdminServerForm model={form} />);
+          root.render(<AdminServerForm model={form} requiredText={copy.fieldRequired} />);
           return;
         }
       }

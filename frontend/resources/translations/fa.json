@@ -2751,6 +2751,7 @@
     "loginEmail": "نشانی ایمیل",
     "loginPassword": "گذرواژه",
     "loginRequired": "الزامی",
+    "consoleFieldRequired": "الزامی",
     "loginPasswordOptional": "اختیاری",
     "loginPasswordHint": "اگر خالی بماند، پیوند ورود به ایمیل شما ارسال می‌شود.",
     "loginLoading": "در حال انجام…",

@@ -15,6 +15,7 @@ const consoleTranslationKeys = [
   'loginEmail',
   'loginPassword',
   'loginRequired',
+  'consoleFieldRequired',
   'loginPasswordOptional',
   'loginPasswordHint',
   'loginLoading',

@@ -5068,6 +5068,7 @@
     "loginEmail": "Email address",
     "loginPassword": "Password",
     "loginRequired": "Required",
+    "consoleFieldRequired": "Required",
     "loginPasswordOptional": "Optional",
     "loginPasswordHint": "Leave this blank to receive a sign-in link by email.",
     "loginLoading": "Working…",
