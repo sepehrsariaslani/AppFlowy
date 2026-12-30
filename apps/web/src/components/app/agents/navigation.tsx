@@ -26,10 +26,12 @@ export function useAgentNav() {
   const item = params.get('item');
   const go = useCallback((next?: Area, id?: string) => {
     const root = '/app/' + workspace;
+
     if (!next && !id) {
       if (workspace) navigate(root);
       return;
     }
+
     const q = new URLSearchParams(location.search);
 
     for (const key of ['agents','item','connectionError','library','calendar','files','file','workspaceChat','meetings','newMeeting','workerPreview']) q.delete(key);
@@ -83,22 +85,22 @@ export function AgentSidebar({ onNavigate, expandedNavigation = false }: { onNav
     <div className={expandedNavigation && !area ? 'flex flex-col gap-0.5' : 'flex items-center gap-1'} aria-label={t('agentStudio.navigation')}>
       {([
         [undefined, House, 'home'], ['chats', MessageSquare, 'chats'], ['agents', Bot, 'agents'],
-      ] as const).map(([target, Icon, key]) => <button key={key} type='button' aria-label={t('agentStudio.' + key)}
+      ] as const).map(([target, Icon, key]) => <button key={key} type='button' data-haf-analytics-target={target === 'chats' ? 'agent-chats' : target === 'agents' ? 'agent-directory' : 'agent-home'} aria-label={t('agentStudio.' + key)}
         aria-current={(target ? area === target : homeActive) ? 'page' : undefined}
         onClick={() => open(target)} className={expandedNavigation && !area ? sidebarNavigationItem(target ? area === target : homeActive) :
           sidebarNavigationItem(target ? area === target : homeActive, 'w-auto')}>
         <Icon aria-hidden='true' className='h-5 w-5 shrink-0' />{(expandedNavigation && !area) || (target && area === target) ? t('agentStudio.' + key) : null}
       </button>)}
     </div>
-    <button type='button' onClick={() => open('mail')} aria-current={area === 'mail' ? 'page' : undefined}
+    <button type='button' data-haf-analytics-target='agent-mail' onClick={() => open('mail')} aria-current={area === 'mail' ? 'page' : undefined}
       className={sidebarNavigationItem(area === 'mail')}>
       <Mail aria-hidden='true' className='h-5 w-5 shrink-0' />{t('mail.title')}
     </button>
     {area && <>
-      {area === 'mail' ? <button onClick={() => open('connections')} className='mt-3 flex min-h-9 items-center gap-2 rounded-md px-2 text-start text-sm hover:bg-fill-content-hover'><Tune fontSize='small' />{t('agentStudio.settings')}</button> : <>
-      {area === 'chats' && <button className='flex min-h-10 items-center gap-2 rounded-md px-2 text-start hover:bg-fill-content-hover' onClick={() => open('chats','new')}><Add fontSize='small' />{t('agentStudio.newChat')}</button>}
+      {area === 'mail' ? <button data-haf-analytics-target='agent-settings' onClick={() => open('connections')} className='mt-3 flex min-h-9 items-center gap-2 rounded-md px-2 text-start text-sm hover:bg-fill-content-hover'><Tune fontSize='small' />{t('agentStudio.settings')}</button> : <>
+      {area === 'chats' && <button data-haf-analytics-target='agent-create-chat' className='flex min-h-10 items-center gap-2 rounded-md px-2 text-start hover:bg-fill-content-hover' onClick={() => open('chats','new')}><Add fontSize='small' />{t('agentStudio.newChat')}</button>}
       <ChatInbox workspace={workspace} onOpenChat={id => open('chats',id)} />
-      {area === 'agents' && <button className='flex min-h-10 items-center gap-2 rounded-md px-2 text-start hover:bg-fill-content-hover' onClick={() => open('agents','new')}><Add fontSize='small' />{t('agentStudio.newAgent')}</button>}
+      {area === 'agents' && <button data-haf-analytics-target='agent-create-agent' className='flex min-h-10 items-center gap-2 rounded-md px-2 text-start hover:bg-fill-content-hover' onClick={() => open('agents','new')}><Add fontSize='small' />{t('agentStudio.newAgent')}</button>}
       <input aria-label={t('agentStudio.search')} placeholder={t('agentStudio.search')} value={query} onChange={e => setQuery(e.target.value)}
         className='my-1 min-h-9 rounded-md border border-border-primary bg-background-primary px-2 text-sm text-text-primary' />
       {([['chats',chats],['agents',agents]] as const).map(([group,items]: readonly ['chats' | 'agents', Named[]]) =>
@@ -120,7 +122,7 @@ export function AgentSidebar({ onNavigate, expandedNavigation = false }: { onNav
             </button>)}
         </div>)}
       {error && <p role='alert' className='px-2 text-xs text-text-error'>{t('agentStudio.unavailable')}</p>}
-      <button onClick={() => open('connections')} className='mt-3 flex min-h-9 items-center gap-2 rounded-md px-2 text-start text-sm hover:bg-fill-content-hover'><Tune fontSize='small' />{t('agentStudio.settings')}</button>
+      <button data-haf-analytics-target='agent-settings' onClick={() => open('connections')} className='mt-3 flex min-h-9 items-center gap-2 rounded-md px-2 text-start text-sm hover:bg-fill-content-hover'><Tune fontSize='small' />{t('agentStudio.settings')}</button>
       {(['skills','triggers'] as const).map(x => <button key={x} onClick={() => open(x)} className='min-h-9 rounded-md px-8 text-start text-sm text-text-secondary hover:bg-fill-content-hover'>{t('agentStudio.' + x)}</button>)}
       </>}
     </>}

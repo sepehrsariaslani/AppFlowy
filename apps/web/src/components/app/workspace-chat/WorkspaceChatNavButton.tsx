@@ -18,6 +18,7 @@ export function WorkspaceChatNavButton({ onNavigate }: { onNavigate?: () => void
   return (
     <button
       type='button'
+      data-haf-analytics-target='workspace-chat'
       disabled={!canOpenChat}
       aria-current={active ? 'page' : undefined}
       title={role === Role.Guest ? t('workspaceChat.guestUnavailable') : undefined}

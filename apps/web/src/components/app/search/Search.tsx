@@ -196,6 +196,7 @@ export function Search({ mobileNav = false }: { mobileNav?: boolean } = {}) {
       {mobileNav ? (
         <button
           type='button'
+          data-haf-analytics-target='search-mobile'
           aria-label={t('mobileNavigation.search')}
           onClick={() => setOpen(true)}
           className='flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-text-secondary hover:bg-fill-content-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-theme-thick'
@@ -208,6 +209,7 @@ export function Search({ mobileNav = false }: { mobileNav?: boolean } = {}) {
           <TooltipTrigger asChild>
           <button
             type='button'
+            data-haf-analytics-target='search-sidebar'
             onClick={() => setOpen(true)}
             className='mb-2 flex min-h-9 w-full items-center gap-2 rounded-lg border border-border-primary px-2.5 text-start text-sm text-text-secondary transition-colors hover:border-border-primary-hover hover:bg-fill-content-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-theme-thick [@media(pointer:coarse)]:min-h-[44px]'
           >

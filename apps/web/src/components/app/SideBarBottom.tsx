@@ -41,6 +41,7 @@ function SideBarBottom({ showWorkspaceActions = true }: { showWorkspaceActions?:
         <SidebarUpdates />
         <Tooltip title={themeActionLabel}>
           <IconButton
+            data-haf-analytics-target='theme-toggle'
             data-testid='sidebar-theme-toggle'
             aria-label={themeActionLabel}
             size={'small'}
@@ -52,6 +53,7 @@ function SideBarBottom({ showWorkspaceActions = true }: { showWorkspaceActions?:
         {showWorkspaceActions && (isOfficial || usesHambaftWebsite) && (
           <Tooltip title={t('template.label')}>
             <IconButton
+              data-haf-analytics-target='template-gallery'
               size={'small'}
               onClick={() => {
                 window.open(templateGalleryUrl, '_blank', 'noopener,noreferrer');
@@ -65,6 +67,7 @@ function SideBarBottom({ showWorkspaceActions = true }: { showWorkspaceActions?:
         {showWorkspaceActions && (
           <Tooltip title={t('trash.text')}>
             <IconButton
+              data-haf-analytics-target='trash'
               data-testid='sidebar-trash-button'
               size={'small'}
               onClick={() => {

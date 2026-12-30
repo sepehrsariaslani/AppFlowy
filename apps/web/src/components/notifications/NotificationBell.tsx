@@ -39,6 +39,7 @@ function NotificationBell({ mobileNav = false }: { mobileNav?: boolean } = {}) {
         <PopoverTrigger asChild>
           <button
             type='button'
+            data-haf-analytics-target='mobile-notifications'
             aria-label={t('mobileNavigation.notifications')}
             aria-expanded={open}
             className='relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-icon-secondary hover:bg-fill-content-hover hover:text-icon-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-theme-thick'
@@ -54,6 +55,7 @@ function NotificationBell({ mobileNav = false }: { mobileNav?: boolean } = {}) {
           <PopoverTrigger asChild>
             {/* Desktop: SizedBox.square(28), Stack with bell + red dot top-right */}
             <button
+              data-haf-analytics-target='desktop-notifications'
               aria-label={t('settings.notifications.tabs.inbox')}
               aria-expanded={open}
               className={

@@ -19,7 +19,7 @@ export function MeetingsNavButton({ onNavigate }: { onNavigate?: () => void }) {
   };
 
   return (
-    <button type='button' disabled={!workspaceId} aria-current={active ? 'page' : undefined} data-testid='open-meetings'
+    <button type='button' data-haf-analytics-target='meetings' disabled={!workspaceId} aria-current={active ? 'page' : undefined} data-testid='open-meetings'
       className={sidebarNavigationItem(active)} onClick={openMeetings}>
       <CalendarDays className='h-5 w-5 shrink-0' aria-hidden='true' />
       <span>{t('meetings.nav')}</span>

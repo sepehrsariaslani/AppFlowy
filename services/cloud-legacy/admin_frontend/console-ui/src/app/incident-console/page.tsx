@@ -125,6 +125,11 @@ export type AdminAnalyticsEventCopy = {
   description: string;
 };
 
+export type AdminAnalyticsLabelCopy = {
+  key: string;
+  label: string;
+};
+
 export type AdminAnalyticsConsoleCopy = {
   rangeLabel: string;
   last7Days: string;
@@ -135,6 +140,9 @@ export type AdminAnalyticsConsoleCopy = {
   groupPlacement: string;
   groupControl: string;
   groupEvent: string;
+  groupTarget: string;
+  routeLabels: AdminAnalyticsLabelCopy[];
+  targetLabels: AdminAnalyticsLabelCopy[];
   pendingValue: string;
   loading: string;
   failed: string;
@@ -339,6 +347,7 @@ function AdminSupportModule({ copy, supportUrl }: { copy: AdminModulePageCopy; s
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [hasFailed, setHasFailed] = useState(false);
+  const [detailFailed, setDetailFailed] = useState(false);
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
@@ -384,6 +393,7 @@ function AdminSupportModule({ copy, supportUrl }: { copy: AdminModulePageCopy; s
     }
     const controller = new AbortController();
     setDetail(null);
+    setDetailFailed(false);
     void fetch(`${supportUrl}/${encodeURIComponent(selectedId)}`, {
       credentials: 'same-origin',
       headers: { Accept: 'application/json' },
@@ -398,11 +408,12 @@ function AdminSupportModule({ copy, supportUrl }: { copy: AdminModulePageCopy; s
       .then((ticket) => {
         if (!controller.signal.aborted) {
           setDetail(ticket);
+          setDetailFailed(false);
           setDraftPriority(ticket.priority);
         }
       })
       .catch(() => {
-        if (!controller.signal.aborted) setHasFailed(true);
+        if (!controller.signal.aborted) setDetailFailed(true);
       });
     return () => controller.abort();
   }, [selectedId, supportUrl]);
@@ -637,6 +648,8 @@ function AdminSupportModule({ copy, supportUrl }: { copy: AdminModulePageCopy; s
             <Button isDisabled={isSaving || reply.trim().length < 2} isLoading={isSaving} label={supportCopy.sendReply} onClick={() => void sendReply()} size="sm" />
           </VStack>
         </>
+      ) : detailFailed ? (
+        <div role="alert"><Text color="secondary" type="body">{supportCopy.failed}</Text></div>
       ) : <Text color="secondary" type="body">{isLoading ? supportCopy.loading : supportCopy.selectTicket}</Text>}
     </VStack>
   );
@@ -1145,7 +1158,7 @@ function AdminIncidentModule({ copy, incidentsUrl }: { copy: AdminModulePageCopy
   );
 }
 
-type AnalyticsGroup = 'route' | 'placement' | 'control' | 'event';
+type AnalyticsGroup = 'route' | 'placement' | 'control' | 'event' | 'target';
 type AnalyticsRow = { key: string; page_views: string; impressions: string; clicks: string };
 type AnalyticsSummary = {
   totals: { page_views: string; impressions: string; clicks: string };
@@ -1228,6 +1241,8 @@ function AdminAnalyticsModule({
   ];
   const statusLabel = hasFailed ? analyticsCopy.failed : copy.status;
   const statusVariant = hasFailed ? 'error' as const : isLoading ? 'warning' as const : 'success' as const;
+  const routeLabels = new Map(analyticsCopy.routeLabels.map(({ key, label }) => [key, label]));
+  const targetLabels = new Map(analyticsCopy.targetLabels.map(({ key, label }) => [key, label]));
 
   return (
     <section aria-labelledby="admin-module-analytics-heading" className="console-dashboard" data-console-section="analytics">
@@ -1264,6 +1279,7 @@ function AdminAnalyticsModule({
                   <SegmentedControlItem label={analyticsCopy.groupPlacement} value="placement" />
                   <SegmentedControlItem label={analyticsCopy.groupControl} value="control" />
                   <SegmentedControlItem label={analyticsCopy.groupEvent} value="event" />
+                  <SegmentedControlItem label={analyticsCopy.groupTarget} value="target" />
                 </SegmentedControl>
               </HStack>
             </VStack>
@@ -1292,18 +1308,25 @@ function AdminAnalyticsModule({
                 <section aria-labelledby="admin-analytics-breakdown-heading" className="console-analytics-breakdown">
                   <Heading id="admin-analytics-breakdown-heading" level={3}>{analyticsCopy.breakdownTitle}</Heading>
                   <div className="console-analytics-rows" role="list">
-                    {summary.rows.map((row) => (
-                      <Card key={`${group}-${row.key}`} padding={3} role="listitem">
-                        <VStack gap={3}>
-                          <Text type="label"><code dir="ltr">{row.key}</code></Text>
-                          <HStack gap={3} wrap="wrap">
-                            <Text color="secondary" type="supporting">{analyticsCopy.pageViewsLabel}: {safeCount(row.page_views)}</Text>
-                            <Text color="secondary" type="supporting">{analyticsCopy.impressionsLabel}: {safeCount(row.impressions)}</Text>
-                            <Text color="secondary" type="supporting">{analyticsCopy.clicksLabel}: {safeCount(row.clicks)}</Text>
-                          </HStack>
-                        </VStack>
-                      </Card>
-                    ))}
+                    {summary.rows.map((row) => {
+                      const label = group === 'route'
+                        ? routeLabels.get(row.key)
+                        : group === 'target'
+                          ? targetLabels.get(row.key)
+                          : undefined;
+                      return (
+                        <Card key={`${group}-${row.key}`} padding={3} role="listitem">
+                          <VStack gap={3}>
+                            <Text type="label">{label ?? <code dir="ltr">{row.key}</code>}</Text>
+                            <HStack gap={3} wrap="wrap">
+                              {group !== 'target' && <Text color="secondary" type="supporting">{analyticsCopy.pageViewsLabel}: {safeCount(row.page_views)}</Text>}
+                              {group !== 'target' && <Text color="secondary" type="supporting">{analyticsCopy.impressionsLabel}: {safeCount(row.impressions)}</Text>}
+                              <Text color="secondary" type="supporting">{analyticsCopy.clicksLabel}: {safeCount(row.clicks)}</Text>
+                            </HStack>
+                          </VStack>
+                        </Card>
+                      );
+                    })}
                   </div>
                 </section>
               ) : (

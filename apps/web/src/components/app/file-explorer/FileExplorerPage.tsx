@@ -18,7 +18,7 @@ export function FileExplorerNavButton({ onNavigate }: { onNavigate?: () => void 
   const [params] = useSearchParams();
   const active = params.get('files') === '1';
 
-  return <button type='button' disabled={!workspace} aria-current={active ? 'page' : undefined}
+  return <button type='button' data-haf-analytics-target='file-explorer' disabled={!workspace} aria-current={active ? 'page' : undefined}
     className={sidebarNavigationItem(active)}
     onClick={() => { if (!workspace) return; navigate(`/app/${workspace}?files=1`); onNavigate?.(); }}>
     <Folder aria-hidden='true' className='h-5 w-5 shrink-0' /><span>{t('fileExplorer.title')}</span>

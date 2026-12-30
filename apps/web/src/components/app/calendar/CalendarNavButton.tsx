@@ -15,6 +15,7 @@ export function CalendarNavButton({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <button
       type='button'
+      data-haf-analytics-target='calendar'
       disabled={!workspaceId}
       aria-current={active ? 'page' : undefined}
       data-testid='open-personal-calendar'

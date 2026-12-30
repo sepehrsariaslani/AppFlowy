@@ -206,6 +206,7 @@ function NewPage({ mobileNav = false }: { mobileNav?: boolean } = {}) {
     <>
       <button
         type='button'
+        data-haf-analytics-target={mobileNav ? 'create-page-mobile' : 'create-page-sidebar'}
         data-testid='new-page-button'
         aria-label={mobileNav ? t('mobileNavigation.newPage') : undefined}
         onClick={openFlow}

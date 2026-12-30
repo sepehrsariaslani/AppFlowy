@@ -97,6 +97,7 @@ function MobileBottomNavigation({
     >
       <button
         type='button'
+        data-haf-analytics-target='mobile-menu'
         aria-label={t('mobileNavigation.menu')}
         aria-expanded={folderOpen}
         onClick={() => onFolderOpenChange(!folderOpen)}
@@ -107,6 +108,7 @@ function MobileBottomNavigation({
       </button>
       <button
         type='button'
+        data-haf-analytics-target='mobile-ai-chat'
         aria-label={t('mobileNavigation.aiChat')}
         onClick={() => {
           if (!workspaceId) return;

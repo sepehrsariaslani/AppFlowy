@@ -104,6 +104,9 @@ const copy: AdminShellCopy = {
         groupPlacement: 'Placement',
         groupControl: 'Control',
         groupEvent: 'Event',
+        groupTarget: 'Named control',
+        routeLabels: [{ key: 'workspace-view', label: 'Workspace page' }],
+        targetLabels: [{ key: 'database-library', label: 'Database library' }],
         pendingValue: 'Unavailable',
         loading: 'Loading analytics…',
         failed: 'Analytics could not be loaded. Try again.',
@@ -442,7 +445,7 @@ describe('admin console shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Support' }));
 
     expect(await screen.findByText('First page ticket')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Next page' }));
     expect(await screen.findByText('Second page ticket')).toBeTruthy();
     expect(await screen.findByText('Page 2 of 2')).toBeTruthy();
     expect(queueRequests.at(-1)?.searchParams.get('page')).toBe('2');
@@ -771,6 +774,33 @@ describe('admin console shell', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Control' }));
     expect(await screen.findByText('workspace-view')).toBeTruthy();
     expect(fetchMock).toHaveBeenLastCalledWith('/console/web/admin/analytics?days=30&group=control', expect.objectContaining({ credentials: 'same-origin' }));
+  });
+
+  it('shows translated page names and named-control click counts', async () => {
+    const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL) => {
+      const group = new URL(String(input), window.location.origin).searchParams.get('group');
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({
+          data: {
+            totals: { page_views: '12', impressions: '8', clicks: '3' },
+            rows: [{ key: group === 'target' ? 'database-library' : 'workspace-view', page_views: '12', impressions: '8', clicks: '3' }],
+          },
+        }),
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<AdminShell {...props} />);
+    await screen.findByText('Overview from server');
+    fireEvent.click(screen.getByRole('button', { name: 'Analytics' }));
+
+    expect(await screen.findByText('Workspace page')).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: 'Named control' }));
+
+    expect(await screen.findByText('Database library')).toBeTruthy();
+    expect(screen.getByText(/Clicks:/)).toBeTruthy();
+    expect(screen.queryByText(/Page views:/)).toBeNull();
+    expect(fetchMock).toHaveBeenLastCalledWith('/console/web/admin/analytics?days=30&group=target', expect.objectContaining({ credentials: 'same-origin' }));
   });
 
   it('shows SMS, email, and delivery channels without enabling provider or send actions', async () => {

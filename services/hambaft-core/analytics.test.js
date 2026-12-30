@@ -16,12 +16,14 @@ test('analytics events accept only bounded route, placement, event, and control 
     route_key: 'workspace-view',
     placement_key: 'toolbar',
     control_type: 'button',
+    target_key: 'create-page-sidebar',
     text: 'document contents are ignored',
   }), {
     eventType: 'click',
     route: 'workspace-view',
     placement: 'toolbar',
     control: 'button',
+    targetKey: 'create-page-sidebar',
   });
   assert.equal(validateAnalyticsEvent({
     event_type: 'page_view',
@@ -35,6 +37,20 @@ test('analytics events accept only bounded route, placement, event, and control 
     placement_key: 'page',
     control_type: 'button',
   }), null);
+  assert.equal(validateAnalyticsEvent({
+    event_type: 'click',
+    route_key: 'workspace-view',
+    placement_key: 'content',
+    control_type: 'button',
+    target_key: 'admin@example.test',
+  }), null);
+  assert.equal(validateAnalyticsEvent({
+    event_type: 'page_view',
+    route_key: 'workspace-chat',
+    placement_key: 'page',
+    control_type: 'none',
+    target_key: 'workspace-chat',
+  }), null);
 });
 
 test('analytics query only accepts supported ranges and fixed grouping columns', () => {
@@ -42,6 +58,11 @@ test('analytics query only accepts supported ranges and fixed grouping columns',
     days: 7,
     group: 'placement',
     column: 'placement_key',
+  });
+  assert.deepEqual(validateAnalyticsQuery(new URLSearchParams('days=30&group=target')), {
+    days: 30,
+    group: 'target',
+    column: null,
   });
   assert.equal(validateAnalyticsQuery(new URLSearchParams('days=365&group=route')), null);
   assert.equal(validateAnalyticsQuery(new URLSearchParams('days=30&group=route;DROP TABLE users')), null);
@@ -57,7 +78,23 @@ test('recording stores only aggregate dimensions and increments the daily counte
     control: 'link',
   });
   assert.match(call[0], /ON CONFLICT/);
-  assert.deepEqual(call[1], ['workspace-view', 'navigation', 'click', 'link']);
+  assert.match(call[0], /analytics_click_targets_daily/);
+  assert.deepEqual(call[1], ['workspace-view', 'navigation', 'click', 'link', null]);
+});
+
+test('a named click is atomically aggregated by route and target', async () => {
+  let call;
+  const pool = { query: async (...args) => { call = args; } };
+  await recordAnalyticsEvent(pool, {
+    eventType: 'click',
+    route: 'database-library',
+    placement: 'navigation',
+    control: 'button',
+    targetKey: 'database-library',
+  });
+  assert.match(call[0], /WITH aggregate_event AS/);
+  assert.match(call[0], /INSERT INTO hambaft_core\.analytics_click_targets_daily/);
+  assert.deepEqual(call[1], ['database-library', 'navigation', 'click', 'button', 'database-library']);
 });
 
 test('summary aggregates metrics and uses a fixed SQL grouping field', async () => {
@@ -72,6 +109,20 @@ test('summary aggregates metrics and uses a fixed SQL grouping field', async () 
   assert.deepEqual(summary.totals, { page_views: '8', impressions: '6', clicks: '3' });
   assert.equal(summary.rows[0].key, 'workspace-view');
   assert.match(calls[1][0], /GROUP BY route_key/);
+  assert.deepEqual(calls.map((call) => call[1]), [[30], [30]]);
+});
+
+test('target breakdown returns only allowlisted target aggregates', async () => {
+  const calls = [];
+  const pool = { query: async (...args) => {
+    calls.push(args);
+    return calls.length === 1
+      ? { rows: [{ page_views: '4', impressions: '2', clicks: '3' }] }
+      : { rows: [{ key: 'database-library', page_views: '0', impressions: '0', clicks: '3' }] };
+  } };
+  const summary = await readAnalyticsSummary(pool, { days: 30, group: 'target', column: null });
+  assert.deepEqual(summary.rows, [{ key: 'database-library', page_views: '0', impressions: '0', clicks: '3' }]);
+  assert.match(calls[1][0], /analytics_click_targets_daily/);
   assert.deepEqual(calls.map((call) => call[1]), [[30], [30]]);
 });
 
@@ -96,9 +147,10 @@ test('console APIs require a valid GoTrue admin session', async () => {
 });
 
 test('analytics retention removes aggregates older than 180 days', async () => {
-  let call;
-  const pool = { query: async (...args) => { call = args; } };
+  const calls = [];
+  const pool = { query: async (...args) => { calls.push(args); } };
   await pruneAnalytics(pool);
-  assert.match(call[0], /DELETE FROM hambaft_core\.analytics_daily/);
-  assert.deepEqual(call[1], [180]);
+  assert.match(calls[0][0], /DELETE FROM hambaft_core\.analytics_daily/);
+  assert.match(calls[1][0], /DELETE FROM hambaft_core\.analytics_click_targets_daily/);
+  assert.deepEqual(calls.map((call) => call[1]), [[180], [180]]);
 });

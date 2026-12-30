@@ -366,6 +366,8 @@ CREATE TABLE IF NOT EXISTS hambaft_core.analytics_daily (
   event_day DATE NOT NULL,
   route_key TEXT NOT NULL CHECK (route_key IN (
     'app-home', 'workspace-home', 'workspace-view', 'trash', 'invite',
+    'workspace-chat', 'meetings', 'calendar', 'database-library', 'file-explorer',
+    'agent-home', 'agent-chats', 'agent-directory', 'agent-skills', 'agent-connections', 'agent-triggers', 'agent-mail',
     'auth', 'import', 'published-page', 'oauth', 'other'
   )),
   placement_key TEXT NOT NULL CHECK (placement_key IN (
@@ -382,8 +384,56 @@ CREATE TABLE IF NOT EXISTS hambaft_core.analytics_daily (
   )
 );
 
+-- Migrate installations whose original route allowlist predates the expanded
+-- first-party analytics dimensions. Preserve all counters while replacing the
+-- generated inline check with a stable, idempotent constraint.
+DO $$
+BEGIN
+  ALTER TABLE hambaft_core.analytics_daily
+    DROP CONSTRAINT IF EXISTS analytics_daily_route_key_check;
+
+  IF NOT EXISTS (
+    SELECT 1
+      FROM pg_constraint
+     WHERE conrelid = 'hambaft_core.analytics_daily'::regclass
+       AND conname = 'analytics_daily_route_key_allowlisted'
+  ) THEN
+    ALTER TABLE hambaft_core.analytics_daily
+      ADD CONSTRAINT analytics_daily_route_key_allowlisted CHECK (route_key IN (
+        'app-home', 'workspace-home', 'workspace-view', 'workspace-chat', 'meetings', 'calendar',
+        'database-library', 'file-explorer', 'agent-home', 'agent-chats', 'agent-directory',
+        'agent-skills', 'agent-connections', 'agent-triggers', 'agent-mail', 'trash', 'invite',
+        'auth', 'import', 'published-page', 'oauth', 'other'
+      ));
+  END IF;
+END
+$$;
+
 CREATE INDEX IF NOT EXISTS hambaft_core_analytics_daily_range_idx
   ON hambaft_core.analytics_daily (event_day DESC, route_key, event_type);
+
+CREATE TABLE IF NOT EXISTS hambaft_core.analytics_click_targets_daily (
+  event_day DATE NOT NULL,
+  route_key TEXT NOT NULL CHECK (route_key IN (
+    'app-home', 'workspace-home', 'workspace-view', 'workspace-chat', 'meetings', 'calendar',
+    'database-library', 'file-explorer', 'agent-home', 'agent-chats', 'agent-directory',
+    'agent-skills', 'agent-connections', 'agent-triggers', 'agent-mail', 'trash', 'invite',
+    'auth', 'import', 'published-page', 'oauth', 'other'
+  )),
+  placement_key TEXT NOT NULL CHECK (placement_key IN ('content', 'navigation', 'sidebar', 'header', 'toolbar', 'other')),
+  target_key TEXT NOT NULL CHECK (target_key IN (
+    'workspace-switcher', 'workspace-chat', 'meetings', 'calendar', 'database-library', 'file-explorer',
+    'create-page-sidebar', 'create-page-mobile', 'search-sidebar', 'search-mobile', 'mobile-menu',
+    'mobile-ai-chat', 'mobile-notifications', 'desktop-notifications', 'trash', 'agent-home', 'agent-chats',
+    'agent-directory', 'agent-mail', 'agent-create-chat', 'agent-create-agent', 'agent-settings',
+    'theme-toggle', 'template-gallery', 'workspace-settings'
+  )),
+  event_count BIGINT NOT NULL CHECK (event_count > 0),
+  PRIMARY KEY (event_day, route_key, placement_key, target_key)
+);
+
+CREATE INDEX IF NOT EXISTS hambaft_core_analytics_click_targets_range_idx
+  ON hambaft_core.analytics_click_targets_daily (event_day DESC, route_key, target_key);
 
 CREATE TABLE IF NOT EXISTS hambaft_core.support_tickets (
   ticket_id UUID PRIMARY KEY,

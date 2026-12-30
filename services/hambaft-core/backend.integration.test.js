@@ -184,12 +184,13 @@ test('independent backend accepts separate accounts and persists an idempotent d
   backend.stderr.on('data', (chunk) => { serverLog = `${serverLog}${chunk}`.slice(-4000); });
   const baseUrl = `http://127.0.0.1:${port}`;
 
-  const api = async (path, { method = 'GET', token, body, raw, acceptLanguage } = {}) => {
+  const api = async (path, { method = 'GET', token, body, raw, acceptLanguage, origin } = {}) => {
     const response = await fetch(`${baseUrl}${path}`, {
       method,
       headers: {
         ...(token ? { authorization: `Bearer ${token}` } : {}),
         ...(acceptLanguage ? { 'accept-language': acceptLanguage } : {}),
+        ...(origin ? { origin } : {}),
         ...(body ? { 'content-type': 'application/json' } : {}),
         ...(raw ? { 'content-type': 'application/octet-stream' } : {}),
       },
@@ -212,6 +213,27 @@ test('independent backend accepts separate accounts and persists an idempotent d
     const gotrueSettings = await api('/gotrue/settings');
     assert.equal(gotrueSettings.status, 200);
     assert.equal(gotrueSettings.data.external.google, true);
+
+    const analyticsBefore = await api('/api/admin/analytics?days=7&group=target', { token: 'admin-console-token' });
+    assert.equal(analyticsBefore.status, 200, JSON.stringify(analyticsBefore.data));
+    const priorLibraryClicks = Number(analyticsBefore.data.data.rows.find((row) => row.key === 'database-library')?.clicks ?? 0);
+    const namedAnalyticsClick = await api('/api/analytics/events', {
+      method: 'POST',
+      origin: 'https://app.hambaft.ir',
+      body: {
+        event_type: 'click',
+        route_key: 'database-library',
+        placement_key: 'navigation',
+        control_type: 'button',
+        target_key: 'database-library',
+      },
+    });
+    assert.equal(namedAnalyticsClick.status, 202, JSON.stringify(namedAnalyticsClick.data));
+    const analyticsAfter = await api('/api/admin/analytics?days=7&group=target', { token: 'admin-console-token' });
+    assert.equal(analyticsAfter.status, 200, JSON.stringify(analyticsAfter.data));
+    const libraryClicks = Number(analyticsAfter.data.data.rows.find((row) => row.key === 'database-library')?.clicks ?? 0);
+    assert.equal(libraryClicks, priorLibraryClicks + 1);
+
     const signup = async (name, email = `${randomUUID()}@example.test`, workspaceName = `${name} workspace`) => {
       const response = await api('/gotrue/signup', {
         method: 'POST',

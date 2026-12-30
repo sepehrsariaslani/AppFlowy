@@ -143,6 +143,7 @@ export function Workspaces() {
           <DropdownMenuTrigger asChild>
             <div
               ref={ref}
+              data-haf-analytics-target='workspace-switcher'
               data-testid='workspace-dropdown-trigger'
               onMouseLeave={() => setHoveredHeader(false)}
               onMouseEnter={() => setHoveredHeader(true)}
@@ -239,7 +240,7 @@ export function Workspaces() {
 
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem data-testid='settings-button' onSelect={() => setOpenSettings(true)}>
+              <DropdownMenuItem data-haf-analytics-target='workspace-settings' data-testid='settings-button' onSelect={() => setOpenSettings(true)}>
                 <SettingsIcon />
                 <div className={'flex-1 text-left'}>{t('web.settings')}</div>
               </DropdownMenuItem>

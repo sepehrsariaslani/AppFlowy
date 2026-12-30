@@ -7,14 +7,14 @@ import { analyticsClickDimensions, analyticsRouteKey, sendFirstPartyAnalyticsEve
 const trackedNavigationKeys = new Set<string>();
 
 export default function FirstPartyAnalytics() {
-  const { key, pathname } = useLocation();
+  const { key, pathname, search } = useLocation();
 
   useEffect(() => {
     const baseUrl = defaultConfig.hambaftCoreBaseURL;
 
     if (!baseUrl || document.visibilityState === 'hidden') return;
 
-    const route = analyticsRouteKey(pathname);
+    const route = analyticsRouteKey(pathname, search);
 
     if (!trackedNavigationKeys.has(key)) {
       trackedNavigationKeys.add(key);
@@ -58,7 +58,7 @@ export default function FirstPartyAnalytics() {
 
     document.addEventListener('click', onClick, true);
     return () => document.removeEventListener('click', onClick, true);
-  }, [key, pathname]);
+  }, [key, pathname, search]);
 
   return null;
 }
