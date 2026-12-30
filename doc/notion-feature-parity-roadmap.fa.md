@@ -6542,6 +6542,8 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 
 - **مدیریت دسته‌بندی قالب‌ها (۲۰۲۶-۱۲-۳۰):** صفحهٔ قالب‌ها CRUD واقعی دسته‌بندی را به `/api/template-center/category` وصل می‌کند. BFF اعتبار نشست را با GoTrue می‌سنجد، درخواست نوشتن را به allowlist خود Cloud محدود و فرم را پیش از ارسال اعتبارسنجی می‌کند؛ access token به مرورگر برنمی‌گردد. UI از جدول/فرم Astryx و ترجمهٔ فارسی/انگلیسی استفاده می‌کند و خطای API را جدا از حالت خالی نشان می‌دهد. مدیریت سازنده‌ها و خود قالب‌ها هنوز باز هستند.
 
+- انتشار روی `console.hambaft.ir` با image `hambaft/admin-frontend:main-4d81b1585d-console` انجام شد؛ ۳۰ آزمون Rust، ۴۷ آزمون UI و ۴ قرارداد Node موفق‌اند و ۲۷ asset زنده با build commit تطبیق دارند. نشست مدیر برای آزمون CRUD در production فراهم نبود.
+
 ## ثبت‌نام چندحسابی و backend مستقل — ۲۰۲۶-۱۲-۳۰ (اتصال تولید باز است)
 
 - API زنده `app.hambaft.ir` هنوز AppFlowy Cloud `0.22.2` را نشان می‌دهد: `data.limit.max_users=1`، فقط provider ایمیل، و Google خاموش. GoTrue signup خاموش نیست؛ سقف از گزارش Cloud می‌آید.
