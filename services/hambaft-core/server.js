@@ -16,6 +16,18 @@ import {
   validateAnalyticsEvent,
   validateAnalyticsQuery,
 } from './analytics.js';
+import {
+  appendSupportMessage,
+  createSupportTicket,
+  listAdminSupportTickets,
+  listUserSupportTickets,
+  readAdminSupportTicket,
+  readUserSupportTicket,
+  updateAdminSupportTicketStatus,
+  validateSupportMessage,
+  validateSupportStatus,
+  validateSupportTicketInput,
+} from './support.js';
 import { AtomicDocumentError, createAtomicDocument } from './atomic-document.js';
 import { AtomicDatabaseError, createAtomicDatabase, validateDefaultDatabaseRequest } from './atomic-database.js';
 import {
@@ -1165,6 +1177,66 @@ async function route(request, response) {
     return sendJson(response, 200, success(await readAnalyticsSummary(pool, query)), origin);
   }
 
+  const supportAdminPath = /^\/api\/admin\/support\/tickets(?:\/([0-9a-f-]{36})(?:\/(messages|status))?)?$/i.exec(path);
+  if (supportAdminPath && ['GET', 'POST', 'PATCH'].includes(request.method)) {
+    const tokenMatch = /^Bearer\s+([^\s]+)$/i.exec(request.headers.authorization ?? '');
+    const authorization = await authorizeConsoleAdmin(tokenMatch?.[1], {
+      gotrueUrl: process.env.HAF_CONSOLE_GOTRUE_URL,
+    });
+    if (!authorization.authorized) {
+      const code = authorization.status === 401 ? 'AUTH_REQUIRED' : authorization.status === 403 ? 'FORBIDDEN' : 'ADMIN_AUTH_UNAVAILABLE';
+      const message = authorization.status === 401
+        ? 'Sign in to continue.'
+        : authorization.status === 403
+          ? 'Administrator access is required.'
+          : 'Administrator verification is temporarily unavailable.';
+      return sendJson(response, authorization.status, failure(code, message), origin);
+    }
+    const ticketId = supportAdminPath[1];
+    const action = supportAdminPath[2];
+    if (!ticketId && request.method === 'GET') {
+      const status = url.searchParams.get('status') ?? 'all';
+      if (status !== 'all' && !validateSupportStatus(status)) {
+        return sendJson(response, 400, failure('INVALID_SUPPORT_STATUS', 'The ticket status is invalid.'), origin);
+      }
+      return sendJson(response, 200, success(await listAdminSupportTickets(pool, status)), origin);
+    }
+    if (ticketId && !isUuid(ticketId)) return sendJson(response, 400, failure('INVALID_TICKET_ID', 'The ticket id is invalid.'), origin);
+    if (ticketId && request.method === 'GET' && !action) {
+      const ticket = await readAdminSupportTicket(pool, ticketId);
+      return ticket
+        ? sendJson(response, 200, success(ticket), origin)
+        : sendJson(response, 404, failure('TICKET_NOT_FOUND', 'The ticket was not found.'), origin);
+    }
+    if (ticketId && request.method === 'PATCH' && action === 'status') {
+      const body = await readJson(request, { maxBytes: 4096 });
+      const status = validateSupportStatus(body.status);
+      if (!status) return sendJson(response, 400, failure('INVALID_SUPPORT_STATUS', 'The ticket status is invalid.'), origin);
+      const ticket = await updateAdminSupportTicketStatus(pool, ticketId, status);
+      return ticket
+        ? sendJson(response, 200, success(ticket), origin)
+        : sendJson(response, 404, failure('TICKET_NOT_FOUND', 'The ticket was not found.'), origin);
+    }
+    if (ticketId && request.method === 'POST' && action === 'messages') {
+      const body = await readJson(request, { maxBytes: 12_288 });
+      const message = validateSupportMessage(body);
+      if (!message) return sendJson(response, 400, failure('INVALID_SUPPORT_MESSAGE', 'The reply is invalid.'), origin);
+      const adminUser = authorization.user;
+      const status = await appendSupportMessage(pool, {
+        ticketId,
+        messageId: randomUUID(),
+        senderId: adminUser.id,
+        senderEmail: adminUser.email,
+        senderType: 'admin',
+        body: message,
+      });
+      return status
+        ? sendJson(response, 201, success({ status }), origin)
+        : sendJson(response, 404, failure('TICKET_NOT_FOUND', 'The ticket was not found.'), origin);
+    }
+    return sendJson(response, 405, failure('METHOD_NOT_ALLOWED', 'This ticket operation is not available.'), origin);
+  }
+
   if (request.method === 'GET' && path === '/api/server-info/auth-providers') {
     const providers = authHandler.googleEnabled ? ['email', 'google'] : ['email'];
     return sendJson(response, 200, success({ count: providers.length, providers, signup_disabled: false, mailer_autoconfirm: mailerAutoconfirm }), origin);
@@ -1183,6 +1255,55 @@ async function route(request, response) {
 
   const user = await upsertUser(claims);
   user.request = request;
+
+  if (path === '/api/user/support/tickets' && request.method === 'GET') {
+    return sendJson(response, 200, success(await listUserSupportTickets(pool, user.auth_subject)), origin);
+  }
+  if (path === '/api/user/support/tickets' && request.method === 'POST') {
+    await rateLimit(pool, request, 'support-ticket', user.auth_subject, 5);
+    const body = await readJson(request, { maxBytes: 12_288 });
+    const input = validateSupportTicketInput(body);
+    if (!input) return sendJson(response, 400, failure('INVALID_SUPPORT_TICKET', 'The ticket details are invalid.'), origin);
+    const ticket = await createSupportTicket(pool, {
+      ticketId: randomUUID(),
+      messageId: randomUUID(),
+      requesterId: user.auth_subject,
+      requesterEmail: user.email,
+      ...input,
+    });
+    return sendJson(response, 201, success(ticket), origin);
+  }
+  const supportUserPath = /^\/api\/user\/support\/tickets\/([0-9a-f-]{36})(?:\/(messages))?$/i.exec(path);
+  if (supportUserPath) {
+    const ticketId = supportUserPath[1];
+    const action = supportUserPath[2];
+    if (!isUuid(ticketId)) return sendJson(response, 400, failure('INVALID_TICKET_ID', 'The ticket id is invalid.'), origin);
+    if (request.method === 'GET' && !action) {
+      const ticket = await readUserSupportTicket(pool, ticketId, user.auth_subject);
+      return ticket
+        ? sendJson(response, 200, success(ticket), origin)
+        : sendJson(response, 404, failure('TICKET_NOT_FOUND', 'The ticket was not found.'), origin);
+    }
+    if (request.method === 'POST' && action === 'messages') {
+      await rateLimit(pool, request, 'support-reply', `${user.auth_subject}:${ticketId}`, 30);
+      const body = await readJson(request, { maxBytes: 12_288 });
+      const message = validateSupportMessage(body);
+      if (!message) return sendJson(response, 400, failure('INVALID_SUPPORT_MESSAGE', 'The reply is invalid.'), origin);
+      const status = await appendSupportMessage(pool, {
+        ticketId,
+        messageId: randomUUID(),
+        senderId: user.auth_subject,
+        senderEmail: user.email,
+        senderType: 'user',
+        requesterId: user.auth_subject,
+        body: message,
+      });
+      return status
+        ? sendJson(response, 201, success({ status }), origin)
+        : sendJson(response, 404, failure('TICKET_NOT_FOUND', 'The ticket was not found.'), origin);
+    }
+    return sendJson(response, 405, failure('METHOD_NOT_ALLOWED', 'This ticket operation is not available.'), origin);
+  }
 
   if (fileRoute) {
     const workspace = await requireWorkspaceMembership(user.auth_subject, fileRoute.workspaceId);

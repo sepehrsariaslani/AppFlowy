@@ -1,8 +1,8 @@
-## Handoff فعال — تکمیل بازطراحی کنسول مدیریت هم‌بافت (آمار first-party منتشر شد؛ پذیرش نشست‌دار و APIهای باقی‌مانده باز است)
+## Handoff فعال — بازطراحی کنسول مدیریت هم‌بافت (آمار و helpdesk واقعی پیاده شده؛ انتشار این برش در جریان است)
 
 ### هدف و مرز کار
 
-- مقصد `console.hambaft.ir` و سورس canonical رابط `services/cloud-legacy/admin_frontend` است. این گام ثبت و نمایش واقعی آمار first-party را اضافه می‌کند و خطاهای قبلی رابط را در همان مسیر fail-soft نگه می‌دارد.
+- مقصد `console.hambaft.ir` و سورس canonical رابط `services/cloud-legacy/admin_frontend` است. آمار first-party و helpdesk واقعی به‌تدریج روی همان پوستهٔ Astryx اضافه می‌شوند؛ خطاهای API موجود باید در رابط روشن و fail-soft بمانند.
 - طبق محدودهٔ پروژه، Cloud و سرویس‌های Rust/native دیگر فقط‌خواندنی‌اند؛ بنابراین خطای ۵۰۲ خود endpoint فضاهای Cloud با این تغییر رفع نمی‌شود. رابط باید شکست API را واضح و fail-soft نشان دهد.
 
 ### پیاده‌سازی و بررسی
@@ -25,12 +25,14 @@
 - پیش از migration، dump معتبر HAF Core در `/root/.local/state/hambaft/console-analytics-before-release-f3be7cf9/hambaft-core-before.dump` ذخیره شد (۶۰٬۷۰۴ بایت، SHA-256 `9b90fe3fcc001355db161dc5fbd688db48f3eabf7d364eceac1784d808c9b5c0`؛ `pg_restore -l` موفق). Compose و envهای همان پوشه با مجوز `0600` و پوشه با `0700` نگهداری می‌شوند. migration `node migrate.js` موفق بود و شمارش اولیهٔ `analytics_daily` صفر است.
 - سه سرویس `hambaft_core`, `hambaft_admin_frontend`, `appflowy_web` با Compose بازسازی شدند؛ orphan `hambaft_file_explorer` دست‌نخورده ماند. سلامت Core داخلی healthy و HTTPS `/hambaft-core/healthz` برابر ۲۰۰ است؛ درخواست گزارش بدون توکن ۴۰۱، payload نامعتبر ۴۰۰ و Origin نامجاز ۴۰۳ گرفتند. ورود کنسول ۲۰۰ با فارسی/RTL، مسیرهای محافظت‌شده و BFF بدون نشست ۳۰۳، صفحهٔ اصلی وب ۲۰۰، و bundle رهگیری عمومی byte-for-byte با release تازه برابر شد.
 
+- **Helpdesk واقعی (۲۰۲۶-۱۲-۳۰):** `services/hambaft-core/support.js` و `schema.sql` تیکت و گفتگو را در Core نگه می‌دارند؛ ایجاد و خواندن/پاسخ‌دادن کاربر به مالکیت token محدود و ساخت/پاسخ rate-limit شده‌اند. `server.js` APIهای کاربر و مدیر را ارائه می‌کند؛ `admin_frontend/src/web_app.rs` فقط پس از نشست مدیر به Core proxy می‌کند. `apps/web/src/components/_shared/help/Help.tsx` ثبت باگ و فهرست/جزئیات/پاسخ درخواست‌های خود کاربر را دارد. `console-ui/src/app/incident-console/page.tsx` صف واقعی، فیلتر وضعیت، گفتگو، پاسخ و تغییر وضعیت را با Astryx نشان می‌دهد. اولویت، مسئول، پیوست، رخداد سرویس و RBAC جدا هنوز API ندارند.
+- **بررسی‌های این برش:** HAF Core `45` آزمون موفق و `1` آزمون PostgreSQL ردشده به‌علت نبود `HAF_TEST_DATABASE_URL`; ابزار تیکت وب `3/3`; کنسول با اجرای سریالی `46/46` و قرارداد قالب `4/4`; `pnpm typecheck`, `pnpm build`, full web production build، آزمون پوشش فارسی `2/2`, Rust `26` واحد و `37` رندر، `rustfmt --check` هدفمند و `git diff --check` موفق. بررسی full web type-check به‌خاطر OOM پیشین تکمیل نشد؛ بیلد تولیدی وب موفق است.
+
 ### محدودیت‌ها و گام بعد
 
-- پاسخ ۵۰۲ از endpoint فضاهای Cloud همچنان خطای upstream است و این گام backend را تغییر نمی‌دهد. آزمون نشست‌دار production و تأیید دیداری صفحه‌های محافظت‌شده بدون نشست مدیر در دسترس نیست.
-- APIهای تیکت/رخداد، مدیریت قیمت/فاکتور/Zibal، SMS/email provider، عملیات میزبان/audit/backup و CRUD امن قالب هنوز API و مجوز واقعی ندارند؛ رابط آن‌ها همچنان unavailable می‌ماند.
-- migration و انتشار انجام شد؛ شمارنده‌ها تا ورود ترافیک واقعی خالی می‌مانند. نشست مدیر production در این اجرا در دسترس نبود، پس نمایش گزارش با نشست مجاز و پذیرش دعوت/صفحه‌های محافظت‌شده همچنان باز است. fragment دعوت شکست داده‌های Cloud را fail-soft نمایش می‌دهد و دیگر به‌خاطر آن پاسخ ۵۰۰ نمی‌دهد؛ endpoint مدیریت workspace هنوز ۵۰۲ upstream Cloud می‌دهد و خارج از محدودهٔ تغییر این برش است.
-- گام بعد: با نشست مدیر گزارش آمار و fragment دعوت را پذیرش کنید؛ سپس helpdesk واقعی را از API و ذخیره‌سازی تیکت با مجوز کاربر/مدیر شروع کنید. مدیریت مالی Zibal/فاکتور، SMS/email provider، عملیات میزبان و CRUD قالب‌ها تا داشتن API و مجوز واقعی همچنان باز می‌مانند.
+- پاسخ ۵۰۲ endpoint فضاهای Cloud هنوز upstream است و با این برش تغییر نمی‌کند. نشست مدیر production برای پذیرش تعاملی موجود نیست؛ پس رفتار مجاز تیکت، آمار و صفحه‌های محافظت‌شده پس از انتشار هنوز نشست‌دار بررسی نشده است.
+- مرحلهٔ انتشار فعلی به dump تازه از پایگاه HAF Core، پشتیبان تنظیم Compose، اجرای migration افزایشی و بازسازی Core، کنسول و وب وابسته است. پس از انتشار باید تیکت بدون نشست ۴۰۱، کنسول بدون نشست redirect، سلامت Core، bundleها و نگه‌داری rollback تأیید شوند.
+- **گام بعد پس از انتشار:** پذیرش تیکت با نشست مدیر؛ سپس اجرای endpointهای رخداد سرویس و تکمیل صورتحساب/Zibal، پیامک/ایمیل، عملیات میزبان و audit، قالب‌ها و خطای upstream workspace. تا داشتن API و مجوز واقعی، رفتارهای فاقد سرویس باید صریحاً unavailable بمانند.
 
 ## پذیرش باز — ثبت‌نام مستقل هم‌بافت (سرویس زنده؛ پذیرش ثبت‌نام واقعی باز است)
 

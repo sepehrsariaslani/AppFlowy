@@ -1,6 +1,6 @@
-# قرارداد پیشنهادی API برای کنسول مدیریت هم‌بافت
+# قرارداد API کنسول مدیریت هم‌بافت
 
-**وضعیت: بیشتر قراردادهای این سند هنوز پیشنهادی‌اند؛ آمار تجمیعی first-party در Hambaft Core پیاده‌سازی شده است.** بخش‌های باقی‌مانده به API و مجوز واقعی نیاز دارند و تا آن زمان در کنسول غیرفعال می‌مانند.
+**وضعیت: تیکت‌های کاربر و آمار تجمیعی first-party در Hambaft Core پیاده‌سازی شده‌اند؛ بیشتر قراردادهای دیگر پیشنهادی‌اند.** قابلیت‌های باقی‌مانده به API و مجوز واقعی نیاز دارند و تا آن زمان در کنسول غیرفعال می‌مانند.
 
 ## مرزهای موجود
 
@@ -48,11 +48,11 @@
 
 ### تیکت و درخواست کاربر
 
-- کاربر: `POST /api/support/tickets`, `GET /api/support/tickets`, `GET /api/support/tickets/{ticket_id}` و `POST /api/support/tickets/{ticket_id}/messages`.
-- مدیر: `GET /api/admin/support/tickets`, `GET /api/admin/support/tickets/{ticket_id}`, `PATCH /api/admin/support/tickets/{ticket_id}` و `POST /api/admin/support/tickets/{ticket_id}/messages`.
-- فیلدهای پایه: `ticket_id`, `category` (`bug` یا `request`), `subject`, `description`, `status`, `priority`, `assignee_id`, `created_at`, `updated_at` و پیام‌های زمان‌دار. مالکیت کاربر از token سمت سرور گرفته می‌شود، نه از شناسهٔ ارسالی مرورگر.
-- وضعیت‌های پیشنهادی: `open`, `in_progress`, `waiting_for_user`, `resolved`, `closed`. تغییر وضعیت و مسئول فقط برای مدیر مجاز است و دلیل تغییر در audit ثبت می‌شود.
-- پیوست‌ها باید از storage مجاز، نوع/حجم محدود، scan و URL کوتاه‌عمر استفاده کنند؛ مسیر فایل یا URL عمومی دلخواه از کاربر پذیرفته نشود.
+- **پیاده‌سازی جاری:** کاربر با `POST /api/user/support/tickets` تیکت می‌سازد و با `GET /api/user/support/tickets`, `GET /api/user/support/tickets/{ticket_id}` و `POST /api/user/support/tickets/{ticket_id}/messages` فقط تیکت‌های خودش را می‌خواند یا پاسخ می‌دهد. Core شناسه و ایمیل را از token تأییدشده می‌گیرد؛ شناسهٔ ارسالی مرورگر برای مالکیت پذیرفته نمی‌شود.
+- مدیر با `GET /api/admin/support/tickets?status=all|open|in_progress|resolved|closed`, `GET /api/admin/support/tickets/{ticket_id}`, `PATCH /api/admin/support/tickets/{ticket_id}/status` و `POST /api/admin/support/tickets/{ticket_id}/messages` صف، گفتگو، وضعیت و پاسخ را می‌بیند. BFF نشست مدیر `/web/admin/support/tickets...` را تأیید می‌کند و Core دوباره نقش `supabase_admin` را از GoTrue می‌سنجد.
+- دسته‌ها `bug`, `question`, `billing`, `other` و وضعیت‌ها `open`, `in_progress`, `resolved`, `closed` هستند. برای ساخت تیکت subject بین ۳ تا ۱۶۰ نویسه و پیام بین ۱۰ تا ۸۰۰۰ نویسه لازم است؛ ساخت تیکت به ۵ درخواست در ۱۵ دقیقه و پاسخ کاربر به ۳۰ درخواست در ۱۵ دقیقه محدود شده است. صف مدیر حداکثر ۲۰۰ و فهرست شخصی حداکثر ۱۰۰ تیکت برمی‌گرداند؛ گفتگو آخرین ۳۰۰ پیام را دارد.
+- جدول‌های `hambaft_core.support_tickets` و `support_ticket_messages` در schema افزایشی ساخته می‌شوند. پاسخ مدیر تیکت باز را به `in_progress` می‌برد؛ پاسخ کاربر به تیکت حل‌شده/بسته آن را `open` می‌کند. حذف تیکت یا پیام از API ارائه نشده است.
+- **هنوز پیاده‌سازی نشده:** اولویت، مسئول، پیوست، رخداد سرویس، audit تغییرات و نقش مستقل `support_agent`. دسترسی مدیریتی این برش همان نقش مدیر `supabase_admin` است؛ جدول RBAC پیشنهادی بالا به مجوز واقعی نگاشت نشده است. پیوست آینده باید از storage مجاز، نوع/حجم محدود، scan و URL کوتاه‌عمر استفاده کند؛ مسیر فایل یا URL عمومی دلخواه از کاربر پذیرفته نشود.
 
 ### رخداد
 

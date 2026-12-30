@@ -51,6 +51,7 @@ pub enum WebAppError {
   Redis(redis::RedisError),
   BadRequest(String),
   BadGateway(String),
+  NotFound,
   Forbidden,
 }
 
@@ -80,6 +81,9 @@ impl IntoResponse for WebAppError {
           "سرویس موردنیاز این بخش فعلاً در دسترس نیست. کمی بعد دوباره تلاش کنید.",
         )
           .into_response()
+      },
+      WebAppError::NotFound => {
+        (status::StatusCode::NOT_FOUND, "مورد درخواستی پیدا نشد.").into_response()
       },
       WebAppError::Forbidden => (
         status::StatusCode::FORBIDDEN,

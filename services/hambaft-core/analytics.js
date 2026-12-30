@@ -98,7 +98,8 @@ export async function authorizeConsoleAdmin(token, { gotrueUrl, fetchImpl = fetc
     const user = payload && typeof payload === 'object' && 'user' in payload ? payload.user : payload;
     if (!user || typeof user !== 'object') return { authorized: false, status: 401 };
     if (user.role !== 'supabase_admin') return { authorized: false, status: 403 };
-    return { authorized: true, status: 200 };
+    if (typeof user.id !== 'string' || typeof user.email !== 'string') return { authorized: false, status: 401 };
+    return { authorized: true, status: 200, user: { id: user.id, email: user.email } };
   } catch {
     return { authorized: false, status: 503 };
   }

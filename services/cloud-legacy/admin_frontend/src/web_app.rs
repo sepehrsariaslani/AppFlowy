@@ -10,14 +10,14 @@ use crate::ext::api::{
 use crate::models::{LoginParams, OAuthLoginAction, WebAppOAuthLoginRequest};
 use crate::session::{self, new_session_cookie, UserSession};
 use askama::Template;
-use axum::extract::{Path, Query, State};
+use axum::extract::{rejection::JsonRejection, Path, Query, State};
 use axum::response::{IntoResponse, Redirect, Result};
 use axum::{response::Html, routing::get, Json, Router};
 use axum_extra::extract::CookieJar;
 use chrono::{DateTime, Utc};
 use gotrue_entity::dto::User;
 use serde::Deserialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use crate::{templates, AppState};
@@ -52,6 +52,19 @@ fn page_router() -> Router<AppState> {
     .route("/home", get(home_handler))
     .route("/admin/home", get(admin_home_handler))
     .route("/admin/analytics", get(admin_analytics_handler))
+    .route("/admin/support/tickets", get(admin_support_tickets_handler))
+    .route(
+      "/admin/support/tickets/:ticket_id",
+      get(admin_support_ticket_handler),
+    )
+    .route(
+      "/admin/support/tickets/:ticket_id/messages",
+      axum::routing::post(admin_support_reply_handler),
+    )
+    .route(
+      "/admin/support/tickets/:ticket_id/status",
+      axum::routing::patch(admin_support_status_handler),
+    )
 }
 
 fn component_router() -> Router<AppState> {
@@ -1411,6 +1424,185 @@ async fn admin_analytics_handler(
     .map_err(|_| WebAppError::BadGateway("پاسخ آمار محصول خوانده نشد.".to_owned()))
 }
 
+#[derive(Deserialize)]
+struct AdminSupportReplyRequest {
+  message: String,
+}
+
+#[derive(Deserialize)]
+struct AdminSupportStatusRequest {
+  status: String,
+}
+
+async fn admin_support_tickets_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Query(query): Query<HashMap<String, String>>,
+) -> Result<Json<serde_json::Value>, WebAppError> {
+  require_admin(&state, &session).await?;
+  let status = query.get("status").map(String::as_str).unwrap_or("all");
+  if !["all", "open", "in_progress", "resolved", "closed"].contains(&status) {
+    return Err(WebAppError::BadRequest("وضعیت تیکت معتبر نیست.".to_owned()));
+  }
+  let core_url = state
+    .config
+    .hambaft_core_url
+    .as_deref()
+    .ok_or_else(|| WebAppError::BadGateway("سرویس پشتیبانی در دسترس نیست.".to_owned()))?;
+  let response = reqwest::Client::builder()
+    .timeout(Duration::from_secs(12))
+    .build()
+    .map_err(|_| WebAppError::BadGateway("سرویس پشتیبانی در دسترس نیست.".to_owned()))?
+    .get(format!(
+      "{}/api/admin/support/tickets?status={}",
+      core_url.trim_end_matches('/'),
+      status
+    ))
+    .bearer_auth(&session.token.access_token)
+    .send()
+    .await
+    .map_err(|_| WebAppError::BadGateway("سرویس پشتیبانی در دسترس نیست.".to_owned()))?;
+  admin_support_core_json(response, "پاسخ صف پشتیبانی خوانده نشد.").await
+}
+
+async fn admin_support_ticket_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Path(ticket_id): Path<String>,
+) -> Result<Json<serde_json::Value>, WebAppError> {
+  require_admin(&state, &session).await?;
+  if !is_support_ticket_id(&ticket_id) {
+    return Err(WebAppError::BadRequest("شناسهٔ تیکت معتبر نیست.".to_owned()));
+  }
+  let core_url = state
+    .config
+    .hambaft_core_url
+    .as_deref()
+    .ok_or_else(|| WebAppError::BadGateway("سرویس پشتیبانی در دسترس نیست.".to_owned()))?;
+  let response = reqwest::Client::builder()
+    .timeout(Duration::from_secs(12))
+    .build()
+    .map_err(|_| WebAppError::BadGateway("سرویس پشتیبانی در دسترس نیست.".to_owned()))?
+    .get(format!(
+      "{}/api/admin/support/tickets/{ticket_id}",
+      core_url.trim_end_matches('/')
+    ))
+    .bearer_auth(&session.token.access_token)
+    .send()
+    .await
+    .map_err(|_| WebAppError::BadGateway("سرویس پشتیبانی در دسترس نیست.".to_owned()))?;
+  admin_support_core_json(response, "پاسخ جزئیات تیکت خوانده نشد.").await
+}
+
+async fn admin_support_reply_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Path(ticket_id): Path<String>,
+  request: Result<Json<AdminSupportReplyRequest>, JsonRejection>,
+) -> Result<Json<serde_json::Value>, WebAppError> {
+  require_admin(&state, &session).await?;
+  let Json(request) =
+    request.map_err(|_| WebAppError::BadRequest("متن پاسخ تیکت معتبر نیست.".to_owned()))?;
+  if !is_support_ticket_id(&ticket_id)
+    || request.message.trim().len() < 2
+    || request.message.trim().len() > 8_000
+  {
+    return Err(WebAppError::BadRequest(
+      "متن پاسخ یا شناسهٔ تیکت معتبر نیست.".to_owned(),
+    ));
+  }
+  let core_url = state
+    .config
+    .hambaft_core_url
+    .as_deref()
+    .ok_or_else(|| WebAppError::BadGateway("سرویس پشتیبانی در دسترس نیست.".to_owned()))?;
+  let response = reqwest::Client::builder()
+    .timeout(Duration::from_secs(12))
+    .build()
+    .map_err(|_| WebAppError::BadGateway("سرویس پشتیبانی در دسترس نیست.".to_owned()))?
+    .post(format!(
+      "{}/api/admin/support/tickets/{ticket_id}/messages",
+      core_url.trim_end_matches('/')
+    ))
+    .bearer_auth(&session.token.access_token)
+    .json(&serde_json::json!({ "message": request.message.trim() }))
+    .send()
+    .await
+    .map_err(|_| WebAppError::BadGateway("سرویس پشتیبانی در دسترس نیست.".to_owned()))?;
+  admin_support_core_json(response, "پاسخ پشتیبانی ثبت نشد.").await
+}
+
+async fn admin_support_status_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Path(ticket_id): Path<String>,
+  request: Result<Json<AdminSupportStatusRequest>, JsonRejection>,
+) -> Result<Json<serde_json::Value>, WebAppError> {
+  require_admin(&state, &session).await?;
+  let Json(request) =
+    request.map_err(|_| WebAppError::BadRequest("وضعیت تیکت معتبر نیست.".to_owned()))?;
+  if !is_support_ticket_id(&ticket_id)
+    || !["open", "in_progress", "resolved", "closed"].contains(&request.status.as_str())
+  {
+    return Err(WebAppError::BadRequest(
+      "شناسه یا وضعیت تیکت معتبر نیست.".to_owned(),
+    ));
+  }
+  let core_url = state
+    .config
+    .hambaft_core_url
+    .as_deref()
+    .ok_or_else(|| WebAppError::BadGateway("سرویس پشتیبانی در دسترس نیست.".to_owned()))?;
+  let response = reqwest::Client::builder()
+    .timeout(Duration::from_secs(12))
+    .build()
+    .map_err(|_| WebAppError::BadGateway("سرویس پشتیبانی در دسترس نیست.".to_owned()))?
+    .patch(format!(
+      "{}/api/admin/support/tickets/{ticket_id}/status",
+      core_url.trim_end_matches('/')
+    ))
+    .bearer_auth(&session.token.access_token)
+    .json(&serde_json::json!({ "status": request.status }))
+    .send()
+    .await
+    .map_err(|_| WebAppError::BadGateway("سرویس پشتیبانی در دسترس نیست.".to_owned()))?;
+  admin_support_core_json(response, "وضعیت تیکت ذخیره نشد.").await
+}
+
+async fn admin_support_core_json(
+  response: reqwest::Response,
+  failure_message: &str,
+) -> Result<Json<serde_json::Value>, WebAppError> {
+  if response.status() == reqwest::StatusCode::UNAUTHORIZED
+    || response.status() == reqwest::StatusCode::FORBIDDEN
+  {
+    return Err(WebAppError::Forbidden);
+  }
+  if response.status() == reqwest::StatusCode::NOT_FOUND {
+    return Err(WebAppError::NotFound);
+  }
+  if !response.status().is_success() {
+    return Err(WebAppError::BadGateway(
+      "سرویس پشتیبانی درخواست را نپذیرفت.".to_owned(),
+    ));
+  }
+  response
+    .json::<serde_json::Value>()
+    .await
+    .map(Json)
+    .map_err(|_| WebAppError::BadGateway(failure_message.to_owned()))
+}
+
+fn is_support_ticket_id(value: &str) -> bool {
+  value.len() == 36
+    && value.bytes().enumerate().all(|(index, byte)| match index {
+      8 | 13 | 18 | 23 => byte == b'-',
+      14 => byte == b'4',
+      19 => b"89ab".contains(&byte.to_ascii_lowercase()),
+      _ => byte.is_ascii_hexdigit(),
+    })
+}
+
 async fn admin_users_handler(
   State(state): State<AppState>,
   session: UserSession,
@@ -1614,7 +1806,7 @@ fn is_template_manager(user: &User) -> bool {
 mod tests {
   use super::{
     can_manage_user_access, estimated_profit, format_rial_amount, is_admin_role,
-    is_template_manager, user_access_ban_status,
+    is_support_ticket_id, is_template_manager, user_access_ban_status,
   };
   use chrono::{DateTime, Utc};
   use gotrue_entity::dto::User;
@@ -1653,6 +1845,15 @@ mod tests {
   fn admin_authorization_uses_the_local_role_only() {
     assert!(is_admin_role("supabase_admin"));
     assert!(!is_admin_role("authenticated"));
+  }
+
+  #[test]
+  fn support_ticket_path_ids_are_uuid_shaped() {
+    assert!(is_support_ticket_id("00000000-0000-4000-8000-000000000001"));
+    assert!(!is_support_ticket_id("../../admin/users"));
+    assert!(!is_support_ticket_id(
+      "00000000-0000-0000-0000-000000000000"
+    ));
   }
 
   #[test]

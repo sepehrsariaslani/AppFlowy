@@ -99,12 +99,31 @@ if (adminRoot && panelElement) {
         emptyTitle: messages.adminModuleSupportEmptyTitle,
         support: {
           unavailableDescription: messages.adminModuleUnavailableDescription,
+          emptyDescription: messages.adminModuleSupportEmptyDescription,
           filterLabel: messages.adminModuleFilterLabel,
           allStatuses: messages.adminModuleAllStatuses,
-          activeStatus: messages.adminModuleActiveStatus,
+          openStatus: messages.adminModuleOpenStatus,
+          inProgressStatus: messages.adminModuleInProgressStatus,
           resolvedStatus: messages.adminModuleResolvedStatus,
-          createIncident: messages.adminModuleCreateIncident,
+          closedStatus: messages.adminModuleClosedStatus,
           detailsHeading: messages.adminModuleDetailsHeading,
+          loading: messages.adminModuleSupportLoading,
+          failed: messages.adminModuleSupportFailed,
+          noTickets: messages.adminModuleSupportNoTickets,
+          selectTicket: messages.adminModuleSupportSelectTicket,
+          requesterLabel: messages.adminModuleSupportRequester,
+          categoryLabel: messages.adminModuleSupportCategory,
+          categoryBug: messages.adminModuleSupportCategoryBug,
+          categoryQuestion: messages.adminModuleSupportCategoryQuestion,
+          categoryBilling: messages.adminModuleSupportCategoryBilling,
+          categoryOther: messages.adminModuleSupportCategoryOther,
+          adminSender: messages.adminModuleSupportAdminSender,
+          updatedLabel: messages.adminModuleSupportUpdated,
+          replyLabel: messages.adminModuleSupportReply,
+          replyPlaceholder: messages.adminModuleSupportReplyPlaceholder,
+          sendReply: messages.adminModuleSupportSendReply,
+          statusLabel: messages.adminModuleSupportStatusLabel,
+          replyRequired: messages.adminModuleSupportReplyRequired,
         },
         cards: [
           {
@@ -302,6 +321,7 @@ if (adminRoot && panelElement) {
   const assetBase = adminRoot.dataset.consoleAssetBase ?? '/assets';
   const dashboardUrl = adminRoot.dataset.consoleDashboardUrl ?? window.location.pathname;
   const analyticsUrl = adminRoot.dataset.consoleAnalyticsUrl ?? dashboardUrl.replace(/\/admin\/home\/?$/, '/admin/analytics');
+  const supportUrl = adminRoot.dataset.consoleSupportUrl ?? dashboardUrl.replace(/\/admin\/home\/?$/, '/admin/support/tickets');
   const panelHtml = panelElement.innerHTML;
   const userPanelUrl = adminRoot.dataset.consoleUserPanelUrl ?? '/web/home';
   void import('./app/admin-shell/page').then(({ AdminShell }) => {
@@ -311,6 +331,7 @@ if (adminRoot && panelElement) {
         copy={copy}
         dashboardUrl={dashboardUrl}
         analyticsUrl={analyticsUrl}
+        supportUrl={supportUrl}
         logoutUrl={logoutUrl}
         navItems={navItems}
         panelHtml={panelHtml}

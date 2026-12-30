@@ -385,4 +385,34 @@ CREATE TABLE IF NOT EXISTS hambaft_core.analytics_daily (
 CREATE INDEX IF NOT EXISTS hambaft_core_analytics_daily_range_idx
   ON hambaft_core.analytics_daily (event_day DESC, route_key, event_type);
 
+CREATE TABLE IF NOT EXISTS hambaft_core.support_tickets (
+  ticket_id UUID PRIMARY KEY,
+  requester_id UUID NOT NULL REFERENCES hambaft_core.users(auth_subject) ON DELETE CASCADE,
+  requester_email TEXT NOT NULL,
+  category TEXT NOT NULL CHECK (category IN ('bug', 'question', 'billing', 'other')),
+  subject TEXT NOT NULL CHECK (char_length(subject) BETWEEN 3 AND 160),
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'in_progress', 'resolved', 'closed')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS hambaft_core_support_tickets_queue_idx
+  ON hambaft_core.support_tickets (status, updated_at DESC);
+
+CREATE INDEX IF NOT EXISTS hambaft_core_support_tickets_requester_idx
+  ON hambaft_core.support_tickets (requester_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS hambaft_core.support_ticket_messages (
+  message_id UUID PRIMARY KEY,
+  ticket_id UUID NOT NULL REFERENCES hambaft_core.support_tickets(ticket_id) ON DELETE CASCADE,
+  sender_type TEXT NOT NULL CHECK (sender_type IN ('user', 'admin')),
+  sender_id UUID NOT NULL,
+  sender_email TEXT NOT NULL,
+  body TEXT NOT NULL CHECK (char_length(body) BETWEEN 1 AND 8000),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS hambaft_core_support_ticket_messages_thread_idx
+  ON hambaft_core.support_ticket_messages (ticket_id, created_at, message_id);
+
 COMMIT;

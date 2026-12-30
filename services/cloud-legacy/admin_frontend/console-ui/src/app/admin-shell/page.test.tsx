@@ -19,13 +19,32 @@ const copy: AdminShellCopy = {
       status: 'Server API required',
       emptyTitle: 'Data is not available yet',
       support: {
-        unavailableDescription: 'Ticket and incident APIs are not connected.',
-        filterLabel: 'Filter incident status',
+        unavailableDescription: 'The support queue could not be reached.',
+        emptyDescription: 'New reports will appear here.',
+        filterLabel: 'Filter ticket status',
         allStatuses: 'All',
-        activeStatus: 'Open',
-        resolvedStatus: 'Closed',
-        createIncident: 'Declare incident',
+        openStatus: 'Open',
+        inProgressStatus: 'In progress',
+        resolvedStatus: 'Resolved',
+        closedStatus: 'Closed',
         detailsHeading: 'Support areas',
+        loading: 'Loading tickets',
+        failed: 'Failed to load support data',
+        noTickets: 'No tickets',
+        selectTicket: 'Select a ticket',
+        requesterLabel: 'Requester',
+        categoryLabel: 'Category',
+        categoryBug: 'Bug',
+        categoryQuestion: 'Question',
+        categoryBilling: 'Billing',
+        categoryOther: 'Other',
+        adminSender: 'Support team',
+        updatedLabel: 'Updated',
+        replyLabel: 'Reply',
+        replyPlaceholder: 'Write a reply',
+        sendReply: 'Send reply',
+        statusLabel: 'Status',
+        replyRequired: 'Reply required',
       },
       cards: [
         { title: 'Bug reports', description: 'User requests', detail: 'Ticket API is unavailable.' },
@@ -168,6 +187,7 @@ const props = {
   copy,
   dashboardUrl: '/console/web/admin/home',
   analyticsUrl: '/console/web/admin/analytics',
+  supportUrl: '/console/web/admin/support/tickets',
   logoutUrl: '../../web-api/logout',
   navItems: [
     { id: 'users', label: 'Users', href: '../../web/components/admin/users' },
@@ -253,18 +273,17 @@ describe('admin console shell', () => {
     });
   });
 
-  it('opens the incident-console template as an honest status page without sample incidents', async () => {
+  it('loads the support queue without inventing reports or incidents', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ data: [] }) }));
     render(<AdminShell {...props} />);
     await screen.findByText('Overview from server');
 
     fireEvent.click(screen.getByRole('button', { name: 'Support' }));
 
     expect(await screen.findByRole('heading', { name: 'Support and incidents' })).toBeTruthy();
-    expect(screen.getByText('Ticket API is unavailable.')).toBeTruthy();
-    expect(screen.getByText('Incident API is unavailable.')).toBeTruthy();
+    expect(await screen.findByText('No tickets')).toBeTruthy();
+    expect(screen.getByText('New reports will appear here.')).toBeTruthy();
     expect(screen.queryByText('INC-2417')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Declare incident' }).getAttribute('aria-disabled')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Declare incident' }).querySelector('svg')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Support' }).getAttribute('aria-current')).toBe('page');
   });
 
@@ -298,14 +317,84 @@ describe('admin console shell', () => {
       removeListener: vi.fn(),
       dispatchEvent: vi.fn(),
     }));
+    const ticket = {
+      ticket_id: '00000000-0000-4000-8000-000000000001',
+      requester_email: 'member@example.test',
+      requester_name: 'Member',
+      category: 'bug',
+      subject: 'Page will not open',
+      status: 'open',
+      created_at: '2026-12-30T08:00:00.000Z',
+      updated_at: '2026-12-30T08:00:00.000Z',
+      latest_message: 'The page shows an error.',
+    };
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (url: string) => ({
+      ok: true,
+      json: async () => ({ data: url.endsWith(ticket.ticket_id) ? { ...ticket, messages: [
+        { message_id: 'message-1', sender_type: 'user', sender_email: ticket.requester_email, body: ticket.latest_message, created_at: ticket.created_at },
+      ] } : [ticket] }),
+    })));
     render(<AdminShell {...props} />);
     await screen.findByText('Overview from server');
 
     fireEvent.click(screen.getByRole('button', { name: 'Support' }));
 
-    expect(await screen.findByText('Ticket API is unavailable.')).toBeTruthy();
+    expect(await screen.findByText('Page will not open')).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByText('The page shows an error.').length).toBeGreaterThanOrEqual(2));
     expect(document.querySelector('#sidebar-content .astryx-layout-panel')).toBeNull();
-    expect(screen.getByRole('heading', { name: 'Support areas' })).toBeTruthy();
+    expect(document.querySelector('.console-support-detail-narrow')?.textContent).toContain('The page shows an error.');
+  });
+
+  it('lets an admin change a ticket status and reply through the authorized API', async () => {
+    const ticket = {
+      ticket_id: '00000000-0000-4000-8000-000000000002',
+      requester_email: 'member@example.test',
+      requester_name: 'Member',
+      category: 'question',
+      subject: 'Need help with sharing',
+      status: 'open',
+      created_at: '2026-12-30T08:00:00.000Z',
+      updated_at: '2026-12-30T08:00:00.000Z',
+      latest_message: 'How do I share a page?',
+    };
+    let status = 'open';
+    const messages = [
+      { message_id: 'message-1', sender_type: 'user', sender_email: ticket.requester_email, body: ticket.latest_message, created_at: ticket.created_at },
+    ];
+    const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/status')) {
+        status = JSON.parse(String(init?.body)).status;
+        return { ok: true, json: async () => ({ data: { ticket_id: ticket.ticket_id, status, updated_at: ticket.updated_at } }) };
+      }
+      if (url.endsWith('/messages')) {
+        const body = JSON.parse(String(init?.body)).message;
+        messages.push({ message_id: 'message-2', sender_type: 'admin', sender_email: 'admin@example.test', body, created_at: ticket.updated_at });
+        return { ok: true, json: async () => ({ data: { status } }) };
+      }
+      if (url.endsWith(ticket.ticket_id)) {
+        return { ok: true, json: async () => ({ data: { ...ticket, status, messages: [...messages] } }) };
+      }
+      return { ok: true, json: async () => ({ data: [{ ...ticket, status }] }) };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<AdminShell {...props} />);
+    await screen.findByText('Overview from server');
+    fireEvent.click(screen.getByRole('button', { name: 'Support' }));
+    expect(await screen.findByRole('heading', { name: 'Need help with sharing' })).toBeTruthy();
+
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Resolved' })).toHaveLength(2));
+    const resolvedButtons = screen.getAllByRole('button', { name: 'Resolved' });
+    fireEvent.click(resolvedButtons[resolvedButtons.length - 1]);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      '/console/web/admin/support/tickets/00000000-0000-4000-8000-000000000002/status',
+      expect.objectContaining({ method: 'PATCH' }),
+    ));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Reply' }), { target: { value: 'Open the share menu and choose Copy link.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send reply' }));
+
+    expect(await screen.findByText('Open the share menu and choose Copy link.')).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledWith('/console/web/admin/support/tickets/00000000-0000-4000-8000-000000000002/status', expect.objectContaining({ method: 'PATCH' }));
+    expect(fetchMock).toHaveBeenCalledWith('/console/web/admin/support/tickets/00000000-0000-4000-8000-000000000002/messages', expect.objectContaining({ method: 'POST' }));
   });
 
   it('loads real first-party analytics and refetches when the grouping changes', async () => {

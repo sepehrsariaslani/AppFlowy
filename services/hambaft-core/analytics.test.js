@@ -75,16 +75,20 @@ test('summary aggregates metrics and uses a fixed SQL grouping field', async () 
   assert.deepEqual(calls.map((call) => call[1]), [[30], [30]]);
 });
 
-test('console analytics requires a valid GoTrue admin session', async () => {
+test('console APIs require a valid GoTrue admin session', async () => {
   let request;
   const authorize = async (role) => authorizeConsoleAdmin('access-token', {
     gotrueUrl: 'http://gotrue:9999/',
     fetchImpl: async (url, options) => {
       request = { url, options };
-      return { ok: true, json: async () => ({ role }) };
+      return { ok: true, json: async () => ({ id: 'admin-id', email: 'admin@example.test', role }) };
     },
   });
-  assert.deepEqual(await authorize('supabase_admin'), { authorized: true, status: 200 });
+  assert.deepEqual(await authorize('supabase_admin'), {
+    authorized: true,
+    status: 200,
+    user: { id: 'admin-id', email: 'admin@example.test' },
+  });
   assert.equal(request.url, 'http://gotrue:9999/user');
   assert.equal(request.options.headers.Authorization, 'Bearer access-token');
   assert.deepEqual(await authorize('authenticated'), { authorized: false, status: 403 });

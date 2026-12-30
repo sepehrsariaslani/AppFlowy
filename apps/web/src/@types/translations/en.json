@@ -3005,7 +3005,37 @@
       "success": "Copied debug info to clipboard!",
       "fail": "Unable to copy debug info to clipboard"
     },
-    "feedback": "Feedback"
+    "feedback": "Feedback",
+    "reportBug": "Report a bug",
+    "reportBugTitle": "Send a support request",
+    "reportBugDescription": "Your report will be sent to the support team so we can follow up.",
+    "reportBugSubject": "Issue title",
+    "reportBugSubjectPlaceholder": "For example: error opening a page",
+    "reportBugMessage": "Issue details",
+    "reportBugMessagePlaceholder": "What did you do, and what happened?",
+    "reportBugSubmit": "Send report",
+    "reportBugSending": "Sending…",
+    "reportBugSuccess": "Your report was submitted. Tracking ID:",
+    "reportBugSignIn": "Sign in to your account before submitting a report.",
+    "reportBugFailed": "The report was not sent. Check your connection and try again.",
+    "myReports": "My requests",
+    "myReportsTitle": "My support requests",
+    "myReportsEmpty": "You have not submitted a request yet.",
+    "myReportsLoading": "Loading your requests…",
+    "myReportsFailed": "Your requests could not be loaded. Try again.",
+    "reportStatus": {
+      "open": "Open",
+      "in_progress": "In progress",
+      "resolved": "Resolved",
+      "closed": "Closed"
+    },
+    "supportTeam": "Support team",
+    "you": "You",
+    "replyTitle": "Your reply",
+    "replyPlaceholder": "Write a message…",
+    "replySend": "Send reply",
+    "replySending": "Sending…",
+    "back": "Back"
   },
   "menuAppHeader": {
     "moreButtonToolTip": "Remove, rename, and more...",
