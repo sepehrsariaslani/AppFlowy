@@ -1,3 +1,10 @@
+## انتشار آیکون دکمه‌های فرم و جزئیات کنسول — ۲۰۲۶-۱۲-۳۰
+
+- commit `a8ced6b532c2b62f467091ec28e05018105f7874` از `main` منتشر شد. image `hambaft/admin-frontend:main-a8ced6b532-console` از خروجی Vite همین commit و base قبلی `main-b85ba034cb-console` ساخته شد؛ باینری Rust تغییر نکرد.
+- تنظیم Compose پیش از تغییر در `/root/.local/state/hambaft/console-release-main-a8ced6b532/hambaft.override.yml` با مجوز `0600` پشتیبان شد؛ `config --quiet` موفق بود. تنها `hambaft_admin_frontend` با `--no-deps` بازسازی شد. migration و ارسال ایمیل نداشتیم. orphan `hambaft_file_explorer` دست‌نخورده ماند.
+- login عمومی ۲۰۰ و فارسی/RTL است، ریشه ۳۰۲ می‌دهد، مسیر محافظت‌شده بدون نشست ۳۰۳ می‌دهد. هر ۱۳ فایل عمومی JS/CSS byte-for-byte با build محلی برابرند. image قبلی `main-b85ba034cb-console` برای rollback باقی ماند؛ نشست مدیر در دسترس نبود.
+- SHA-256 فایل‌های اصلی: `console-app.js` برابر `f60908baa22416b28d20400c01983fd7fbcd3982ae92894ac1f20b0591017cb3`، `console-app.css` برابر `6607e0a0b34f5b56786f24ebee84d6a58cf9bc387fceee41b30760695a637cbb` و `console-page.js` برابر `4d11ba668e067e50594523863bc016f1bf125cd09197c84060f2f714c6ba84e8` است. برای rollback، image کنسول را در پشتیبان به `main-b85ba034cb-console` برگردانید و فقط همین سرویس را با Compose مربوط به انتشار آیکون عملیات بازسازی کنید.
+
 ## انتشار تلاش دوبارهٔ خطای ناوبری کنسول — ۲۰۲۶-۱۲-۳۰
 
 - commit `b85ba034cbb98e1aa22afe34f3398e3e3cd83cf2` از `main` منتشر شد. image `hambaft/admin-frontend:main-b85ba034cb-console` با bundle ساخته‌شده از همین commit و base قبلی `main-00261cc07b-console` ساخته شد؛ باینری Rust تغییر نکرد.
