@@ -13,6 +13,7 @@ use crate::models::{
   WebApiAdminCreateUserRequest, WebApiAdminWorkspaceInviteRequest, WebApiChangePasswordRequest,
   WebApiCommerceExpenseRequest, WebApiCommerceOrderRequest, WebApiCommerceVoidExpenseRequest,
   WebApiCreateSSOProviderRequest, WebApiInviteUserRequest, WebApiPutUserRequest,
+  WebApiTemplateCategoryRequest,
 };
 use crate::response::WebApiResponse;
 use crate::session::{self, new_session_cookie, CodeSession, UserSession};
@@ -21,13 +22,13 @@ use axum::extract::{Path, Query};
 use axum::http::{status, HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Redirect, Result};
 use axum::routing::{delete, get};
-use axum::Form;
 use axum::{extract::State, routing::post, Router};
+use axum::{Form, Json};
 use axum_extra::extract::cookie::Cookie;
 use axum_extra::extract::CookieJar;
 use base64::engine::Engine;
 use base64::prelude::BASE64_STANDARD_NO_PAD;
-use database_entity::dto::AFRole;
+use database_entity::dto::{AFRole, TemplateCategoryType};
 use gotrue::params::{
   AdminDeleteUserParams, AdminUserBanParams, AdminUserParams, CreateSSOProviderParams,
   GenerateLinkParams, MagicLinkParams,
@@ -101,6 +102,350 @@ pub fn router() -> Router<AppState> {
       "/admin/commerce/expenses/:expense_id/void",
       post(admin_commerce_expense_void_handler),
     )
+    .route(
+      "/admin/template-categories",
+      get(admin_template_categories_handler).post(admin_template_category_create_handler),
+    )
+    .route(
+      "/admin/template-categories/:category_id",
+      axum::routing::put(admin_template_category_update_handler)
+        .delete(admin_template_category_delete_handler),
+    )
+}
+
+async fn admin_template_categories_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+) -> Result<Json<WebApiResponse<serde_json::Value>>, WebApiError<'static>> {
+  require_template_manager(&state, &session).await?;
+  let payload = call_template_cloud(
+    &state,
+    &session,
+    reqwest::Method::GET,
+    "/api/template-center/category".to_owned(),
+    None,
+  )
+  .await?;
+  Ok(Json(WebApiResponse::new("success".into(), payload)))
+}
+
+async fn admin_template_category_create_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  headers: HeaderMap,
+  Json(form): Json<WebApiTemplateCategoryRequest>,
+) -> Result<Json<WebApiResponse<serde_json::Value>>, WebApiError<'static>> {
+  require_template_manager_same_origin(&state, &session, &headers).await?;
+  let category = validate_template_category(form)?;
+  let payload = call_template_cloud(
+    &state,
+    &session,
+    reqwest::Method::POST,
+    "/api/template-center/category".to_owned(),
+    Some(category),
+  )
+  .await?;
+  Ok(Json(WebApiResponse::new("success".into(), payload)))
+}
+
+async fn admin_template_category_update_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Path(category_id): Path<uuid::Uuid>,
+  headers: HeaderMap,
+  Json(form): Json<WebApiTemplateCategoryRequest>,
+) -> Result<Json<WebApiResponse<serde_json::Value>>, WebApiError<'static>> {
+  require_template_manager_same_origin(&state, &session, &headers).await?;
+  let category = validate_template_category(form)?;
+  let payload = call_template_cloud(
+    &state,
+    &session,
+    reqwest::Method::PUT,
+    format!("/api/template-center/category/{category_id}"),
+    Some(category),
+  )
+  .await?;
+  Ok(Json(WebApiResponse::new("success".into(), payload)))
+}
+
+async fn admin_template_category_delete_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Path(category_id): Path<uuid::Uuid>,
+  headers: HeaderMap,
+) -> Result<Json<WebApiResponse<()>>, WebApiError<'static>> {
+  require_template_manager_same_origin(&state, &session, &headers).await?;
+  call_template_cloud(
+    &state,
+    &session,
+    reqwest::Method::DELETE,
+    format!("/api/template-center/category/{category_id}"),
+    None,
+  )
+  .await?;
+  Ok(Json(WebApiResponse::from_str(
+    "دسته‌بندی قالب حذف شد.".into(),
+  )))
+}
+
+async fn require_template_manager(
+  state: &AppState,
+  session: &UserSession,
+) -> Result<User, WebApiError<'static>> {
+  let user = state
+    .gotrue_client
+    .user_info(&session.token.access_token)
+    .await?;
+  if !is_template_manager(&user) {
+    return Err(WebApiError::new(
+      StatusCode::FORBIDDEN,
+      "دسترسی مدیریت قالب‌ها برای این حساب مجاز نیست.",
+    ));
+  }
+  Ok(user)
+}
+
+async fn require_template_manager_same_origin(
+  state: &AppState,
+  session: &UserSession,
+  headers: &HeaderMap,
+) -> Result<User, WebApiError<'static>> {
+  if !is_same_origin_htmx_request(headers) {
+    return Err(WebApiError::new(
+      StatusCode::FORBIDDEN,
+      "درخواست باید از همین کنسول ارسال شود.",
+    ));
+  }
+  require_template_manager(state, session).await
+}
+
+fn is_template_manager(user: &User) -> bool {
+  is_template_manager_identity(&user.role, &user.email)
+}
+
+fn is_template_manager_identity(role: &str, email: &str) -> bool {
+  role == "supabase_admin"
+    && (email.eq_ignore_ascii_case("admin@hambaft.ir")
+      || email.to_ascii_lowercase().ends_with("@appflowy.io"))
+}
+
+fn validate_template_category(
+  form: WebApiTemplateCategoryRequest,
+) -> Result<serde_json::Value, WebApiError<'static>> {
+  let name = form.name.trim();
+  let icon = form.icon.trim();
+  let bg_color = form.bg_color.trim();
+  let description = form.description.trim();
+  let valid_icon = matches!(
+    icon,
+    "project"
+      | "engineering"
+      | "startups"
+      | "schools"
+      | "marketing"
+      | "management"
+      | "human-resources"
+      | "sales"
+      | "team-meetings"
+      | "ai"
+      | "docs"
+      | "wiki"
+      | "database"
+      | "kanban"
+  );
+  let category_type = match form.category_type {
+    0 => TemplateCategoryType::UseCase,
+    1 => TemplateCategoryType::Feature,
+    _ => {
+      return Err(WebApiError::new(
+        StatusCode::BAD_REQUEST,
+        "نوع دسته‌بندی معتبر نیست.",
+      ));
+    },
+  };
+  if !(1..=120).contains(&name.chars().count())
+    || !valid_icon
+    || bg_color.is_empty()
+    || description.is_empty()
+    || icon.chars().count() > 64
+    || bg_color.chars().count() > 64
+    || description.chars().count() > 1000
+    || !(-10_000..=10_000).contains(&form.priority)
+  {
+    return Err(WebApiError::new(
+      StatusCode::BAD_REQUEST,
+      "نام، آیکون، رنگ، توضیح یا اولویت دسته‌بندی معتبر نیست.",
+    ));
+  }
+  Ok(serde_json::json!({
+    "name": name,
+    "icon": icon,
+    "bg_color": bg_color,
+    "description": description,
+    "category_type": category_type,
+    "priority": form.priority,
+  }))
+}
+
+async fn call_template_cloud(
+  state: &AppState,
+  session: &UserSession,
+  method: reqwest::Method,
+  path: String,
+  body: Option<serde_json::Value>,
+) -> Result<serde_json::Value, WebApiError<'static>> {
+  let url = format!("{}{}", state.appflowy_cloud_url.trim_end_matches('/'), path);
+  let client = reqwest::Client::builder()
+    .timeout(std::time::Duration::from_secs(10))
+    .build()
+    .map_err(|error| {
+      tracing::error!("Failed to create template API client: {:?}", error);
+      WebApiError::new(StatusCode::BAD_GATEWAY, "سرویس قالب‌ها در دسترس نیست.")
+    })?;
+  let mut request = client
+    .request(method, url)
+    .bearer_auth(&session.token.access_token);
+  if let Some(body) = body {
+    request = request.json(&body);
+  }
+  let response = request.send().await.map_err(|error| {
+    tracing::error!("Template API request failed: {:?}", error);
+    WebApiError::new(
+      StatusCode::BAD_GATEWAY,
+      "ارتباط با سرویس قالب‌ها برقرار نشد.",
+    )
+  })?;
+  let status = response.status();
+  let payload: serde_json::Value = response.json().await.map_err(|error| {
+    tracing::error!("Invalid template API response: {:?}", error);
+    WebApiError::new(StatusCode::BAD_GATEWAY, "پاسخ سرویس قالب‌ها معتبر نیست.")
+  })?;
+  if !status.is_success() {
+    tracing::warn!("Template API returned status {}", status);
+    return Err(WebApiError::new(
+      match status.as_u16() {
+        400 => StatusCode::BAD_REQUEST,
+        401 => StatusCode::UNAUTHORIZED,
+        403 => StatusCode::FORBIDDEN,
+        404 => StatusCode::NOT_FOUND,
+        409 => StatusCode::CONFLICT,
+        _ => StatusCode::BAD_GATEWAY,
+      },
+      "سرویس قالب‌ها درخواست را نپذیرفت.",
+    ));
+  }
+  if payload
+    .get("code")
+    .and_then(serde_json::Value::as_i64)
+    .is_some_and(|code| code != 0)
+  {
+    tracing::warn!("Template API returned an application error code");
+    return Err(WebApiError::new(
+      StatusCode::BAD_GATEWAY,
+      "سرویس قالب‌ها نتوانست این تغییر را انجام دهد.",
+    ));
+  }
+  Ok(
+    payload
+      .get("data")
+      .cloned()
+      .unwrap_or(serde_json::Value::Null),
+  )
+}
+
+#[cfg(test)]
+mod template_category_admin_tests {
+  use super::{is_template_manager_identity, validate_template_category};
+  use crate::models::WebApiTemplateCategoryRequest;
+  use axum::http::StatusCode;
+
+  fn category_request() -> WebApiTemplateCategoryRequest {
+    WebApiTemplateCategoryRequest {
+      name: "  Team planning  ".to_owned(),
+      icon: "project".to_owned(),
+      bg_color: "blue".to_owned(),
+      description: "Team templates".to_owned(),
+      category_type: 0,
+      priority: 10,
+    }
+  }
+
+  #[test]
+  fn template_category_mutations_keep_cloud_allowlist() {
+    assert!(is_template_manager_identity(
+      "supabase_admin",
+      "admin@hambaft.ir"
+    ));
+    assert!(is_template_manager_identity(
+      "supabase_admin",
+      "editor@appflowy.io"
+    ));
+    assert!(!is_template_manager_identity(
+      "authenticated",
+      "admin@hambaft.ir"
+    ));
+    assert!(!is_template_manager_identity(
+      "supabase_admin",
+      "editor@hambaft.ir"
+    ));
+    assert!(!is_template_manager_identity(
+      "supabase_admin",
+      "editor@appflowy.io.attacker.invalid"
+    ));
+  }
+
+  #[test]
+  fn template_category_validation_trims_values_and_uses_cloud_type_numbers() {
+    let payload = match validate_template_category(category_request()) {
+      Ok(payload) => payload,
+      Err(_) => panic!("valid template category was rejected"),
+    };
+    assert_eq!(payload["name"], "Team planning");
+    assert_eq!(payload["category_type"], 0);
+    assert_eq!(payload["priority"], 10);
+  }
+
+  #[test]
+  fn template_category_validation_rejects_empty_names_and_unknown_types() {
+    let mut empty_name = category_request();
+    empty_name.name = "  ".to_owned();
+    assert_eq!(
+      validate_template_category(empty_name)
+        .unwrap_err()
+        .status_code,
+      StatusCode::BAD_REQUEST
+    );
+
+    let mut unknown_type = category_request();
+    unknown_type.category_type = 2;
+    assert_eq!(
+      validate_template_category(unknown_type)
+        .unwrap_err()
+        .status_code,
+      StatusCode::BAD_REQUEST
+    );
+  }
+
+  #[test]
+  fn template_category_validation_requires_known_icons_and_complete_details() {
+    let mut unknown_icon = category_request();
+    unknown_icon.icon = "calendar".to_owned();
+    assert_eq!(
+      validate_template_category(unknown_icon)
+        .unwrap_err()
+        .status_code,
+      StatusCode::BAD_REQUEST
+    );
+
+    let mut missing_description = category_request();
+    missing_description.description = "  ".to_owned();
+    assert_eq!(
+      validate_template_category(missing_description)
+        .unwrap_err()
+        .status_code,
+      StatusCode::BAD_REQUEST
+    );
+  }
 }
 
 async fn admin_delete_sso_handler(

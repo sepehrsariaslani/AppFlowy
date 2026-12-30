@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import {
   Activity,
@@ -44,8 +44,10 @@ import { AdminGlobalInvite, AdminInvite, readAdminInvite, type AdminInviteCopy }
 import { AdminSsoDetail, readAdminSsoDetail } from '../admin-sso-detail/page';
 import { AdminServerForm, readAdminServerForm } from '../admin-server-form/page';
 import { AdminUserDetail, readAdminUserDetail, type AdminUserDetailCopy } from '../admin-user-detail/page';
-import { AdminTemplates, type AdminTemplateRow, type AdminTemplatesCopy } from '../admin-templates/page';
+import type { AdminTemplateRow, AdminTemplatesCopy } from '../admin-templates/page';
 import { AdminModuleStatus, type AdminModuleId, type AdminModulePageCopy } from '../incident-console/page';
+
+const AdminTemplates = lazy(() => import('../admin-templates/page').then(({ AdminTemplates: Page }) => ({ default: Page })));
 
 export type AdminNavItem = { id: string; label: string; href: string };
 
@@ -340,10 +342,15 @@ export function AdminShell({
           };
         });
       const addUrl = templateSection.querySelector<HTMLAnchorElement>('p > a')?.getAttribute('href') ?? '';
+      const categoryApiUrl = templateSection.dataset.templateCategoryApiUrl ?? '';
       lastServerHtml = panel.innerHTML;
       const root = enhancedPanelRoot.current ?? createRoot(panel);
       enhancedPanelRoot.current = root;
-      root.render(<AdminTemplates addUrl={addUrl} canManage={canManage} copy={copy.templates} rows={rows} />);
+      root.render(
+        <Suspense fallback={<Text role="status">{copy.loading}</Text>}>
+          <AdminTemplates addUrl={addUrl} categoryApiUrl={categoryApiUrl} canManage={canManage} copy={copy.templates} rows={rows} />
+        </Suspense>,
+      );
     };
 
     const beforeRequest = (event: Event) => {

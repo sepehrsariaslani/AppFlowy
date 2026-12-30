@@ -77,6 +77,16 @@ pub struct WebApiCommerceVoidExpenseRequest {
 }
 
 #[derive(Deserialize)]
+pub struct WebApiTemplateCategoryRequest {
+  pub name: String,
+  pub icon: String,
+  pub bg_color: String,
+  pub description: String,
+  pub category_type: i32,
+  pub priority: i32,
+}
+
+#[derive(Deserialize)]
 pub struct WebApiCreateSSOProviderRequest {
   #[serde(rename = "type")]
   pub type_: String,

@@ -550,6 +550,57 @@ body {
   margin: 0;
 }
 
+.console-template-categories {
+  display: grid;
+  gap: var(--spacing-3);
+  border-block-start: 1px solid var(--color-border);
+  padding-block-start: var(--spacing-5);
+}
+
+.console-template-category-title {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-2);
+  min-width: 0;
+}
+
+.console-template-category-title > div {
+  display: grid;
+  gap: var(--spacing-1);
+}
+
+.console-template-category-title h2,
+.console-template-category-title p {
+  margin: 0;
+}
+
+.console-template-category-form {
+  display: grid;
+  gap: var(--spacing-3);
+  padding-block-start: var(--spacing-3);
+}
+
+.console-template-category-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-3);
+}
+
+.console-template-category-dialog-actions {
+  padding-block-start: var(--spacing-2);
+}
+
+.console-template-category-alert {
+  color: var(--color-text-error);
+}
+
+.console-template-category-error {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  flex-wrap: wrap;
+}
+
 .console-dashboard,
 .console-dashboard-services {
   width: 100%;
@@ -648,6 +699,10 @@ body {
   .console-templates-header {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .console-template-category-form-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .console-commerce-section-heading {

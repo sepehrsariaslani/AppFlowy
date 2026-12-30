@@ -408,6 +408,7 @@ pub struct AdminUserDetails<'a> {
 pub struct AdminTemplates<'a> {
   pub rows: &'a [AdminTemplateRow],
   pub app_url: &'a str,
+  pub category_api_url: &'a str,
   pub can_manage: bool,
 }
 

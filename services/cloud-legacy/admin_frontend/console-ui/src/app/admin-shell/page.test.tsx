@@ -170,6 +170,49 @@ const copy: AdminShellCopy = {
     describedGroup: 'Descriptions complete',
     needsDescriptionGroup: 'Needs review',
     readOnlyHint: 'Read-only templates.',
+    categoriesTitle: 'Template categories',
+    categoriesDescription: 'Manage published template categories.',
+    addCategory: 'Add category',
+    categoryName: 'Category name',
+    categoryIcon: 'Icon',
+    categoryColor: 'Background color',
+    categoryDescription: 'Category description',
+    categoryType: 'Category type',
+    categoryUseCase: 'Use case',
+    categoryFeature: 'Feature',
+    categoryPriority: 'Display priority',
+    editCategory: 'Edit category',
+    deleteCategory: 'Delete category',
+    saveCategory: 'Save category',
+    cancel: 'Cancel',
+    confirmDeleteTitle: 'Delete category?',
+    confirmDeleteDescription: 'The category will be removed.',
+    confirmDelete: 'Confirm delete',
+    categoriesLoading: 'Loading categories',
+    categoriesFailed: 'Categories could not be loaded.',
+    categoriesEmpty: 'No categories yet.',
+    retryCategories: 'Retry',
+    categoryNameRequired: 'Enter a category name.',
+    categoryDetailsRequired: 'Complete the category details.',
+    iconProject: 'Project',
+    iconEngineering: 'Engineering',
+    iconStartups: 'Startups',
+    iconSchools: 'Schools',
+    iconMarketing: 'Marketing',
+    iconManagement: 'Management',
+    iconHumanResources: 'Human resources',
+    iconSales: 'Sales',
+    iconTeamMeetings: 'Team meetings',
+    iconAi: 'AI',
+    iconDocs: 'Docs',
+    iconWiki: 'Wiki',
+    iconDatabase: 'Database',
+    iconKanban: 'Kanban',
+    categorySaveFailed: 'Category could not be saved.',
+    categoryDeleteFailed: 'Category could not be deleted.',
+    categorySaved: 'Category saved.',
+    categoryDeleted: 'Category deleted.',
+    categoryActions: 'Category actions',
   },
   commerce: {
     search: 'Search', searchHint: 'Search loaded records.', clearSearch: 'Clear search', noResults: 'No results.',
@@ -506,7 +549,7 @@ describe('admin console shell', () => {
       </section>`;
     fireEvent(panel, new Event('htmx:afterSettle', { bubbles: true }));
 
-    expect(await screen.findByText('Starter workspace')).toBeTruthy();
+    expect(await screen.findByText('Starter workspace', {}, { timeout: 10_000 })).toBeTruthy();
     expect(screen.getAllByRole('link', { name: 'Preview' })[0]?.getAttribute('href')).toBe('https://app.example.invalid/template/1');
     expect(screen.getAllByRole('link', { name: 'Edit details' })[0]?.getAttribute('href')).toBe('https://app.example.invalid/template/1/edit');
     expect(screen.getByRole('heading', { name: 'Needs review' })).toBeTruthy();

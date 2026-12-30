@@ -8,11 +8,11 @@ use crate::ext::api::{
   get_workspace_members, verify_token_cloud,
 };
 use crate::models::{LoginParams, OAuthLoginAction, WebAppOAuthLoginRequest};
-use crate::session::{self, UserSession, new_session_cookie};
+use crate::session::{self, new_session_cookie, UserSession};
 use askama::Template;
-use axum::extract::{Path, Query, State, rejection::JsonRejection};
+use axum::extract::{rejection::JsonRejection, Path, Query, State};
 use axum::response::{IntoResponse, Redirect, Result};
-use axum::{Json, Router, response::Html, routing::get};
+use axum::{response::Html, routing::get, Json, Router};
 use axum_extra::extract::CookieJar;
 use chrono::{DateTime, Utc};
 use gotrue_entity::dto::User;
@@ -20,7 +20,7 @@ use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use crate::{AppState, templates};
+use crate::{templates, AppState};
 
 static DEFAULT_OAUTH_REDIRECT_TO_WITHOUT_PREFIX: &str = "/web/login-callback";
 const ADMIN_USER_PAGE_SIZE: u32 = 1_000;
@@ -1759,10 +1759,12 @@ async fn admin_templates_handler(
       })
     })
     .collect::<Vec<_>>();
+  let category_api_url = state.prepend_with_path_prefix("/web-api/admin/template-categories");
 
   render_template(templates::AdminTemplates {
     rows: &rows,
     app_url: &app_base,
+    category_api_url: &category_api_url,
     can_manage: can_manage_templates,
   })
 }
