@@ -1,3 +1,11 @@
+## انتشار پیام کد HTTP کنسول — ۲۰۲۶-۱۲-۳۰
+
+- commit `32d07108e8b8cc3961b4c7a0d9c75166b417c0da` از `main` منتشر شد. image `hambaft/admin-frontend:main-32d07108e8-console` از خروجی Vite همین commit و base قبلی `main-2d1e51ebd8-console` ساخته شد؛ باینری Rust تغییر نکرد.
+- پیش از تغییر تنظیم Compose در `/root/.local/state/hambaft/console-release-main-32d07108e8/hambaft.override.yml` با مجوز `0600` پشتیبان شد. فقط `hambaft_admin_frontend` بازسازی شد؛ image پیشین و Cloud/GoTrue/Redis دست‌نخورده ماندند. migration یا ارسال ایمیل انجام نشد.
+- Compose با `config --quiet` معتبر بود. دامنه root را با ۳۰۲ به `/console` می‌فرستد، login زنده ۲۰۰ و فارسی/RTL است و مسیر محافظت‌شده بدون نشست ۳۰۳ به login می‌رود. فایل‌های عمومی `console-app.js` و `console-app.css` byte-for-byte با bundle محلی برابرند؛ سرویس با image تازه بالا است.
+- Compose یک container جداگانهٔ `hambaft_file_explorer` را orphan گزارش کرد؛ حذف یا بازسازی نشد. نشست مدیر پس از انتشار بررسی نشد. آزمون React ۴۱/۴۱، Node قالب/ترجمه ۴/۴، typecheck و build موفق‌اند؛ خطای backend همچنان وجود دارد و فقط کد HTTP آن در UI نمایش داده می‌شود.
+- بازگشت: تنظیم قبلی در مسیر پشتیبان بالا محفوظ است. image خط `hambaft_admin_frontend` را به `hambaft/admin-frontend:main-2d1e51ebd8-console` برگردانید، `docker compose -p hambaftstage --env-file .env.stage -f docker-compose.yml -f hambaft.override.yml -f hambaft.stage.yml config --quiet` را اجرا کنید و سپس همان Compose ورودی را با `up -d --no-deps --force-recreate --pull never hambaft_admin_frontend` بازسازی کنید.
+
 ## انتشار اصلاح بخش دعوت کنسول — ۲۰۲۶-۱۲-۳۰
 
 - commit `2d1e51ebd893ae08fdae3770ecb6f8bf5d6f028e` از `main` منتشر شد. image تازه `hambaft/admin-frontend:main-2d1e51ebd8-console` از خروجی Vite همان commit و base قبلی `main-8a15d0ee1c-console` ساخته شد؛ باینری Rust تغییر نکرد.
