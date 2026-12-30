@@ -1,3 +1,11 @@
+## انتشار هم‌راستاسازی مجوز قالب‌های کنسول — ۲۰۲۶-۱۲-۳۰
+
+- commit `71a98dfb13cbe0f135fbf4d9ffe2fa09a79ef701` از `main` منتشر شد. image کامل `hambaft/admin-frontend:main-71a98dfb13-console` با شناسهٔ `sha256:bf2d80b040ee92869f2aee34323f61b3d741459c08048c75a50a382e9046326b` از Dockerfile.monorepo همان commit ساخته شد؛ باینری Rust و bundle React هر دو داخل image هستند.
+- پیش از تغییر Compose، `/root/hambaft-deployment/cloud/hambaft.override.yml` با مجوز `0600` در `/root/.local/state/hambaft/console-release-main-71a98dfb13/hambaft.override.yml` پشتیبان شد؛ SHA-256 آن `6faa43ca57a12cbbafc80b4c28f249eb9c27b93815958cad3c6f2b44a006eb75` است. `docker compose ... config --quiet` موفق شد و فقط `hambaft_admin_frontend` با `--no-deps --force-recreate --pull never` بازسازی شد. migration، تغییر Cloud و بازسازی سرویس دیگر انجام نشد؛ orphan `hambaft_file_explorer` دست‌نخورده ماند.
+- کانتینر با image تازه در حال اجراست. `/` پاسخ ۳۰۲ به `/console`، `/console` پاسخ ۳۰۸ به `/console/web` و login پاسخ ۲۰۰ با `<html lang="fa" dir="rtl">` داد. `/console/web/home` بدون نشست ۳۰۳ به login رفت. هر ۱۳ فایل JavaScript/CSS عمومی byte-for-byte با `services/cloud-legacy/admin_frontend/console-ui/dist/assets` برابرند.
+- image قبلی `hambaft/admin-frontend:main-6511271ec1-console` حفظ شده است. برای rollback، پشتیبان Compose را با `install -m 0644 /root/.local/state/hambaft/console-release-main-71a98dfb13/hambaft.override.yml /root/hambaft-deployment/cloud/hambaft.override.yml` برگردانید، `docker compose -p hambaftstage --env-file .env.stage -f docker-compose.yml -f hambaft.override.yml -f hambaft.stage.yml config --quiet` را اجرا کنید و فقط سرویس `hambaft_admin_frontend` را با `up -d --no-deps --force-recreate --pull never` بازسازی کنید.
+- نشست مدیر برای پذیرش صفحهٔ قالب‌ها در دسترس نبود. پاسخ ۵۰۲ فضای کاری همچنان از upstream Cloud می‌آید؛ این انتشار فقط مجوز رابط قالب‌ها را هم‌راستا کرد و APIهای لازم برای باقی بخش‌های کنسول را اضافه نمی‌کند.
+
 ## انتشار اصلاح fragment دعوت و مالی کنسول — ۲۰۲۶-۱۲-۳۰
 
 - commit `6511271ec1cb45d237bb3cdaabc012a19b1ad3dc` از `main` منتشر شد. image `hambaft/admin-frontend:main-6511271ec1-console` با digest `sha256:b3cdc5679c335c321cd4d8ccd332218af897c5291ba35f88e0df583488803250` از همان commit ساخته شد؛ باینری Rust و bundle React کنسول هر دو در image هستند.

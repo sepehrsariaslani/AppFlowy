@@ -1,4 +1,4 @@
-## Handoff فعال — تکمیل بازطراحی کنسول مدیریت هم‌بافت (اصلاح مجوز قالب‌ها آمادهٔ انتشار؛ پذیرش نشست‌دار باز است)
+## Handoff فعال — تکمیل بازطراحی کنسول مدیریت هم‌بافت (اصلاح مجوز قالب‌ها منتشر شد؛ پذیرش نشست‌دار باز است)
 
 ### هدف و مرز کار
 
@@ -15,12 +15,14 @@
 - بررسی‌ها: `rustfmt --check` روی سه فایل Rust تغییرکرده موفق؛ `cargo test --manifest-path services/cloud-legacy/Cargo.toml -p admin_frontend --lib --bin admin_frontend --test console_render` با ۲۴ آزمون واحد و ۳۷ آزمون رندر موفق؛ `pnpm test` با ۴۴ آزمون Vitest و ۴ آزمون Node موفق؛ `pnpm typecheck` و `pnpm build` موفق؛ `git diff --check` موفق.
 - commit `6511271ec1cb45d237bb3cdaabc012a19b1ad3dc` روی `main` push و image `hambaft/admin-frontend:main-6511271ec1-console` با digest `sha256:b3cdc5679c335c321cd4d8ccd332218af897c5291ba35f88e0df583488803250` منتشر شد. پشتیبان Compose با مجوز `0600` در `/root/.local/state/hambaft/console-release-main-6511271ec1/hambaft.override.yml` و SHA-256 `46cd5b196eaa221c7fd727a72346afdeed0bd033947f3d423036cd2db4522f91` ثبت است؛ فقط `hambaft_admin_frontend` بازسازی شد.
 - بررسی زنده: `/` برابر ۳۰۲ به `/console`، `/console` برابر ۳۰۸ به `/console/web`، login برابر ۲۰۰ با `lang=fa` و `dir=rtl`؛ مسیرهای محافظت‌شده بدون نشست ۳۰۳ به ورود. هر ۱۳ فایل JS/CSS عمومی با خروجی محلی یکسان شدند. image قبلی مستقیم `main-4c79646310-console` برای rollback باقی است.
+- اصلاح مجوز قالب‌ها با commit `71a98dfb13cbe0f135fbf4d9ffe2fa09a79ef701` روی `origin/main` منتشر شد. image فعال `hambaft/admin-frontend:main-71a98dfb13-console` با شناسهٔ `sha256:bf2d80b040ee92869f2aee34323f61b3d741459c08048c75a50a382e9046326b` است. فقط `hambaft_admin_frontend` بازسازی شد؛ Compose `config --quiet` موفق بود و migration یا تغییر Cloud انجام نشد. پشتیبان تنظیم در `/root/.local/state/hambaft/console-release-main-71a98dfb13/hambaft.override.yml` با مجوز `0600` و SHA-256 `6faa43ca57a12cbbafc80b4c28f249eb9c27b93815958cad3c6f2b44a006eb75` نگهداری می‌شود.
+- پس از انتشار `/` به `/console` با ۳۰۲، `/console` به `/console/web` با ۳۰۸، ورود با ۲۰۰ و فارسی/RTL، و `/console/web/home` بدون نشست با ۳۰۳ به ورود پاسخ داد. هر ۱۳ فایل عمومی JavaScript/CSS byte-for-byte با `console-ui/dist/assets` تطبیق داده شد. image قبلی مستقیم `main-6511271ec1-console` برای rollback باقی است.
 
 ### محدودیت‌ها و گام بعد
 
 - پاسخ ۵۰۲ از endpoint فضاهای Cloud همچنان خطای upstream است و این گام backend را تغییر نمی‌دهد. آزمون نشست‌دار production و تأیید دیداری صفحه‌های محافظت‌شده بدون نشست مدیر در دسترس نیست.
 - APIهای تیکت/رخداد، آمار first-party، مدیریت قیمت/فاکتور/Zibal، SMS/email provider، عملیات میزبان/audit/backup و CRUD امن قالب هنوز به endpoint و مجوز واقعی نیاز دارند؛ صفحه‌های فعلی نبود آن‌ها را نشان می‌دهند و عملیات را فعال نمی‌کنند.
-- گام بعد: این اصلاح را از `main` منتشر و login/redirect و فایل‌های عمومی را با build تطبیق بده؛ سپس با نشست مدیرِ مجاز صفحه‌های محافظت‌شده و رفتار دعوت/فضا را در مرورگر بپذیر. endpoint فضاهای Cloud هنوز ۵۰۲ upstream می‌دهد؛ بدون تغییر مجاز Cloud نمی‌توان خطای backend را بست. قابلیت‌های نیازمند API در مرحله‌های ۴ تا ۷ این برنامه باز می‌مانند. جزئیات انتشار و rollback در runbook آمده است.
+- گام بعد: با نشست مدیرِ مجاز صفحه‌های محافظت‌شده و رفتار دعوت/فضا را در مرورگر بپذیر. endpoint فضاهای Cloud هنوز ۵۰۲ upstream می‌دهد؛ بدون تغییر مجاز Cloud نمی‌توان خطای backend را بست. قابلیت‌های نیازمند API در مرحله‌های ۴ تا ۷ این برنامه باز می‌مانند. جزئیات انتشار و rollback در runbook آمده است.
 
 ## پذیرش باز — ثبت‌نام مستقل هم‌بافت (سرویس زنده؛ پذیرش ثبت‌نام واقعی باز است)
 
