@@ -1,3 +1,12 @@
+## انتشار پوستهٔ آیکون‌دار کنسول — ۲۰۲۶-۱۲-۳۰
+
+- commit `8a15d0ee1cd08742bf0cb7ea8d38a5d8ad953ce0` روی `main` push و SHA شاخهٔ دوردست با آن تطبیق داده شد. تست کامل رابط ۳۹/۳۹ و قالب/ترجمه ۴/۴، تست نهایی پوسته ۱۴/۱۴، typecheck و build موفق‌اند.
+- تنها `hambaft_admin_frontend` بازسازی شد: image `hambaft/admin-frontend:main-8a15d0ee1c-console`. چون تغییرهای این commit فقط package و React کنسول‌اند، bundle تولیدی Vite از همین سورس روی image قبلی کنسول `main-18f252ab8-console` در یک image تازه قرار گرفت؛ باینری Rust تغییر نکرد. image قدیمی و تنظیمات پیشین حفظ شدند. پشتیبان تنظیمات: `/root/.local/state/hambaft/console-release-main-8a15d0ee1c/hambaft.override.yml`.
+- build کامل `Dockerfile.monorepo` روی میزبان فقط legacy Docker builder داشت و BuildKit/buildx در دسترس نبود. دریافت image سازندهٔ Rust فضای آزاد را تا ۶۹۴ MiB پایین آورد؛ ساخت متوقف و intermediate imageهای همان تلاش پاک شدند. سپس build سبک image از bundle منبع‌ساخته با موفقیت انجام شد. پس از انتشار حدود ۱٫۴ GiB فضای ریشه آزاد بود.
+- `/` به `/console` هدایت می‌شود، صفحهٔ login پاسخ ۲۰۰ و `<html lang="fa" dir="rtl">` دارد، صفحهٔ محافظت‌شده بدون نشست به login برمی‌گردد. SHA فایل‌های عمومی `console-app.js` و `console-app.css` به‌ترتیب با bundle محلی برابرند: `ba8944e4325680cbb64ea0a35b4f637f6e035f567fad9d7e6c775042974b0b25` و `08a66c4a6af89ef5d95093e101f311918d7ca3f83721a6a432211b60971bdb1d`.
+- بررسی نشست‌دار فقط خواندنی پس از انتشار: sign-in و admin home پاسخ ۲۰۰ دادند. `user/invite` و `user/workspace-usage` پاسخ ۵۰۰؛ `admin/commerce`, `admin/imports`, `admin/workspaces`, `admin/invitations` و `admin/guests` پاسخ ۵۰۲ دادند. مسیرهای دیگر بررسی‌شده پاسخ ۲۰۰ دادند. این خطاها در لایهٔ API/profile Cloud باقی‌اند و انتشار پوسته آن‌ها را رفع نکرده است. فقط GETها به مسیرهای پنل فراخوانی شدند و نشست در پایان بسته شد؛ هیچ داده‌ای تغییر نکرد.
+- بازگشت: فایل پشتیبان تنظیمات را به `/root/hambaft-deployment/cloud/hambaft.override.yml` برگردانید و فقط `hambaft_admin_frontend` را با همان فرمان Compose runbook بازسازی کنید. image قبلی `hambaft/admin-frontend:main-18f252ab8-console` محلی نگه داشته شده است.
+
 ## انتشار بازطراحی کنسول مدیریت — ۲۰۲۶-۱۲-۲۹
 
 - سورس رابط از commit `18f252ab86634a8903c821987125c9306e11bde5` ساخته شد. `pnpm run build` در `services/cloud-legacy/admin_frontend/console-ui` و build release باینری `admin_frontend` موفق بودند. image فعال `hambaft/admin-frontend:main-18f252ab8-console` است؛ فقط سرویس `hambaft_admin_frontend` بازسازی شد.
