@@ -126,6 +126,7 @@ function getMailerConfig() {
   const user = process.env.HAF_SMTP_USER?.trim();
   const password = process.env.HAF_SMTP_PASSWORD;
   const from = process.env.HAF_SMTP_FROM?.trim();
+  const tlsServername = process.env.HAF_SMTP_TLS_SERVERNAME?.trim();
   if (!host || !user || !password || !from) return null;
 
   const port = Number(process.env.HAF_SMTP_PORT ?? 465);
@@ -134,6 +135,8 @@ function getMailerConfig() {
     host,
     port,
     secure: process.env.HAF_SMTP_SECURE === 'true' || port === 465,
+    requireTLS: process.env.HAF_SMTP_REQUIRE_TLS === 'true',
+    tls: tlsServername ? { servername: tlsServername } : undefined,
     auth: { user, pass: password },
     from,
   };
@@ -147,6 +150,8 @@ function createMailer() {
       host: config.host,
       port: config.port,
       secure: config.secure,
+      requireTLS: config.requireTLS,
+      tls: config.tls,
       auth: config.auth,
       connectionTimeout: 10_000,
       greetingTimeout: 10_000,

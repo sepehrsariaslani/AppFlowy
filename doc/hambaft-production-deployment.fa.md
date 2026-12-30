@@ -1,3 +1,12 @@
+## انتشار ثبت‌نام مستقل هم‌بافت — ۲۰۲۶-۱۲-۳۰
+
+- وب build کد `1dd219430d` در `/srv/hambaft/web-main-1dd219430d-signup` فعال شد؛ runtime config عمومی `HAMBAFT_CORE_BASE_URL=https://app.hambaft.ir/hambaft-core` دارد. ورودی پیشین `/srv/hambaft/web-main-2055902fc-print-20261229` برای بازگشت حفظ شده است.
+- image `hambaft/hambaft-core:main-1dd219430d` با PostgreSQL 16 مستقل اجرا می‌شود. volume داده `hambaftstage_hambaft_core_registration_data` است. پیش از اجرای migration، از دیتابیس تازه dump گرفته و اعتبار archive بررسی شد؛ سپس `npm run migrate` موفق بود. Cloud PostgreSQL و GoTrue دست‌نخورده ماندند.
+- تنظیم مرحله و gateway و فایل‌های env با مجوز `0600` در `/root/.local/state/hambaft/signup-backend-release-1dd219430d` پشتیبان شده‌اند. envهای زنده `.env.haf-core` و `.env.haf-db` نیز `0600` هستند؛ secretها در Git ثبت نشدند.
+- `docker compose ... config --quiet` و `nginx -t` موفق شدند. Core و پایگاه healthy هستند؛ Nginx فقط مسیر `/hambaft-core/` را به Core می‌فرستد. `/`, `/hambaft-core/healthz`, `/hambaft-core/api/server-info` و `/hambaft-core/api/server-info/auth-providers` از HTTPS عمومی پاسخ ۲۰۰ دادند. provider ایمیل فعال و `signup_disabled=false` است. POST ثبت‌نام ناقص بدون ساخت کاربر، پاسخ اعتبارسنجی ۴۲۲ داد.
+- root `/api/server-info` هنوز Cloud قدیمی و `max_users=1` را گزارش می‌کند؛ ثبت‌نام تازه با runtime config وب از Core استفاده می‌کند. نشست Cloud قبلی تغییر نکرد و انتقال داده انجام نشد. SMTP تأیید تنظیم شده، ولی پیام تأیید و ثبت‌نام واقعی پس از انتشار آزمایش نشدند. Google به Client ID/Secret نیاز دارد و فعلاً خاموش است.
+- بازگشت اضطراری فقط پس از حفظ volume Core و بررسی حساب‌های ساخته‌شده انجام شود. تنظیم stage و gateway را از پشتیبان بالا بازیابی کنید و سرویس وب را با نسخهٔ قبلی بازسازی کنید؛ volume را حذف نکنید. اگر کاربران تازه در Core ثبت‌نام کرده‌اند، Core و route آن باید روشن بمانند تا دادهٔ آنان از دسترس خارج نشود.
+
 ## انتشار فرم‌های Astryx کنسول — ۲۰۲۶-۱۲-۳۰
 
 - commit `4c79646310a11c881dadf428f5e6ec80a128402b` از `main` منتشر شد. image `hambaft/admin-frontend:main-4c79646310-console` از bundle Vite همان commit روی image قبلی `main-a8ced6b532-console` ساخته شد؛ باینری Rust تغییر نکرد.

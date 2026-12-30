@@ -1,26 +1,25 @@
-## Handoff فعال — ثبت‌نام و شروع کار در backend مستقل هم‌بافت (۲۰۲۶-۱۲-۳۰)
+## Handoff فعال — ثبت‌نام مستقل هم‌بافت (سرویس زنده؛ پذیرش ثبت‌نام واقعی باز است)
 
 ### هدف و مرز کار
 
-- کاربران بتوانند بدون سقف تعداد حساب ثبت‌نام کنند، ایمیل را تأیید کنند، وارد فضای کاری خود شوند و نخستین سند را بخوانند و ذخیره کنند. ثبت‌نام و نشست‌ها باید در backend مستقل هم‌بافت بمانند؛ توکن Hambaft نباید به Cloud AppFlowy فرستاده شود.
-- تغییر فقط در سرویس JavaScript وب و `services/hambaft-core` است. Rust، Flutter و کلاینت‌های native فقط‌خواندنی‌اند. انتشار production نیازمند parity مسیرهای وب، backup/migration و بازگشت قابل‌اجراست.
+- ثبت‌نام‌های تازه باید بدون سقف تعداد حساب در هستهٔ مستقل هم‌بافت انجام شوند. هویت و نشست حساب‌های تازه به سرویس AppFlowy Cloud وابسته نیست.
+- این برش، ثبت‌نام ایمیلی، تأیید ایمیل، ورود، workspace و سند نخست را به Core وصل می‌کند. parity کامل برنامه، انتقال حساب‌های قدیمی Cloud و Google OAuth واقعی هنوز جداگانه باز هستند.
 
-### پیشرفت و پذیرش محلی
+### پیاده‌سازی و انتشار production
 
-- `services/hambaft-core/server.js` برای کاربر تازه workspace و سند متنی اولیه می‌سازد. پاسخ خالی و مجاز برای فهرست «اشتراک‌گذاری‌شده با من» و خواندن نظر/واکنش خالی مانع خطای 404 هنگام ورود می‌شود؛ نوشتن اشتراک و نظر هنوز پیاده نشده است.
-- هسته OAuth گوگل با authorization code، PKCE و state یک‌بارمصرف دارد؛ آزمون یکپارچه با کلید آزمایشی، اعلام `google` در فهرست providerها را بررسی می‌کند. وب provider را از پاسخ سرور می‌خواند و دکمهٔ ورود را نمایش می‌دهد.
-- `services/hambaft-core/backend.integration.test.js` دو حساب مستقل، صفحه و سند اولیه، خواندن و نوشتن Yjs، بازخوانی متن ذخیره‌شده، ACL و پاسخ فهرست اشتراک/نظر را پوشش می‌دهد.
-- بررسی‌ها: آزمون هسته با PostgreSQL آزمایشی `36/36` موفق؛ آزمون نگاشت provider و آزمون‌های Login/LoginProvider وب `6/6` موفق. `node --check server.js` و `node --check backend.integration.test.js` و `git diff --check` موفق. با SMTP گیرندهٔ محلی، مرورگر از ثبت‌نام و تأیید ایمیل تا بازکردن یادداشت، نوشتن متن و بازخوانی بعد از reload موفق شد؛ خطای محتوای خالی دیده نشد.
+- وب build کامیت `1dd219430d` با `HAMBAFT_CORE_BASE_URL=https://app.hambaft.ir/hambaft-core` منتشر شد. Compose زنده دو سرویس مستقل `hambaft_core` و `hambaft_core_db` دارد؛ پایگاه در volume مستقل `hambaftstage_hambaft_core_registration_data` نگه‌داری می‌شود.
+- دیتابیس Core با `.env.haf-db` و Core با `.env.haf-core` راه‌اندازی شدند. migration `npm run migrate` موفق بود. تنظیم SMTP از relay موجود استفاده می‌کند و `HAF_MAILER_AUTOCONFIRM=false` است؛ بنابراین ثبت‌نام ایمیلی به تأیید ایمیل وابسته است.
+- مسیر `/hambaft-core/` در Nginx عمومی به Core می‌رسد و پیشوند را حفظ می‌کند تا API، OAuth callback و WebSocket یکسان باشند. `/hambaft-core/gotrue/callback` callback آیندهٔ Google است.
+- بررسی SMTP زنده نشان داد Core باید relay را با IP داخلی و نام TLS گواهی صدا بزند. `auth.js` اکنون `HAF_SMTP_REQUIRE_TLS` و `HAF_SMTP_TLS_SERVERNAME` را پشتیبانی می‌کند؛ اتصال STARTTLS با همان اعتبارنامه‌ها به‌صورت بدون ارسال ایمیل verify شد. فایل secret به مسیر IP داخلی اشاره می‌کند؛ تصویر فعلی هنوز باید با این اصلاح دوباره ساخته و منتشر شود.
+- بررسی زنده: Compose `config --quiet` و `nginx -t` موفق؛ Core و پایگاه healthy؛ صفحهٔ اصلی ۲۰۰ و runtime config نشانی Core را دارد؛ `/hambaft-core/healthz` و API اطلاعات سرور ۲۰۰؛ providerها `email` و `signup_disabled=false` گزارش می‌شوند. درخواست ثبت‌نام ناقص بدون ایجاد حساب، به اعتبارسنجی ایمیل ۴۲۲ رسید.
+- هیچ حساب یا ایمیل آزمایشی در production ساخته/ارسال نشد. رساندن ایمیل تأیید و تکمیل جریان با یک mailbox تحت کنترل هنوز پذیرش می‌خواهد. پشتیبان تنظیمات و dump پایگاه تازه پیش از migration در `/root/.local/state/hambaft/signup-backend-release-1dd219430d` با مجوز محدود حفظ شده است.
 
-### موانع انتشار و گام بعد
+### محدودیت‌ها و گام بعد
 
-- پاسخ زنده در ۲۰۲۶-۱۲-۳۰ از `data.version=0.22.2` و `data.limit.max_users=1` می‌گوید؛ providerهای زنده فقط `email` هستند و `/gotrue/settings` مقدار `external.google=false` دارد. ثبت‌نام GoTrue خاموش نیست، اما این وضعیت سقف حساب را برنمی‌دارد.
-- مسیر نشست‌محور در وب اکنون در سورس پیاده شده است: `HAMBAFT_CORE_BASE_URL` برای GoTrue، API، فایل، اطلاعات سرور و WebSocket استفاده می‌شود و توکن قدیمیِ بدون نشانگر همچنان Cloud محسوب می‌شود. در نتیجه ثبت‌نام تازه به Core می‌رود و نشست‌های Cloud به همان backend می‌مانند. `HAF_PUBLIC_BASE_PATH` نیز برای HTTP، OAuth callback و WebSocket در Core اضافه شده تا reverse proxy بتواند آن را زیر `/hambaft-core` منتشر کند.
-- این اتصال هنوز مرورگری پذیرش نشده و در production فعال نیست. `docker compose config --services` در stack زنده سرویس Core را نشان نمی‌دهد و متغیرهای `HAF_*` هم در `.env.stage` تعریف نشده‌اند. دیسک میزبان فقط `1.3 GiB` آزاد از `84 GiB` دارد (`99%` پر)؛ ساخت image و افزودن PostgreSQL مستقل در این وضعیت می‌تواند سرویس‌های زنده را از فضا بیندازد، پس استقرار انجام نشد. درخواست اعلان Agent در پذیرش محلی `405` گرفته و نوشتن اشتراک/نظر و برخی APIهای پیرامونی هنوز پیاده نشده‌اند؛ قابلیت‌های خارج از مسیر نخستین سند نباید به‌عنوان parity کامل معرفی شوند.
-- دادهٔ تولیدی حساب‌های فعلی باید حفظ شود؛ migration معتبر و تمرین‌شده‌ای برای حساب‌ها و workspaceهای Cloud ثبت نشده است. Google واقعی بدون Client ID/Secret در secret سرور قابل فعال‌سازی نیست؛ callback لازم با پیشوند تازه `https://app.hambaft.ir/hambaft-core/gotrue/callback` است.
-- بررسی این نوبت: `git diff --check` و `node --check` برای `server.js`، `auth.js` و `realtime.js` موفق‌اند. `NODE_OPTIONS=--max-old-space-size=3072 pnpm run build` کامل و با کد صفر شد. ESLint فایل‌های تغییرکردهٔ TypeScript را بدون خطای تازه بررسی کرد؛ ۱۰ خطای فاصله‌گذاری از پیش موجود در `AppAuthLayer.tsx` باقی ماند و دو فایل shell به‌دلیل تنظیم parser برای TypeScript رد شدند. `pnpm run type-check` با heapهای ۲ و ۳ گیگابایتی به سقف حافظه رسید و با کد `134` پایان یافت. آزمون تازه اجرا نشده است.
-- فایل‌های این تغییر شامل runtime config و entrypointهای وب، `apps/web/src/application/session/token.ts`، `apps/web/src/application/services/js-services/http/{gotrue,auth-api,cloud-auth,core}.ts`، مسیرهای server-info/file/WebSocket، `services/hambaft-core/{server.js,auth.js,realtime.js,.env.example,README.fa.md}` و همین handoff/roadmap هستند. فایل‌های نشست‌های دیگر در کنسول مدیریت از این تغییر جدا و stage نمی‌شوند.
-- گام بعد: پس از فراهم‌شدن فضای دیسک، یک استقرار واقعاً جدا با PostgreSQL و Core مستقل بساز، route `/hambaft-core` و متغیر وب را تنظیم کن و دو ثبت‌نام هم‌زمان را در مرورگر بپذیر. مسیر deployment موجود به production زنده وصل است و staging جدا محسوب نمی‌شود. پیش از هر تغییر عمومی، backup و rollback را تمرین کن؛ تا آن زمان سقف سایت زنده همچنان یک حساب است. type-check وب نیز به حافظهٔ بیش از سقف فعلی میزبان نیاز دارد.
+- `/api/server-info` ریشه هنوز به Cloud قدیمی وصل است و `max_users=1` را گزارش می‌کند؛ ثبت‌نام تازه از این API استفاده نمی‌کند و به Core بدون سقف حساب می‌رود. نشست‌های قدیمی Cloud دست‌نخورده‌اند و migration حساب/فضای کاری انجام نشده است.
+- APIهای پیرامونی AppFlowy در Core هنوز parity کامل ندارند؛ این انتشار فقط مسیر ثبت‌نام و شروع کار مستقل را فعال می‌کند. نباید آن را مهاجرت کامل محصول از AppFlowy معرفی کرد.
+- Google تا قراردادن Client ID/Secret در secretهای سرور غیرفعال می‌ماند. گام بعد بررسی یک ثبت‌نام کامل با ایمیل تحت کنترل، تأیید ایمیل، ورود و اولین سند؛ سپس اضافه‌کردن credential واقعی Google و پذیرش callback است.
+- ساخت وب پیش از این انتشار با `NODE_OPTIONS=--max-old-space-size=3072 pnpm run build` موفق شد؛ type-check به سقف حافظه رسید. در این انتشار آزمون جدید اجرا نشد. بررسی‌های deployment بالا از وضعیت زنده ثبت شدند.
 
 ## Handoff پیشین — بازطراحی جامع کنسول مدیریت هم‌بافت (۲۰۲۶-۱۲-۲۹)
 

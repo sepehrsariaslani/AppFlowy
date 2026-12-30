@@ -17,7 +17,7 @@
 - `HAF_DATABASE_POOL_SIZE`: سقف اتصال PostgreSQL؛ پیش‌فرض ۲۰.
 - `HAF_FILE_MAX_BYTES`: بیشترین اندازهٔ هر فایل؛ پیش‌فرض ۱۰۰ MiB. فایل و بخش‌های multipart در PostgreSQL ذخیره می‌شوند و همراه بکاپ دیتابیس پشتیبان‌گیری می‌شوند.
 - `HAF_MAILER_AUTOCONFIRM`: اگر `true` باشد، حساب تازه بدون کد ایمیل تأیید می‌شود؛ پیش‌فرض خاموش است.
-- `HAF_SMTP_HOST`, `HAF_SMTP_PORT`, `HAF_SMTP_SECURE`, `HAF_SMTP_USER`, `HAF_SMTP_PASSWORD`, `HAF_SMTP_FROM`: تنظیمات SMTP برای تأیید حساب، بازیابی گذرواژه و ارسال دعوت workspace. این مقادیر را فقط در secretهای استقرار قرار دهید.
+- `HAF_SMTP_HOST`, `HAF_SMTP_PORT`, `HAF_SMTP_SECURE`, `HAF_SMTP_REQUIRE_TLS`, `HAF_SMTP_TLS_SERVERNAME`, `HAF_SMTP_USER`, `HAF_SMTP_PASSWORD`, `HAF_SMTP_FROM`: تنظیمات SMTP برای تأیید حساب، بازیابی گذرواژه و ارسال دعوت workspace. برای relay داخلی می‌توان `HAF_SMTP_HOST` را IP درگاه گذاشت و `HAF_SMTP_TLS_SERVERNAME` را نام TLS گواهی تنظیم کرد؛ این مقادیر را فقط در secretهای استقرار قرار دهید.
 - `HAF_AUTH_GOOGLE_CLIENT_ID`, `HAF_AUTH_GOOGLE_CLIENT_SECRET`, `HAF_AUTH_GOOGLE_REDIRECT_URI`: تنظیمات ورود گوگل. با `HAF_PUBLIC_BASE_PATH=/hambaft-core`، callback که باید عیناً در Google Cloud ثبت شود `https://app.hambaft.ir/hambaft-core/gotrue/callback` است. این متغیرها فقط در secretهای استقرار قرار می‌گیرند؛ وقتی هر سه مقدار تنظیم شوند، سرویس `google` را به وب اعلام می‌کند.
 - `PORT`: پیش‌فرض ۸۰۸۰.
 
