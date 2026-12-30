@@ -1,3 +1,9 @@
+## اصلاح بارگذاری MinIO Console — ۲۰۲۶-۱۲-۳۰
+
+- در `/root/hambaft-deployment/cloud/docker/nginx/nginx.conf`، مسیر `/minio/` هدر `Connection` را با `$connection_upgrade` تنظیم می‌کند، `Accept-Encoding` upstream را خالی می‌فرستد، gzip را خاموش و `Cache-Control: no-store` را اضافه می‌کند. فایل قبل از ویرایش در `/root/.local/state/hambaft/minio-console-recovery-20261230/nginx.conf` با mode `0600` و پوشهٔ `0700` پشتیبان شد؛ SHA-256 قبلی `765d232b883be5ecbead2f9483f770170cc0937d888763e4f3dd76775abe18e8` و فعال `cdae249bb62fe18dc50d48d4e82d8f15f725d3fa99399af4271344b908ef0ba7` است.
+- `docker exec hambaftstage-nginx-1 nginx -t` و reload موفق شدند. `/minio/` با ۲۰۰ و `Content-Length: 1315` پاسخ می‌دهد. با `Accept-Encoding: gzip`، JS با ۲۰۰ و `Content-Length: 2419831` و `background-wave-orig2.svg` با ۲۰۰ و `Content-Length: 663820` برگشتند؛ تعداد بایت واقعی هر دو با header برابر، encoding و transfer chunked وجود ندارد، و `Cache-Control: no-store` فعال است. کانتینر MinIO همچنان `running/healthy` است. هیچ کانتینر یا دادهٔ MinIO تغییر نکرد.
+- برای rollback، فایل Nginx را از مسیر پشتیبان برگردانید، `nginx -t` را اجرا کنید و فقط Nginx را reload کنید. بعد از هر دو اصلاح پراکسی (کنسول و MinIO)، hash کامل Nginx `cdae249bb62fe18dc50d48d4e82d8f15f725d3fa99399af4271344b908ef0ba7` است.
+
 ## اصلاح پراکسی و ورودی کنسول — ۲۰۲۶-۱۲-۳۰
 
 - `/root/hambaft-deployment/cloud/docker/nginx/nginx.conf` برای `/console` هدر `Connection` را با map موجود `$connection_upgrade` تنظیم می‌کند، `Accept-Encoding` upstream را خالی می‌فرستد، gzip را خاموش می‌کند و پاسخ‌ها را `no-store` می‌کند. فایل پیشین با SHA-256 `c2de1d4be238c78d301e892c6314ba3adee8d4fcc1e68f0d87ab1ea97956b1af` در `/root/.local/state/hambaft/console-nginx-recovery-20261230/nginx.conf` با مجوز `0600` نگه‌داری می‌شود؛ hash نسخهٔ فعال `765d232b883be5ecbead2f9483f770170cc0937d888763e4f3dd76775abe18e8` است.

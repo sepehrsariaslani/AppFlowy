@@ -1,5 +1,7 @@
 ## بازطراحی کنسول مدیریت هم‌بافت — ۲۰۲۶-۱۲-۳۰ (آمار و helpdesk منتشر شد؛ پذیرش مدیر و APIهای مالی/عملیاتی ادامه دارد)
 
+- **MinIO Console در `/minio/`:** پراکسی با پاسخ کامل JS و SVG و `Cache-Control: no-store` reload شد؛ bundle دیگر پاسخ gzip/chunked ندارد و سرویس MinIO healthy است. مسیر داده یا image MinIO تغییر نکرد. hash پشتیبان Nginx و پذیرش نهایی در [handoff](notion-execution-plan.fa.md) و [runbook](hambaft-production-deployment.fa.md) آمده است.
+
 - **رفع مسیر آغاز کنسول و خطای fragmentها (منتشر شد):** مدیر واردشده از صفحهٔ حساب به داشبورد هدایت می‌شود؛ خطای Cloud در دعوت و مهمان پیام فارسی وضعیت می‌دهد و count/empty ساختگی رندر نمی‌شود. آزمون Rust `31+37` و بررسی format/diff موفق شدند. image `main-7c9858c402-console` فعال است؛ Nginx بدون gzip و cache کنسول reload شده و فایل‌های JS/Peyda در production با منابع byte-for-byte برابرند. تغییر API Cloud یا پذیرش نشست‌دار production انجام نشده؛ جزئیات انتشار و rollback در [handoff اجرای کنسول](notion-execution-plan.fa.md) و [runbook](hambaft-production-deployment.fa.md) است.
 
 - ورود GoTrue و OAuth موجود با قالب `login-card` Astryx حفظ شده است؛ پوستهٔ `AppShell`، ناوبری `SideNav`/`TopNav`، شمارنده‌های SSR و fragmentهای HTMX به UI تازه وصل شده‌اند. فهرست کاربران، فضاها، اعضا، دعوت‌ها، مهمان‌ها، مصرف و واردسازی به Astryx Table از دادهٔ واقعی سرور رندر می‌شوند؛ کارت سلامت هم وضعیت زندهٔ سرویس‌ها را نشان می‌دهد. صفحه‌بندی، جست‌وجو، مرتب‌سازی کاربران، فرم دعوت عضو و عملیات موجود به مسیرهای فعلی وصل‌اند.
