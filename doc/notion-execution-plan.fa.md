@@ -1,4 +1,4 @@
-## Handoff فعال — تکمیل بازطراحی کنسول مدیریت هم‌بافت (انتشار این اصلاح در صف)
+## Handoff فعال — تکمیل بازطراحی کنسول مدیریت هم‌بافت (انتشار انجام شد؛ پذیرش نشست‌دار باز است)
 
 ### هدف و مرز کار
 
@@ -11,12 +11,14 @@
 - `src/templates.rs`، `templates/components/invite.html`، `templates/components/shared_workspaces.html`، `src/i18n.rs` و ترجمه‌های `fa.json`/`en-US.json` وضعیت بارگذاری ناقص و برچسب سود/زیان را اضافه می‌کنند. `assets/console.css` از توکن‌های موجود برای پیام وضعیت استفاده می‌کند.
 - آزمون‌های `src/web_app.rs` و `src/templates.rs` زیان، سرریز و نمایش فرم دعوت هنگام شکست Cloud را پوشش می‌دهند. مسیر include فایل‌های CSS در `tests/console_render/main.rs` به ساختار واقعی پوشه اصلاح شد.
 - بررسی‌ها: `rustfmt --check` روی سه فایل Rust تغییرکرده موفق؛ `cargo test --manifest-path services/cloud-legacy/Cargo.toml -p admin_frontend --lib --bin admin_frontend --test console_render` با ۲۴ آزمون واحد و ۳۷ آزمون رندر موفق؛ `pnpm test` با ۴۴ آزمون Vitest و ۴ آزمون Node موفق؛ `pnpm typecheck` و `pnpm build` موفق؛ `git diff --check` موفق.
+- commit `6511271ec1cb45d237bb3cdaabc012a19b1ad3dc` روی `main` push و image `hambaft/admin-frontend:main-6511271ec1-console` با digest `sha256:b3cdc5679c335c321cd4d8ccd332218af897c5291ba35f88e0df583488803250` منتشر شد. پشتیبان Compose با مجوز `0600` در `/root/.local/state/hambaft/console-release-main-6511271ec1/hambaft.override.yml` و SHA-256 `46cd5b196eaa221c7fd727a72346afdeed0bd033947f3d423036cd2db4522f91` ثبت است؛ فقط `hambaft_admin_frontend` بازسازی شد.
+- بررسی زنده: `/` برابر ۳۰۲ به `/console`، `/console` برابر ۳۰۸ به `/console/web`، login برابر ۲۰۰ با `lang=fa` و `dir=rtl`؛ مسیرهای محافظت‌شده بدون نشست ۳۰۳ به ورود. هر ۱۳ فایل JS/CSS عمومی با خروجی محلی یکسان شدند. image قبلی مستقیم `main-4c79646310-console` برای rollback باقی است.
 
 ### محدودیت‌ها و گام بعد
 
 - پاسخ ۵۰۲ از endpoint فضاهای Cloud همچنان خطای upstream است و این گام backend را تغییر نمی‌دهد. آزمون نشست‌دار production و تأیید دیداری صفحه‌های محافظت‌شده بدون نشست مدیر در دسترس نیست.
 - APIهای تیکت/رخداد، آمار first-party، مدیریت قیمت/فاکتور/Zibal، SMS/email provider، عملیات میزبان/audit/backup و CRUD امن قالب هنوز به endpoint و مجوز واقعی نیاز دارند؛ صفحه‌های فعلی نبود آن‌ها را نشان می‌دهند و عملیات را فعال نمی‌کنند.
-- اقدام بعد: تغییرات را با شرح فارسی در `main` commit و push کن، image کنسول را از همان commit بساز، فقط سرویس کنسول را روی `console.hambaft.ir` جایگزین کن و routeها و hash دارایی‌ها را بررسی کن. نتیجهٔ واقعی انتشار و rollback در runbook ثبت شود.
+- گام بعد: با نشست مدیرِ مجاز صفحه‌های محافظت‌شده و رفتار دعوت/فضا را در مرورگر بپذیر. endpoint فضاهای Cloud هنوز ۵۰۲ upstream می‌دهد؛ بدون تغییر مجاز Cloud نمی‌توان خطای backend را بست. جزئیات انتشار و rollback در runbook آمده است.
 
 ## پذیرش باز — ثبت‌نام مستقل هم‌بافت (سرویس زنده؛ پذیرش ثبت‌نام واقعی باز است)
 
