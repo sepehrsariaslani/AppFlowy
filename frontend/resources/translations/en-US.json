@@ -5282,6 +5282,7 @@
     "adminModuleAnalyticsGroupControl": "Control",
     "adminModuleAnalyticsGroupEvent": "Event",
     "adminModuleAnalyticsGroupTarget": "Named control",
+    "adminModuleAnalyticsGroupRouteTarget": "Control by page",
     "adminModuleAnalyticsRouteAppHome": "App home",
     "adminModuleAnalyticsRouteWorkspaceHome": "Workspace overview",
     "adminModuleAnalyticsRouteWorkspaceView": "Workspace page",

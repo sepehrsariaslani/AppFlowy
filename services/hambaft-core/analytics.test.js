@@ -64,6 +64,11 @@ test('analytics query only accepts supported ranges and fixed grouping columns',
     group: 'target',
     column: null,
   });
+  assert.deepEqual(validateAnalyticsQuery(new URLSearchParams('days=30&group=route-target')), {
+    days: 30,
+    group: 'route-target',
+    column: null,
+  });
   assert.equal(validateAnalyticsQuery(new URLSearchParams('days=365&group=route')), null);
   assert.equal(validateAnalyticsQuery(new URLSearchParams('days=30&group=route;DROP TABLE users')), null);
 });
@@ -123,6 +128,21 @@ test('target breakdown returns only allowlisted target aggregates', async () => 
   const summary = await readAnalyticsSummary(pool, { days: 30, group: 'target', column: null });
   assert.deepEqual(summary.rows, [{ key: 'database-library', page_views: '0', impressions: '0', clicks: '3' }]);
   assert.match(calls[1][0], /analytics_click_targets_daily/);
+  assert.deepEqual(calls.map((call) => call[1]), [[30], [30]]);
+});
+
+test('route-target breakdown preserves the page and named control dimensions', async () => {
+  const calls = [];
+  const pool = { query: async (...args) => {
+    calls.push(args);
+    return calls.length === 1
+      ? { rows: [{ page_views: '4', impressions: '2', clicks: '3' }] }
+      : { rows: [{ route_key: 'workspace-view', target_key: 'create-page-sidebar', page_views: '0', impressions: '0', clicks: '3' }] };
+  } };
+  const summary = await readAnalyticsSummary(pool, { days: 30, group: 'route-target', column: null });
+  assert.deepEqual(summary.rows, [{ route_key: 'workspace-view', target_key: 'create-page-sidebar', page_views: '0', impressions: '0', clicks: '3' }]);
+  assert.match(calls[1][0], /GROUP BY route_key, target_key/);
+  assert.match(calls[1][0], /LIMIT 550/);
   assert.deepEqual(calls.map((call) => call[1]), [[30], [30]]);
 });
 

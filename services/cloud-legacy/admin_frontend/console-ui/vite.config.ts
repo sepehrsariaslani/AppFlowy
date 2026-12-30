@@ -214,6 +214,7 @@ const consoleTranslationKeys = [
   'adminModuleAnalyticsGroupControl',
   'adminModuleAnalyticsGroupEvent',
   'adminModuleAnalyticsGroupTarget',
+  'adminModuleAnalyticsGroupRouteTarget',
   'adminModuleAnalyticsRouteAppHome',
   'adminModuleAnalyticsRouteWorkspaceHome',
   'adminModuleAnalyticsRouteWorkspaceView',

@@ -217,6 +217,9 @@ test('independent backend accepts separate accounts and persists an idempotent d
     const analyticsBefore = await api('/api/admin/analytics?days=7&group=target', { token: 'admin-console-token' });
     assert.equal(analyticsBefore.status, 200, JSON.stringify(analyticsBefore.data));
     const priorLibraryClicks = Number(analyticsBefore.data.data.rows.find((row) => row.key === 'database-library')?.clicks ?? 0);
+    const routeTargetBefore = await api('/api/admin/analytics?days=7&group=route-target', { token: 'admin-console-token' });
+    assert.equal(routeTargetBefore.status, 200, JSON.stringify(routeTargetBefore.data));
+    const priorPairClicks = Number(routeTargetBefore.data.data.rows.find((row) => row.route_key === 'database-library' && row.target_key === 'database-library')?.clicks ?? 0);
     const namedAnalyticsClick = await api('/api/analytics/events', {
       method: 'POST',
       origin: 'https://app.hambaft.ir',
@@ -233,6 +236,12 @@ test('independent backend accepts separate accounts and persists an idempotent d
     assert.equal(analyticsAfter.status, 200, JSON.stringify(analyticsAfter.data));
     const libraryClicks = Number(analyticsAfter.data.data.rows.find((row) => row.key === 'database-library')?.clicks ?? 0);
     assert.equal(libraryClicks, priorLibraryClicks + 1);
+    const routeTargetAnalytics = await api('/api/admin/analytics?days=7&group=route-target', { token: 'admin-console-token' });
+    assert.equal(routeTargetAnalytics.status, 200, JSON.stringify(routeTargetAnalytics.data));
+    assert.equal(
+      Number(routeTargetAnalytics.data.data.rows.find((row) => row.route_key === 'database-library' && row.target_key === 'database-library')?.clicks ?? 0),
+      priorPairClicks + 1,
+    );
 
     const signup = async (name, email = `${randomUUID()}@example.test`, workspaceName = `${name} workspace`) => {
       const response = await api('/gotrue/signup', {

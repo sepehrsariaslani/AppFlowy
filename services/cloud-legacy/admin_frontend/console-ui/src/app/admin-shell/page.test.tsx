@@ -105,6 +105,7 @@ const copy: AdminShellCopy = {
         groupControl: 'Control',
         groupEvent: 'Event',
         groupTarget: 'Named control',
+        groupRouteTarget: 'Control by page',
         routeLabels: [{ key: 'workspace-view', label: 'Workspace page' }],
         targetLabels: [{ key: 'database-library', label: 'Database library' }],
         pendingValue: 'Unavailable',
@@ -784,7 +785,9 @@ describe('admin console shell', () => {
         json: async () => ({
           data: {
             totals: { page_views: '12', impressions: '8', clicks: '3' },
-            rows: [{ key: group === 'target' ? 'database-library' : 'workspace-view', page_views: '12', impressions: '8', clicks: '3' }],
+            rows: [group === 'route-target'
+              ? { route_key: 'workspace-view', target_key: 'database-library', page_views: '0', impressions: '0', clicks: '3' }
+              : { key: group === 'target' ? 'database-library' : 'workspace-view', page_views: group === 'target' ? '0' : '12', impressions: group === 'target' ? '0' : '8', clicks: '3' }],
           },
         }),
       });
@@ -801,6 +804,13 @@ describe('admin console shell', () => {
     expect(screen.getByText(/Clicks:/)).toBeTruthy();
     expect(screen.queryByText(/Page views:/)).toBeNull();
     expect(fetchMock).toHaveBeenLastCalledWith('/console/web/admin/analytics?days=30&group=target', expect.objectContaining({ credentials: 'same-origin' }));
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Control by page' }));
+    expect(await screen.findByText('Workspace page')).toBeTruthy();
+    expect(screen.getByText('Database library')).toBeTruthy();
+    expect(screen.getByText(/Clicks:/)).toBeTruthy();
+    expect(screen.queryByText(/Page views:/)).toBeNull();
+    expect(fetchMock).toHaveBeenLastCalledWith('/console/web/admin/analytics?days=30&group=route-target', expect.objectContaining({ credentials: 'same-origin' }));
   });
 
   it('shows SMS, email, and delivery channels without enabling provider or send actions', async () => {

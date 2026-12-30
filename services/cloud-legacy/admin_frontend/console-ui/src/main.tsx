@@ -236,6 +236,7 @@ if (adminRoot && panelElement) {
           groupControl: messages.adminModuleAnalyticsGroupControl,
           groupEvent: messages.adminModuleAnalyticsGroupEvent,
           groupTarget: messages.adminModuleAnalyticsGroupTarget,
+          groupRouteTarget: messages.adminModuleAnalyticsGroupRouteTarget,
           routeLabels: [
             { key: 'app-home', label: messages.adminModuleAnalyticsRouteAppHome },
             { key: 'workspace-home', label: messages.adminModuleAnalyticsRouteWorkspaceHome },

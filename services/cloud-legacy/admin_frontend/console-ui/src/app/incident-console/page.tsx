@@ -141,6 +141,7 @@ export type AdminAnalyticsConsoleCopy = {
   groupControl: string;
   groupEvent: string;
   groupTarget: string;
+  groupRouteTarget: string;
   routeLabels: AdminAnalyticsLabelCopy[];
   targetLabels: AdminAnalyticsLabelCopy[];
   pendingValue: string;
@@ -1158,8 +1159,15 @@ function AdminIncidentModule({ copy, incidentsUrl }: { copy: AdminModulePageCopy
   );
 }
 
-type AnalyticsGroup = 'route' | 'placement' | 'control' | 'event' | 'target';
-type AnalyticsRow = { key: string; page_views: string; impressions: string; clicks: string };
+type AnalyticsGroup = 'route' | 'placement' | 'control' | 'event' | 'target' | 'route-target';
+type AnalyticsRow = {
+  key?: string;
+  route_key?: string;
+  target_key?: string;
+  page_views: string;
+  impressions: string;
+  clicks: string;
+};
 type AnalyticsSummary = {
   totals: { page_views: string; impressions: string; clicks: string };
   rows: AnalyticsRow[];
@@ -1280,6 +1288,7 @@ function AdminAnalyticsModule({
                   <SegmentedControlItem label={analyticsCopy.groupControl} value="control" />
                   <SegmentedControlItem label={analyticsCopy.groupEvent} value="event" />
                   <SegmentedControlItem label={analyticsCopy.groupTarget} value="target" />
+                  <SegmentedControlItem label={analyticsCopy.groupRouteTarget} value="route-target" />
                 </SegmentedControl>
               </HStack>
             </VStack>
@@ -1310,17 +1319,29 @@ function AdminAnalyticsModule({
                   <div className="console-analytics-rows" role="list">
                     {summary.rows.map((row) => {
                       const label = group === 'route'
-                        ? routeLabels.get(row.key)
+                        ? routeLabels.get(row.key ?? '')
                         : group === 'target'
-                          ? targetLabels.get(row.key)
+                          ? targetLabels.get(row.key ?? '')
                           : undefined;
+                      const routeTarget = group === 'route-target'
+                        ? {
+                          route: routeLabels.get(row.route_key ?? '') ?? row.route_key,
+                          target: targetLabels.get(row.target_key ?? '') ?? row.target_key,
+                        }
+                        : undefined;
+                      const clicksOnly = group === 'target' || group === 'route-target';
                       return (
-                        <Card key={`${group}-${row.key}`} padding={3} role="listitem">
+                        <Card key={`${group}-${row.route_key ?? row.key ?? ''}-${row.target_key ?? ''}`} padding={3} role="listitem">
                           <VStack gap={3}>
-                            <Text type="label">{label ?? <code dir="ltr">{row.key}</code>}</Text>
+                            {routeTarget ? (
+                              <VStack gap={1}>
+                                <Text type="label">{routeTarget.target ?? <code dir="ltr">{row.target_key}</code>}</Text>
+                                <Text color="secondary" type="supporting">{routeTarget.route ?? <code dir="ltr">{row.route_key}</code>}</Text>
+                              </VStack>
+                            ) : <Text type="label">{label ?? <code dir="ltr">{row.key}</code>}</Text>}
                             <HStack gap={3} wrap="wrap">
-                              {group !== 'target' && <Text color="secondary" type="supporting">{analyticsCopy.pageViewsLabel}: {safeCount(row.page_views)}</Text>}
-                              {group !== 'target' && <Text color="secondary" type="supporting">{analyticsCopy.impressionsLabel}: {safeCount(row.impressions)}</Text>}
+                              {!clicksOnly && <Text color="secondary" type="supporting">{analyticsCopy.pageViewsLabel}: {safeCount(row.page_views)}</Text>}
+                              {!clicksOnly && <Text color="secondary" type="supporting">{analyticsCopy.impressionsLabel}: {safeCount(row.impressions)}</Text>}
                               <Text color="secondary" type="supporting">{analyticsCopy.clicksLabel}: {safeCount(row.clicks)}</Text>
                             </HStack>
                           </VStack>

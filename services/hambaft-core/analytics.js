@@ -39,6 +39,7 @@ const GROUP_COLUMNS = Object.freeze({
   control: 'control_type',
   event: 'event_type',
   target: null,
+  'route-target': null,
 });
 
 export function validateAnalyticsEvent(value) {
@@ -89,7 +90,18 @@ export async function readAnalyticsSummary(pool, { days, group, column }) {
      WHERE event_day >= CURRENT_DATE - ($1::int - 1)`,
     [days]
   );
-  const rowsResult = group === 'target'
+  const rowsResult = group === 'route-target'
+    ? await pool.query(
+      `SELECT route_key, target_key,
+         '0' AS page_views, '0' AS impressions, SUM(event_count)::text AS clicks
+       FROM hambaft_core.analytics_click_targets_daily
+       WHERE event_day >= CURRENT_DATE - ($1::int - 1)
+       GROUP BY route_key, target_key
+       ORDER BY SUM(event_count) DESC, route_key ASC, target_key ASC
+       LIMIT 550`,
+      [days]
+    )
+    : group === 'target'
     ? await pool.query(
       `SELECT target_key AS key,
          '0' AS page_views, '0' AS impressions, SUM(event_count)::text AS clicks
