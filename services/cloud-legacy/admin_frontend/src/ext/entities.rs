@@ -157,6 +157,7 @@ pub struct CreateCommerceExpense {
   pub category: String,
   pub description: String,
   pub amount_rial: i64,
+  pub occurred_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 #[derive(Debug, serde::Serialize)]

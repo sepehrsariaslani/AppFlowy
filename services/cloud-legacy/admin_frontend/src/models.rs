@@ -69,6 +69,7 @@ pub struct WebApiCommerceExpenseRequest {
   pub category: String,
   pub description: String,
   pub amount_rial: String,
+  pub occurred_at: Option<String>,
 }
 
 #[derive(Deserialize)]

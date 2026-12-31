@@ -51,6 +51,10 @@
       <label>{{ labels.amount|escape }} (IRR)
         <input name="amount_rial" type="number" min="1" step="1" required inputmode="numeric" />
       </label>
+      <label>{{ labels.expense_date|escape }}
+        <input name="occurred_at" type="date" lang="fa-IR" dir="ltr" autocomplete="off" />
+      </label>
+      <small>{{ labels.expense_date_hint|escape }}</small>
       <button class="button" type="submit">{{ labels.record_expense|escape }}</button>
     </form>
   </div>

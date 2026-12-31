@@ -971,6 +971,7 @@ async fn admin_commerce_expense_handler(
       "دسته، شرح یا مبلغ هزینه معتبر نیست.",
     ));
   }
+  let occurred_at = parse_commerce_expense_date(form.occurred_at.as_deref())?;
 
   create_admin_commerce_expense(
     &session.token.access_token,
@@ -979,6 +980,7 @@ async fn admin_commerce_expense_handler(
       category: category.to_owned(),
       description: description.to_owned(),
       amount_rial: amount_rial.unwrap_or_default(),
+      occurred_at,
     },
   )
   .await
@@ -991,6 +993,28 @@ async fn admin_commerce_expense_handler(
     )
       .into_response(),
   )
+}
+
+fn parse_commerce_expense_date(
+  value: Option<&str>,
+) -> Result<Option<chrono::DateTime<chrono::Utc>>, WebApiError<'static>> {
+  let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) else {
+    return Ok(None);
+  };
+  let labels = crate::i18n::admin_commerce_labels();
+  let date = chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d")
+    .map_err(|_| WebApiError::new(StatusCode::BAD_REQUEST, labels.invalid_expense_date.clone()))?;
+  if date > chrono::Utc::now().date_naive() {
+    return Err(WebApiError::new(
+      StatusCode::BAD_REQUEST,
+      labels.invalid_expense_date,
+    ));
+  }
+  let occurred_at = date
+    .and_hms_opt(0, 0, 0)
+    .map(|date| date.and_utc())
+    .ok_or_else(|| WebApiError::new(StatusCode::BAD_REQUEST, labels.invalid_expense_date))?;
+  Ok(Some(occurred_at))
 }
 
 async fn admin_commerce_expense_void_handler(
@@ -1915,7 +1939,7 @@ fn gen_rand_alpha_num(n: usize) -> String {
 
 #[cfg(test)]
 mod commerce_tests {
-  use super::is_zarinpal_payment_url;
+  use super::{is_zarinpal_payment_url, parse_commerce_expense_date};
 
   #[test]
   fn payment_link_accepts_only_the_zarinpal_checkout_origin() {
@@ -1928,5 +1952,19 @@ mod commerce_tests {
     assert!(!is_zarinpal_payment_url(
       "http://payment.zarinpal.com/pg/StartPay/authority"
     ));
+  }
+
+  #[test]
+  fn expense_date_is_optional_and_parsed_as_utc_calendar_date() {
+    assert!(matches!(parse_commerce_expense_date(None), Ok(None)));
+    assert!(matches!(parse_commerce_expense_date(Some("  ")), Ok(None)));
+
+    let parsed = match parse_commerce_expense_date(Some("2026-12-31")) {
+      Ok(Some(parsed)) => parsed,
+      _ => panic!("valid expense date must parse"),
+    };
+    assert_eq!(parsed.to_rfc3339(), "2026-12-31T00:00:00+00:00");
+    assert!(parse_commerce_expense_date(Some("2026-02-30")).is_err());
+    assert!(parse_commerce_expense_date(Some("9999-01-01")).is_err());
   }
 }

@@ -564,6 +564,8 @@ mod commerce_template_tests {
     assert!(html.contains("12345"));
     assert!(html.contains("Monthly hosting"));
     assert!(html.contains("duplicate entry"));
+    assert!(html.contains("name=\"occurred_at\" type=\"date\""));
+    assert!(html.contains(&labels.expense_date));
     assert!(html.contains("orders_page=1&amp;expenses_page=1"));
     assert!(html.contains("orders_page=3&amp;expenses_page=1"));
     assert!(!html.contains("<workspace>"));
