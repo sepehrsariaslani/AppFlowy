@@ -1,9 +1,12 @@
-## کاهش بار اولیهٔ صفحه‌های کنسول — ۲۰۲۶-۱۲-۳۱
+## کاهش بار اولیهٔ صفحه‌های کنسول — منتشر شد (۲۰۲۶-۱۲-۳۱)
 
 - صفحه‌های مدیریت کاربران/فضاها، commerce و دعوت حالا با ورود به همان بخش lazy-load می‌شوند. مدل‌خوانی HTML و typeها به ماژول‌های سبک `model.ts` جدا شده‌اند؛ مسیرها، HTMX، نشست، API و مجوزهای Cloud بدون تغییر مانده‌اند. اگر دریافت chunk شکست بخورد، وضعیت خطا و تلاش دوبارهٔ موجود نمایش داده می‌شود.
 - فایل‌ها: `services/cloud-legacy/admin_frontend/console-ui/src/app/admin-directory/{page.tsx,model.ts}`, `src/app/admin-commerce/{page.tsx,model.ts}`, `src/app/admin-invite/{page.tsx,model.ts}` و `src/app/admin-shell/{page.tsx,page.test.tsx}` زیر همان `console-ui/src/app`.
 - بررسی: `pnpm test` با ۶۶/۶۶ آزمون React در ۱۲ فایل و ۴/۴ آزمون Node؛ `pnpm typecheck`؛ `pnpm build` با ۳٬۰۸۶ ماژول؛ و `git diff --check` موفق‌اند. خروجی `console-page.js` به `245.44 kB` و `console-TextInput.js` به `30.87 kB` کاهش یافت؛ پیش از این به‌ترتیب `342.07 kB` و `465.74 kB` بودند. `console-app.js` برابر `293.71 kB` است. هشدار parse CSS فقط از jsdom آزمون‌هاست.
-- در این مرحله انتشار نشده است. گام بعد: commit و push عادی روی `main`، سپس انتشار فقط سرویس کنسول طبق runbook و تطبیق همهٔ assetهای عمومی با build.
+- انتشار: commit `5f9c6ceae16fbbd3c2ced4a3ed8448d7bb9e1e4d` روی `main` و `origin/main` است. image `hambaft/admin-frontend:main-5f9c6ceae1-console` با ID `sha256:63e27ed7e75b52e492c7e6c9c5cacb5932671efb2c5d4eb5b4929099c973c767` از `Dockerfile.monorepo` ساخته شد؛ باینری `admin_frontend` با SHA-256 `65b18ef5163bb5870c96063fcca7d4402b88dee89af22eb84d96d1ce0e79dd4f` است. فقط سرویس کنسول با `--no-deps --force-recreate --pull never` بازسازی شد؛ migration و تغییر داده انجام نشد.
+- تنظیم Compose پیش از انتشار در `/root/.local/state/hambaft/console-release-main-5f9c6ceae1/` با مجوز پوشه `0700` و فایل‌ها `0600` پشتیبان شد. hash override پیشین `0efc79e673d00e97d19b88c3109697679127e085a89b76ed6f477c411a3f3000` و فعال `d8eabd7b3aaa4f0739e70e50a411e25bb93487f7f36cb7f197b8611a9e4505cc`؛ hash stage پیشین و فعلی `fe08fe2bb175619f72265c4fc31553db924ee45927f60603aeeb88f1c918d946` است. `config --quiet` و dry-run موفق شدند و فقط `hambaft_admin_frontend` را برای بازسازی نشان دادند.
+- بررسی HTTPS: login `200` با `<html lang="fa" dir="rtl">`؛ `/console/web/admin/home` بدون نشست `303` به login؛ هر ۴۱ فایل `dist` بایت‌به‌بایت با URL عمومی برابر است. کانتینر کنسول `running/restart=0` است؛ Core و MinIO هر دو `healthy/restart=0` ماندند. image قبلی `main-361e8bdab5-console` برای rollback حفظ شد.
+- rollback: override را از `/root/.local/state/hambaft/console-release-main-5f9c6ceae1/hambaft.override.yml.before` برگردانید، `docker compose ... config --quiet` را بررسی و فقط سرویس کنسول را با `hambaft/admin-frontend:main-361e8bdab5-console` بازسازی کنید؛ stage و داده‌ها را بازنگردانید. نشست مدیر برای پذیرش مسیرهای محافظت‌شده پس از ورود و آزمون دیداری موبایل در این محیط در دسترس نبود.
 
 ## خوانایی و دسترسی نوار کنسول در موبایل — ۲۰۲۶-۱۲-۳۱
 
@@ -178,7 +181,9 @@
 
 ### گام بعدی
 
-1. پس از انتشار این اصلاح کنسول، workspace usage و صفحهٔ مالی را با نشست مدیر بررسی کن؛ سپس صف Helpdesk، رخدادها، آمار و بقیهٔ صفحه‌های محافظت‌شده را هم بپذیر. مسیرهای imports/invitations/commerce برای رفع 404 به انتشار Cloud نیاز دارند که در مرز فعلی انجام نمی‌شود.
+1. با نشست واقعی مدیر، workspace usage و finance را در مرورگر بپذیر؛ بعد صف Helpdesk، رخدادها، آمار و بقیهٔ صفحه‌های محافظت‌شده را هم بررسی کن. در این اجرا نشست مدیر و مرورگر مجزا در دسترس نبود.
+2. برای imports/invitations/commerce، نسخهٔ Cloud زنده با سورس routeهای فعلی هم‌تراز شود؛ پاسخ 404 از اختلاف image زنده می‌آید و این کار بیرون از مرز web-only است.
+3. پس از فراهم‌شدن قرارداد و مجوز backend، بخش‌های قیمت نسخه‌دار، فاکتور، Zibal، ledger کاربر، SMS، metrics و audit را به‌ترتیب وابستگی پیاده کن. در کنسول فعلی این APIها نیستند و نباید داده یا عملیات ساختگی نمایش داده شود.
 2. پذیرش با نشست واقعی مدیر برای مسیر SMTP و صفحه‌های مالی هنوز لازم است. ممیزی همچنین نبود API موجودی/اعتبار حساب کاربر را نشان داد. برای قرارداد واقعی فاکتور/Zibal/SMS و ledger کاربر، API موجود نیست؛ تا ساخت سرویس مجاز backend و فراهم‌شدن credential واقعی، مسیرهای موجود سفارش/هزینه را حفظ کن و provider غایب را فعال جلوه نده.
 3. از روی gap register، بخش‌های باقی‌ماندهٔ مدیریت کاربران/فضاها، قالب و قیمت، هزینه و سود/زیان و ایمیل را به ترتیب وابستگی backend ادامه بده و پس از هر برش انتشار، runbook را ثبت کن.
 
