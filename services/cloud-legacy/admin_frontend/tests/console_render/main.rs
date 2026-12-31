@@ -1139,6 +1139,7 @@ mod tests {
         assert!(html.contains("data-console-ui-loading"));
         assert!(html.contains("id=\"console-startup\""));
         assert!(html.contains(r#"data-console-section="dashboard""#));
+        assert!(html.contains(r#"data-console-section="dashboard" hidden"#));
         assert!(html.contains("نمای کلی سامانه"));
         assert!(html.contains("کاربران ثبت‌شده"));
         assert!(html.contains("فضاهای کاری"));

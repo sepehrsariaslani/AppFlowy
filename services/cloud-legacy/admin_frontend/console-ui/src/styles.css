@@ -742,6 +742,12 @@ html[data-console-ui-loading='true'] .console-startup {
     padding: var(--spacing-3);
   }
 
+  .console-shell-content :is(h1, h2) {
+    font-size: clamp(1.125rem, 5vw, 1.5rem);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
   .console-shell-panel {
     width: 100%;
     min-height: 0;
@@ -761,6 +767,7 @@ html[data-console-ui-loading='true'] .console-startup {
   }
 
   .console-dashboard-metric {
+    min-height: 5.5rem;
     overflow-wrap: anywhere;
     padding: var(--spacing-3) !important;
   }
@@ -773,9 +780,35 @@ html[data-console-ui-loading='true'] .console-startup {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .console-directory-header,
   .console-templates-header {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .console-directory-search,
+  .console-templates-search,
+  .console-commerce-search {
+    width: 100%;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .console-directory-search {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .console-shell-content :is(.admin-users-scroll, .admin-console-table-scroll, [class*="astryx-table-scroll-wrapper"]) {
+    box-sizing: border-box;
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .console-shell-content .admin-workspace-pagination {
+    align-items: stretch;
+    flex-wrap: wrap;
   }
 
   .console-template-category-form-grid {
