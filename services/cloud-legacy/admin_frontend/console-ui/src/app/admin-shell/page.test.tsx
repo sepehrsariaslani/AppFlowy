@@ -376,7 +376,11 @@ describe('admin console shell', () => {
     expect(screen.getByRole('link', { name: 'Open pgAdmin' }).getAttribute('href')).toBe('/pgadmin');
     expect(screen.getByRole('link', { name: 'Open pgAdmin' }).querySelector('svg')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Users' }).querySelector('svg')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'My account' }).querySelector('svg')).toBeTruthy();
+    const profileButton = screen.getByRole('button', { name: 'My account' });
+    expect(profileButton.querySelector('svg')).toBeTruthy();
+    expect(profileButton.textContent).toContain('My account');
+    expect(screen.getByRole('link', { name: 'User panel' }).textContent).toContain('User panel');
+    expect(screen.getByRole('button', { name: 'Sign out' }).textContent).toContain('Sign out');
     const trigger = document.getElementById('console-legacy-nav-users');
     const requested = vi.fn();
     trigger?.addEventListener('click', requested);

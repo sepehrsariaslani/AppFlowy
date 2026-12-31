@@ -32,7 +32,6 @@ import {
 import { AppShell } from '@astryxdesign/core/AppShell';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
-import { IconButton } from '@astryxdesign/core/IconButton';
 import { SideNav, SideNavHeading, SideNavItem, SideNavSection } from '@astryxdesign/core/SideNav';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/Stack';
@@ -618,30 +617,30 @@ export function AdminShell({
               endContent={
                 <div className="console-shell-actions">
                   <span data-console-nav-control="self-profile">
-                    <IconButton
+                    <Button
+                      className="console-shell-action-button"
                       icon={<UserRound aria-hidden="true" size={16} />}
                       label={copy.profile}
                       onClick={() => document.getElementById('console-legacy-profile')?.click()}
                       size="sm"
                       variant="ghost"
-                      tooltip={copy.profile}
                     />
                   </span>
-                  <IconButton
+                  <Button
+                    className="console-shell-action-button"
                     href={userPanelUrl}
                     icon={<ExternalLink aria-hidden="true" size={16} />}
                     label={copy.userPanel}
                     size="sm"
                     variant="secondary"
-                    tooltip={copy.userPanel}
                   />
-                  <IconButton
+                  <Button
+                    className="console-shell-action-button"
                     icon={<LogOut aria-hidden="true" size={16} />}
                     label={copy.logout}
                     onClick={() => document.getElementById('console-legacy-logout')?.click()}
                     size="sm"
                     variant="ghost"
-                    tooltip={copy.logout}
                   />
                 </div>
               }

@@ -176,6 +176,8 @@ html[data-console-ui-loading='true'] .console-startup {
 
 .console-shell-brand {
   display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
   align-items: center;
   gap: var(--spacing-2);
   color: inherit;
@@ -205,6 +207,10 @@ html[data-console-ui-loading='true'] .console-startup {
   align-items: center;
   gap: var(--spacing-1);
   font-family: Peyda, var(--font-family-body, sans-serif);
+}
+
+.console-shell-action-button {
+  max-width: 100%;
 }
 
 .console-shell-account {
@@ -775,11 +781,21 @@ html[data-console-ui-loading='true'] .console-startup {
   }
 
   .console-shell-brand span {
-    display: none;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .console-shell-actions {
-    gap: 0;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--spacing-1);
+  }
+
+  .console-shell-action-button,
+  [data-testid='mobile-nav-toggle'] {
+    min-width: 44px;
+    min-height: 44px;
   }
 
   .console-dashboard-metrics {
