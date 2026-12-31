@@ -694,7 +694,7 @@ describe('admin console shell', () => {
       </section>`;
     fireEvent(panel, new Event('htmx:afterSettle', { bubbles: true }));
 
-    const cancel = await screen.findByRole('button', { name: 'Cancel' });
+    const cancel = await screen.findByRole('button', { name: 'Cancel' }, { timeout: 10_000 });
     expect(cancel.querySelector('svg')?.classList.contains('lucide-x')).toBe(true);
     expect(document.getElementById('console-directory-action-invitations-0-0')?.getAttribute('hx-delete')).toBe('../../web-api/admin/invitations/9/cancel');
   });
@@ -1146,8 +1146,7 @@ describe('admin console shell', () => {
       </section>`;
     fireEvent(panel, new Event('htmx:afterSettle', { bubbles: true }));
 
-    expect(await screen.findByRole('heading', { name: 'Invitations' })).toBeTruthy();
-    expect(screen.getAllByRole('table')).toHaveLength(3);
+    await waitFor(() => expect(screen.getAllByRole('table')).toHaveLength(3), { timeout: 10_000 });
     await waitFor(() => expect(process).toHaveBeenCalledWith(document.getElementById('admin-invite-page')));
     expect(document.querySelector('#admin-invite-page form[hx-post="../web-api/invite"]')).toBeTruthy();
     expect(document.querySelector('#admin-invite-page [hx-get="../web/components/user/shared-workspaces"]')?.getAttribute('hx-trigger')).toBe('workspaceInvitationAccepted from:body');
@@ -1165,8 +1164,11 @@ describe('admin console shell', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Invitations' }));
 
-    expect(await screen.findByRole('heading', { name: 'Send a sign-in link' })).toBeTruthy();
-    const email = document.querySelector<HTMLInputElement>('#admin-global-invite-page input[name="email"]');
+    const email = await waitFor(() => {
+      const input = document.querySelector<HTMLInputElement>('#admin-global-invite-page input[name="email"]');
+      if (!input) throw new Error('email input has not loaded');
+      return input;
+    }, { timeout: 10_000 });
     expect(email?.type).toBe('email');
     expect(email?.required).toBe(true);
     expect(document.querySelector('#admin-global-invite-page form[hx-post="../web-api/invite"]')).toBeTruthy();

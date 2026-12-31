@@ -41,10 +41,10 @@ import { TopNav } from '@astryxdesign/core/TopNav';
 import { neutralTheme } from '@astryxdesign/theme-neutral/built';
 
 import { AdminDashboard, type AdminDashboardAnalyticsCopy, type AdminMetric, type AdminService } from '../admin-dashboard/page';
-import { AdminDirectory, readAdminDirectory, type AdminDirectoryCopy } from '../admin-directory/page';
-import { AdminCommerce, readAdminCommerce, type AdminCommerceCopy } from '../admin-commerce/page';
+import { readAdminDirectory, type AdminDirectoryCopy } from '../admin-directory/model';
+import { readAdminCommerce, type AdminCommerceCopy } from '../admin-commerce/model';
 import { AdminHealth, readAdminHealth, type AdminHealthCopy } from '../admin-health/page';
-import { AdminGlobalInvite, AdminInvite, readAdminInvite, type AdminInviteCopy } from '../admin-invite/page';
+import { readAdminInvite, type AdminInviteCopy } from '../admin-invite/model';
 import { AdminSsoDetail, readAdminSsoDetail } from '../admin-sso-detail/page';
 import { AdminServerForm, readAdminServerForm } from '../admin-server-form/page';
 import { AdminUserDetail, readAdminUserDetail, type AdminUserDetailCopy } from '../admin-user-detail/page';
@@ -53,6 +53,10 @@ import type { AdminModuleId, AdminModulePageCopy } from '../incident-console/pag
 
 const AdminTemplates = lazy(() => import('../admin-templates/page').then(({ AdminTemplates: Page }) => ({ default: Page })));
 const AdminModuleStatus = lazy(() => import('../incident-console/page').then(({ AdminModuleStatus: Page }) => ({ default: Page })));
+const AdminDirectoryPage = lazy(() => import('../admin-directory/page').then(({ AdminDirectory: Page }) => ({ default: Page })));
+const AdminCommercePage = lazy(() => import('../admin-commerce/page').then(({ AdminCommerce: Page }) => ({ default: Page })));
+const AdminInvitePage = lazy(() => import('../admin-invite/page').then(({ AdminInvite: Page }) => ({ default: Page })));
+const AdminGlobalInvitePage = lazy(() => import('../admin-invite/page').then(({ AdminGlobalInvite: Page }) => ({ default: Page })));
 
 class AdminLazyModuleErrorBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -357,7 +361,24 @@ export function AdminShell({
           lastServerHtml = panel.innerHTML;
           const root = enhancedPanelRoot.current ?? createRoot(panel);
           enhancedPanelRoot.current = root;
-          root.render(<AdminDirectory copy={copy.directory} model={directory} />);
+          root.render(
+            <AdminLazyModuleErrorBoundary
+              fallback={(
+                <AdminUnavailablePanel
+                  description={directory.description}
+                  message={copy.failed}
+                  onRetry={() => document.getElementById(`console-legacy-nav-${section}`)?.click()}
+                  retryLabel={copy.retry}
+                  section={section}
+                  title={directory.title}
+                />
+              )}
+            >
+              <Suspense fallback={<AdminModuleLoading loading={copy.loading} section={section} title={directory.title} />}>
+                <AdminDirectoryPage copy={copy.directory} model={directory} />
+              </Suspense>
+            </AdminLazyModuleErrorBoundary>,
+          );
           return;
         }
       }
@@ -405,13 +426,47 @@ export function AdminShell({
           lastServerHtml = panel.innerHTML;
           const root = enhancedPanelRoot.current ?? createRoot(panel);
           enhancedPanelRoot.current = root;
-          root.render(<AdminInvite copy={copy.invite} model={invite} />);
+          root.render(
+            <AdminLazyModuleErrorBoundary
+              fallback={(
+                <AdminUnavailablePanel
+                  description=""
+                  message={copy.failed}
+                  onRetry={() => document.getElementById('console-legacy-nav-invite')?.click()}
+                  retryLabel={copy.retry}
+                  section="invite"
+                  title={invite.title}
+                />
+              )}
+            >
+              <Suspense fallback={<AdminModuleLoading loading={copy.loading} section="invite" title={invite.title} />}>
+                <AdminInvitePage copy={copy.invite} model={invite} />
+              </Suspense>
+            </AdminLazyModuleErrorBoundary>,
+          );
           return;
         }
         lastServerHtml = panel.innerHTML;
         const root = enhancedPanelRoot.current ?? createRoot(panel);
         enhancedPanelRoot.current = root;
-        root.render(<AdminGlobalInvite copy={copy.invite.global} />);
+        root.render(
+          <AdminLazyModuleErrorBoundary
+            fallback={(
+              <AdminUnavailablePanel
+                description={copy.invite.global.description}
+                message={copy.failed}
+                onRetry={() => document.getElementById('console-legacy-nav-invite')?.click()}
+                retryLabel={copy.retry}
+                section="invite"
+                title={copy.invite.global.title}
+              />
+            )}
+          >
+            <Suspense fallback={<AdminModuleLoading loading={copy.loading} section="invite" title={copy.invite.global.title} />}>
+              <AdminGlobalInvitePage copy={copy.invite.global} />
+            </Suspense>
+          </AdminLazyModuleErrorBoundary>,
+        );
         return;
       }
 
@@ -434,7 +489,24 @@ export function AdminShell({
           lastServerHtml = panel.innerHTML;
           const root = enhancedPanelRoot.current ?? createRoot(panel);
           enhancedPanelRoot.current = root;
-          root.render(<AdminCommerce copy={copy.commerce} model={commerce} />);
+          root.render(
+            <AdminLazyModuleErrorBoundary
+              fallback={(
+                <AdminUnavailablePanel
+                  description={commerce.description}
+                  message={copy.failed}
+                  onRetry={() => document.getElementById('console-legacy-nav-commerce')?.click()}
+                  retryLabel={copy.retry}
+                  section="commerce"
+                  title={commerce.title}
+                />
+              )}
+            >
+              <Suspense fallback={<AdminModuleLoading loading={copy.loading} section="commerce" title={commerce.title} />}>
+                <AdminCommercePage copy={copy.commerce} model={commerce} />
+              </Suspense>
+            </AdminLazyModuleErrorBoundary>,
+          );
           return;
         }
       }

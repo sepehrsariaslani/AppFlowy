@@ -1,3 +1,10 @@
+## کاهش بار اولیهٔ صفحه‌های کنسول — ۲۰۲۶-۱۲-۳۱
+
+- صفحه‌های مدیریت کاربران/فضاها، commerce و دعوت حالا با ورود به همان بخش lazy-load می‌شوند. مدل‌خوانی HTML و typeها به ماژول‌های سبک `model.ts` جدا شده‌اند؛ مسیرها، HTMX، نشست، API و مجوزهای Cloud بدون تغییر مانده‌اند. اگر دریافت chunk شکست بخورد، وضعیت خطا و تلاش دوبارهٔ موجود نمایش داده می‌شود.
+- فایل‌ها: `services/cloud-legacy/admin_frontend/console-ui/src/app/admin-directory/{page.tsx,model.ts}`, `src/app/admin-commerce/{page.tsx,model.ts}`, `src/app/admin-invite/{page.tsx,model.ts}` و `src/app/admin-shell/{page.tsx,page.test.tsx}` زیر همان `console-ui/src/app`.
+- بررسی: `pnpm test` با ۶۶/۶۶ آزمون React در ۱۲ فایل و ۴/۴ آزمون Node؛ `pnpm typecheck`؛ `pnpm build` با ۳٬۰۸۶ ماژول؛ و `git diff --check` موفق‌اند. خروجی `console-page.js` به `245.44 kB` و `console-TextInput.js` به `30.87 kB` کاهش یافت؛ پیش از این به‌ترتیب `342.07 kB` و `465.74 kB` بودند. `console-app.js` برابر `293.71 kB` است. هشدار parse CSS فقط از jsdom آزمون‌هاست.
+- در این مرحله انتشار نشده است. گام بعد: commit و push عادی روی `main`، سپس انتشار فقط سرویس کنسول طبق runbook و تطبیق همهٔ assetهای عمومی با build.
+
 ## خوانایی و دسترسی نوار کنسول در موبایل — ۲۰۲۶-۱۲-۳۱
 
 - نوار بالای کنسول در اندازهٔ موبایل اکنون نام برند را نگه می‌دارد و میان‌بُرهای حساب، پنل کاربر و خروج را با آیکون و متن نشان می‌دهد. هدف لمس دکمه‌های نوار و بازکنندهٔ منوی موبایل حداقل ۴۴×۴۴ پیکسل است؛ دکمه‌ها در عرض کم اجازهٔ رفتن به خط بعد دارند.
