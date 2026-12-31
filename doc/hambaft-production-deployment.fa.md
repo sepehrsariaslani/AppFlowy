@@ -1,3 +1,11 @@
+## انتشار خوانایی نوار کنسول موبایل — ۲۰۲۶-۱۲-۳۱
+
+- commit `361e8bdab5df488240f8b1881e03c3035cf5d22e` از `main` منتشر شد. image فعال `hambaft/admin-frontend:main-361e8bdab5-console` با شناسهٔ `sha256:a2ecb5c6d477157a24cb78fea11ec2c43b3a5a32e700a6590fc5aaae1aeccff8` از image قبلی `main-95e794ea4e-console` و bundle Vite همان commit ساخته شد؛ فقط `hambaft_admin_frontend` بازسازی شد. Core و MinIO healthy ماندند و orphan `hambaft_file_explorer` حفظ شد.
+- Compose پیش از انتشار در `/root/.local/state/hambaft/console-release-main-361e8bdab5/` پشتیبان شد؛ پوشه `0700` و فایل‌های override/stage `0600` هستند. hash override قبلی `9990967456c65830f2b0ca5848859974b63f5c8a91b485940d21eb80ba26160b`، hash stage پیشین و فعلی `fe08fe2bb175619f72265c4fc31553db924ee45927f60603aeeb88f1c918d946` و hash override فعال `0efc79e673d00e97d19b88c3109697679127e085a89b76ed6f477c411a3f3000` است. `docker compose config --quiet` و dry-run موفق شدند؛ dry-run فقط همین سرویس را برای بازسازی نشان داد.
+- ورود عمومی `200` با `<html lang="fa" dir="rtl">`، صفحهٔ محافظت‌شدهٔ خانه بدون نشست `303` به login و همهٔ ۳۳ فایل زیر `/console/assets/console-ui/` بایت‌به‌بایت برابر build محلی‌اند. container running با restart صفر است.
+- آزمون UI `66/66`، Node `4/4`، `pnpm typecheck`، build با ۳٬۰۸۳ ماژول و `git diff --check` موفق‌اند. نشست مدیر و Chrome مجزای آزمایشی فراهم نبود؛ نمای ۳۹۰px و خطاهای fragment در نشست واقعی پس از انتشار end-to-end تأیید نشده‌اند.
+- rollback: override را از `/root/.local/state/hambaft/console-release-main-361e8bdab5/hambaft.override.yml.before` به `/root/hambaft-deployment/cloud/hambaft.override.yml` برگردانید، Compose را با `config --quiet` بررسی و فقط `hambaft_admin_frontend` را با `hambaft/admin-frontend:main-95e794ea4e-console` بازسازی کنید. فایل stage و داده‌ها را بازنگردانید.
+
 ## انتشار بوم شاخه‌ای نمای ذهن‌نقشهٔ صفحه — ۲۰۲۶-۱۲-۳۱
 
 - commit `6eefea731b54c2798feaef808d875218cddf9d86` روی `main` منتشر شد. نسخهٔ فعال در `/srv/hambaft/web-main-6eefea731b-page-mindmap-canvas` است؛ build تازه ۳٬۰۳۵ فایل داشت و با دارایی‌های release پیشین `/srv/hambaft/web-main-0b2bd0b13d-help-retry` ترکیب شد تا تب‌های باز assetهای قبلی را هم داشته باشند. inventory کامل ۸٬۳۱۳ فایل و ۳۸۲٬۵۶۶٬۵۳۸ بایت در `/root/.local/state/hambaft/web-inventories/6eefea731b-page-mindmap-canvas.json` ثبت شد.
