@@ -30,8 +30,10 @@ import {
 
 import { AppShell } from '@astryxdesign/core/AppShell';
 import { Button } from '@astryxdesign/core/Button';
+import { Card } from '@astryxdesign/core/Card';
 import { SideNav, SideNavHeading, SideNavItem, SideNavSection } from '@astryxdesign/core/SideNav';
-import { Text } from '@astryxdesign/core/Text';
+import { Heading, Text } from '@astryxdesign/core/Text';
+import { VStack } from '@astryxdesign/core/Stack';
 import { Theme } from '@astryxdesign/core/theme';
 import { InternationalizationProvider } from '@astryxdesign/core/i18n';
 import { TopNav } from '@astryxdesign/core/TopNav';
@@ -79,6 +81,38 @@ export type AdminShellCopy = {
   templates: AdminTemplatesCopy;
   commerce: AdminCommerceCopy;
 };
+
+function AdminUnavailablePanel({
+  description,
+  message,
+  onRetry,
+  retryLabel,
+  section,
+  title,
+}: {
+  description: string;
+  message: string;
+  onRetry: () => void;
+  retryLabel: string;
+  section: string;
+  title: string;
+}) {
+  const headingId = `admin-${section}-unavailable-heading`;
+  return (
+    <section aria-labelledby={headingId} className="console-directory-page" data-console-section={section}>
+      <Card padding={4}>
+        <VStack gap={3}>
+          <Heading accessibilityLevel={1} id={headingId} level={2}>{title}</Heading>
+          {description && <Text color="secondary" type="body">{description}</Text>}
+          <Text role="status" type="body">{message}</Text>
+          <div>
+            <Button icon={<RefreshCw aria-hidden="true" size={16} />} label={retryLabel} onClick={onRetry} size="sm" variant="secondary" />
+          </div>
+        </VStack>
+      </Card>
+    </section>
+  );
+}
 
 type AdminShellProps = {
   assetBase: string;
@@ -243,6 +277,26 @@ export function AdminShell({
           const root = enhancedPanelRoot.current ?? createRoot(panel);
           enhancedPanelRoot.current = root;
           root.render(<AdminDirectory copy={copy.directory} model={directory} />);
+          return;
+        }
+        const unavailableMessage = directoryElement?.querySelector<HTMLElement>(':scope > .admin-invite-notice');
+        if (directoryElement && unavailableMessage && ['workspaces', 'invitations', 'guests'].includes(section)) {
+          const title = directoryElement.querySelector<HTMLElement>(':scope > h2')?.textContent?.trim() ?? '';
+          const description = [...directoryElement.children]
+            .find((child) => child.tagName === 'P' && child !== unavailableMessage)?.textContent?.trim() ?? '';
+          lastServerHtml = panel.innerHTML;
+          const root = enhancedPanelRoot.current ?? createRoot(panel);
+          enhancedPanelRoot.current = root;
+          root.render(
+            <AdminUnavailablePanel
+              description={description}
+              message={unavailableMessage.textContent?.trim() ?? ''}
+              onRetry={() => document.getElementById(`console-legacy-nav-${section}`)?.click()}
+              retryLabel={copy.retry}
+              section={section}
+              title={title}
+            />,
+          );
           return;
         }
       }

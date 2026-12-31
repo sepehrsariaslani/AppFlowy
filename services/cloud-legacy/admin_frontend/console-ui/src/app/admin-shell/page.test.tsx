@@ -314,6 +314,9 @@ const props = {
   logoutUrl: '../../web-api/logout',
   navItems: [
     { id: 'users', label: 'Users', href: '../../web/components/admin/users' },
+    { id: 'workspaces', label: 'Workspaces', href: '../../web/components/admin/workspaces' },
+    { id: 'invitations', label: 'Invitations list', href: '../../web/components/admin/invitations' },
+    { id: 'guests', label: 'Guests', href: '../../web/components/admin/guests' },
     { id: 'health', label: 'Health', href: '../../web/components/admin/health' },
     { id: 'sso', label: 'SSO', href: '../../web/components/admin/sso' },
     { id: 'create-user', label: 'Create user', href: '../../web/components/admin/user/create' },
@@ -379,6 +382,29 @@ describe('admin console shell', () => {
     const retryButton = screen.getByRole('button', { name: copy.retry });
     expect(retryButton.querySelector('svg')).toBeTruthy();
     fireEvent.click(retryButton);
+    expect(retryRequest).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['workspaces', 'Workspaces', 'The workspace list is unavailable.'],
+    ['invitations', 'Invitations list', 'The invitation list is unavailable.'],
+    ['guests', 'Guests', 'The guest list is unavailable.'],
+  ])('offers a retry for the fail-soft %s response', async (section, label, unavailableMessage) => {
+    render(<AdminShell {...props} />);
+    await screen.findByText('Overview from server');
+    const panel = document.getElementById('sidebar-content');
+    const trigger = document.getElementById(`console-legacy-nav-${section}`);
+    if (!panel || !trigger) throw new Error('admin panel or navigation trigger was not rendered');
+
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    const retryRequest = vi.fn();
+    trigger.addEventListener('click', retryRequest);
+    panel.dispatchEvent(new CustomEvent('htmx:beforeSend', { bubbles: true, detail: { target: panel, elt: trigger } }));
+    panel.innerHTML = `<section data-console-section="${section}"><h2>${label}</h2><p>Manage ${label.toLowerCase()}.</p><p class="admin-invite-notice" role="status">${unavailableMessage}</p></section>`;
+    fireEvent(panel, new Event('htmx:afterSettle', { bubbles: true }));
+
+    expect(await screen.findByText(unavailableMessage)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: copy.retry }));
     expect(retryRequest).toHaveBeenCalledOnce();
   });
 
