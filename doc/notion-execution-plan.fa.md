@@ -2,8 +2,10 @@
 
 - در `services/cloud-legacy/admin_frontend/console-ui/src/styles.css` کارت‌های خلاصه در عرض `480px` و کمتر از دو ستون فشرده به یک ستون خواناتر می‌روند. به `services/cloud-legacy/admin_frontend/tests/console_render/browser.mjs` assertion مرورگری برای ۳۹۰px افزوده شد تا وجود کارت‌ها و تک‌ستونه بودن چیدمان سنجیده شود.
 - آزمون کنسول `64/64` و قرارداد Node `4/4`، typecheck و Vite build موفق‌اند؛ build هشدار موجود chunk بزرگ `console-page.js` را دارد. `node --check` و `git diff --check` نیز موفق‌اند.
-- Chrome/ChromeDriver در این محیط نصب نیست؛ assertion مرورگر اضافه شده اما اجرای واقعی viewport در این نوبت ممکن نشد. این تغییر هنوز در production منتشر نشده و image فعال فعلی همچنان `main-d1ee2a5b37-console` است.
-- گام بعد: commit فارسی روی `main` همراه این plan و roadmap، ساخت image از همان commit، backup تنظیمات، انتشار فقط سرویس console و بررسی دارایی‌ها و مسیرها. در صورت فراهم‌شدن browser، آزمون ۳۹۰px و نشست مدیر نیز اجرا شود.
+- انتشار: commit `569e09f1efa25c360989fde80e1be1ec2e8af0a8` با image `hambaft/admin-frontend:main-569e09f1ef-console` و شناسهٔ `sha256:ebcce525c64cc3c08cfa46826525b7bd3147793e70306341ea43066122034c5c` فعال شد. چون تنها UI عوض شد، image از باینری image پیشین `main-d1ee2a5b37-console` به‌همراه `dist` ساخته‌شده از commit جدید لایه‌بندی شد.
+- backup در `/root/.local/state/hambaft/console-release-main-569e09f1ef/` با مجوز `0700/0600` ثبت شد؛ hash override پیشین `cd854f82cb723d6cec88ea06ade572e21b115c09546a8ce49cf6ad4152842893` و hash فعال `44c3589fe475c9cde1ac1531a3127c69aded9ea93fafeccc265fa5dcc796b185` است. فقط `hambaft_admin_frontend` بازسازی شد؛ orphan مربوط به `hambaft_file_explorer` حفظ شد.
+- login عمومی `200` و مسیرهای محافظت‌شدهٔ workspace usage/imports/commerce بدون نشست `303` هستند. CSS عمومی ۳۹۵۷۶۰ بایتی با image یکی است و قاعدهٔ تک‌ستونهٔ موبایل در CSS عمومی دیده می‌شود؛ JS و فونت Peyda نیز بایت‌به‌بایت برابرند. container running و restart count صفر است.
+- Chrome/ChromeDriver و نشست مدیر در این محیط فراهم نیستند؛ آزمون مرورگری برای ۳۹۰px اضافه شده اما اجرا نشده و پذیرش صفحهٔ واردشده باز است. گام بعدی، آزمون authenticated fragmentها و نمای ۳۹۰px در مرورگر واقعی است؛ سپس gapهای backend imports/commerce و سایر APIهای باز پیگیری شوند.
 
 ## رفع خطاهای workspace usage و imports/commerce و انتشار نمای تک‌داشبورد (کنسول، ۲۰۲۶-۱۲-۳۱)
 
