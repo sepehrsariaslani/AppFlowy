@@ -52,9 +52,11 @@ export default function Help() {
   const [reportView, setReportView] = React.useState<'new' | 'list' | 'detail'>('new');
   const [myTickets, setMyTickets] = React.useState<UserSupportTicket[]>([]);
   const [selectedTicket, setSelectedTicket] = React.useState<UserSupportTicketDetail | null>(null);
+  const [selectedTicketId, setSelectedTicketId] = React.useState('');
   const [supportLoading, setSupportLoading] = React.useState(false);
   const [supportFailed, setSupportFailed] = React.useState(false);
   const [replyMessage, setReplyMessage] = React.useState('');
+  const [replyFailed, setReplyFailed] = React.useState(false);
   const [replySending, setReplySending] = React.useState(false);
   const { t, i18n } = useTranslation();
   const { isDark, setDark } = useContext(ThemeModeContext) || {};
@@ -82,9 +84,11 @@ export default function Help() {
     setReportView('new');
     setMyTickets([]);
     setSelectedTicket(null);
+    setSelectedTicketId('');
     setSupportLoading(false);
     setSupportFailed(false);
     setReplyMessage('');
+    setReplyFailed(false);
     setReplySending(false);
   };
 
@@ -112,6 +116,10 @@ export default function Help() {
   const loadMyTickets = async () => {
     setReportView('list');
     setSelectedTicket(null);
+    setSelectedTicketId('');
+    setSupportLoading(false);
+    setSupportFailed(false);
+    setReplyFailed(false);
     const token = getTokenParsed();
     if (!token || !defaultConfig.hambaftCoreBaseURL) {
       setSupportFailed(true);
@@ -129,15 +137,18 @@ export default function Help() {
   };
 
   const openMyTicket = async (ticketId: string) => {
+    setReportView('detail');
+    setSelectedTicketId(ticketId);
+    setSelectedTicket(null);
+    setSupportLoading(false);
+    setSupportFailed(false);
+    setReplyFailed(false);
     const token = getTokenParsed();
     if (!token || !defaultConfig.hambaftCoreBaseURL) {
       setSupportFailed(true);
       return;
     }
-    setReportView('detail');
-    setSelectedTicket(null);
     setSupportLoading(true);
-    setSupportFailed(false);
     try {
       setSelectedTicket(await readMySupportTicket(defaultConfig.hambaftCoreBaseURL, token.access_token, ticketId));
     } catch {
@@ -151,7 +162,7 @@ export default function Help() {
     const token = getTokenParsed();
     if (!token || !selectedTicket || !defaultConfig.hambaftCoreBaseURL || replyMessage.trim().length < 2) return;
     setReplySending(true);
-    setSupportFailed(false);
+    setReplyFailed(false);
     try {
       await replyToMySupportTicket(
         defaultConfig.hambaftCoreBaseURL,
@@ -159,13 +170,28 @@ export default function Help() {
         selectedTicket.ticket_id,
         replyMessage
       );
-      setReplyMessage('');
-      setSelectedTicket(await readMySupportTicket(defaultConfig.hambaftCoreBaseURL, token.access_token, selectedTicket.ticket_id));
-      setMyTickets(await readMySupportTickets(defaultConfig.hambaftCoreBaseURL, token.access_token));
+    } catch {
+      setReplySending(false);
+      setReplyFailed(true);
+      return;
+    }
+
+    const ticketId = selectedTicket.ticket_id;
+    setReplyMessage('');
+    setSupportLoading(true);
+    try {
+      const [ticket, tickets] = await Promise.all([
+        readMySupportTicket(defaultConfig.hambaftCoreBaseURL, token.access_token, ticketId),
+        readMySupportTickets(defaultConfig.hambaftCoreBaseURL, token.access_token),
+      ]);
+      setSelectedTicket(ticket);
+      setMyTickets(tickets);
+      setSupportFailed(false);
     } catch {
       setSupportFailed(true);
     } finally {
       setReplySending(false);
+      setSupportLoading(false);
     }
   };
 
@@ -361,7 +387,14 @@ export default function Help() {
           ) : reportView === 'list' ? (
             <div className='flex flex-col gap-2 pt-2'>
               {supportLoading && <p role='status'>{t('questionBubble.myReportsLoading')}</p>}
-              {supportFailed && <p role='alert'>{t('questionBubble.myReportsFailed')}</p>}
+              {supportFailed && (
+                <div className='flex flex-col items-start gap-2'>
+                  <p role='alert'>{t('questionBubble.myReportsFailed')}</p>
+                  <Button disabled={supportLoading} onClick={() => void loadMyTickets()}>
+                    {t('button.tryAgain')}
+                  </Button>
+                </div>
+              )}
               {!supportLoading && !supportFailed && myTickets.length === 0 && <p>{t('questionBubble.myReportsEmpty')}</p>}
               {myTickets.map((ticket) => (
                 <Button
@@ -383,7 +416,22 @@ export default function Help() {
           ) : (
             <div className='flex flex-col gap-3 pt-2'>
               {supportLoading && <p role='status'>{t('questionBubble.myReportsLoading')}</p>}
-              {supportFailed && <p role='alert'>{t('questionBubble.myReportsFailed')}</p>}
+              {supportFailed && (
+                <div className='flex flex-col items-start gap-2'>
+                  <p role='alert'>{t('questionBubble.myReportsFailed')}</p>
+                  <Button disabled={supportLoading} onClick={() => void openMyTicket(selectedTicketId)}>
+                    {t('button.tryAgain')}
+                  </Button>
+                </div>
+              )}
+              {replyFailed && (
+                <div className='flex flex-col items-start gap-2'>
+                  <p role='alert'>{t('questionBubble.replyFailed')}</p>
+                  <Button disabled={replySending} onClick={() => void sendSupportReply()}>
+                    {t('button.tryAgain')}
+                  </Button>
+                </div>
+              )}
               {selectedTicket?.messages.map((message) => (
                 <div className='rounded-lg border border-border-primary p-3' key={message.message_id}>
                   <p className='mb-2 text-sm text-text-secondary'>
@@ -400,11 +448,18 @@ export default function Help() {
                     label={t('questionBubble.replyTitle')}
                     minRows={3}
                     multiline
-                    onChange={(event) => setReplyMessage(event.target.value)}
+                    onChange={(event) => {
+                      setReplyMessage(event.target.value);
+                      setReplyFailed(false);
+                    }}
                     placeholder={t('questionBubble.replyPlaceholder')}
                     value={replyMessage}
                   />
-                  <Button disabled={replySending || replyMessage.trim().length < 2} onClick={() => void sendSupportReply()} variant='contained'>
+                  <Button
+                    disabled={replySending || replyMessage.trim().length < 2}
+                    onClick={() => void sendSupportReply()}
+                    variant='contained'
+                  >
                     {replySending ? t('questionBubble.replySending') : t('questionBubble.replySend')}
                   </Button>
                 </>

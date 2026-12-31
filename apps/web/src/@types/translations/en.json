@@ -3035,6 +3035,7 @@
     "replyPlaceholder": "Write a message…",
     "replySend": "Send reply",
     "replySending": "Sending…",
+    "replyFailed": "Your reply could not be sent. Try again.",
     "back": "Back"
   },
   "menuAppHeader": {

@@ -2687,6 +2687,7 @@
     "replyPlaceholder": "پیام خود را بنویسید…",
     "replySend": "ارسال پاسخ",
     "replySending": "در حال ارسال…",
+    "replyFailed": "پاسخ ارسال نشد. دوباره تلاش کنید.",
     "back": "بازگشت",
     "documentation": "راهنما و مستندات"
   },
