@@ -1,3 +1,11 @@
+## انتشار وضعیت SMTP و ارسال آزمایشی ایمیل — ۲۰۲۶-۱۲-۳۰
+
+- commit `3fc81c2721b10f357eb427f397283ca7b59b50cd` روی `main` و `origin/main` است. Console با image `hambaft/admin-frontend:main-3fc81c2721-email-health` و ID `sha256:3da8d2d70f881d4ba58fce3b84bfbc3dd632e15926b57ea3631e9691112b2961` فعال است؛ image قبلی `main-26a53c03fa-commerce-pagination` حفظ شد. فقط `hambaft_admin_frontend` بازسازی شد؛ Core، PostgreSQL و وب اصلی تغییر نکردند.
+- backup تنظیمات در `/root/.local/state/hambaft/console-release-main-3fc81c2721`، پوشه `0700` و فایل‌ها `0600` است. SHA-256 نسخهٔ پیشین override برابر `a68ae38bab198e121583fba6f86ef0197a68368c24fde792bec361de87a8964d` و stage برابر `c0802065a6a5612b514eda73d2600e79bbe1c7f09bec7195a2d4beaa8a1bee5f` است. migration یا backup پایگاه لازم نبود؛ config و dry-run Compose موفق شدند و orphan file-explorer حفظ شد.
+- بررسی HTTPS: login با `200` و فارسی/RTL؛ fragment سلامت بدون نشست `303` به ورود؛ ارسال تست ایمیل بدون نشست نیز `303` به ورود است و Core integrations بدون bearer `401` می‌دهد. Core healthy و restart count پنل/Core صفر؛ همهٔ ۲۴ دارایی عمومی با `dist` همین commit byte-for-byte برابرند. نشست مدیر production موجود نبود، بنابراین ایمیل آزمایشی واقعی ارسال نشد.
+- آزمون‌ها: health UI `3/3`, کل React console `55/55`, template/translation `4/4`, typecheck/build و JSON/diff-check موفق؛ Vite هشدار chunk بالای `500 kB` دارد.
+- rollback: Compose را از `/root/.local/state/hambaft/console-release-main-3fc81c2721` برگردانید، فایل Compose با مجوز `0644` و `.env*` با `0600`؛ پس از `config --quiet` فقط `hambaft_admin_frontend` را با image حفظ‌شدهٔ `hambaft/admin-frontend:main-26a53c03fa-commerce-pagination` بازسازی کنید.
+
 ## انتشار صفحه‌بندی فروش و هزینه‌ها — ۲۰۲۶-۱۲-۳۰
 
 - commit `26a53c03fa35b20bf9ad097d0804b7e43d5339ff` روی `main` و `origin/main` است. Console با image `hambaft/admin-frontend:main-26a53c03fa-commerce-pagination` و ID `sha256:bcb65b2d86bf379278cae0bb699e1fbc3d769601f1f5e0d3b73689443a3be9d3` فعال است. image قبلی `main-801bb9268a-console` حفظ شد. فقط `hambaft_admin_frontend` بازسازی شد؛ Core، PostgreSQL و وب اصلی تغییر نکردند.
