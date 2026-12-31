@@ -7,6 +7,13 @@
 - login عمومی `200` و مسیرهای محافظت‌شدهٔ workspace usage/imports/commerce بدون نشست `303` هستند. CSS عمومی ۳۹۵۷۶۰ بایتی با image یکی است و قاعدهٔ تک‌ستونهٔ موبایل در CSS عمومی دیده می‌شود؛ JS و فونت Peyda نیز بایت‌به‌بایت برابرند. container running و restart count صفر است.
 - Chrome/ChromeDriver و نشست مدیر در این محیط فراهم نیستند؛ آزمون مرورگری برای ۳۹۰px اضافه شده اما اجرا نشده و پذیرش صفحهٔ واردشده باز است. گام بعدی، آزمون authenticated fragmentها و نمای ۳۹۰px در مرورگر واقعی است؛ سپس gapهای backend imports/commerce و سایر APIهای باز پیگیری شوند.
 
+## بازبینی صف helpdesk و مدیریت قالب‌های کنسول — ۲۰۲۶-۱۲-۳۱
+
+- آزمون Core `services/hambaft-core/support.test.js` برابر `6/6` است. سورس و image زندهٔ Core (`main-801bb9268a-analytics-route-target`) هر دو status، priority و `assign-to-me` دارند؛ مسیرهای زنده بدون bearer برای تغییر اولویت/واگذاری `401` می‌دهند، پس authorization در دسترس است. bundle عمومی کنسول `console-page.js` با hash `2952585aab378dcbe024e662d631d8b6b1b4ac31f678cbbd0d3dc84e34ac85fa` با `dist` فعلی برابر است و رشته‌های عملیات را دارد. پذیرش با نشست مدیر هنوز انجام نشده است.
+- آزمون صفحهٔ مدیریت قالب `7/7` موفق است. رابط و BFF دسته‌بندی‌ها را CRUD می‌کنند، سازنده را ایجاد/ویرایش می‌کنند و فرادادهٔ قالب را ویرایش/حذف می‌کنند؛ دکمهٔ افزودن فقط app root را باز می‌کند و فرم ایجاد قالب در خود کنسول وجود ندارد. سه API عمومی template/category/creator در production `200` می‌دهند، اما هر سه فهرست اکنون خالی‌اند؛ محتوای قالب ساختگی اضافه نمی‌شود.
+- نقشهٔ قدیمی، اولویت و واگذاری helpdesk را به‌اشتباه باز شمرده بود؛ وضعیت اصلاح شد. پیوست تیکت و نقش جداگانهٔ `support_agent` همچنان پیاده نشده‌اند. برای پرشدن فهرست قالب به دادهٔ واقعی نیاز است؛ ایجاد قالب در کنسول و حذف سازنده API ندارد. قیمت/فاکتور/Zibal و اتصال SMS نیز API قابل استفاده در Cloud زنده ندارند و نباید با فرم نمایشی جایگزین شوند.
+- گام بعدی قابل پذیرش، آزمون نشست‌دار همهٔ صفحه‌ها و viewport `390px` در مرورگر واقعی است؛ گام محصول بعد از آن باید با ایجاد API مجاز برای مالی/پرداخت و نقش‌های support تعیین شود. Chrome/ChromeDriver و نشست مدیر در این محیط نیستند.
+
 ## رفع خطاهای workspace usage و imports/commerce و انتشار نمای تک‌داشبورد (کنسول، ۲۰۲۶-۱۲-۳۱)
 
 - commit کد `d1ee2a5b37cdb4d438596f2e658d2b6c6693bcdd` روی `main` و `origin/main` بود و image `hambaft/admin-frontend:main-d1ee2a5b37-console` با شناسهٔ `sha256:a64216efc28280cdef4158980dbc6d32d2ac4c6e117a3e5cf62f465ac4f4cbe8` روی `console.hambaft.ir` فعال شد. فقط `hambaft_admin_frontend` بازسازی شد؛ `hambaft_file_explorer` و سرویس‌های دیگر دست‌نخورده ماندند. image قبلی `main-2f86ba1c65-console` برای rollback حفظ شد.
