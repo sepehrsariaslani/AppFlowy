@@ -15,6 +15,7 @@ import { notify } from '@/components/_shared/notify';
 import { DockableOutline } from '@/components/editor/components/blocks/outline/DockableOutline';
 import { OutlineNavigationProvider } from '@/components/editor/components/blocks/outline/OutlineNavigation';
 import { FindReplaceProvider } from '@/components/editor/components/find-replace/FindReplaceContext';
+import { addPageMindMapBranch } from '@/components/editor/components/mind-map/add-page-mind-map-branch';
 import { PageMindMapView } from '@/components/editor/components/mind-map/PageMindMap';
 import { buildPageMindMap } from '@/components/editor/components/mind-map/page-mind-map-data';
 import { usePageDocumentViewMode } from '@/components/editor/components/mind-map/page-document-view-state';
@@ -418,13 +419,35 @@ function CollaborativeEditor({
     // The content clock also changes on wholesale Yjs replacement where the root children array may stay stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contentClock, editorChildren, pageTitle]);
+  const handleAddPageMindMapBranch = useCallback(
+    (parentBlockId?: string, parentLevel = 0) => {
+      if (readOnly || !canWrite) return;
+
+      const blockId = addPageMindMapBranch(editor, parentBlockId, parentLevel);
+
+      if (!blockId) return;
+      setPageDocumentViewMode(viewId, 'text');
+      requestAnimationFrame(() => {
+        try {
+          ReactEditor.focus(editor);
+        } catch {
+          // The page may have closed while the newly inserted block was committing.
+        }
+      });
+    },
+    [canWrite, editor, readOnly, viewId]
+  );
 
   return (
     <Slate key={key} editor={editor} initialValue={defaultInitialValue} onChange={handleSlateChange}>
       <OutlineNavigationProvider dockable={dockableOutline} contentVersion={contentClock}>
         <FindReplaceProvider>
           {pageTitle !== undefined && pageViewMode === 'tree' && pageMindMap ? (
-            <PageMindMapView document={pageMindMap} />
+            <PageMindMapView
+              document={pageMindMap}
+              canWrite={canWrite && !readOnly}
+              onAddBranch={handleAddPageMindMapBranch}
+            />
           ) : (
             <EditorEditable />
           )}

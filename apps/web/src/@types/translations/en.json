@@ -9538,7 +9538,17 @@
     "convertToTree": "Show as mind map",
     "returnToText": "Return to text",
     "untitled": "Untitled page",
-    "empty": "This page has no text or headings to show in a mind map yet."
+    "empty": "There is no text to show in this mind map yet. Add a branch to get started.",
+    "untitledBranch": "Untitled branch",
+    "canvasLabel": "Page mind map canvas",
+    "pageRoot": "Page title",
+    "headingBranch": "Heading branch",
+    "textLeaf": "Text branch",
+    "addBranch": "Add branch",
+    "addBranchFor": "Add a branch under {{title}}",
+    "zoomIn": "Zoom in on mind map",
+    "zoomOut": "Zoom out on mind map",
+    "fit": "Fit mind map to canvas"
   },
   "mindMapBlock": {
     "title": "Mind map and diagram",
