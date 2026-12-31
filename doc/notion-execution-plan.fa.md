@@ -1,4 +1,4 @@
-## خوانایی کارت‌های داشبورد در موبایل — آمادهٔ انتشار (۲۰۲۶-۱۲-۳۱)
+## خوانایی کارت‌های داشبورد در موبایل — منتشر شد (۲۰۲۶-۱۲-۳۱)
 
 - در `services/cloud-legacy/admin_frontend/console-ui/src/styles.css` کارت‌های خلاصه در عرض `480px` و کمتر از دو ستون فشرده به یک ستون خواناتر می‌روند. به `services/cloud-legacy/admin_frontend/tests/console_render/browser.mjs` assertion مرورگری برای ۳۹۰px افزوده شد تا وجود کارت‌ها و تک‌ستونه بودن چیدمان سنجیده شود.
 - آزمون کنسول `64/64` و قرارداد Node `4/4`، typecheck و Vite build موفق‌اند؛ build هشدار موجود chunk بزرگ `console-page.js` را دارد. `node --check` و `git diff --check` نیز موفق‌اند.
