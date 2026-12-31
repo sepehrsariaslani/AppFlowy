@@ -536,6 +536,35 @@ it('opens the custom block side panel immediately after inserting a block', () =
   }
 });
 
+it('inserts the native relation graph from the slash menu', () => {
+  mockSearch = 'graph';
+  mockBlockEntry = [{ blockId: 'slash-block', type: BlockType.Paragraph, children: [{ text: '/' }] }, [0]];
+  mockFoundBlock = [{ blockId: 'graph-block' }, [0]];
+  Object.assign(mockEditor, { start: jest.fn(() => ({ path: [0, 0], offset: 0 })), select: jest.fn() });
+  jest.spyOn(CustomEditor, 'getBlockTextContent').mockReturnValue('');
+  const insert = jest.spyOn(CustomEditor, 'turnToBlock').mockReturnValue('graph-block');
+
+  try {
+    render(<SlashPanel setEmojiPosition={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('slash-menu-hambaftGraphBlock'));
+
+    expect(insert).toHaveBeenCalledWith(mockEditor, 'slash-block', BlockType.HtmlEmbedBlock, {
+      hambaftGraphBlock: {
+        version: 1,
+        revision: 0,
+        depth: 1,
+        nodeTypes: ['database', 'record'],
+        edgeTypes: ['contains', 'relation', 'backlink', 'dependency'],
+      },
+    });
+  } finally {
+    mockBlockEntry = undefined;
+    mockFoundBlock = undefined;
+    mockSearch = '';
+    jest.restoreAllMocks();
+  }
+});
+
 it('keeps the insertion menu within the visible phone viewport above the keyboard', () => {
   const previous = Object.getOwnPropertyDescriptor(window, 'visualViewport');
   const viewport = { offsetTop: 10, offsetLeft: 0, width: 360, height: 300,

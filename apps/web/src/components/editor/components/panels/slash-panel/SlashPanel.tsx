@@ -1,5 +1,6 @@
 import { Button } from '@mui/material';
 import { PopoverOrigin } from '@mui/material/Popover/Popover';
+import { Network } from 'lucide-react';
 import {
   type FC,
   type ReactNode,
@@ -1899,6 +1900,24 @@ export function SlashPanel({
         shortcut: '$$',
         onClick: () => {
           turnInto(BlockType.EquationBlock, {});
+        },
+      },
+      {
+        label: t('document.slashMenu.name.graph'),
+        key: 'hambaftGraphBlock',
+        icon: <Network />,
+        group: SlashMenuGroupKey.AdvancedBlocks,
+        keywords: ['graph', 'network', 'relations', 'backlinks', 'dependency', 'گراف', 'شبکه ارتباط'],
+        onClick: () => {
+          turnInto(BlockType.HtmlEmbedBlock, {
+            hambaftGraphBlock: {
+              version: 1,
+              revision: 0,
+              depth: 1,
+              nodeTypes: ['database', 'record'],
+              edgeTypes: ['contains', 'relation', 'backlink', 'dependency'],
+            },
+          });
         },
       },
       {

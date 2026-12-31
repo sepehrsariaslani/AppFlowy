@@ -15,6 +15,9 @@ jest.mock('slate-react', () => ({ useSlateStatic: () => ({ isElementReadOnly: ()
 jest.mock('@/application/slate-yjs/command', () => ({ CustomEditor:{ setBlockData:jest.fn() } }));
 jest.mock('@/application/slate-yjs/utils/editor', () => ({ findSlateEntryByBlockId:jest.fn() }));
 jest.mock('@/components/editor/components/blocks/interactive', () => ({ HtmlEmbed: () => null }));
+jest.mock('@/components/editor/components/blocks/graph/GraphBlock', () => ({
+  GraphBlock: () => <div data-testid='native-graph-block' />,
+}));
 jest.mock('@/components/editor/components/blocks/interactive/block-data', () => ({ canEditInteractiveBlock:jest.fn() }));
 jest.mock('@/components/editor/EditorContext', () => ({ useEditorContext: () => ({workspaceId:'workspace',viewId:'page'}) }));
 jest.mock('../WorkerFrame', () => ({ WorkerFrame: () => null }));
@@ -26,6 +29,22 @@ const canEdit = jest.mocked(canEditInteractiveBlock);
 const save = jest.mocked(CustomEditor.setBlockData);
 
 beforeEach(() => { jest.clearAllMocks(); canEdit.mockReturnValue(true); });
+
+it('routes the Hambaft graph marker to the native graph renderer', () => {
+  const node = {
+    blockId: 'graph',
+    type: BlockType.HtmlEmbedBlock,
+    data: { hambaftGraphBlock: { version: 1, revision: 0 } },
+    children: [],
+  };
+
+  render(
+    <WorkerAwareHtmlEmbed node={node as never} attributes={{} as never}>
+      <span />
+    </WorkerAwareHtmlEmbed>
+  );
+  expect(screen.getByTestId('native-graph-block')).toBeTruthy();
+});
 
 function showBlock() {
   const node = {blockId:'block',type:BlockType.HtmlEmbedBlock,data:{hambaftWorkerBlock:{version:1}},children:[]};

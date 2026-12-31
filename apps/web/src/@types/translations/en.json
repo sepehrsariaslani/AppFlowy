@@ -5496,6 +5496,7 @@
         "table": "Table",
         "callout": "Callout",
         "outline": "Table of contents",
+        "graph": "Relation graph",
         "mathEquation": "Block equation",
         "code": "Code",
         "toggleList": "Toggle list",
@@ -5514,7 +5515,8 @@
         "linkedFeed": "Linked Feed",
         "dashboard": "Dashboard",
         "linkedDashboard": "Linked Dashboard",
-        "googleDrive": "Google Drive Embed"
+        "googleDrive": "Google Drive Embed",
+        "graph": "Relation graph"
       },
       "linkedDatabase": {
         "title": "Link to an existing database",
@@ -9479,5 +9481,52 @@
       "mcp_unavailable": "Workspace tools are unavailable. Check the connection and try again.",
       "invalid_context": "The page or database ID is invalid."
     }
+  },
+  "graphBlock": {
+    "title": "Relation graph",
+    "description": "Explore records, relations, backlinks and project dependencies.",
+    "source": "Source",
+    "chooseSource": "Choose a database",
+    "noSources": "No accessible databases",
+    "chooseSourceHelp": "Choose a database to build a graph from its real records and relations.",
+    "untitledDatabase": "Untitled database",
+    "depth": "Relation depth",
+    "depthValue": "{{depth}} steps",
+    "colorBy": "Color by field",
+    "defaultColor": "Default color",
+    "sizeBy": "Size by number field",
+    "defaultSize": "Default size",
+    "nodeTypes": "Node types",
+    "edgeTypes": "Relation types",
+    "databaseNode": "Database page",
+    "recordNode": "Record page",
+    "edge": {
+      "contains": "Contains",
+      "relation": "Relation",
+      "backlink": "Backlink",
+      "dependency": "Dependency"
+    },
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "fit": "Fit graph",
+    "canvasLabel": "Interactive relation graph",
+    "search": "Search graph",
+    "stats": "{{nodes}} nodes · {{edges}} links",
+    "settings": "Graph settings",
+    "showSettings": "Show graph settings",
+    "hideSettings": "Hide graph settings",
+    "refresh": "Refresh graph",
+    "loading": "Loading accessible records and relations…",
+    "loadError": "The graph could not be loaded. Check the source access and try again.",
+    "retry": "Try again",
+    "empty": "This database has no visible records to show.",
+    "truncated": "Showing a limited graph of {{count}} nodes for responsive interaction.",
+    "noRelations": "No links match the selected relation filters.",
+    "liveNotice": "The graph refreshes when synced database structure changes and checks record updates every 15 seconds while this page is visible.",
+    "nodeDetails": "Node details",
+    "closeDetails": "Close node details",
+    "openDatabase": "Open database page",
+    "openRecord": "Open record page",
+    "untitledRecord": "Untitled record"
   }
 }

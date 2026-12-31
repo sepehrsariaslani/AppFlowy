@@ -85,6 +85,19 @@ export enum AlignType {
 export interface BlockData {
   /** A hosted worker instance rendered inside an isolated frame. */
   hambaftWorkerBlock?: { version: 1; instanceId?: string };
+  /** Native Hambaft relation graph settings stored on an HtmlEmbedBlock. */
+  hambaftGraphBlock?: {
+    version: 1;
+    revision: number;
+    sourceDatabaseId?: string;
+    sourceViewId?: string;
+    depth: 0 | 1 | 2 | 3;
+    nodeTypes: ('database' | 'record')[];
+    edgeTypes: ('contains' | 'relation' | 'backlink' | 'dependency')[];
+    colorFieldId?: string;
+    sizeFieldId?: string;
+    viewport?: { x: number; y: number; scale: number };
+  };
   bgColor?: string;
   font_color?: string;
   align?: AlignType;
