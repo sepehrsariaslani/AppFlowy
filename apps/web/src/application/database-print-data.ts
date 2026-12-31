@@ -26,6 +26,7 @@ import {
 } from '@/application/database-yjs/related-subtables';
 import { getRelationRowIdsFromCell } from '@/application/database-yjs/relation/cell';
 import { getLiveDatabaseRowIds, orderSubtableRowIds } from '@/application/database-yjs/relation/row-orders';
+import { rowDocumentIdFromRowId } from '@/application/row-document/lifecycle';
 import {
   AccessLevel,
   type LoadRowDocument,
@@ -97,7 +98,7 @@ async function loadInvoicePrintTotal(
 
   for (let offset = 0; offset < linked.length; offset += 8) {
     const batch = await Promise.all(linked.slice(offset, offset + 8).map(async (id) => {
-      const childDoc = await context.loadRowDocument!(id, {
+      const childDoc = await context.loadRowDocument!(rowDocumentIdFromRowId(id), {
         requireServerFetch: true, rowDocumentSource: { database_id: targetId, database_view_id: viewId, row_id: id },
       });
       const child = childDoc?.getMap(E.data_section).get(E.database_row) as YDatabaseRow | undefined;
@@ -299,7 +300,7 @@ async function loadBoundSubtableRows(
       const docs = await Promise.all(batch.map(async (rowId) => {
         if (!context.loadRowDocument) throw new Error('Related database row loader is unavailable');
 
-        const doc = await context.loadRowDocument(rowId, {
+        const doc = await context.loadRowDocument(rowDocumentIdFromRowId(rowId), {
           rowDocumentSource: { database_id: targetDatabaseId, database_view_id: baseViewId, row_id: rowId },
         });
         const row = doc?.getMap(E.data_section).get(E.database_row) as YDatabaseRow | undefined;

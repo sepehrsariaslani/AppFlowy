@@ -8,6 +8,10 @@ import { markRelatedSubtable, markRelatedSubtableLineItems } from '@/application
 import { evaluateRollupCell } from '@/application/database-yjs/rollup/cache';
 import { AccessLevel, type YDatabase, type YDatabaseRow, type YDoc, YjsDatabaseKey as K, YjsEditorKey as E } from '@/application/types';
 
+jest.mock('@/application/row-document/lifecycle', () => ({
+  rowDocumentIdFromRowId: (rowId: string) => `document-${rowId}`,
+}));
+
 function fixture() {
   const parentDoc = new Y.Doc() as YDoc;
   const childDoc = new Y.Doc() as YDoc;
@@ -67,7 +71,7 @@ function fixture() {
       [ids.unitPrice, FieldType.Number, price],
     ]).doc);
   }
-  const loadRowDocument = jest.fn(async (id: string) => rows.get(id) ?? null);
+  const loadRowDocument = jest.fn(async (documentId: string) => rows.get(documentId.replace(/^document-/, '')) ?? null);
   const context = {
     workspaceId: 'workspace',
     getViewIdFromDatabaseId: async () => 'child-view',
@@ -90,6 +94,14 @@ it('prints and calculates all invoice lines, including repeated products in sepa
   const f = fixture();
   try {
     expect((await f.print())[String(f.total.get(K.id))]).toBe('260');
+    expect(f.loadRowDocument).toHaveBeenNthCalledWith(1, 'document-a', {
+      requireServerFetch: true,
+      rowDocumentSource: { database_id: 'child', database_view_id: 'child-view', row_id: 'a' },
+    });
+    expect(f.loadRowDocument).toHaveBeenNthCalledWith(2, 'document-b', {
+      requireServerFetch: true,
+      rowDocumentSource: { database_id: 'child', database_view_id: 'child-view', row_id: 'b' },
+    });
     expect((await f.rollup()).rawNumeric).toBe(260);
   } finally { f.close(); }
 });

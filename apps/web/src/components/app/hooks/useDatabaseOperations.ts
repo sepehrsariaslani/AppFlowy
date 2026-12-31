@@ -20,7 +20,7 @@ import {
   YjsEditorKey,
 } from '@/application/types';
 import { openRowSubDocument } from '@/application/view-loader';
-import { isPermissionDeniedError, isRecordNotFoundError } from '@/application/utils/error-utils';
+import { formatErrorForLogging, isPermissionDeniedError, isRecordNotFoundError } from '@/application/utils/error-utils';
 import { PromptDatabaseConfiguration } from '@/components/chat';
 import { Log } from '@/utils/log';
 
@@ -346,7 +346,7 @@ export function useDatabaseOperations(
         // Empty row pages are initialized by the caller after this authoritative
         // miss. Preserve that signal without logging normal first opens as errors.
         if (isRecordNotFoundError(e)) throw e;
-        Log.error('[loadRowDocument] failed to load', e);
+        Log.error('[loadRowDocument] failed to load', formatErrorForLogging(e));
         if (isPermissionDeniedError(e)) throw e;
         return null;
       }

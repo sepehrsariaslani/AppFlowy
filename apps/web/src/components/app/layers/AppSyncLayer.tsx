@@ -104,6 +104,9 @@ export const AppSyncLayer: FC<AppSyncLayerProps> = ({ children }) => {
 
   if (eventEmitterRef.current === null) {
     eventEmitterRef.current = new EventEmitter() as AppEventEmitter;
+    // Mounted database views, share UI, and page mentions legitimately add
+    // more than ten listeners. Their React effects remove them on unmount.
+    eventEmitterRef.current.setMaxListeners(100);
   }
 
   const eventEmitter = eventEmitterRef.current;

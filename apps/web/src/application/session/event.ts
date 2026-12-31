@@ -1,6 +1,9 @@
 import { EventEmitter } from 'events';
 
 const event = new EventEmitter();
+// Several mounted database cells and page mentions subscribe to session
+// changes and remove their listeners on unmount. Keep a finite higher ceiling.
+event.setMaxListeners(100);
 
 export enum EventType {
   SESSION_EXPIRED = 'session_expired',

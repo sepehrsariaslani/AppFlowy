@@ -35,6 +35,10 @@ jest.mock('@/application/database-yjs/relation/row-orders', () => ({
   getLiveDatabaseRowIds: () => ['child-live-1', 'child-live-2'],
 }));
 
+jest.mock('@/application/row-document/lifecycle', () => ({
+  rowDocumentIdFromRowId: (rowId: string) => `document-${rowId}`,
+}));
+
 function addField(fields: Y.Map<unknown>, id: string, type: FieldType, description?: string) {
   const field = new Y.Map<unknown>();
 
@@ -142,7 +146,11 @@ describe('database print row data', () => {
       'child-live-1': createChildRow('child-live-1', 'Notebook'),
       'child-live-2': createChildRow('child-live-2', 'Pen'),
     };
-    const loadRowDocument = jest.fn(async (rowId: string) => childRows[rowId as keyof typeof childRows] ?? null);
+    const loadRowDocument = jest.fn(async (documentId: string) => {
+      const rowId = documentId.replace(/^document-/, '');
+
+      return childRows[rowId as keyof typeof childRows] ?? null;
+    });
     const template = {
       basePdf: { width: 210, height: 297, padding: [12, 12, 12, 12] },
       schemas: [[{
@@ -187,8 +195,13 @@ describe('database print row data', () => {
     expect(values[databasePrintSubtableInputKey('items', 'notes-table')]).toBe(JSON.stringify([
       ['note-child-live-1'], ['note-child-live-2'],
     ]));
-    expect(loadRowDocument.mock.calls.map(([rowId]) => rowId)).toEqual(['child-live-1', 'child-live-2', 'child-live-1', 'child-live-2']);
-    expect(loadRowDocument).not.toHaveBeenCalledWith('child-not-live', expect.anything());
+    expect(loadRowDocument.mock.calls.map(([documentId]) => documentId)).toEqual([
+      'document-child-live-1', 'document-child-live-2', 'document-child-live-1', 'document-child-live-2',
+    ]);
+    expect(loadRowDocument).toHaveBeenNthCalledWith(1, 'document-child-live-1', {
+      rowDocumentSource: { database_id: 'child-database', database_view_id: 'child-view', row_id: 'child-live-1' },
+    });
+    expect(loadRowDocument).not.toHaveBeenCalledWith('document-child-not-live', expect.anything());
     expect(relationField).toBeDefined();
     expect(titleField).toBeDefined();
   });
