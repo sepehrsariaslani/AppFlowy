@@ -1,53 +1,7 @@
-import { ChevronDown, FileText, Network } from 'lucide-react';
-import { type ReactNode } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-import { cn } from '@/lib/utils';
-
 import type { PageMindMapDocument, PageMindMapNode } from './page-mind-map-data';
-
-export type PageDocumentViewMode = 'text' | 'tree';
-
-export function PageViewModeSwitcher({
-  mode,
-  onChange,
-}: {
-  mode: PageDocumentViewMode;
-  onChange: (mode: PageDocumentViewMode) => void;
-}) {
-  const { t } = useTranslation();
-
-  const option = (value: PageDocumentViewMode, label: string, icon: ReactNode) => (
-    <button
-      type='button'
-      aria-pressed={mode === value}
-      data-testid={`page-view-${value}`}
-      className={cn(
-        'inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-transparent px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-primary',
-        mode === value
-          ? 'bg-fill-toolbar text-text-primary'
-          : 'text-text-secondary hover:bg-fill-content-hover hover:text-text-primary'
-      )}
-      onClick={() => onChange(value)}
-    >
-      {icon}
-      {label}
-    </button>
-  );
-
-  return (
-    <div
-      className='flex w-full justify-end px-[var(--row-page-inset,96px)] pb-3 max-sm:px-6'
-      role='group'
-      aria-label={t('pageMindMap.viewMode')}
-    >
-      <div className='inline-flex rounded-lg border border-border-primary bg-fill-toolbar p-1'>
-        {option('text', t('pageMindMap.textView'), <FileText aria-hidden='true' size={16} />)}
-        {option('tree', t('pageMindMap.treeView'), <Network aria-hidden='true' size={16} />)}
-      </div>
-    </div>
-  );
-}
 
 function MindMapNode({ node }: { node: PageMindMapNode }) {
   const hasChildren = node.children.length > 0;

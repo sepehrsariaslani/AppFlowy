@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
+import { FileText, Network } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
@@ -35,6 +36,10 @@ import {
 } from '@/components/app/view-actions/formDuplicateSafety';
 import MovePagePopover from '@/components/app/view-actions/MovePagePopover';
 import { DocumentWidthMenu } from '@/components/app/view-actions/DocumentWidthMenu';
+import {
+  setPageDocumentViewMode,
+  usePageDocumentViewMode,
+} from '@/components/editor/components/mind-map/page-document-view-state';
 import {
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -80,6 +85,7 @@ function MoreActionsContent({
   const eventEmitter = useEventEmitter();
   const view = useAppView(viewId);
   const pageView = appearanceView || view;
+  const pageDocumentViewMode = usePageDocumentViewMode(viewId);
   const layout = view?.layout;
   const outline = useAppOutline();
   const parentViewId = view?.parent_view_id;
@@ -258,6 +264,18 @@ function MoreActionsContent({
             itemClicked?.();
           }}
         />
+      )}
+      {isDocument && !rowId && (
+        <DropdownMenuItem
+          data-testid='more-page-mind-map-toggle'
+          onSelect={() => {
+            setPageDocumentViewMode(viewId, pageDocumentViewMode === 'tree' ? 'text' : 'tree');
+            itemClicked?.();
+          }}
+        >
+          {pageDocumentViewMode === 'tree' ? <FileText aria-hidden='true' /> : <Network aria-hidden='true' />}
+          {t(pageDocumentViewMode === 'tree' ? 'pageMindMap.returnToText' : 'pageMindMap.convertToTree')}
+        </DropdownMenuItem>
       )}
       <PageAIAction view={pageView} disabled={!canEditActions || isLoadingActions} onClose={itemClicked} />
       <DropdownMenuItem data-testid='more-page-analytics-disabled' disabled title={t('pageActions.cloudFeatureUnavailable')}>

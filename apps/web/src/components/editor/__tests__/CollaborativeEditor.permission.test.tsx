@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { startTransition, Suspense, useState } from 'react';
 import { Editor, Transforms } from 'slate';
 
@@ -8,6 +8,7 @@ import type { YjsEditor } from '@/application/slate-yjs/plugins/withYjs';
 import type { YDoc } from '@/application/types';
 import CollaborativeEditor from '@/components/editor/CollaborativeEditor';
 import { EditorContextProvider } from '@/components/editor/EditorContext';
+import { setPageDocumentViewMode } from '@/components/editor/components/mind-map/page-document-view-state';
 
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
@@ -37,7 +38,8 @@ jest.mock('@/components/inline-comment/editor/useInlineCommentEditorRegistration
 }));
 
 describe('CollaborativeEditor permission transitions', () => {
-  it('switches a page between its unchanged text editor and a title-rooted mind map', async () => {
+  it('keeps the page in text view until a menu changes it to a mind map', async () => {
+    const viewId = 'mind-map-view';
     const doc = withTestingYDoc('mind-map-view') as YDoc;
 
     insertBlock({
@@ -53,7 +55,7 @@ describe('CollaborativeEditor permission transitions', () => {
 
     let connectedEditor: YjsEditor | undefined;
     const { unmount } = render(
-      <EditorContextProvider readOnly={false} viewId='mind-map-view' workspaceId='workspace-id'>
+      <EditorContextProvider readOnly={false} viewId={viewId} workspaceId='workspace-id'>
         <CollaborativeEditor
           doc={doc}
           pageTitle='Page root'
@@ -64,20 +66,20 @@ describe('CollaborativeEditor permission transitions', () => {
       </EditorContextProvider>
     );
 
-    await waitFor(() => {
-      expect(screen.getByTestId('page-view-tree')).toBeTruthy();
-      expect(connectedEditor).toBeDefined();
-    });
-    fireEvent.click(screen.getByTestId('page-view-tree'));
+    await waitFor(() => expect(connectedEditor).toBeDefined());
+    expect(screen.queryByTestId('page-mind-map')).toBeNull();
+    expect(screen.queryByTestId('page-view-tree')).toBeNull();
+
+    act(() => setPageDocumentViewMode(viewId, 'tree'));
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Page root' })).toBeTruthy());
     expect(screen.getByText('Original page text')).toBeTruthy();
 
-    fireEvent.click(screen.getByTestId('page-view-text'));
+    act(() => setPageDocumentViewMode(viewId, 'text'));
     expect(screen.queryByTestId('page-mind-map')).toBeNull();
-    expect(screen.getByTestId('page-view-text').getAttribute('aria-pressed')).toBe('true');
     expect(Editor.string(connectedEditor as YjsEditor, [0])).toBe('Original page text');
 
     unmount();
+    setPageDocumentViewMode(viewId, 'text');
     doc.destroy();
   });
 

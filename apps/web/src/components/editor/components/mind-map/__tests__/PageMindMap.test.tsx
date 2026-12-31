@@ -1,18 +1,23 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
-import { PageMindMapView, PageViewModeSwitcher } from '../PageMindMap';
+import { PageMindMapView } from '../PageMindMap';
+import { getPageDocumentViewMode, setPageDocumentViewMode, usePageDocumentViewMode } from '../page-document-view-state';
 
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
-it('switches the selected page view with accessible pressed state', () => {
-  const onChange = jest.fn();
+function PageViewMode({ viewId }: { viewId: string }) {
+  return <output data-testid='page-view-mode'>{usePageDocumentViewMode(viewId)}</output>;
+}
 
-  render(<PageViewModeSwitcher mode='text' onChange={onChange} />);
+it('defaults to text view and reacts when the page view mode is changed elsewhere', () => {
+  const viewId = 'page-view-mode-test';
 
-  expect(screen.getByTestId('page-view-text').getAttribute('aria-pressed')).toBe('true');
-  expect(screen.getByTestId('page-view-tree').getAttribute('aria-pressed')).toBe('false');
-  fireEvent.click(screen.getByTestId('page-view-tree'));
-  expect(onChange).toHaveBeenCalledWith('tree');
+  render(<PageViewMode viewId={viewId} />);
+  expect(screen.getByTestId('page-view-mode').textContent).toBe('text');
+  act(() => setPageDocumentViewMode(viewId, 'tree'));
+  expect(screen.getByTestId('page-view-mode').textContent).toBe('tree');
+  expect(getPageDocumentViewMode(viewId)).toBe('tree');
+  act(() => setPageDocumentViewMode(viewId, 'text'));
 });
 
 it('renders the page title, heading branches, and all text leaves with collapsible sections', () => {

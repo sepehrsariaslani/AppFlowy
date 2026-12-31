@@ -9534,6 +9534,8 @@
     "viewMode": "Page view",
     "textView": "Text",
     "treeView": "Mind map",
+    "convertToTree": "Show as mind map",
+    "returnToText": "Return to text",
     "untitled": "Untitled page",
     "empty": "This page has no text or headings to show in a mind map yet."
   },

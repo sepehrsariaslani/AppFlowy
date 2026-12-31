@@ -1,5 +1,5 @@
 import { describe, expect, it, jest, beforeEach } from '@jest/globals';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 import { ViewLayout, type View } from '@/application/types';
 import MoreActionsContent from '@/components/app/header/MoreActionsContent';
@@ -202,6 +202,18 @@ describe('view action permission gates', () => {
     expect(screen.getByTestId('more-page-find-and-replace')).toBeTruthy();
   });
 
+  it('switches a document between text and mind-map views from its more menu', () => {
+    render(<MoreActionsContent viewId='mind-map-menu-view' canDuplicateActions canManageActions={false} />);
+
+    const viewAction = screen.getByTestId('more-page-mind-map-toggle');
+
+    expect(viewAction.textContent).toContain('pageMindMap.convertToTree');
+    fireEvent.click(viewAction);
+    expect(screen.getByTestId('more-page-mind-map-toggle').textContent).toContain('pageMindMap.returnToText');
+    fireEvent.click(screen.getByTestId('more-page-mind-map-toggle'));
+    expect(screen.getByTestId('more-page-mind-map-toggle').textContent).toContain('pageMindMap.convertToTree');
+  });
+
   it('hides page duplicate when edit/create permission is denied', () => {
     render(
       <MoreActionsContent
@@ -232,6 +244,7 @@ describe('view action permission gates', () => {
     expect(screen.getByTestId('more-page-lock-disabled')).toBeTruthy();
     expect(screen.getByTestId('more-page-move-to-disabled')).toBeTruthy();
     expect(screen.getByTestId('more-page-row-history-disabled')).toBeTruthy();
+    expect(screen.queryByTestId('more-page-mind-map-toggle')).toBeNull();
   });
 
   it('hides both owner actions when canonical space-management authority is denied', () => {

@@ -15,12 +15,9 @@ import { notify } from '@/components/_shared/notify';
 import { DockableOutline } from '@/components/editor/components/blocks/outline/DockableOutline';
 import { OutlineNavigationProvider } from '@/components/editor/components/blocks/outline/OutlineNavigation';
 import { FindReplaceProvider } from '@/components/editor/components/find-replace/FindReplaceContext';
-import {
-  PageMindMapView,
-  PageViewModeSwitcher,
-  type PageDocumentViewMode,
-} from '@/components/editor/components/mind-map/PageMindMap';
+import { PageMindMapView } from '@/components/editor/components/mind-map/PageMindMap';
 import { buildPageMindMap } from '@/components/editor/components/mind-map/page-mind-map-data';
+import { usePageDocumentViewMode } from '@/components/editor/components/mind-map/page-document-view-state';
 import { createDatabaseBlockDeletionTracker } from '@/components/editor/database-block-lifecycle';
 import EditorEditable from '@/components/editor/Editable';
 import { useEditorContext } from '@/components/editor/EditorContext';
@@ -117,12 +114,7 @@ function CollaborativeEditor({
   const viewId = context.viewId;
   const onWordCountChange = context.onWordCountChange;
   const [contentClock, setClock] = useState(0);
-  const [pageViewState, setPageViewState] = useState<{ viewId: string; mode: PageDocumentViewMode }>(() => ({
-    viewId,
-    mode: 'text',
-  }));
-  const pageViewMode = pageViewState.viewId === viewId ? pageViewState.mode : 'text';
-  const changePageViewMode = useCallback((mode: PageDocumentViewMode) => setPageViewState({ viewId, mode }), [viewId]);
+  const pageViewMode = usePageDocumentViewMode(viewId);
   const databaseBlocksRef = useRef<Map<string, DatabaseBlockInfo>>(new Map());
   const pendingDatabaseViewDeletionRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const onContentChange = useCallback(
@@ -431,7 +423,6 @@ function CollaborativeEditor({
     <Slate key={key} editor={editor} initialValue={defaultInitialValue} onChange={handleSlateChange}>
       <OutlineNavigationProvider dockable={dockableOutline} contentVersion={contentClock}>
         <FindReplaceProvider>
-          {pageTitle !== undefined && <PageViewModeSwitcher mode={pageViewMode} onChange={changePageViewMode} />}
           {pageTitle !== undefined && pageViewMode === 'tree' && pageMindMap ? (
             <PageMindMapView document={pageMindMap} />
           ) : (
