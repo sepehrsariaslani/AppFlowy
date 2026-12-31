@@ -1,3 +1,11 @@
+## انتشار بلوک قابل‌ویرایش نقشهٔ ذهنی — ۲۰۲۶-۱۲-۳۱
+
+- commit `d5a3cd330a939e5bad94d311218f26a7c7a531bc` از `main` روی `https://app.hambaft.ir` منتشر شد. build کامل از همین commit ساخته و در `/srv/hambaft/web-main-d5a3cd330a-mindmap-block` فعال شد. inventory شامل ۵٬۴۲۸ فایل و ۲۳۶٬۹۷۹٬۸۷۰ بایت در `/root/.local/state/hambaft/web-inventories/d5a3cd330a-mindmap-block.json` است؛ assetهای مسیر قبلی `/srv/hambaft/web-main-bd7a34ddf6-print-rowdoc` برای تب‌های باز حفظ شدند.
+- پیش از تغییر mount، `hambaft.stage.yml` در `/root/.local/state/hambaft/mindmap-block-release-d5a3cd330a/hambaft.stage.yml` با مجوز `0600` پشتیبان شد؛ hash پیشین `f59e55189604aca1c6bd8857d73d7037f749ed85b2f15a97c5a2e7c267ccfa09` و hash فعال `793526df3e01b948d07beac473d7d57d7e1349ce006445b2f21623983356aa51` است. Compose `config --quiet` موفق شد و فقط `appflowy_web` بازسازی شد؛ orphan `hambaft_file_explorer` حفظ شد. Core و Agent سالم ماندند و restart count آن‌ها صفر است؛ migration یا تغییر داده نداشتیم.
+- صفحهٔ اصلی، ورودی JS، قطعهٔ lazy-load و فایل‌های ترجمهٔ فارسی/انگلیسی از HTTPS عمومی پاسخ `200` دادند و byte-for-byte با release تطبیق کردند. `worker-studio`, `astryx-file-explorer`, `astryx-print-editor` و `agent-studio` هم `200` هستند.
+- آزمون متمرکز `5/5` suite و `66/66` تست، پوشش ترجمهٔ فارسی `2/2`، `git diff --check` و build کامل وب موفق‌اند. هشدارهای build دربارهٔ configLoader، فونت runtime، chunkهای بزرگ و importهای کم‌اثر باقی‌اند. نوع‌سنجی محدود فقط خطاهای موجود در ماژول‌های نامرتبط را گزارش کرد؛ نوع‌سنجی کامل با exit 137 از فشار حافظه متوقف شد و ESLint متمرکز هم به‌علت مصرف منابع تکمیل نشد.
+- rollback: پشتیبان stage را به `/root/hambaft-deployment/cloud/hambaft.stage.yml` برگردانید، Compose `config --quiet` را بررسی و فقط `appflowy_web` را بازسازی کنید. مسیر قبلی و assetهایش تا پایان پذیرش نگه‌داری می‌شوند. پذیرش با سند و نشست واقعی کاربر، همگام‌سازی هم‌زمان دو کاربر و آزمون موبایل در این انتشار انجام نشده است.
+
 ## اصلاح چاپ زیرجدول و ردیف‌های فاکتور — ۲۰۲۶-۱۲-۳۱
 
 - commit `bd7a34ddf69e25f3bfb674d1d1dbe20b24a3e1da` در `/srv/hambaft/web-main-bd7a34ddf6-print-rowdoc` فعال است. خروجی از snapshot همان commit ساخته شد و assetهای release قبلی برای تب‌های باز حفظ شدند. inventory کامل `/root/.local/state/hambaft/web-inventories/bd7a34ddf6-print-rowdoc.json`، ۴٬۸۴۸ فایل دارد.
