@@ -23,6 +23,7 @@
   </dl>
   {% endif %}
 
+  {% if !overview_unavailable %}
   <div class="admin-commerce-forms">
     <form class="admin-user-form" hx-post="../../web-api/admin/commerce/orders" hx-target="#commerce-payment-link" hx-swap="innerHTML">
       <h3>{{ labels.create_order|escape }}</h3>
@@ -64,6 +65,7 @@
       <button class="button" type="submit">{{ labels.record_expense|escape }}</button>
     </form>
   </div>
+  {% endif %}
 
   <h3>{{ labels.orders|escape }}</h3>
   {% if orders_unavailable %}

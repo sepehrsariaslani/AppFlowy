@@ -642,6 +642,8 @@ mod commerce_template_tests {
     assert!(html.contains(&labels.retry));
     assert!(!html.contains("درآمد کل"));
     assert!(!html.contains(&labels.no_subscriptions));
+    assert!(!html.contains("name=\"workspace_id\""));
+    assert!(!html.contains("name=\"category\""));
   }
 
   #[test]

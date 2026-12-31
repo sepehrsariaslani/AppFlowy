@@ -19,6 +19,7 @@ use chrono::{DateTime, Utc};
 use gotrue_entity::dto::User;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
+use std::future::Future;
 use std::time::Duration;
 
 use crate::{templates, AppState};
@@ -1349,25 +1350,42 @@ async fn workspace_usage_handler(
   State(app_state): State<AppState>,
   session: UserSession,
 ) -> Result<Html<String>, WebAppError> {
-  let (workspace_usages, data_unavailable) =
-    match get_user_workspace_usages(&session.token.access_token, &app_state.appflowy_cloud_url)
-      .await
-    {
-      Ok(usages) => (usages, false),
-      Err(error) => {
-        if matches!(&error, crate::ext::error::Error::NotOk(401 | 403, _)) {
-          return Err(WebAppError::ExtApi(error));
-        }
-        tracing::error!("Error getting user workspace usage: {:?}", error);
-        (Vec::new(), true)
-      },
-    };
+  let (workspace_usages, data_unavailable) = resolve_workspace_usage_result(
+    get_user_workspace_usages(&session.token.access_token, &app_state.appflowy_cloud_url),
+    Duration::from_secs(15),
+  )
+  .await?;
   let web_console = crate::i18n::web_console_labels();
   render_template(templates::WorkspaceUsageList {
     workspace_usages,
     data_unavailable,
     web_console: &web_console,
   })
+}
+
+async fn resolve_workspace_usage_result<F>(
+  request: F,
+  timeout: Duration,
+) -> Result<(Vec<crate::ext::entities::WorkspaceUsageLimits>, bool), WebAppError>
+where
+  F: Future<
+    Output = Result<Vec<crate::ext::entities::WorkspaceUsageLimits>, crate::ext::error::Error>,
+  >,
+{
+  match tokio::time::timeout(timeout, request).await {
+    Ok(Ok(usages)) => Ok((usages, false)),
+    Ok(Err(error @ crate::ext::error::Error::NotOk(401 | 403, _))) => {
+      Err(WebAppError::ExtApi(error))
+    },
+    Ok(Err(error)) => {
+      tracing::error!("Error getting user workspace usage: {:?}", error);
+      Ok((Vec::new(), true))
+    },
+    Err(_) => {
+      tracing::error!("Timed out getting user workspace usage after {:?}", timeout);
+      Ok((Vec::new(), true))
+    },
+  }
 }
 
 async fn admin_users_create_handler(
@@ -2369,12 +2387,52 @@ fn is_template_manager(user: &User) -> bool {
 mod tests {
   use super::{
     admin_home_redirect_for, can_manage_user_access, estimated_profit, format_rial_amount,
-    is_admin_role, is_template_manager, is_uuid_v4, user_access_ban_status,
-    valid_admin_incident_create, valid_admin_incident_update, AdminIncidentCreateRequest,
-    AdminIncidentUpdateRequest,
+    is_admin_role, is_template_manager, is_uuid_v4, resolve_workspace_usage_result,
+    user_access_ban_status, valid_admin_incident_create, valid_admin_incident_update,
+    AdminIncidentCreateRequest, AdminIncidentUpdateRequest, WebAppError,
   };
   use chrono::{DateTime, Utc};
   use gotrue_entity::dto::User;
+  use std::time::Duration;
+
+  #[tokio::test]
+  async fn workspace_usage_timeout_returns_unavailable_data_instead_of_an_http_error() {
+    let pending = std::future::pending::<
+      Result<Vec<crate::ext::entities::WorkspaceUsageLimits>, crate::ext::error::Error>,
+    >();
+    let result = resolve_workspace_usage_result(pending, Duration::from_millis(1)).await;
+
+    assert!(matches!(result, Ok((usages, true)) if usages.is_empty()));
+  }
+
+  #[tokio::test]
+  async fn workspace_usage_upstream_errors_return_unavailable_data() {
+    let request = async {
+      Err(crate::ext::error::Error::NotOk(
+        500,
+        "upstream failure".to_owned(),
+      ))
+    };
+    let result = resolve_workspace_usage_result(request, Duration::from_secs(1)).await;
+
+    assert!(matches!(result, Ok((usages, true)) if usages.is_empty()));
+  }
+
+  #[tokio::test]
+  async fn workspace_usage_authorization_errors_are_preserved() {
+    let request = async {
+      Err(crate::ext::error::Error::NotOk(
+        401,
+        "unauthorized".to_owned(),
+      ))
+    };
+    let result = resolve_workspace_usage_result(request, Duration::from_secs(1)).await;
+
+    assert!(matches!(
+      result,
+      Err(WebAppError::ExtApi(crate::ext::error::Error::NotOk(401, _)))
+    ));
+  }
 
   fn user(id: &str, role: &str) -> User {
     User {
