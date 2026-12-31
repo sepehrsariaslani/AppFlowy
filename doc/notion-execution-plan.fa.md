@@ -1,3 +1,13 @@
+## رفع خطاهای workspace usage و imports/commerce و انتشار نمای تک‌داشبورد (کنسول، ۲۰۲۶-۱۲-۳۱)
+
+- commit کد `d1ee2a5b37cdb4d438596f2e658d2b6c6693bcdd` روی `main` و `origin/main` بود و image `hambaft/admin-frontend:main-d1ee2a5b37-console` با شناسهٔ `sha256:a64216efc28280cdef4158980dbc6d32d2ac4c6e117a3e5cf62f465ac4f4cbe8` روی `console.hambaft.ir` فعال شد. فقط `hambaft_admin_frontend` بازسازی شد؛ `hambaft_file_explorer` و سرویس‌های دیگر دست‌نخورده ماندند. image قبلی `main-2f86ba1c65-console` برای rollback حفظ شد.
+- مصرف فضای workspace با timeout پانزده‌ثانیه‌ای و پیام unavailable فارسی جمع می‌شود و خطاهای مجوز ۴۰۱/۴۰۳ دست‌نخورده‌اند. imports و commerce در شکست upstream به‌جای پاسخ شکسته، حالت عدم دسترسی و تلاش دوباره نشان می‌دهند؛ فرم مالی فقط با پاسخ معتبر overview فعال است. دادهٔ مالی یا فهرست ساختگی ساخته نمی‌شود.
+- پوستهٔ React تا آماده‌شدن نخستین رندر، داشبورد SSR را پنهان می‌کند تا دو نمای متوالی دیده نشوند. منوی موبایل، جمع‌شدن ناوبری، چیدمان کارت‌ها و جدول‌های باریک در bundle منتشرشده‌اند.
+- React کنسول `64/64`، قرارداد Node `4/4` و آزمون‌های Rust مربوط `44/44` قبلاً موفق شدند؛ build تصویر release نیز موفق شد. پس از انتشار، login عمومی `200` با `fa/rtl` است؛ مسیرهای محافظت‌شدهٔ workspace usage/imports/commerce بدون نشست `303` به ورود می‌روند. JS `292162` بایت، CSS `395783` بایت و Peyda Medium `202328` بایت از HTTPS دقیقاً با hash فایل‌های داخل کانتینر برابرند؛ کانتینر running و restart count صفر است.
+- پذیرش با نشست مدیر و Chrome دسکتاپ/موبایل در این محیط در دسترس نبود. بنابراین پاسخ authenticated fragmentها و ظاهر ۳۹۰ پیکسلی هنوز پذیرش end-to-end نشده است. Cloud زنده `0.22.2` APIهای import و Hambaft commerce را ندارد؛ probeهای قبلی برای این مسیرها `404` داده‌اند. پیاده‌سازی/انتشار API Cloud خارج از مرز web-only است و باید جداگانه تعیین تکلیف شود.
+- backup پیش از انتشار در `/root/.local/state/hambaft/console-release-main-d1ee2a5b37/` با مجوز پوشه `0700` و فایل `0600` ثبت شد؛ hash override قبلی `f504c7c462d432d73432b07abececb2638c5a2678d6d4c3cb79d4aac51f5c5f4` و hash فعال `cd854f82cb723d6cec88ea06ade572e21b115c09546a8ce49cf6ad4152842893` است. Compose config و dry-run موفق‌اند. برای rollback، override پشتیبان را برگردانید و فقط `hambaft_admin_frontend` را با image نگه‌داری‌شدهٔ `main-2f86ba1c65-console` بازسازی کنید.
+- گام بعدی کنسول: پذیرش نشست‌دار همهٔ fragmentها و موبایل در مرورگر، سپس بستن gapهای backend برای imports، commerce/Zibal، قیمت/فاکتور و providerهای SMS/email. در این مرحلهٔ فعلی، اصلاح خطاهای backend یا قابلیت‌های مالیِ فاقد API ادعا نمی‌شود.
+
 ## درخواست جاری — رفع شکست نهایی چاپ ردیف (وب و Agent)
 
 - ایراد جاری: پس از اصلاح مسیر collab ردیف و افزودن منوی موبایل، کاربر گزارش کرد تب PDF باز می‌شود، مدت زیادی می‌ماند و بعد پیام شکست چاپ می‌آید.

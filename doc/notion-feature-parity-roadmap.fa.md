@@ -6597,6 +6597,8 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 
 - انتشار روی `console.hambaft.ir` با image `hambaft/admin-frontend:main-4d81b1585d-console` انجام شد؛ ۳۰ آزمون Rust، ۴۷ آزمون UI و ۴ قرارداد Node موفق‌اند و ۲۷ asset زنده با build commit تطبیق دارند. نشست مدیر برای آزمون CRUD در production فراهم نبود.
 
+- **رفع خطاهای workspace usage و imports/commerce و انتشار موبایل (۲۰۲۶-۱۲-۳۱):** commit `d1ee2a5b37` با image `hambaft/admin-frontend:main-d1ee2a5b37-console` فعال شد؛ فقط سرویس کنسول بازسازی شد. مصرف workspace timeout محدود و unavailable فارسی دارد؛ imports و commerce برای upstream failure حالت خطا و retry دارند و فرم مالی هنگام نبود overview فعال نیست. داشبورد SSR تا mount ریشهٔ React پنهان می‌ماند و پوستهٔ موبایل در همان bundle است. React `64/64`، Node `4/4`، Rust `44/44` و build موفق‌اند. login عمومی فارسی/RTL `200` است؛ fragmentهای محافظت‌شده بدون نشست `303` می‌شوند. JS/CSS/Peyda Medium عمومی با image byte-for-byte برابرند. نشست مدیر و Chrome در محیط نبودند، پس پذیرش authenticated و ۳۹۰px انجام نشد. APIهای imports و commerce در Cloud زندهٔ `0.22.2` موجود نیستند و 404های قبلی با تغییر UI به API واقعی تبدیل نشده‌اند؛ این gap و قیمت/فاکتور/Zibal و providerهای پیامک/ایمیل همچنان باز است.
+
 ## ثبت‌نام چندحسابی و backend مستقل — ۲۰۲۶-۱۲-۳۰ (اتصال تولید باز است)
 
 - API زنده `app.hambaft.ir` هنوز AppFlowy Cloud `0.22.2` را نشان می‌دهد: `data.limit.max_users=1`، فقط provider ایمیل، و Google خاموش. GoTrue signup خاموش نیست؛ سقف از گزارش Cloud می‌آید.
