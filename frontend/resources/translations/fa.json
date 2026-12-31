@@ -3052,6 +3052,7 @@
     "adminModuleCommunicationsEmailChannel": "ایمیل",
     "adminModuleCommunicationsOutboxChannel": "ارسال‌ها",
     "adminModuleCommunicationsAddProvider": "افزودن provider",
+    "adminModuleCommunicationsEmailStatusAction": "مشاهدهٔ وضعیت SMTP و ارسال آزمایشی",
     "adminModuleCommunicationsDetailsHeading": "وضعیت کانال‌ها",
     "adminModuleSmsTitle": "پنل پیامک",
     "adminModuleSmsDescription": "تنظیم ارائه‌دهنده، قالب پیامک و وضعیت ارسال",

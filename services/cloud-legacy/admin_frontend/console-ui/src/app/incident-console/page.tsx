@@ -14,7 +14,7 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { useMediaQuery } from '@astryxdesign/core/hooks';
-import { Plus } from 'lucide-react';
+import { MailCheck, Plus } from 'lucide-react';
 
 export type AdminModuleId = 'support' | 'incidents' | 'analytics' | 'communications';
 
@@ -165,6 +165,7 @@ export type AdminCommunicationsConsoleCopy = {
   emailChannel: string;
   outboxChannel: string;
   addProvider: string;
+  emailStatusAction: string;
   detailsHeading: string;
 };
 
@@ -248,6 +249,13 @@ export function AdminModuleStatus({ copy, section, analyticsUrl, supportUrl, inc
                     <SegmentedControlItem label={communicationsCopy.emailChannel} value="email" />
                     <SegmentedControlItem label={communicationsCopy.outboxChannel} value="outbox" />
                   </SegmentedControl>
+                  <Button
+                    icon={<MailCheck aria-hidden="true" size={16} />}
+                    label={communicationsCopy.emailStatusAction}
+                    onClick={() => document.getElementById('console-legacy-nav-health')?.click()}
+                    size="sm"
+                    variant="secondary"
+                  />
                   <Button icon={<Plus aria-hidden="true" size={16} />} isDisabled label={communicationsCopy.addProvider} size="sm" tooltip={copy.status} />
                 </HStack>
               </VStack>

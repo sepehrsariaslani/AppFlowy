@@ -90,10 +90,16 @@
 - لاگ مسیرهای بررسی‌شده در نسخهٔ قبلی نشان می‌دهد workspace-usage، imports و commerce با `200` و fragment فارسی fail-soft پاسخ داده‌اند؛ upstream Cloud برای بعضی داده‌ها `404` یا «کاربر پیدا نشد» می‌دهد. API Cloud تغییر نکرده و این بخش‌ها تا ارائهٔ endpoint واقعی داده ندارند. مسیر محافظت‌شده بدون نشست `303` به ورود می‌رود؛ پذیرش دیداری پس از انتشار با نشست مدیر و گوشی انجام نشده است.
 - جزئیات backup، hashها و rollback در [راهنمای انتشار](hambaft-production-deployment.fa.md) ثبت شده‌اند. شکاف APIهای واردسازی/مالی Cloud و پذیرش نشست‌دار باز است.
 
+### ممیزی API مالی و ارتباطات — در حال انجام
+
+- سورس Cloud مدیریتی فقط `overview`, `orders`, `expenses`، ایجاد سفارش/هزینه و ابطال هزینه را دارد؛ checkout و callback موجود به زرین‌پال وصل‌اند و قیمت Plus/Business تابع ثابت است. API ویرایش قیمت، فاکتور مستقل، Zibal و SMS در سورس این checkout پیدا نشد. این سورس فقط‌خواندنی ماند.
+- HAF Core فقط وضعیت boolean تنظیم SMTP و ارسال آزمایشی به ایمیل مدیر احرازشده را ارائه می‌کند؛ تنظیم provider، قالب و outbox/delivery API ندارد. صفحهٔ ارتباطات حالا دکمهٔ مستقیم به همین وضعیت/فرم SMTP در «سلامت سرویس‌ها» دارد؛ selector و افزودن provider تا اتصال API غیرفعال‌اند. HAF Core فعلی با کلیدهای SMTP پیکربندی شده است و هیچ مقدار محرمانه‌ای خوانده یا ثبت نشده است.
+- فایل‌های تغییرکرده: `services/cloud-legacy/admin_frontend/console-ui/src/app/incident-console/page.tsx`, `console-ui/src/app/admin-shell/page.test.tsx`, `console-ui/src/main.tsx`, `console-ui/vite.config.ts`, `frontend/resources/translations/fa.json` و `frontend/resources/translations/en-US.json`. آزمون پوسته `28/28`، آزمون قرارداد قالب/ترجمه `4/4`، typecheck، build و `git diff --check` موفق‌اند. build هشدار chunk بزرگ `console-page.js` را نگه می‌دارد؛ انتشار این برش هنوز انجام نشده است.
+
 ### گام بعدی
 
 1. صف Helpdesk، رخدادها، آمار و همهٔ صفحه‌های محافظت‌شده را با نشست مدیر production بپذیر؛ تا آن زمان نتیجهٔ API و احراز هویت را از پذیرش تعاملی جدا ثبت کن.
-2. قراردادهای واقعی مالی و فاکتور، پرداخت Zibal و پنل SMS را ممیزی کن؛ قابلیت موجود را وصل کن و برای هر API یا credential غایب، رفتار را بسته و محدودیت را روشن نگه دار.
+2. ممیزی کد مالی انجام شده است؛ قرارداد واقعی فاکتور/Zibal/SMS هنوز API ندارد. تکمیل آن‌ها به سرویس مجاز backend و credential واقعی نیاز دارد؛ در کنسول مسیرهای موجود سفارش/هزینه را نگه دار و provider غایب را فعال جلوه نده.
 3. از روی gap register، بخش‌های باقی‌ماندهٔ مدیریت کاربران/فضاها، قالب و قیمت، هزینه و سود/زیان و ایمیل را به ترتیب وابستگی backend ادامه بده و پس از هر برش انتشار، runbook را ثبت کن.
 
 - **اصلاح ورود مدیر و خطاهای بارگذاری — ۲۰۲۶-۱۲-۳۰:** `home_handler` مدیر واردشده را از `/console/web` به داشبورد `/console/web/admin/home` می‌فرستد؛ کاربر عادی همان صفحهٔ حساب را می‌بیند. fragmentهای دعوت و مهمان در خطای Cloud با وضعیت ۲۰۰ و پیام ترجمه‌شدهٔ `role=status` رندر می‌شوند و شمارندهٔ صفر یا empty state ساختگی نشان نمی‌دهند. فایل‌ها: `services/cloud-legacy/admin_frontend/src/web_app.rs`, `src/templates.rs`, `templates/components/admin_invitations.html`, `templates/components/admin_guests.html` و `tests/console_render/main.rs`. fixture قالب‌های مدیر نیز `category_api_url` را کامل کرد تا آزمون‌های رندر قابل کامپایل باشند. آزمون Rust با ۳۱ واحد و ۳۷ رندر موفق شد؛ `rustfmt --check` برای دو فایل Rust تغییرکرده و `git diff --check` موفق‌اند. دسترسی نشست مدیر production برای بازپخش مرورگر موجود نیست؛ خطای احتمالی Cloud برای دعوت/مهمان در UI به‌صورت وضعیت ناموجود اعلام می‌شود و API Cloud تغییر نکرده است.

@@ -292,6 +292,7 @@ const consoleTranslationKeys = [
   'adminModuleCommunicationsEmailChannel',
   'adminModuleCommunicationsOutboxChannel',
   'adminModuleCommunicationsAddProvider',
+  'adminModuleCommunicationsEmailStatusAction',
   'adminModuleCommunicationsDetailsHeading',
   'adminModuleSmsTitle',
   'adminModuleSmsDescription',

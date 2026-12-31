@@ -330,6 +330,7 @@ if (adminRoot && panelElement) {
           emailChannel: messages.adminModuleCommunicationsEmailChannel,
           outboxChannel: messages.adminModuleCommunicationsOutboxChannel,
           addProvider: messages.adminModuleCommunicationsAddProvider,
+          emailStatusAction: messages.adminModuleCommunicationsEmailStatusAction,
           detailsHeading: messages.adminModuleCommunicationsDetailsHeading,
         },
         cards: [

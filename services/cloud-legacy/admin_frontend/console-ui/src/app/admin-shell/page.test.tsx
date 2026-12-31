@@ -142,6 +142,7 @@ const copy: AdminShellCopy = {
         emailChannel: 'Email',
         outboxChannel: 'Deliveries',
         addProvider: 'Add provider',
+        emailStatusAction: 'View SMTP status and test email',
         detailsHeading: 'Channel status',
       },
       cards: [
@@ -336,6 +337,7 @@ const props = {
 
 afterEach(() => {
   cleanup();
+  document.getElementById('console-legacy-nav-health')?.remove();
   vi.unstubAllGlobals();
   document.documentElement.removeAttribute('data-console-ui-loading');
 });
@@ -876,7 +878,13 @@ describe('admin console shell', () => {
     expect(fetchMock).toHaveBeenLastCalledWith('/console/web/admin/analytics?days=30&group=route-target', expect.objectContaining({ credentials: 'same-origin' }));
   });
 
-  it('shows SMS, email, and delivery channels without enabling provider or send actions', async () => {
+  it('opens the real SMTP status and test flow while keeping unavailable provider controls disabled', async () => {
+    const healthNav = document.createElement('button');
+    healthNav.id = 'console-legacy-nav-health';
+    const click = vi.fn();
+    healthNav.addEventListener('click', click);
+    document.body.append(healthNav);
+
     render(<AdminShell {...props} />);
     await screen.findByText('Overview from server');
 
@@ -888,7 +896,10 @@ describe('admin console shell', () => {
     expect(screen.getByRole('radio', { name: 'Email' }).getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByRole('button', { name: 'Add provider' }).getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByRole('button', { name: 'Add provider' }).querySelector('svg')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /send|ارسال/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send test email' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'View SMTP status and test email' }));
+    expect(click).toHaveBeenCalledOnce();
   });
 
   it('enhances real user rows and keeps their server action routes in the Astryx table', async () => {

@@ -5369,6 +5369,7 @@
     "adminModuleCommunicationsEmailChannel": "Email",
     "adminModuleCommunicationsOutboxChannel": "Deliveries",
     "adminModuleCommunicationsAddProvider": "Add provider",
+    "adminModuleCommunicationsEmailStatusAction": "View SMTP status and test email",
     "adminModuleCommunicationsDetailsHeading": "Channel status",
     "adminModuleSmsTitle": "SMS console",
     "adminModuleSmsDescription": "Provider settings, message templates, and delivery status",
