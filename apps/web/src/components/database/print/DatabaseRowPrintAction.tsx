@@ -12,13 +12,10 @@ import {
   getRemoteDatabasePrintTemplate,
   listRemoteDatabasePrintTemplates,
   mergeDatabasePrintTemplateRecords,
+  resolveDatabasePrintTemplateContent,
 } from '@/application/database-print-template-api';
 import type { DatabasePrintTemplateRecord } from '@/application/database-print-templates';
-import {
-  useDatabase,
-  useDatabaseContextOptional,
-  useRowDataSelector,
-} from '@/application/database-yjs';
+import { useDatabase, useDatabaseContextOptional, useRowDataSelector } from '@/application/database-yjs';
 import { formatErrorForLogging } from '@/application/utils/error-utils';
 import { UIVariant, YjsDatabaseKey } from '@/application/types';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
@@ -61,24 +58,28 @@ export default function DatabaseRowPrintAction({
     const saved = readDatabasePrintTemplates(storage, storageKey);
 
     setTemplates(saved);
-    setSelectedId((previous) => saved.some((item) => item.id === previous) ? previous : saved[0]?.id || '');
+    setSelectedId((previous) => (saved.some((item) => item.id === previous) ? previous : saved[0]?.id || ''));
     setRemoteUnavailable(false);
     setError('');
     if (!databaseId || !context.workspaceId) return;
 
     let cancelled = false;
 
-    void listRemoteDatabasePrintTemplates(context.workspaceId, databaseId).then((remote) => {
-      if (cancelled) return;
+    void listRemoteDatabasePrintTemplates(context.workspaceId, databaseId)
+      .then((remote) => {
+        if (cancelled) return;
 
-      const merged = mergeDatabasePrintTemplateRecords(saved, remote);
-      setTemplates(merged);
-      setSelectedId((previous) => merged.some((item) => item.id === previous) ? previous : merged[0]?.id || '');
-    }).catch(() => {
-      if (!cancelled) setRemoteUnavailable(true);
-    });
+        const merged = mergeDatabasePrintTemplateRecords(saved, remote);
+        setTemplates(merged);
+        setSelectedId((previous) => (merged.some((item) => item.id === previous) ? previous : merged[0]?.id || ''));
+      })
+      .catch(() => {
+        if (!cancelled) setRemoteUnavailable(true);
+      });
 
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [context.workspaceId, databaseId, open, storage, storageKey]);
 
   if (!context?.databasePageId || !context.workspaceId || context.variant === UIVariant.Publish) return null;
@@ -108,23 +109,15 @@ export default function DatabaseRowPrintAction({
         return;
       }
 
-      const template = selectedTemplate.revision
-        ? (await getRemoteDatabasePrintTemplate(context.workspaceId, databaseId, selectedTemplate.id)).template
-        : selectedTemplate.template;
+      const template = await resolveDatabasePrintTemplateContent(selectedTemplate, async () => {
+        if (!selectedTemplate.revision) return undefined;
+        return (await getRemoteDatabasePrintTemplate(context.workspaceId, databaseId, selectedTemplate.id)).template;
+      });
 
-      if (!template) throw new Error('print_template_content_missing');
-
-      const fieldValues = await buildDatabasePrintRowValues(
-        template,
-        database,
-        row,
-        context,
-        currentUser,
-        {
-          checked: t('databasePrint.checkboxChecked'),
-          unchecked: t('databasePrint.checkboxUnchecked'),
-        },
-      );
+      const fieldValues = await buildDatabasePrintRowValues(template, database, row, context, currentUser, {
+        checked: t('databasePrint.checkboxChecked'),
+        unchecked: t('databasePrint.checkboxUnchecked'),
+      });
 
       const pdfModule = await import('@/application/database-print-pdf');
       const bytes = await pdfModule.generateDatabaseRowPdf(template, fieldValues);
@@ -175,16 +168,28 @@ export default function DatabaseRowPrintAction({
                 onChange={(event) => setSelectedId(event.target.value)}
                 value={selectedId}
               >
-                {templates.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                {templates.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
               </select>
             </label>
           )}
-          {error ? <p className='text-sm text-text-error' role='alert'>{error}</p> : null}
+          {error ? (
+            <p className='text-sm text-text-error' role='alert'>
+              {error}
+            </p>
+          ) : null}
           {remoteUnavailable && templates.length > 0 ? (
-            <p className='text-sm text-text-error' role='status'>{t('databasePrint.remoteUnavailable')}</p>
+            <p className='text-sm text-text-error' role='status'>
+              {t('databasePrint.remoteUnavailable')}
+            </p>
           ) : null}
           <div className='mt-4 flex justify-end gap-2'>
-            <Button onClick={() => setOpen(false)} variant='outline'>{t('databasePrint.cancel')}</Button>
+            <Button onClick={() => setOpen(false)} variant='outline'>
+              {t('databasePrint.cancel')}
+            </Button>
             <Button disabled={!selectedTemplate || generating} loading={generating} onClick={() => void printRow()}>
               {generating ? t('databasePrint.generatingPdf') : t('databasePrint.generatePdf')}
             </Button>

@@ -18,17 +18,34 @@ export function mergeDatabasePrintTemplateRecords(
   remote: RemoteDatabasePrintTemplate[]
 ): DatabasePrintTemplateRecord[] {
   const remoteIds = new Set(remote.map((item) => item.id));
-  const merged = new Map<string, DatabasePrintTemplateRecord>(local
-    .filter((item) => item.revision === undefined || remoteIds.has(item.id))
-    .map((item) => [item.id, item]));
+  const merged = new Map<string, DatabasePrintTemplateRecord>(
+    local.filter((item) => item.revision === undefined || remoteIds.has(item.id)).map((item) => [item.id, item])
+  );
 
   for (const item of remote) {
     const cached = merged.get(item.id);
+    const cachedTemplateMatchesRevision = cached?.template && cached.revision === item.revision;
 
-    merged.set(item.id, { ...item, ...(cached?.template ? { template: cached.template } : {}) });
+    merged.set(item.id, { ...item, ...(cachedTemplateMatchesRevision ? { template: cached.template } : {}) });
   }
 
-  return [...merged.values()].sort((left, right) => right.updatedAt - left.updatedAt || left.name.localeCompare(right.name));
+  return [...merged.values()].sort(
+    (left, right) => right.updatedAt - left.updatedAt || left.name.localeCompare(right.name)
+  );
+}
+
+export async function resolveDatabasePrintTemplateContent(
+  record: DatabasePrintTemplateRecord,
+  loadRemote: () => Promise<DatabasePrintTemplate['template'] | undefined>
+): Promise<DatabasePrintTemplate['template']> {
+  if (record.template) return record.template;
+  if (record.revision) {
+    const template = await loadRemote();
+
+    if (template) return template;
+  }
+
+  throw new Error('print_template_content_missing');
 }
 
 export async function listRemoteDatabasePrintTemplates(workspaceId: string, databaseId: string) {
@@ -38,7 +55,7 @@ export async function listRemoteDatabasePrintTemplates(workspaceId: string, data
 export async function getRemoteDatabasePrintTemplate(workspaceId: string, databaseId: string, templateId: string) {
   return agentApi<RemoteDatabasePrintTemplate & { template: DatabasePrintTemplate['template'] }>(
     workspaceId,
-    itemPath(databaseId, templateId),
+    itemPath(databaseId, templateId)
   );
 }
 

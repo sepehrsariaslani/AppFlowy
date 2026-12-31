@@ -38,6 +38,10 @@ export function makeAuth({pool,secret,cloudUrl,hambaftCoreUrl,fetchImpl=fetch,lo
       code=typeof result?.code==='number' ? result.code : undefined;
       // Cloud uses -5 while a database restore is being finalized.
       if (result?.code===-5) continue;
+      // Cloud can expire a permission proof while resolving a read-only permission batch.
+      // Retry only this exact transient response; unknown 1079 errors still fail closed.
+      if (method==='GET' && result?.code===1079 &&
+          result.message==='permission resolver is busy: permission proof expired while completing the batch; retry later') continue;
       break;
     }
     const resource=['collab','database','folder','workspace'].find(name=>
