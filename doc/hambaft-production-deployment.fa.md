@@ -1,3 +1,10 @@
+## اصلاح چاپ زیرجدول و ردیف‌های فاکتور — ۲۰۲۶-۱۲-۳۱
+
+- commit `bd7a34ddf69e25f3bfb674d1d1dbe20b24a3e1da` در `/srv/hambaft/web-main-bd7a34ddf6-print-rowdoc` فعال است. خروجی از snapshot همان commit ساخته شد و assetهای release قبلی برای تب‌های باز حفظ شدند. inventory کامل `/root/.local/state/hambaft/web-inventories/bd7a34ddf6-print-rowdoc.json`، ۴٬۸۴۸ فایل دارد.
+- `docker compose config --quiet` موفق بود و فقط `appflowy_web` بازسازی شد. `/`، bundle `Database-BV00ywOL.js`، `AppRouter-xoBbJlxz.js`، CSS/ترجمه و ورودی چهار استودیوی چاپ/فایل/ورکر/ایجنت از HTTPS عمومی `200` و byte-for-byte با release برابر شدند. Core و Agent healthy ماندند؛ migration و تغییر داده نداشتیم.
+- build کامل موفق شد؛ هشدارهای موجود دربارهٔ chunkهای بزرگ، فونت runtime، Browserslist، configLoader، CSS مبهم و importهای کم‌اثر باقی است. آزمون چاپ `6/6` موفق؛ ESLint متمرکز به‌علت مصرف حافظه کامل نشد و type-check کامل اجرا نشد. چاپ با نشست خصوصی کاربر در این انتشار پذیرفته نشده است.
+- برای rollback، `/root/.local/state/hambaft/print-row-id-release-bd7a34ddf6/hambaft.stage.yml` را به `/root/hambaft-deployment/cloud/hambaft.stage.yml` برگردانید، Compose `config --quiet` را بررسی و فقط `appflowy_web` را بازسازی کنید. مسیر قبلی `/srv/hambaft/web-main-57b8d3b115-page-mindmap` نگه داشته شده است.
+
 ## انتشار نمای ذهن‌نقشهٔ صفحه — ۲۰۲۶-۱۲-۳۱
 
 - commit `57b8d3b1159ad8afb0911d04b9cc104dcdcd99e7` از `main` روی `https://app.hambaft.ir` منتشر شد. build از همین commit و submodule ثبت‌شدهٔ Astryx موفق شد. خروجی فعال `/srv/hambaft/web-main-57b8d3b115-page-mindmap` و inventory آن `/root/.local/state/hambaft/web-inventories/57b8d3b115-page-mindmap.json` است. ۳٬۰۳۴ فایل build با محتوا تطبیق دارند؛ inventory نهایی ۴٬۲۴۴ فایل دارد و assetهای release قبلی برای تب‌های باز حفظ شدند.
