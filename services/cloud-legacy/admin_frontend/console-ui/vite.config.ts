@@ -301,6 +301,8 @@ const consoleTranslationKeys = [
   'adminModuleEmailDetail',
   'adminCommerceCapabilitiesTitle',
   'adminCommerceCapabilitiesStatus',
+  'adminCommercePaidOrdersMissingFee',
+  'adminCommerceMissingFeesWarning',
   'adminCommercePricingTitle',
   'adminCommercePricingDescription',
   'adminCommerceInvoiceTitle',

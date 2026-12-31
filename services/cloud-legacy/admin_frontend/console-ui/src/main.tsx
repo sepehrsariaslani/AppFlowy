@@ -520,6 +520,8 @@ if (adminRoot && panelElement) {
       searchHint: messages.adminDirectorySearchHint,
       clearSearch: messages.adminDirectoryClearSearch,
       noResults: messages.adminDirectoryNoResults,
+      missingFeesMetricLabel: messages.adminCommercePaidOrdersMissingFee,
+      missingFeesWarning: messages.adminCommerceMissingFeesWarning,
       capabilitiesTitle: messages.adminCommerceCapabilitiesTitle,
       capabilitiesStatus: messages.adminCommerceCapabilitiesStatus,
       capabilities: [

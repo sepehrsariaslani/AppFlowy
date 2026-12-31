@@ -11,7 +11,10 @@ describe('admin commerce data adapter', () => {
     container.innerHTML = `
       <section data-console-section="commerce" hx-get="../../web/components/admin/commerce">
         <h2>Commerce</h2><p>Live commerce data.</p><p class="admin-commerce-notice">Checkout is unavailable.</p>
-        <dl class="admin-commerce-metrics"><div class="admin-dashboard-metric"><dt>Revenue</dt><dd><bdi dir="ltr">10,000</bdi></dd></div></dl>
+        <dl class="admin-commerce-metrics">
+          <div class="admin-dashboard-metric"><dt>Revenue</dt><dd><bdi dir="ltr">10,000</bdi></dd></div>
+          <div class="admin-dashboard-metric"><dt>Paid orders with unrecorded fees</dt><dd><bdi dir="ltr">2</bdi></dd></div>
+        </dl>
         <div class="admin-commerce-forms">
           <form hx-post="../../web-api/admin/commerce/orders" hx-target="#commerce-payment-link"><button type="submit" disabled>Create payment link</button></form>
           <form hx-post="../../web-api/admin/commerce/expenses" hx-target="#none"><button type="submit">Record expense</button></form>
@@ -32,7 +35,10 @@ describe('admin commerce data adapter', () => {
 
     expect(model?.title).toBe('Commerce');
     expect(model?.checkoutNotice).toBe('Checkout is unavailable.');
-    expect(model?.metrics).toEqual([{ id: 'commerce-metric-0', label: 'Revenue', value: '10,000' }]);
+    expect(model?.metrics).toEqual([
+      { id: 'commerce-metric-0', label: 'Revenue', value: '10,000' },
+      { id: 'commerce-metric-1', label: 'Paid orders with unrecorded fees', value: '2' },
+    ]);
     expect(model?.refreshUrl).toBe('../../web/components/admin/commerce');
     expect(model?.formsHtml).toContain('../../web-api/admin/commerce/orders');
     expect(model?.formsHtml).toContain('disabled=""');
@@ -49,6 +55,8 @@ describe('admin commerce data adapter', () => {
   it('renders the real server pagination controls for orders and expenses', () => {
     const copy = {
       search: 'Search', searchHint: 'Search loaded records.', clearSearch: 'Clear search', noResults: 'No results.',
+      missingFeesMetricLabel: 'Paid orders with unrecorded fees',
+      missingFeesWarning: 'Gateway fees are missing for {count} paid orders; estimated profit may be overstated.',
       capabilitiesTitle: 'Other finance tools', capabilitiesStatus: 'Server API required', capabilities: [],
     };
     render(
@@ -68,11 +76,39 @@ describe('admin commerce data adapter', () => {
     expect(screen.getByRole('navigation', { name: 'Expenses' }).querySelector('button')?.getAttribute('hx-get')).toBe('/expenses?page=2');
   });
 
+  it.each([
+    ['2', true],
+    ['0', false],
+  ])('warns only when paid orders are missing gateway fees (count %s)', (count, shouldWarn) => {
+    const warning = 'Gateway fees are missing for {count} paid orders; estimated profit may be overstated.';
+    render(
+      <AdminCommerce
+        copy={{
+          search: 'Search', searchHint: 'Search loaded records.', clearSearch: 'Clear search', noResults: 'No results.',
+          missingFeesMetricLabel: 'Paid orders with unrecorded fees', missingFeesWarning: warning,
+          capabilitiesTitle: 'Other finance tools', capabilitiesStatus: 'Server API required', capabilities: [],
+        }}
+        model={{
+          title: 'Payments', description: '', checkoutNotice: '', refreshUrl: '', formsHtml: '', tables: [],
+          metrics: [{ id: 'missing-fees', label: 'Paid orders with unrecorded fees', value: count }],
+        }}
+      />,
+    );
+
+    if (shouldWarn) {
+      expect(screen.getByText(warning.replace('{count}', new Intl.NumberFormat('fa-IR').format(Number(count))))).toBeTruthy();
+    } else {
+      expect(screen.queryByText(/Gateway fees are missing/)).toBeNull();
+    }
+  });
+
   it('states that pricing, invoices, and Zibal need server support', () => {
     render(
       <AdminCommerce
         copy={{
           search: 'Search', searchHint: 'Search loaded records.', clearSearch: 'Clear search', noResults: 'No results.',
+          missingFeesMetricLabel: 'Paid orders with unrecorded fees',
+          missingFeesWarning: 'Gateway fees are missing for {count} paid orders; estimated profit may be overstated.',
           capabilitiesTitle: 'Other finance tools', capabilitiesStatus: 'Server API required',
           capabilities: [
             { title: 'Plan pricing', description: 'Fixed prices; no admin API.' },

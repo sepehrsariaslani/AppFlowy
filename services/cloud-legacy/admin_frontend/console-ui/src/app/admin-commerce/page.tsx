@@ -33,6 +33,8 @@ export type AdminCommerceCopy = {
   searchHint: string;
   clearSearch: string;
   noResults: string;
+  missingFeesMetricLabel: string;
+  missingFeesWarning: string;
   capabilitiesTitle: string;
   capabilitiesStatus: string;
   capabilities: AdminCommerceCapability[];
@@ -122,6 +124,11 @@ export function AdminCommerce({ copy, model }: AdminCommerceProps) {
     return enhanceLegacyActionIcons(root);
   }, [model]);
 
+  const missingFeesMetric = model.metrics.find((metric) => metric.label === copy.missingFeesMetricLabel);
+  const missingFeesCount = missingFeesMetric ? Number(missingFeesMetric.value.replace(/[\u066c,]/g, '')) : 0;
+  const showMissingFeesWarning = Number.isSafeInteger(missingFeesCount) && missingFeesCount > 0;
+  const numberLocale = document.documentElement.lang === 'en' ? 'en-US' : 'fa-IR';
+
   return (
     <section
       aria-labelledby="admin-commerce-heading"
@@ -149,6 +156,13 @@ export function AdminCommerce({ copy, model }: AdminCommerceProps) {
               </Card>
             ))}
           </div>
+        )}
+        {showMissingFeesWarning && (
+          <Card className="console-commerce-warning" padding={3}>
+            <Text role="status" type="body">
+              {copy.missingFeesWarning.replace('{count}', new Intl.NumberFormat(numberLocale).format(missingFeesCount))}
+            </Text>
+          </Card>
         )}
         {model.formsHtml && (
           <Card className="console-commerce-forms-card" padding={4}>

@@ -295,6 +295,8 @@ const copy: AdminShellCopy = {
   },
   commerce: {
     search: 'Search', searchHint: 'Search loaded records.', clearSearch: 'Clear search', noResults: 'No results.',
+    missingFeesMetricLabel: 'Paid orders with unrecorded fees',
+    missingFeesWarning: 'Gateway fees are missing for {count} paid orders; estimated profit may be overstated.',
     capabilitiesTitle: 'Other finance tools', capabilitiesStatus: 'Server API required',
     capabilities: [
       { title: 'Plan pricing', description: 'Fixed prices; no admin API.' },
