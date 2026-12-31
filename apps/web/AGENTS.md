@@ -31,6 +31,15 @@ The catalog lives in `vendor/astryx/packages/core`; Neutral theme sources live i
 - Expose the switch only for full document pages, preserve the existing page title header, hide the floating outline while the tree is active, and use logical RTL spacing plus semantic light/dark tokens. Do not add the toggle to template thumbnails or embedded previews.
 - The main app runs React 18, so use the existing native controls and semantic tokens rather than importing the React 19-only Astryx Core `TreeList`/`ToggleButton` packages. Add and check fa/en translations and test both the pure heading hierarchy and the actual editor switch path.
 
+## Editable mind-map and diagram block (2026-12-31)
+
+- This is a separate document block inserted with `/mindmap`. It is an editable canvas for typed boxes and directed arrows, independent of the page-level read-only text projection and the database-backed `/graph` block.
+- Keep the block marker in `HtmlEmbedBlock.block_data`; persist editable labels, node shapes/positions, edges, and canvas viewport in Yjs under `hambaftMindMapsV1`, keyed by the block ID. Observe nested Yjs changes so typing and remote edits render live. Do not derive nodes from database rows or headings.
+- Support standalone boxes, child branches, explicit connection mode, process/rounded/data shapes, node dragging, canvas panning, wheel/button zoom, fit-to-view, selection and deletion. Respect `writableBlockPath`/element read-only state and retain RTL, Persian/English labels, semantic light/dark tokens and accessible control names.
+- Internal Yjs block copies must clone the auxiliary Yjs map to the new block ID; block deletion must remove it. Keep copy data independent and test deletion cleanup. Cap nodes/edges and bound saved coordinates.
+- Cover store round-trip, editing, branch creation, directed connections, shape changes, read-only behavior, slash insertion, block routing, and Yjs copy/delete integration. Manual acceptance should still include a reopened real document and a large diagram on a narrow viewport.
+- Astryx has no editable diagram canvas component; the main app remains React 18, so this block composes AppFlowy's existing button and semantic tokens with a small custom SVG/HTML canvas rather than importing React 19-only Astryx Core.
+
 ## Required workflow for every document-embed task
 
 1. Read this entire file before planning or changing a document embed, media block, caption, upload picker, block menu, or shared editor control. Re-read the relevant sections before final verification.

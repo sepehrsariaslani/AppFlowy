@@ -4,6 +4,7 @@ import { useReadOnly, useSlateStatic } from 'slate-react';
 
 import { YjsEditor } from '@/application/slate-yjs';
 import { GraphBlock } from '@/components/editor/components/blocks/graph/GraphBlock';
+import { MindMapBlock } from '@/components/editor/components/blocks/mind-map/MindMapBlock';
 import { HtmlEmbed } from '@/components/editor/components/blocks/interactive';
 import { BlockNode, EditorElementProps } from '@/components/editor/editor.type';
 import { useEditorContext } from '@/components/editor/EditorContext';
@@ -18,9 +19,11 @@ import { WorkerPicker } from './WorkerPicker';
 type Data = {
   hambaftWorkerBlock?: { version: 1; instanceId?: string; height?: number };
   hambaftGraphBlock?: { version: 1; revision?: number };
+  hambaftMindMapBlock?: { version: 1 };
 };
 
 export const WorkerAwareHtmlEmbed = memo(forwardRef<HTMLDivElement, EditorElementProps<BlockNode>>((props, ref) => {
+  if ((props.node.data as Data)?.hambaftMindMapBlock?.version === 1) return <MindMapBlock {...props} ref={ref} />;
   if ((props.node.data as Data)?.hambaftGraphBlock?.version === 1) return <GraphBlock {...props} ref={ref} />;
   if (!(props.node.data as Data)?.hambaftWorkerBlock) return <HtmlEmbed {...props} ref={ref} />;
   return <WorkerBlock {...props} ref={ref} />;

@@ -5497,6 +5497,7 @@
         "callout": "Callout",
         "outline": "Table of contents",
         "graph": "Relation graph",
+        "mindMap": "Mind map and diagram",
         "mathEquation": "Block equation",
         "code": "Code",
         "toggleList": "Toggle list",
@@ -9535,5 +9536,30 @@
     "treeView": "Mind map",
     "untitled": "Untitled page",
     "empty": "This page has no text or headings to show in a mind map yet."
+  },
+  "mindMapBlock": {
+    "title": "Mind map and diagram",
+    "addNode": "Add box",
+    "addBranch": "Add branch",
+    "connect": "Connect boxes",
+    "nodeShape": "Box shape",
+    "shapeProcess": "Rectangle",
+    "shapeStart": "Rounded",
+    "shapeData": "Data",
+    "deleteSelection": "Delete selected item",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "fitView": "Fit diagram to view",
+    "canvas": "Editable mind map and diagram canvas",
+    "nodeNumber": "Box {{number}}",
+    "editNode": "Edit box {{number}} text",
+    "nodePlaceholder": "Click to type…",
+    "loadError": "Diagram data could not be loaded. Reload the page and try again.",
+    "emptyReadOnly": "This diagram does not have any boxes yet.",
+    "empty": "Add a box to get started.",
+    "chooseSource": "Choose a box to connect from.",
+    "chooseTarget": "Choose the box to connect to.",
+    "readOnlyHint": "Drag the canvas or change zoom to explore this diagram.",
+    "canvasHint": "Drag boxes to move them; drag empty space to pan. Choose two boxes to connect them."
   }
 }

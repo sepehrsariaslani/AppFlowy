@@ -10,6 +10,7 @@ import {
   TOGGLE_BLOCK_TYPES,
 } from '@/application/slate-yjs/command/const';
 import { INLINE_COMMENT_IDS_KEY } from '@/application/slate-yjs/types';
+import { cloneMindMapStore, deleteMindMapStore } from '@/application/slate-yjs/mind-map-data';
 import {
   BlockData,
   BlockType,
@@ -462,6 +463,9 @@ export function deleteBlock(sharedRoot: YSharedRoot, blockId: string) {
   const block = getBlock(blockId, sharedRoot);
 
   if (!block) return;
+  const blockData = dataStringTOJson(block.get(YjsEditorKey.block_data)) as BlockData | undefined;
+
+  if (blockData?.hambaftMindMapBlock?.version === 1) deleteMindMapStore(sharedRoot, blockId);
 
   const document = getDocument(sharedRoot);
   const blocks = document.get(YjsEditorKey.blocks) as YBlocks;
@@ -1101,6 +1105,13 @@ function remapCopiedBlockReferences(sharedRoot: YSharedRoot, copiedIds: Readonly
 
       offset += length;
     }
+  }
+
+  for (const [sourceId, copiedId] of copiedIds) {
+    const source = getBlock(sourceId, sharedRoot);
+    const sourceData = source && (dataStringTOJson(source.get(YjsEditorKey.block_data)) as BlockData | undefined);
+
+    if (sourceData?.hambaftMindMapBlock?.version === 1) cloneMindMapStore(sharedRoot, sourceId, copiedId);
   }
 }
 

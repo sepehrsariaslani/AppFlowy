@@ -31,7 +31,9 @@ const mockCreationOptions = jest.fn();
 const mockTranslate = (key: string) => key;
 const mockIsPanelOpen = () => true;
 const mockEditorDom = document.createElement('div');
-const mockEditor = Object.assign(createEditor(), { flushLocalChanges: jest.fn() });
+const mockEditorSharedRoot = {};
+const mockEditor = Object.assign(createEditor(), { flushLocalChanges: jest.fn(), sharedRoot: mockEditorSharedRoot });
+const mockInitializeMindMapStore = jest.fn();
 const mockFocus = jest.fn();
 const mockBlur = jest.fn();
 const mockOpenBlockBuilder = jest.fn();
@@ -105,6 +107,9 @@ jest.mock('@/components/editor/components/panels/Panels.hooks', () => ({
 }));
 jest.mock('@/application/slate-yjs/utils/editor', () => ({
   getBlockEntry: () => mockBlockEntry, findSlateEntryByBlockId: () => mockFoundBlock,
+}));
+jest.mock('@/application/slate-yjs/mind-map-data', () => ({
+  initializeMindMapStore: (...args: unknown[]) => mockInitializeMindMapStore(...args),
 }));
 jest.mock('@/components/editor/utils/block-creation-target', () => ({
   captureBlockCreationTarget: (_editor: unknown, blockId: string) => {
@@ -561,6 +566,31 @@ it('inserts the native relation graph from the slash menu', () => {
     mockBlockEntry = undefined;
     mockFoundBlock = undefined;
     mockSearch = '';
+    jest.restoreAllMocks();
+  }
+});
+
+it('inserts a separate editable mind map block and initializes its Yjs data', () => {
+  mockSearch = 'mind map';
+  mockBlockEntry = [{ blockId: 'slash-block', type: BlockType.Paragraph, children: [{ text: '/' }] }, [0]];
+  mockFoundBlock = [{ blockId: 'mind-map-block' }, [0]];
+  Object.assign(mockEditor, { start: jest.fn(() => ({ path: [0, 0], offset: 0 })), select: jest.fn() });
+  jest.spyOn(CustomEditor, 'getBlockTextContent').mockReturnValue('');
+  const insert = jest.spyOn(CustomEditor, 'turnToBlock').mockReturnValue('mind-map-block');
+
+  try {
+    render(<SlashPanel setEmojiPosition={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('slash-menu-hambaftMindMapBlock'));
+
+    expect(insert).toHaveBeenCalledWith(mockEditor, 'slash-block', BlockType.HtmlEmbedBlock, {
+      hambaftMindMapBlock: { version: 1 },
+    });
+    expect(mockInitializeMindMapStore).toHaveBeenCalledWith(mockEditorSharedRoot, 'mind-map-block');
+  } finally {
+    mockBlockEntry = undefined;
+    mockFoundBlock = undefined;
+    mockSearch = '';
+    mockInitializeMindMapStore.mockClear();
     jest.restoreAllMocks();
   }
 });

@@ -98,6 +98,8 @@ export interface BlockData {
     sizeFieldId?: string;
     viewport?: { x: number; y: number; scale: number };
   };
+  /** Editable, document-native diagram data is stored in the Yjs shared root. */
+  hambaftMindMapBlock?: { version: 1 };
   bgColor?: string;
   font_color?: string;
   align?: AlignType;

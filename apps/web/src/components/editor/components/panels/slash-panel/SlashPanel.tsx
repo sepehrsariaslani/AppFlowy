@@ -1,6 +1,6 @@
 import { Button } from '@mui/material';
 import { PopoverOrigin } from '@mui/material/Popover/Popover';
-import { Network } from 'lucide-react';
+import { GitBranch, Network } from 'lucide-react';
 import {
   type FC,
   type ReactNode,
@@ -27,6 +27,7 @@ import { createLinkedDefaultDatabaseView } from '@/application/database-yjs/crea
 import { getWorkspaceDatabaseCatalog } from '@/application/services/domains/view';
 import { applyYDoc } from '@/application/ydoc/apply';
 import { YjsEditor } from '@/application/slate-yjs';
+import { initializeMindMapStore } from '@/application/slate-yjs/mind-map-data';
 import { CustomEditor } from '@/application/slate-yjs/command';
 import { isEmbedBlockTypes } from '@/application/slate-yjs/command/const';
 import {
@@ -1900,6 +1901,18 @@ export function SlashPanel({
         shortcut: '$$',
         onClick: () => {
           turnInto(BlockType.EquationBlock, {});
+        },
+      },
+      {
+        label: t('document.slashMenu.name.mindMap'),
+        key: 'hambaftMindMapBlock',
+        icon: <GitBranch />,
+        group: SlashMenuGroupKey.AdvancedBlocks,
+        keywords: ['mind map', 'diagram', 'flowchart', 'mindmap', 'نقشه ذهنی', 'نمودار', 'فلوچارت'],
+        onClick: () => {
+          const blockId = turnInto(BlockType.HtmlEmbedBlock, { hambaftMindMapBlock: { version: 1 } });
+
+          if (blockId) initializeMindMapStore(editor.sharedRoot, blockId);
         },
       },
       {

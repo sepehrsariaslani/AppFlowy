@@ -15,6 +15,12 @@ import {
   updateBlockParent,
 } from '../utils/yjs';
 import { YjsEditorKey, BlockType, YBlock, YSharedRoot } from '@/application/types';
+import {
+  addMindMapNode,
+  getMindMapStore,
+  initializeMindMapStore,
+  readMindMapSnapshot,
+} from '@/application/slate-yjs/mind-map-data';
 
 const LOCAL_ORIGIN = 'local';
 
@@ -315,6 +321,35 @@ describe('initializeDocumentStructure', () => {
 });
 
 describe('deepCopyBlock', () => {
+  it('copies editable mind map data with its block and deletes that data with the copied block', () => {
+    const doc = new Y.Doc();
+
+    initializeDocumentStructure(doc, false);
+    const { sharedRoot, pageId } = getDocumentData(doc);
+    const source = createBlock(sharedRoot, {
+      ty: BlockType.HtmlEmbedBlock,
+      data: { hambaftMindMapBlock: { version: 1 } },
+    });
+    updateBlockParent(sharedRoot, source, getBlock(pageId, sharedRoot), 0);
+    const sourceId = source.get(YjsEditorKey.block_id);
+    const sourceStore = initializeMindMapStore(sharedRoot, sourceId);
+    const rootNode = readMindMapSnapshot(sourceStore).nodes[0];
+    const childId = addMindMapNode(sourceStore, { parentId: rootNode.id })!;
+
+    const copiedId = deepCopyBlock(sharedRoot, source)!;
+    const copiedStore = getMindMapStore(sharedRoot, copiedId);
+
+    expect(copiedStore).toBeDefined();
+    expect(readMindMapSnapshot(copiedStore!).nodes).toHaveLength(2);
+    expect(getMindMapStore(sharedRoot, sourceId)).toBeDefined();
+
+    deleteBlock(sharedRoot, copiedId);
+
+    expect(getMindMapStore(sharedRoot, copiedId)).toBeUndefined();
+    expect(readMindMapSnapshot(sourceStore).nodes.find((item) => item.id === childId)).toBeDefined();
+    doc.destroy();
+  });
+
   it('strips view-scoped comment ids from a duplicated block and its descendants', () => {
     const doc = new Y.Doc();
 

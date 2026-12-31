@@ -18,6 +18,9 @@ jest.mock('@/components/editor/components/blocks/interactive', () => ({ HtmlEmbe
 jest.mock('@/components/editor/components/blocks/graph/GraphBlock', () => ({
   GraphBlock: () => <div data-testid='native-graph-block' />,
 }));
+jest.mock('@/components/editor/components/blocks/mind-map/MindMapBlock', () => ({
+  MindMapBlock: () => <div data-testid='native-mind-map-block' />,
+}));
 jest.mock('@/components/editor/components/blocks/interactive/block-data', () => ({ canEditInteractiveBlock:jest.fn() }));
 jest.mock('@/components/editor/EditorContext', () => ({ useEditorContext: () => ({workspaceId:'workspace',viewId:'page'}) }));
 jest.mock('../WorkerFrame', () => ({ WorkerFrame: () => null }));
@@ -44,6 +47,22 @@ it('routes the Hambaft graph marker to the native graph renderer', () => {
     </WorkerAwareHtmlEmbed>
   );
   expect(screen.getByTestId('native-graph-block')).toBeTruthy();
+});
+
+it('routes the editable mind map marker to its document canvas renderer', () => {
+  const node = {
+    blockId: 'mind-map',
+    type: BlockType.HtmlEmbedBlock,
+    data: { hambaftMindMapBlock: { version: 1 } },
+    children: [],
+  };
+
+  render(
+    <WorkerAwareHtmlEmbed node={node as never} attributes={{} as never}>
+      <span />
+    </WorkerAwareHtmlEmbed>
+  );
+  expect(screen.getByTestId('native-mind-map-block')).toBeTruthy();
 });
 
 function showBlock() {
