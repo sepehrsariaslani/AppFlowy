@@ -19,17 +19,23 @@ import {
   useDatabaseContextOptional,
   useRowDataSelector,
 } from '@/application/database-yjs';
+import { formatErrorForLogging } from '@/application/utils/error-utils';
 import { UIVariant, YjsDatabaseKey } from '@/application/types';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Log } from '@/utils/log';
 
 export default function DatabaseRowPrintAction({
   rowId,
   prepare,
+  open: controlledOpen,
+  onOpenChange,
 }: {
   rowId: string;
   prepare: () => Promise<boolean>;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
   const context = useDatabaseContextOptional();
@@ -39,7 +45,9 @@ export default function DatabaseRowPrintAction({
   const databaseId = database?.get(YjsDatabaseKey.id) || context?.databasePageId;
   const storageKey = databasePrintTemplatesStorageKey(context?.workspaceId, currentUser?.uid, databaseId);
   const storage = getDatabasePrintTemplateStorage();
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = onOpenChange ?? setInternalOpen;
   const [templates, setTemplates] = useState<DatabasePrintTemplateRecord[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [generating, setGenerating] = useState(false);
@@ -125,8 +133,9 @@ export default function DatabaseRowPrintAction({
       tab.location.replace(url);
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
       setOpen(false);
-    } catch {
+    } catch (error) {
       tab.close();
+      Log.error('[databasePrint] PDF generation failed', formatErrorForLogging(error));
       setError(remoteUnavailable ? t('databasePrint.remoteUnavailable') : t('databasePrint.generateFailed'));
     } finally {
       setGenerating(false);
@@ -137,6 +146,7 @@ export default function DatabaseRowPrintAction({
     <>
       <Button
         aria-label={t('databasePrint.printRow')}
+        className='row-peek-icon-button shrink-0'
         data-testid='database-row-print'
         onClick={() => setOpen(true)}
         size='icon'

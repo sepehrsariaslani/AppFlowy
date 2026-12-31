@@ -14,9 +14,11 @@ import { evaluateFormulaCell } from '@/application/database-yjs/fields/formula/e
 import { collectFormulaExternalReferences } from '@/application/database-yjs/fields/formula/references';
 import { readFormulaSchema } from '@/application/database-yjs/fields/formula/schema';
 import { arithmeticSum } from '@/application/database-yjs/fields/number/finite-aggregates';
+import { getRowKey } from '@/application/database-yjs/row_meta';
 import { parseNumberTypeOptions, stringifyDesktopNumberValue } from '@/application/database-yjs/fields/number/parse';
 import { parseRelationTypeOption } from '@/application/database-yjs/fields/relation/parse';
 import { parseRollupTypeOption } from '@/application/database-yjs/fields/rollup/parse';
+import { waitForDatabaseRowHydration } from '@/application/database-yjs/row.hydration';
 import {
   readRelatedSubtable,
   isRelatedSubtableLineItems,
@@ -26,10 +28,9 @@ import {
 } from '@/application/database-yjs/related-subtables';
 import { getRelationRowIdsFromCell } from '@/application/database-yjs/relation/cell';
 import { getLiveDatabaseRowIds, orderSubtableRowIds } from '@/application/database-yjs/relation/row-orders';
-import { rowDocumentIdFromRowId } from '@/application/row-document/lifecycle';
 import {
   AccessLevel,
-  type LoadRowDocument,
+  type CreateRow,
   type LoadView,
   type LoadViewMeta,
   type User,
@@ -48,7 +49,7 @@ export interface DatabasePrintRowDataContext {
   getViewIdFromDatabaseId?: (databaseId: string) => Promise<string | null>;
   loadView?: LoadView;
   loadViewMeta?: LoadViewMeta;
-  loadRowDocument?: LoadRowDocument;
+  createRow?: CreateRow;
 }
 
 function readText(value: unknown): string {
@@ -64,7 +65,7 @@ async function loadInvoicePrintTotal(
   const targetId = readRelatedSubtable(relation);
 
   if (!relation || !targetId || !isRelatedSubtableLineItems(relation) ||
-      !context.getViewIdFromDatabaseId || !context.loadView || !context.loadViewMeta || !context.loadRowDocument) {
+      !context.getViewIdFromDatabaseId || !context.loadView || !context.loadViewMeta || !context.createRow) {
     throw new Error('Invoice total is unavailable');
   }
 
@@ -98,10 +99,9 @@ async function loadInvoicePrintTotal(
 
   for (let offset = 0; offset < linked.length; offset += 8) {
     const batch = await Promise.all(linked.slice(offset, offset + 8).map(async (id) => {
-      const childDoc = await context.loadRowDocument!(rowDocumentIdFromRowId(id), {
-        requireServerFetch: true, rowDocumentSource: { database_id: targetId, database_view_id: viewId, row_id: id },
-      });
-      const child = childDoc?.getMap(E.data_section).get(E.database_row) as YDatabaseRow | undefined;
+      const childDoc = await context.createRow!(getRowKey(targetId, id));
+      const hydratedChildDoc = await waitForDatabaseRowHydration(childDoc);
+      const child = hydratedChildDoc?.getMap(E.data_section).get(E.database_row) as YDatabaseRow | undefined;
 
       if (!child || child.get(K.id) !== id || child.get(K.database_id) !== targetId) throw new Error('Invoice item is unavailable');
       const owners = getRelationRowIdsFromCell(child.get(K.cells)?.get(relationOption.reciprocal_field_id!));
@@ -256,7 +256,7 @@ async function loadBoundSubtableRows(
       continue;
     }
 
-    if (!context.getViewIdFromDatabaseId || !context.loadView || !context.loadViewMeta || !context.loadRowDocument) {
+    if (!context.getViewIdFromDatabaseId || !context.loadView || !context.loadViewMeta || !context.createRow) {
       throw new Error('Related database cannot be read in this context');
     }
 
@@ -298,14 +298,13 @@ async function loadBoundSubtableRows(
     for (let offset = 0; offset < allowedRowIds.length; offset += 8) {
       const batch = allowedRowIds.slice(offset, offset + 8);
       const docs = await Promise.all(batch.map(async (rowId) => {
-        if (!context.loadRowDocument) throw new Error('Related database row loader is unavailable');
+        if (!context.createRow) throw new Error('Related database row loader is unavailable');
 
-        const doc = await context.loadRowDocument(rowDocumentIdFromRowId(rowId), {
-          rowDocumentSource: { database_id: targetDatabaseId, database_view_id: baseViewId, row_id: rowId },
-        });
-        const row = doc?.getMap(E.data_section).get(E.database_row) as YDatabaseRow | undefined;
+        const doc = await context.createRow(getRowKey(targetDatabaseId, rowId));
+        const hydratedDoc = await waitForDatabaseRowHydration(doc);
+        const row = hydratedDoc?.getMap(E.data_section).get(E.database_row) as YDatabaseRow | undefined;
 
-        if (!doc || !row || row.get(K.id) !== rowId || row.get(K.database_id) !== targetDatabaseId) {
+        if (!hydratedDoc || !row || row.get(K.id) !== rowId || row.get(K.database_id) !== targetDatabaseId) {
           throw new Error('Related database row is unavailable');
         }
 

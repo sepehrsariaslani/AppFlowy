@@ -8,10 +8,6 @@ import { markRelatedSubtable, markRelatedSubtableLineItems } from '@/application
 import { evaluateRollupCell } from '@/application/database-yjs/rollup/cache';
 import { AccessLevel, type YDatabase, type YDatabaseRow, type YDoc, YjsDatabaseKey as K, YjsEditorKey as E } from '@/application/types';
 
-jest.mock('@/application/row-document/lifecycle', () => ({
-  rowDocumentIdFromRowId: (rowId: string) => `document-${rowId}`,
-}));
-
 function fixture() {
   const parentDoc = new Y.Doc() as YDoc;
   const childDoc = new Y.Doc() as YDoc;
@@ -71,13 +67,13 @@ function fixture() {
       [ids.unitPrice, FieldType.Number, price],
     ]).doc);
   }
-  const loadRowDocument = jest.fn(async (documentId: string) => rows.get(documentId.replace(/^document-/, '')) ?? null);
+  const createRow = jest.fn(async (rowKey: string) => rows.get(rowKey.split('_rows_').pop()!)!);
   const context = {
     workspaceId: 'workspace',
     getViewIdFromDatabaseId: async () => 'child-view',
     loadView: async () => childDoc,
     loadViewMeta: async () => ({ view_id: 'child-view', workspace_id: 'workspace', access_level: AccessLevel.ReadOnly }) as never,
-    loadRowDocument,
+    createRow,
   };
   const template = { schemas: [[{ name: `af_field_${totalId}` }]] } as never;
   const print = () => buildDatabasePrintRowValues(template, parent, source.row, context, undefined, { checked: 'Yes', unchecked: 'No' });
@@ -87,21 +83,15 @@ function fixture() {
     createRow: async (key) => rows.get(key.split('_rows_').pop()!)!,
   });
   const close = () => { parentDoc.destroy(); childDoc.destroy(); rows.forEach((doc) => doc.destroy()); source.doc.destroy(); };
-  return { print, rollup, rows, orders, ids, total, context, loadRowDocument, close };
+  return { print, rollup, rows, orders, ids, total, context, createRow, close };
 }
 
 it('prints and calculates all invoice lines, including repeated products in separate rows', async () => {
   const f = fixture();
   try {
     expect((await f.print())[String(f.total.get(K.id))]).toBe('260');
-    expect(f.loadRowDocument).toHaveBeenNthCalledWith(1, 'document-a', {
-      requireServerFetch: true,
-      rowDocumentSource: { database_id: 'child', database_view_id: 'child-view', row_id: 'a' },
-    });
-    expect(f.loadRowDocument).toHaveBeenNthCalledWith(2, 'document-b', {
-      requireServerFetch: true,
-      rowDocumentSource: { database_id: 'child', database_view_id: 'child-view', row_id: 'b' },
-    });
+    expect(f.createRow).toHaveBeenNthCalledWith(1, 'child_rows_a');
+    expect(f.createRow).toHaveBeenNthCalledWith(2, 'child_rows_b');
     expect((await f.rollup()).rawNumeric).toBe(260);
   } finally { f.close(); }
 });
@@ -137,6 +127,6 @@ it('checks access before reading invoice items for printing', async () => {
   try {
     f.context.loadViewMeta = async () => null as never;
     await expect(f.print()).rejects.toThrow('Invoice items are not accessible');
-    expect(f.loadRowDocument).not.toHaveBeenCalled();
+    expect(f.createRow).not.toHaveBeenCalled();
   } finally { f.close(); }
 });

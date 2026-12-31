@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
+import { Printer } from 'lucide-react';
 
 import { useDatabase, useDatabaseContextOptional, useDatabaseView, useReadOnly } from '@/application/database-yjs';
 import { useDuplicateRowDispatch, useTrashAwareDeleteRowsDispatch } from '@/application/database-yjs/dispatch';
@@ -59,6 +60,7 @@ function DatabaseRowModal({
   const duplicateRow = useDuplicateRowDispatch();
   const deleteRows = useTrashAwareDeleteRowsDispatch();
   const [duplicateLoading, setDuplicateLoading] = useState(false);
+  const [printDialogOpen, setPrintDialogOpen] = useState(false);
   const [removingRelatedRow, setRemovingRelatedRow] = useState(false);
   const duplicatePending = useRef(false);
   const [selectedMode, setMode] = useState<RowPeekMode>();
@@ -69,6 +71,7 @@ function DatabaseRowModal({
   const mode = selectedMode ?? initialMode ?? defaultMode;
   const canShowSide = layout?.canShow === true && !openPageModalViewId;
   const side = mode === 'side' && canShowSide;
+  const canPrintRow = Boolean(context?.workspaceId && context.databasePageId && context.variant !== UIVariant.Publish);
   const contentRef = useRef<HTMLDivElement>(null);
   const [navigation] = useState(createRowPeekNavigation);
   const prepare = useCallback(() => navigation.prepare(contentRef.current), [navigation]);
@@ -185,8 +188,14 @@ function DatabaseRowModal({
               prepare={prepare}
               shareUrl={rowUrl?.toString()}
             >
-              <DatabaseRowPrintAction key={rowId} prepare={prepare} rowId={rowId} />
-              {!readOnly ? (
+              <DatabaseRowPrintAction
+                key={rowId}
+                onOpenChange={setPrintDialogOpen}
+                open={printDialogOpen}
+                prepare={prepare}
+                rowId={rowId}
+              />
+              {!readOnly || canPrintRow ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
@@ -201,62 +210,80 @@ function DatabaseRowModal({
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align='end' className='row-peek-menu w-60 rounded-xl'>
                     <DropdownMenuGroup>
-                      {!context?.relatedSubtableRowActions && <DropdownMenuItem
-                        data-testid='row-detail-duplicate'
-                        disabled={duplicateLoading}
-                        onSelect={async () => {
-                          if (duplicatePending.current) return;
-                          duplicatePending.current = true;
-                          setDuplicateLoading(true);
-                          try {
-                            if (!(await prepare()) || currentRow.current !== rowId) return;
-                            await duplicateRow?.(rowId);
-                            if (currentRow.current === rowId) closeImmediately();
-                          } catch (error) {
-                            toast.error(error instanceof Error ? error.message : t('error.generalError'));
-                          } finally {
-                            duplicatePending.current = false;
-                            setDuplicateLoading(false);
-                          }
-                        }}
-                      >
-                        {duplicateLoading ? <Progress variant='primary' /> : <DuplicateIcon className='h-5 w-5' />}
-                        {t('grid.row.duplicate')}
-                      </DropdownMenuItem>}
-                      <DropdownMenuItem
-                        variant='destructive'
-                        data-testid='row-detail-delete'
-                        onSelect={async () => {
-                          // Drain pending writes, but a rejected draft must not
-                          // prevent the user's explicit request to discard its row.
-                          await prepare();
-                          if (currentRow.current !== rowId) return;
-                          if (context?.relatedSubtableRowActions) {
-                            setRemovingRelatedRow(true);
-                            return;
-                          }
+                      {canPrintRow ? (
+                        <DropdownMenuItem data-testid='row-detail-print' onSelect={() => setPrintDialogOpen(true)}>
+                          <Printer className='h-5 w-5' aria-hidden='true' />
+                          {t('databasePrint.printRow')}
+                        </DropdownMenuItem>
+                      ) : null}
+                      {!readOnly && !context?.relatedSubtableRowActions && (
+                        <DropdownMenuItem
+                          data-testid='row-detail-duplicate'
+                          disabled={duplicateLoading}
+                          onSelect={async () => {
+                            if (duplicatePending.current) return;
+                            duplicatePending.current = true;
+                            setDuplicateLoading(true);
+                            try {
+                              if (!(await prepare()) || currentRow.current !== rowId) return;
+                              await duplicateRow?.(rowId);
+                              if (currentRow.current === rowId) closeImmediately();
+                            } catch (error) {
+                              toast.error(error instanceof Error ? error.message : t('error.generalError'));
+                            } finally {
+                              duplicatePending.current = false;
+                              setDuplicateLoading(false);
+                            }
+                          }}
+                        >
+                          {duplicateLoading ? <Progress variant='primary' /> : <DuplicateIcon className='h-5 w-5' />}
+                          {t('grid.row.duplicate')}
+                        </DropdownMenuItem>
+                      )}
+                      {!readOnly ? (
+                        <DropdownMenuItem
+                          variant='destructive'
+                          data-testid='row-detail-delete'
+                          onSelect={async () => {
+                            // Drain pending writes, but a rejected draft must not
+                            // prevent the user's explicit request to discard its row.
+                            await prepare();
+                            if (currentRow.current !== rowId) return;
+                            if (context?.relatedSubtableRowActions) {
+                              setRemovingRelatedRow(true);
+                              return;
+                            }
 
-                          try {
-                            await deleteRows([rowId]);
-                            if (currentRow.current === rowId) closeImmediately();
-                          } catch (error) {
-                            toast.error(error instanceof Error ? error.message : t('error.generalError'));
-                          }
-                        }}
-                      >
-                        <DeleteIcon className='h-5 w-5' />
-                        {t(context?.relatedSubtableRowActions
-                          ? context.relatedSubtableRowActions.mode === 'owned' ? 'relatedSubtables.deleteRow' : 'relatedSubtables.unlinkRow'
-                          : 'grid.row.delete')}
-                      </DropdownMenuItem>
+                            try {
+                              await deleteRows([rowId]);
+                              if (currentRow.current === rowId) closeImmediately();
+                            } catch (error) {
+                              toast.error(error instanceof Error ? error.message : t('error.generalError'));
+                            }
+                          }}
+                        >
+                          <DeleteIcon className='h-5 w-5' />
+                          {t(
+                            context?.relatedSubtableRowActions
+                              ? context.relatedSubtableRowActions.mode === 'owned'
+                                ? 'relatedSubtables.deleteRow'
+                                : 'relatedSubtables.unlinkRow'
+                              : 'grid.row.delete'
+                          )}
+                        </DropdownMenuItem>
+                      ) : null}
                     </DropdownMenuGroup>
                   </DropdownMenuContent>
                 </DropdownMenu>
               ) : null}
             </RowPeekHeader>
             {removingRelatedRow && context?.relatedSubtableRowActions && (
-              <RelatedSubtableRemoveDialog rowId={rowId} actions={context.relatedSubtableRowActions}
-                onClose={() => setRemovingRelatedRow(false)} onRemoved={closeImmediately} />
+              <RelatedSubtableRemoveDialog
+                rowId={rowId}
+                actions={context.relatedSubtableRowActions}
+                onClose={() => setRemovingRelatedRow(false)}
+                onRemoved={closeImmediately}
+              />
             )}
             {/* Each row starts at the top; the surrounding shell persists across rows. */}
             <AFScroller key={rowId} overflowXHidden className='appflowy-scroll-container w-full flex-1'>

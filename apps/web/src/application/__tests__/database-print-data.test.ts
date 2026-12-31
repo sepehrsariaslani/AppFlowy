@@ -35,10 +35,6 @@ jest.mock('@/application/database-yjs/relation/row-orders', () => ({
   getLiveDatabaseRowIds: () => ['child-live-1', 'child-live-2'],
 }));
 
-jest.mock('@/application/row-document/lifecycle', () => ({
-  rowDocumentIdFromRowId: (rowId: string) => `document-${rowId}`,
-}));
-
 function addField(fields: Y.Map<unknown>, id: string, type: FieldType, description?: string) {
   const field = new Y.Map<unknown>();
 
@@ -146,10 +142,10 @@ describe('database print row data', () => {
       'child-live-1': createChildRow('child-live-1', 'Notebook'),
       'child-live-2': createChildRow('child-live-2', 'Pen'),
     };
-    const loadRowDocument = jest.fn(async (documentId: string) => {
-      const rowId = documentId.replace(/^document-/, '');
+    const createRow = jest.fn(async (rowKey: string) => {
+      const rowId = rowKey.split('_rows_').pop()!;
 
-      return childRows[rowId as keyof typeof childRows] ?? null;
+      return childRows[rowId as keyof typeof childRows]!;
     });
     const template = {
       basePdf: { width: 210, height: 297, padding: [12, 12, 12, 12] },
@@ -182,7 +178,7 @@ describe('database print row data', () => {
         access_level: AccessLevel.ReadOnly,
         name: 'Items',
       }) as never,
-      loadRowDocument,
+      createRow,
     }, undefined, { checked: 'Checked', unchecked: 'Unchecked' });
 
     expect(values.title).toBe('Order 42');
@@ -195,13 +191,11 @@ describe('database print row data', () => {
     expect(values[databasePrintSubtableInputKey('items', 'notes-table')]).toBe(JSON.stringify([
       ['note-child-live-1'], ['note-child-live-2'],
     ]));
-    expect(loadRowDocument.mock.calls.map(([documentId]) => documentId)).toEqual([
-      'document-child-live-1', 'document-child-live-2', 'document-child-live-1', 'document-child-live-2',
+    expect(createRow.mock.calls.map(([rowKey]) => rowKey)).toEqual([
+      'child-database_rows_child-live-1', 'child-database_rows_child-live-2',
+      'child-database_rows_child-live-1', 'child-database_rows_child-live-2',
     ]);
-    expect(loadRowDocument).toHaveBeenNthCalledWith(1, 'document-child-live-1', {
-      rowDocumentSource: { database_id: 'child-database', database_view_id: 'child-view', row_id: 'child-live-1' },
-    });
-    expect(loadRowDocument).not.toHaveBeenCalledWith('document-child-not-live', expect.anything());
+    expect(createRow).not.toHaveBeenCalledWith('child-database_rows_child-not-live');
     expect(relationField).toBeDefined();
     expect(titleField).toBeDefined();
   });
