@@ -111,6 +111,15 @@ try {
         assert.ok(geometry.mainX >= -1 && geometry.mainRight <= geometry.width + 1,
           'the padded main panel must fit inside the mobile viewport');
         assert.ok(geometry.menuBottom <= geometry.mainTop + 1, 'mobile menu should be above content');
+        const dashboardMetrics = await execute(`
+          const metrics = document.querySelector('.console-dashboard-metrics');
+          return metrics ? {
+            count: metrics.children.length,
+            columns: getComputedStyle(metrics).gridTemplateColumns.trim().split(/\\s+/).length,
+          } : null;
+        `);
+        assert.ok(dashboardMetrics?.count > 0, 'mobile dashboard should keep its summary cards');
+        assert.equal(dashboardMetrics.columns, 1, 'mobile summary cards should use a readable single column');
         const headerButtons = await execute(`
           return Array.from(document.querySelectorAll('#top-menu-bar button.button'), (button) => {
             const rect = button.getBoundingClientRect();

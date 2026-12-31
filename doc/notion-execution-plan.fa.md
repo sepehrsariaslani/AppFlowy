@@ -1,3 +1,10 @@
+## خوانایی کارت‌های داشبورد در موبایل — آمادهٔ انتشار (۲۰۲۶-۱۲-۳۱)
+
+- در `services/cloud-legacy/admin_frontend/console-ui/src/styles.css` کارت‌های خلاصه در عرض `480px` و کمتر از دو ستون فشرده به یک ستون خواناتر می‌روند. به `services/cloud-legacy/admin_frontend/tests/console_render/browser.mjs` assertion مرورگری برای ۳۹۰px افزوده شد تا وجود کارت‌ها و تک‌ستونه بودن چیدمان سنجیده شود.
+- آزمون کنسول `64/64` و قرارداد Node `4/4`، typecheck و Vite build موفق‌اند؛ build هشدار موجود chunk بزرگ `console-page.js` را دارد. `node --check` و `git diff --check` نیز موفق‌اند.
+- Chrome/ChromeDriver در این محیط نصب نیست؛ assertion مرورگر اضافه شده اما اجرای واقعی viewport در این نوبت ممکن نشد. این تغییر هنوز در production منتشر نشده و image فعال فعلی همچنان `main-d1ee2a5b37-console` است.
+- گام بعد: commit فارسی روی `main` همراه این plan و roadmap، ساخت image از همان commit، backup تنظیمات، انتشار فقط سرویس console و بررسی دارایی‌ها و مسیرها. در صورت فراهم‌شدن browser، آزمون ۳۹۰px و نشست مدیر نیز اجرا شود.
+
 ## رفع خطاهای workspace usage و imports/commerce و انتشار نمای تک‌داشبورد (کنسول، ۲۰۲۶-۱۲-۳۱)
 
 - commit کد `d1ee2a5b37cdb4d438596f2e658d2b6c6693bcdd` روی `main` و `origin/main` بود و image `hambaft/admin-frontend:main-d1ee2a5b37-console` با شناسهٔ `sha256:a64216efc28280cdef4158980dbc6d32d2ac4c6e117a3e5cf62f465ac4f4cbe8` روی `console.hambaft.ir` فعال شد. فقط `hambaft_admin_frontend` بازسازی شد؛ `hambaft_file_explorer` و سرویس‌های دیگر دست‌نخورده ماندند. image قبلی `main-2f86ba1c65-console` برای rollback حفظ شد.

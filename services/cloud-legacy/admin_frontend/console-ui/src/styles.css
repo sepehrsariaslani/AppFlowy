@@ -834,7 +834,7 @@ html[data-console-ui-loading='true'] .console-startup {
   }
 }
 
-@media (max-width: 380px) {
+@media (max-width: 480px) {
   .console-dashboard-metrics {
     grid-template-columns: minmax(0, 1fr);
   }
