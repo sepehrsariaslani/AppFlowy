@@ -8,7 +8,7 @@ import { Heading, Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { Table, proportional } from '@astryxdesign/core/Table';
 import type { TableColumn } from '@astryxdesign/core/Table';
-import { X } from 'lucide-react';
+import { RefreshCw, X } from 'lucide-react';
 
 import { enhanceLegacyActionIcons } from '../legacy-actions';
 
@@ -21,6 +21,7 @@ export type AdminCommerceModel = {
   title: string;
   description: string;
   checkoutNotice: string;
+  overviewUnavailable: string;
   refreshUrl: string;
   metrics: AdminCommerceMetric[];
   formsHtml: string;
@@ -37,6 +38,7 @@ export type AdminCommerceCopy = {
   missingFeesWarning: string;
   capabilitiesTitle: string;
   capabilitiesStatus: string;
+  retry: string;
   capabilities: AdminCommerceCapability[];
 };
 type AdminCommerceProps = { copy: AdminCommerceCopy; model: AdminCommerceModel };
@@ -76,6 +78,7 @@ export function readAdminCommerce(section: HTMLElement): AdminCommerceModel | nu
     title: heading.textContent?.trim() ?? '',
     description: [...section.children].find((child) => child.tagName === 'P')?.textContent?.trim() ?? '',
     checkoutNotice: section.querySelector<HTMLElement>('.admin-commerce-notice')?.textContent?.trim() ?? '',
+    overviewUnavailable: section.querySelector<HTMLElement>('.admin-commerce-overview-unavailable')?.textContent?.trim() ?? '',
     refreshUrl: section.getAttribute('hx-get') ?? '',
     metrics,
     formsHtml,
@@ -144,6 +147,18 @@ export function AdminCommerce({ copy, model }: AdminCommerceProps) {
           <Heading accessibilityLevel={1} id="admin-commerce-heading" level={2}>{model.title}</Heading>
           {model.description && <Text color="secondary" type="body">{model.description}</Text>}
           {model.checkoutNotice && <Text aria-live="polite" color="secondary" type="supporting">{model.checkoutNotice}</Text>}
+          {model.overviewUnavailable && (
+            <div className="console-commerce-overview-unavailable">
+              <Text role="status" type="body">{model.overviewUnavailable}</Text>
+              <Button
+                icon={<RefreshCw aria-hidden="true" size={16} />}
+                label={copy.retry}
+                onClick={() => document.getElementById('console-legacy-nav-commerce')?.click()}
+                size="sm"
+                variant="secondary"
+              />
+            </div>
+          )}
         </div>
         {model.metrics.length > 0 && (
           <div aria-label={model.title} className="console-commerce-metrics" role="group">

@@ -26,6 +26,7 @@ mod tests {
         nav_invite: &'static str,
         nav_user_usage: &'static str,
         nav_workspace_usage: &'static str,
+        console_nav_loading: &'static str,
         account_delete_confirmation: &'static str,
         delete_account: &'static str,
         admin: &'static str,
@@ -49,6 +50,7 @@ mod tests {
         nav_invite: "دعوت‌ها و فضاهای کاری",
         nav_user_usage: "سهمیهٔ کاربر",
         nav_workspace_usage: "مصرف فضاهای کاری",
+        console_nav_loading: "در حال باز کردن بخش…",
         account_delete_confirmation: "با این کار همهٔ داده‌های مرتبط با این حساب پاک می‌شوند.",
         delete_account: "حذف حساب",
         admin: "پنل مدیریت",
@@ -376,6 +378,8 @@ mod tests {
     }
 
     struct ImportLabelsFixture {
+        load_failed: &'static str,
+        retry: &'static str,
         title: &'static str,
         description: &'static str,
         total: &'static str,
@@ -410,6 +414,7 @@ mod tests {
     #[template(path = "components/admin_imports.html")]
     struct AdminImportsFixture<'a> {
         rows: &'a [ImportRowFixture],
+        data_unavailable: bool,
         total_count: i64,
         current_page: u32,
         page_count: u32,
@@ -998,6 +1003,8 @@ mod tests {
             created_at: "2026-12-12T10:30:00Z",
         }];
         let labels = ImportLabelsFixture {
+            load_failed: "وضعیت واردسازی‌ها در دسترس نیست.",
+            retry: "تلاش دوباره",
             title: "کارهای واردسازی",
             description: "وضعیت واقعی؛ نشانی فایل نمایش داده نمی‌شود.",
             total: "تعداد کارها",
@@ -1018,6 +1025,7 @@ mod tests {
         };
         let html = AdminImportsFixture {
             rows: &rows,
+            data_unavailable: false,
             total_count: 51,
             current_page: 2,
             page_count: 2,
@@ -1040,6 +1048,25 @@ mod tests {
         assert!(!html.contains("presigned"));
         assert!(!html.contains("file_url"));
         assert!(!html.contains("page=3&amp;page_size=50"));
+
+        let unavailable_html = AdminImportsFixture {
+            rows: &[],
+            data_unavailable: true,
+            total_count: 0,
+            current_page: 1,
+            page_count: 1,
+            previous_page: 0,
+            next_page: 2,
+            show_previous: false,
+            show_next: false,
+            labels: &labels,
+        }
+        .render()
+        .unwrap();
+        assert!(unavailable_html.contains(r#"data-console-unavailable="true""#));
+        assert!(unavailable_html.contains("وضعیت واردسازی‌ها در دسترس نیست."));
+        assert!(unavailable_html.contains("تلاش دوباره"));
+        assert!(!unavailable_html.contains("کاری برای نمایش نیست."));
     }
 
     #[test]
@@ -1109,6 +1136,8 @@ mod tests {
         assert!(html.contains(r#"<html lang="fa" dir="rtl">"#));
         assert!(html.contains(r#"href="/console-test/assets/console.css""#));
         assert!(html.contains("کنسول مدیریت هم‌بافت"));
+        assert!(html.contains("data-console-ui-loading"));
+        assert!(html.contains("id=\"console-startup\""));
         assert!(html.contains(r#"data-console-section="dashboard""#));
         assert!(html.contains("نمای کلی سامانه"));
         assert!(html.contains("کاربران ثبت‌شده"));

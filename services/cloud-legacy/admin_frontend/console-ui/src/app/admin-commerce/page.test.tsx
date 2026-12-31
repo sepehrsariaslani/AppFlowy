@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 import { AdminCommerce, readAdminCommerce } from './page';
 
@@ -10,7 +10,7 @@ describe('admin commerce data adapter', () => {
     const container = document.createElement('div');
     container.innerHTML = `
       <section data-console-section="commerce" hx-get="../../web/components/admin/commerce">
-        <h2>Commerce</h2><p>Live commerce data.</p><p class="admin-commerce-notice">Checkout is unavailable.</p>
+        <h2>Commerce</h2><p>Live commerce data.</p><p class="admin-commerce-notice">Checkout is unavailable.</p><p class="admin-commerce-overview-unavailable">Summary unavailable.</p>
         <dl class="admin-commerce-metrics">
           <div class="admin-dashboard-metric"><dt>Revenue</dt><dd><bdi dir="ltr">10,000</bdi></dd></div>
           <div class="admin-dashboard-metric"><dt>Paid orders with unrecorded fees</dt><dd><bdi dir="ltr">2</bdi></dd></div>
@@ -35,6 +35,7 @@ describe('admin commerce data adapter', () => {
 
     expect(model?.title).toBe('Commerce');
     expect(model?.checkoutNotice).toBe('Checkout is unavailable.');
+    expect(model?.overviewUnavailable).toBe('Summary unavailable.');
     expect(model?.metrics).toEqual([
       { id: 'commerce-metric-0', label: 'Revenue', value: '10,000' },
       { id: 'commerce-metric-1', label: 'Paid orders with unrecorded fees', value: '2' },
@@ -57,13 +58,13 @@ describe('admin commerce data adapter', () => {
       search: 'Search', searchHint: 'Search loaded records.', clearSearch: 'Clear search', noResults: 'No results.',
       missingFeesMetricLabel: 'Paid orders with unrecorded fees',
       missingFeesWarning: 'Gateway fees are missing for {count} paid orders; estimated profit may be overstated.',
-      capabilitiesTitle: 'Other finance tools', capabilitiesStatus: 'Server API required', capabilities: [],
+      capabilitiesTitle: 'Other finance tools', capabilitiesStatus: 'Server API required', retry: 'Retry', capabilities: [],
     };
     render(
       <AdminCommerce
         copy={copy}
         model={{
-          title: 'Payments', description: '', checkoutNotice: '', refreshUrl: '', metrics: [], formsHtml: '',
+          title: 'Payments', description: '', checkoutNotice: '', overviewUnavailable: '', refreshUrl: '', metrics: [], formsHtml: '',
           tables: [
             { id: 'orders', title: 'Orders', emptyMessage: 'No orders.', headers: ['Order'], rows: [], paginationHtml: '<nav class="admin-workspace-pagination" aria-label="Orders"><button type="button" hx-get="/orders?page=2">Next</button></nav>' },
             { id: 'expenses', title: 'Expenses', emptyMessage: 'No expenses.', headers: ['Expense'], rows: [], paginationHtml: '<nav class="admin-workspace-pagination" aria-label="Expenses"><button type="button" hx-get="/expenses?page=2">Next</button></nav>' },
@@ -86,10 +87,10 @@ describe('admin commerce data adapter', () => {
         copy={{
           search: 'Search', searchHint: 'Search loaded records.', clearSearch: 'Clear search', noResults: 'No results.',
           missingFeesMetricLabel: 'Paid orders with unrecorded fees', missingFeesWarning: warning,
-          capabilitiesTitle: 'Other finance tools', capabilitiesStatus: 'Server API required', capabilities: [],
+          capabilitiesTitle: 'Other finance tools', capabilitiesStatus: 'Server API required', retry: 'Retry', capabilities: [],
         }}
         model={{
-          title: 'Payments', description: '', checkoutNotice: '', refreshUrl: '', formsHtml: '', tables: [],
+          title: 'Payments', description: '', checkoutNotice: '', overviewUnavailable: '', refreshUrl: '', formsHtml: '', tables: [],
           metrics: [{ id: 'missing-fees', label: 'Paid orders with unrecorded fees', value: count }],
         }}
       />,
@@ -109,7 +110,7 @@ describe('admin commerce data adapter', () => {
           search: 'Search', searchHint: 'Search loaded records.', clearSearch: 'Clear search', noResults: 'No results.',
           missingFeesMetricLabel: 'Paid orders with unrecorded fees',
           missingFeesWarning: 'Gateway fees are missing for {count} paid orders; estimated profit may be overstated.',
-          capabilitiesTitle: 'Other finance tools', capabilitiesStatus: 'Server API required',
+          capabilitiesTitle: 'Other finance tools', capabilitiesStatus: 'Server API required', retry: 'Retry',
           capabilities: [
             { title: 'Plan pricing', description: 'Fixed prices; no admin API.' },
             { title: 'Invoices', description: 'No separate invoice API.' },
@@ -117,7 +118,7 @@ describe('admin commerce data adapter', () => {
           ],
         }}
         model={{
-          title: 'Payments', description: '', checkoutNotice: '', refreshUrl: '', metrics: [], formsHtml: '', tables: [],
+          title: 'Payments', description: '', checkoutNotice: '', overviewUnavailable: '', refreshUrl: '', metrics: [], formsHtml: '', tables: [],
         }}
       />,
     );
@@ -127,5 +128,31 @@ describe('admin commerce data adapter', () => {
     expect(screen.getByRole('heading', { name: 'Invoices' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Zibal' })).toBeTruthy();
     expect(screen.getByText('Current checkout uses Zarinpal.')).toBeTruthy();
+  });
+
+  it('shows the unavailable sales summary and offers a server-backed retry', () => {
+    const trigger = document.createElement('button');
+    trigger.id = 'console-legacy-nav-commerce';
+    const retry = vi.fn();
+    trigger.addEventListener('click', retry);
+    document.body.append(trigger);
+    render(
+      <AdminCommerce
+        copy={{
+          search: 'Search', searchHint: 'Search loaded records.', clearSearch: 'Clear search', noResults: 'No results.',
+          missingFeesMetricLabel: 'Paid orders with unrecorded fees', missingFeesWarning: 'Fees missing.',
+          capabilitiesTitle: 'Other finance tools', capabilitiesStatus: 'Server API required', retry: 'Retry', capabilities: [],
+        }}
+        model={{
+          title: 'Payments', description: '', checkoutNotice: '', overviewUnavailable: 'Summary unavailable.',
+          refreshUrl: '', metrics: [], formsHtml: '', tables: [],
+        }}
+      />,
+    );
+
+    expect(screen.getByText('Summary unavailable.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(retry).toHaveBeenCalledOnce();
+    trigger.remove();
   });
 });

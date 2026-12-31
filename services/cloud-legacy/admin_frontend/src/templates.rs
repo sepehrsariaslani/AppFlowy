@@ -54,6 +54,7 @@ pub struct UserUsage<'a> {
 #[template(path = "components/workspace_usage.html")]
 pub struct WorkspaceUsageList<'a> {
   pub workspace_usages: Vec<WorkspaceUsageLimits>,
+  pub data_unavailable: bool,
   pub web_console: &'a WebConsoleLabels,
 }
 
@@ -167,6 +168,7 @@ pub struct AdminSyncGuide<'a> {
 #[template(path = "components/admin_imports.html")]
 pub struct AdminImports<'a> {
   pub rows: &'a [AdminImportRow],
+  pub data_unavailable: bool,
   pub total_count: i64,
   pub current_page: u32,
   pub page_count: u32,
@@ -320,6 +322,7 @@ pub struct AdminHealth<'a> {
 #[template(path = "components/admin_commerce.html")]
 pub struct AdminCommerce<'a> {
   pub labels: &'a AdminCommerceLabels,
+  pub overview_unavailable: bool,
   pub checkout_enabled: bool,
   pub summary: &'a [AdminDashboardMetric],
   pub orders: &'a [AdminCommerceOrderRow],
@@ -470,6 +473,7 @@ mod commerce_template_tests {
     }];
     let html = AdminCommerce {
       labels: &labels,
+      overview_unavailable: false,
       checkout_enabled: false,
       summary: &summary,
       orders: &[],
@@ -537,6 +541,7 @@ mod commerce_template_tests {
     }];
     let html = AdminCommerce {
       labels: &labels,
+      overview_unavailable: false,
       checkout_enabled: true,
       summary: &[],
       orders: &orders,
@@ -576,6 +581,7 @@ mod commerce_template_tests {
     let labels = crate::i18n::admin_commerce_labels();
     let html = AdminCommerce {
       labels: &labels,
+      overview_unavailable: false,
       checkout_enabled: false,
       summary: &[],
       orders: &[],
@@ -601,6 +607,41 @@ mod commerce_template_tests {
     assert!(html.contains("فهرست هزینه‌ها در دسترس نیست"));
     assert!(!html.contains("هنوز پرداختی ثبت نشده است"));
     assert!(!html.contains("هنوز هزینه‌ای ثبت نشده است"));
+  }
+
+  #[test]
+  fn commerce_panel_reports_an_unavailable_overview_without_fabricating_totals() {
+    let labels = crate::i18n::admin_commerce_labels();
+    let html = AdminCommerce {
+      labels: &labels,
+      overview_unavailable: true,
+      checkout_enabled: false,
+      summary: &[],
+      orders: &[],
+      orders_page: 1,
+      orders_unavailable: true,
+      show_previous_orders: false,
+      show_next_orders: false,
+      previous_orders_page: 1,
+      next_orders_page: 2,
+      subscriptions: &[],
+      expenses: &[],
+      expenses_page: 1,
+      expenses_unavailable: true,
+      show_previous_expenses: false,
+      show_next_expenses: false,
+      previous_expenses_page: 1,
+      next_expenses_page: 2,
+    }
+    .render()
+    .unwrap();
+
+    assert!(html.contains("admin-commerce-overview-unavailable"));
+    assert!(html.contains(&labels.overview_unavailable));
+    assert!(html.contains(&labels.subscriptions_unavailable));
+    assert!(html.contains(&labels.retry));
+    assert!(!html.contains("درآمد کل"));
+    assert!(!html.contains(&labels.no_subscriptions));
   }
 
   #[test]
@@ -638,6 +679,55 @@ mod commerce_template_tests {
     assert!(html.contains("7200000"));
     assert!(html.contains("تعداد اعضای محاسبه‌شده: 2"));
     assert!(html.contains("rel=\"noopener noreferrer\""));
+  }
+}
+
+#[cfg(test)]
+mod workspace_usage_template_tests {
+  use super::WorkspaceUsageList;
+  use crate::ext::entities::WorkspaceUsageLimits;
+  use askama::Template;
+
+  #[test]
+  fn workspace_usage_table_is_well_formed_and_keeps_usage_values_directional() {
+    let labels = crate::i18n::web_console_labels();
+    let html = WorkspaceUsageList {
+      workspace_usages: vec![WorkspaceUsageLimits {
+        name: "فضای نمونه".to_owned(),
+        member_count: "4".to_owned(),
+        total_doc_size: "1.2 MB".to_owned(),
+        total_blob_size: "5 MB".to_owned(),
+      }],
+      data_unavailable: false,
+      web_console: &labels,
+    }
+    .render()
+    .unwrap();
+
+    assert!(html.contains(r#"data-console-section="workspace-usage""#));
+    assert!(html.contains("<tbody>"));
+    assert!(html.contains("</tbody>"));
+    assert!(html.contains("1.2 MB"));
+    assert!(html.contains("5 MB"));
+    assert!(html.contains("فضای نمونه"));
+  }
+
+  #[test]
+  fn workspace_usage_reports_failures_without_rendering_an_empty_table() {
+    let labels = crate::i18n::web_console_labels();
+    let html = WorkspaceUsageList {
+      workspace_usages: Vec::new(),
+      data_unavailable: true,
+      web_console: &labels,
+    }
+    .render()
+    .unwrap();
+
+    assert!(html.contains(r#"data-console-unavailable="true""#));
+    assert!(html.contains("role=\"status\""));
+    assert!(html.contains(&labels.workspace_data_unavailable));
+    assert!(html.contains(&labels.console_nav_retry));
+    assert!(!html.contains("<table"));
   }
 }
 

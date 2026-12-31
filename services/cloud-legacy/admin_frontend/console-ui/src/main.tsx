@@ -522,6 +522,7 @@ if (adminRoot && panelElement) {
       noResults: messages.adminDirectoryNoResults,
       missingFeesMetricLabel: messages.adminCommercePaidOrdersMissingFee,
       missingFeesWarning: messages.adminCommerceMissingFeesWarning,
+      retry: messages.adminCommerceRetry,
       capabilitiesTitle: messages.adminCommerceCapabilitiesTitle,
       capabilitiesStatus: messages.adminCommerceCapabilitiesStatus,
       capabilities: [
@@ -559,5 +560,7 @@ if (adminRoot && panelElement) {
         userPanelUrl={userPanelUrl}
       />,
     );
+  }).catch(() => {
+    document.documentElement.removeAttribute('data-console-ui-loading');
   });
 }

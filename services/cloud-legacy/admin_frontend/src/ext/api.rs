@@ -445,15 +445,13 @@ pub async fn get_user_workspace_usages(
   let mut workspace_usages: Vec<WorkspaceUsageLimits> = Vec::with_capacity(user_workspaces.len());
   for user_workspace in user_workspaces {
     let workspace_id = user_workspace.workspace_id.to_string();
-    let members =
-      get_workspace_members(&workspace_id, access_token, appflowy_cloud_base_url).await?;
     let total_blob_size =
       get_user_workspace_blob_usage(&workspace_id, access_token, appflowy_cloud_base_url)
         .await
         .map(|u| human_bytes::human_bytes(u.consumed_capacity as f64))
         .unwrap_or_else(|err| {
           tracing::error!("Error getting user workspace blob usage: {:?}", err);
-          "0".to_owned()
+          "—".to_owned()
         });
     let total_doc_size = {
       get_user_workspace_doc_usage(&workspace_id, access_token, appflowy_cloud_base_url)
@@ -461,19 +459,25 @@ pub async fn get_user_workspace_usages(
         .map(|u| human_bytes::human_bytes(u.total_document_size as f64))
         .unwrap_or_else(|err| {
           tracing::error!("Error getting user workspace doc usage: {:?}", err);
-          "0".to_owned()
+          "—".to_owned()
         })
     };
 
     workspace_usages.push(WorkspaceUsageLimits {
       name: user_workspace.workspace_name,
-      member_count: members.len(),
+      member_count: format_workspace_member_count(user_workspace.member_count),
       total_doc_size,
       total_blob_size,
     });
   }
 
   Ok(workspace_usages)
+}
+
+fn format_workspace_member_count(member_count: Option<i64>) -> String {
+  member_count
+    .map(|count| count.max(0).to_string())
+    .unwrap_or_else(|| "—".to_owned())
 }
 
 pub async fn get_workspace_members(
@@ -678,4 +682,16 @@ pub async fn delete_current_user(
     .await?;
   check_response(resp).await?;
   Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+  use super::format_workspace_member_count;
+
+  #[test]
+  fn workspace_member_count_uses_the_workspace_summary_without_fabricating_zero() {
+    assert_eq!(format_workspace_member_count(Some(4)), "4");
+    assert_eq!(format_workspace_member_count(Some(-1)), "0");
+    assert_eq!(format_workspace_member_count(None), "—");
+  }
 }

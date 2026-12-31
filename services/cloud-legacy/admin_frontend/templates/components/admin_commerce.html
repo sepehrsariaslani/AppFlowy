@@ -4,6 +4,11 @@
   <h2 id="admin-commerce-heading">{{ labels.title|escape }}</h2>
   <p>{{ labels.description|escape }}</p>
 
+  {% if overview_unavailable %}
+  <p class="admin-commerce-overview-unavailable admin-console-unavailable-message" role="status">{{ labels.overview_unavailable|escape }}</p>
+  <button type="button" class="button" hx-get="../../web/components/admin/commerce"
+    hx-target="#sidebar-content">{{ labels.retry|escape }}</button>
+  {% else %}
   {% if !checkout_enabled %}
   <p class="admin-commerce-notice" role="status">{{ labels.checkout_unavailable|escape }}</p>
   {% endif %}
@@ -16,6 +21,7 @@
     </div>
     {% endfor %}
   </dl>
+  {% endif %}
 
   <div class="admin-commerce-forms">
     <form class="admin-user-form" hx-post="../../web-api/admin/commerce/orders" hx-target="#commerce-payment-link" hx-swap="innerHTML">
@@ -60,7 +66,13 @@
   </div>
 
   <h3>{{ labels.orders|escape }}</h3>
-  {% if orders_unavailable %}<p role="status">{{ labels.orders_unavailable|escape }}</p>{% else if orders.is_empty() %}<p>{{ labels.no_orders|escape }}</p>{% else %}
+  {% if orders_unavailable %}
+  <p role="status">{{ labels.orders_unavailable|escape }}</p>
+  <nav class="admin-workspace-pagination" aria-label="{{ labels.orders|escape }}">
+    <button type="button" class="button" hx-target="#sidebar-content"
+      hx-get="../../web/components/admin/commerce?orders_page={{ orders_page }}&amp;expenses_page={{ expenses_page }}">{{ labels.retry|escape }}</button>
+  </nav>
+  {% else if orders.is_empty() %}<p>{{ labels.no_orders|escape }}</p>{% else %}
   <div class="admin-users-scroll" role="region" aria-label="{{ labels.orders|escape }}" tabindex="0">
     <table class="admin-users-table">
       <thead><tr>
@@ -97,7 +109,7 @@
   {% endif %}
 
   <h3>{{ labels.subscriptions|escape }}</h3>
-  {% if subscriptions.is_empty() %}<p>{{ labels.no_subscriptions|escape }}</p>{% else %}
+  {% if overview_unavailable %}<p role="status">{{ labels.subscriptions_unavailable|escape }}</p>{% else if subscriptions.is_empty() %}<p>{{ labels.no_subscriptions|escape }}</p>{% else %}
   <div class="admin-users-scroll" role="region" aria-label="{{ labels.subscriptions|escape }}" tabindex="0">
     <table class="admin-users-table">
       <thead><tr>
@@ -118,7 +130,13 @@
   </div>{% endif %}
 
   <h3>{{ labels.expenses|escape }}</h3>
-  {% if expenses_unavailable %}<p role="status">{{ labels.expenses_unavailable|escape }}</p>{% else if expenses.is_empty() %}<p>{{ labels.no_expenses|escape }}</p>{% else %}
+  {% if expenses_unavailable %}
+  <p role="status">{{ labels.expenses_unavailable|escape }}</p>
+  <nav class="admin-workspace-pagination" aria-label="{{ labels.expenses|escape }}">
+    <button type="button" class="button" hx-target="#sidebar-content"
+      hx-get="../../web/components/admin/commerce?orders_page={{ orders_page }}&amp;expenses_page={{ expenses_page }}">{{ labels.retry|escape }}</button>
+  </nav>
+  {% else if expenses.is_empty() %}<p>{{ labels.no_expenses|escape }}</p>{% else %}
   <div class="admin-users-scroll" role="region" aria-label="{{ labels.expenses|escape }}" tabindex="0">
     <table class="admin-users-table">
       <thead><tr><th>{{ labels.expense_category|escape }}</th><th>{{ labels.expense_description|escape }}</th>

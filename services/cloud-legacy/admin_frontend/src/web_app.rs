@@ -492,70 +492,78 @@ async fn admin_commerce_handler(
   require_admin(&state, &session).await?;
   let labels = crate::i18n::admin_commerce_labels();
   let overview =
-    get_admin_commerce_overview(&session.token.access_token, &state.appflowy_cloud_url)
-      .await
-      .map_err(|error| {
+    match get_admin_commerce_overview(&session.token.access_token, &state.appflowy_cloud_url).await
+    {
+      Ok(overview) => Some(overview),
+      Err(error) => {
         tracing::error!("Error getting Hambaft commerce overview: {:?}", error);
-        WebAppError::BadGateway("گزارش فروش و مالی در دسترس نیست.".to_owned())
-      })?;
+        None
+      },
+    };
+  let overview_unavailable = overview.is_none();
 
-  let summary_data = &overview.summary;
-  let profit_all = estimated_profit(
-    summary_data.revenue_all_rial,
-    summary_data.fees_all_rial,
-    summary_data.expenses_all_rial,
-  );
-  let profit_month = estimated_profit(
-    summary_data.revenue_month_rial,
-    summary_data.fees_month_rial,
-    summary_data.expenses_month_rial,
-  );
-  let summary = vec![
-    templates::AdminDashboardMetric {
-      label: labels.total_revenue.clone(),
-      value: format_rial(summary_data.revenue_all_rial),
-    },
-    templates::AdminDashboardMetric {
-      label: labels.monthly_revenue.clone(),
-      value: format_rial(summary_data.revenue_month_rial),
-    },
-    templates::AdminDashboardMetric {
-      label: labels.total_fees.clone(),
-      value: format_rial(summary_data.fees_all_rial),
-    },
-    templates::AdminDashboardMetric {
-      label: labels.monthly_fees.clone(),
-      value: format_rial(summary_data.fees_month_rial),
-    },
-    templates::AdminDashboardMetric {
-      label: labels.total_expenses.clone(),
-      value: format_rial(summary_data.expenses_all_rial),
-    },
-    templates::AdminDashboardMetric {
-      label: labels.monthly_expenses.clone(),
-      value: format_rial(summary_data.expenses_month_rial),
-    },
-    templates::AdminDashboardMetric {
-      label: labels.estimated_profit.clone(),
-      value: format_rial_amount(profit_all),
-    },
-    templates::AdminDashboardMetric {
-      label: labels.monthly_estimated_profit.clone(),
-      value: format_rial_amount(profit_month),
-    },
-    templates::AdminDashboardMetric {
-      label: labels.active_subscriptions.clone(),
-      value: summary_data.active_subscriptions.to_string(),
-    },
-    templates::AdminDashboardMetric {
-      label: labels.pending_orders.clone(),
-      value: summary_data.pending_orders.to_string(),
-    },
-    templates::AdminDashboardMetric {
-      label: labels.paid_orders_missing_fee.clone(),
-      value: summary_data.paid_orders_missing_fee.to_string(),
-    },
-  ];
+  let summary = overview
+    .as_ref()
+    .map(|overview| {
+      let summary_data = &overview.summary;
+      let profit_all = estimated_profit(
+        summary_data.revenue_all_rial,
+        summary_data.fees_all_rial,
+        summary_data.expenses_all_rial,
+      );
+      let profit_month = estimated_profit(
+        summary_data.revenue_month_rial,
+        summary_data.fees_month_rial,
+        summary_data.expenses_month_rial,
+      );
+      vec![
+        templates::AdminDashboardMetric {
+          label: labels.total_revenue.clone(),
+          value: format_rial(summary_data.revenue_all_rial),
+        },
+        templates::AdminDashboardMetric {
+          label: labels.monthly_revenue.clone(),
+          value: format_rial(summary_data.revenue_month_rial),
+        },
+        templates::AdminDashboardMetric {
+          label: labels.total_fees.clone(),
+          value: format_rial(summary_data.fees_all_rial),
+        },
+        templates::AdminDashboardMetric {
+          label: labels.monthly_fees.clone(),
+          value: format_rial(summary_data.fees_month_rial),
+        },
+        templates::AdminDashboardMetric {
+          label: labels.total_expenses.clone(),
+          value: format_rial(summary_data.expenses_all_rial),
+        },
+        templates::AdminDashboardMetric {
+          label: labels.monthly_expenses.clone(),
+          value: format_rial(summary_data.expenses_month_rial),
+        },
+        templates::AdminDashboardMetric {
+          label: labels.estimated_profit.clone(),
+          value: format_rial_amount(profit_all),
+        },
+        templates::AdminDashboardMetric {
+          label: labels.monthly_estimated_profit.clone(),
+          value: format_rial_amount(profit_month),
+        },
+        templates::AdminDashboardMetric {
+          label: labels.active_subscriptions.clone(),
+          value: summary_data.active_subscriptions.to_string(),
+        },
+        templates::AdminDashboardMetric {
+          label: labels.pending_orders.clone(),
+          value: summary_data.pending_orders.to_string(),
+        },
+        templates::AdminDashboardMetric {
+          label: labels.paid_orders_missing_fee.clone(),
+          value: summary_data.paid_orders_missing_fee.to_string(),
+        },
+      ]
+    })
+    .unwrap_or_default();
 
   let orders_page = query.orders_page.unwrap_or(1).clamp(1, 1_000_000);
   let expenses_page = query.expenses_page.unwrap_or(1).clamp(1, 1_000_000);
@@ -619,23 +627,26 @@ async fn admin_commerce_handler(
         .unwrap_or_default(),
     })
     .collect::<Vec<_>>();
-  let subscriptions = overview
-    .subscriptions
-    .into_iter()
-    .map(|subscription| templates::AdminCommerceSubscriptionRow {
-      workspace_id: subscription.workspace_id.to_string(),
-      workspace_name: subscription
-        .workspace_name
-        .unwrap_or_else(|| labels.workspace.clone()),
-      owner_email: subscription.owner_email,
-      plan: commerce_plan_label(&labels, &subscription.plan),
-      billing_period: commerce_period_label(&labels, &subscription.billing_period),
-      seat_count: subscription.seat_count,
-      status: commerce_status_label(&labels, &subscription.status),
-      starts_at: subscription.starts_at.to_rfc3339(),
-      ends_at: subscription.ends_at.to_rfc3339(),
-    })
-    .collect::<Vec<_>>();
+  let (checkout_enabled, subscriptions) = overview.map_or((false, Vec::new()), |overview| {
+    let subscriptions = overview
+      .subscriptions
+      .into_iter()
+      .map(|subscription| templates::AdminCommerceSubscriptionRow {
+        workspace_id: subscription.workspace_id.to_string(),
+        workspace_name: subscription
+          .workspace_name
+          .unwrap_or_else(|| labels.workspace.clone()),
+        owner_email: subscription.owner_email,
+        plan: commerce_plan_label(&labels, &subscription.plan),
+        billing_period: commerce_period_label(&labels, &subscription.billing_period),
+        seat_count: subscription.seat_count,
+        status: commerce_status_label(&labels, &subscription.status),
+        starts_at: subscription.starts_at.to_rfc3339(),
+        ends_at: subscription.ends_at.to_rfc3339(),
+      })
+      .collect::<Vec<_>>();
+    (overview.checkout_enabled, subscriptions)
+  });
   let expenses = expenses
     .into_iter()
     .map(|expense| templates::AdminCommerceExpenseRow {
@@ -651,7 +662,8 @@ async fn admin_commerce_handler(
 
   render_template(templates::AdminCommerce {
     labels: &labels,
-    checkout_enabled: overview.checkout_enabled,
+    overview_unavailable,
+    checkout_enabled,
     summary: &summary,
     orders: &orders,
     orders_page,
@@ -1003,30 +1015,35 @@ async fn admin_imports_handler(
     query.page.unwrap_or(1).max(1),
     ADMIN_IMPORT_PAGE_SIZE,
   )
-  .await
-  .map_err(|error| {
-    tracing::error!("Error getting global import task list: {:?}", error);
-    WebAppError::BadGateway(labels.load_failed.clone())
-  })?;
+  .await;
 
+  let data_unavailable = page.is_err();
+  if let Err(error) = &page {
+    tracing::error!("Error getting global import task list: {:?}", error);
+  }
   let rows = page
-    .imports
+    .as_ref()
+    .map(|page| page.imports.iter())
     .into_iter()
+    .flatten()
     .map(|task| templates::AdminImportRow {
       task_id: task.task_id.to_string(),
       user_name: task
         .user_name
+        .clone()
         .filter(|name| !name.trim().is_empty())
         .unwrap_or_else(|| labels.unknown_user.clone()),
       user_email: task
         .user_email
+        .clone()
         .filter(|email| !email.trim().is_empty())
         .unwrap_or_else(|| labels.not_recorded.clone()),
       workspace_name: task
         .workspace_name
+        .clone()
         .filter(|name| !name.trim().is_empty())
         .unwrap_or_else(|| labels.unnamed_workspace.clone()),
-      workspace_id: task.workspace_id,
+      workspace_id: task.workspace_id.clone(),
       file_size: human_bytes::human_bytes(task.file_size.max(0) as f64),
       status: match task.status {
         0 => labels.pending.clone(),
@@ -1036,20 +1053,30 @@ async fn admin_imports_handler(
         4 => labels.cancelled.clone(),
         _ => labels.unknown_status.clone(),
       },
-      created_at: task.created_at,
+      created_at: task.created_at.clone(),
     })
     .collect::<Vec<_>>();
-  let page_count = admin_page_count(page.total_count, page.page_size);
+  let (total_count, current_page, page_count) = page
+    .as_ref()
+    .map(|page| {
+      (
+        page.total_count,
+        page.page,
+        admin_page_count(page.total_count, page.page_size),
+      )
+    })
+    .unwrap_or((0, 1, 1));
 
   render_template(templates::AdminImports {
     rows: &rows,
-    total_count: page.total_count,
-    current_page: page.page,
+    data_unavailable,
+    total_count,
+    current_page,
     page_count,
-    previous_page: page.page.saturating_sub(1),
-    next_page: page.page.saturating_add(1),
-    show_previous: page.page > 1,
-    show_next: page.page < page_count,
+    previous_page: current_page.saturating_sub(1),
+    next_page: current_page.saturating_add(1),
+    show_previous: !data_unavailable && current_page > 1,
+    show_next: !data_unavailable && current_page < page_count,
     labels: &labels,
   })
 }
@@ -1322,11 +1349,23 @@ async fn workspace_usage_handler(
   State(app_state): State<AppState>,
   session: UserSession,
 ) -> Result<Html<String>, WebAppError> {
-  let workspace_usages =
-    get_user_workspace_usages(&session.token.access_token, &app_state.appflowy_cloud_url).await?;
+  let (workspace_usages, data_unavailable) =
+    match get_user_workspace_usages(&session.token.access_token, &app_state.appflowy_cloud_url)
+      .await
+    {
+      Ok(usages) => (usages, false),
+      Err(error) => {
+        if matches!(&error, crate::ext::error::Error::NotOk(401 | 403, _)) {
+          return Err(WebAppError::ExtApi(error));
+        }
+        tracing::error!("Error getting user workspace usage: {:?}", error);
+        (Vec::new(), true)
+      },
+    };
   let web_console = crate::i18n::web_console_labels();
   render_template(templates::WorkspaceUsageList {
     workspace_usages,
+    data_unavailable,
     web_console: &web_console,
   })
 }

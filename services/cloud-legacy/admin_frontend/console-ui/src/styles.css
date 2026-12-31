@@ -16,6 +16,46 @@ body {
   font-family: Peyda, var(--font-family-body, sans-serif);
 }
 
+#admin-console-root {
+  min-height: 100dvh;
+}
+
+.console-startup {
+  display: none;
+}
+
+html[data-console-ui-loading='true'] #admin-console-root {
+  visibility: hidden;
+}
+
+html[data-console-ui-loading='true'] .console-startup {
+  position: fixed;
+  z-index: 10000;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: var(--spacing-3);
+  padding: var(--spacing-4);
+  background: var(--color-background-body);
+  color: var(--color-text-primary);
+  text-align: center;
+}
+
+.console-startup::before {
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 2px solid var(--color-border-subtle);
+  border-block-start-color: var(--color-border-control);
+  border-radius: 50%;
+  content: '';
+  animation: console-startup-spin 800ms linear infinite;
+}
+
+@keyframes console-startup-spin {
+  to { transform: rotate(1turn); }
+}
+
 #console-login-root,
 #console-login-root *,
 #admin-console-root,
@@ -73,8 +113,10 @@ body {
 .console-shell-content {
   box-sizing: border-box;
   min-width: 0;
-  height: 100%;
-  overflow: auto;
+  min-height: 100dvh;
+  height: auto;
+  overflow-x: hidden;
+  overflow-y: visible;
   padding: clamp(var(--spacing-4), 3vw, var(--spacing-8));
   background: var(--color-background-body);
   color: var(--color-text-primary);
@@ -700,12 +742,35 @@ body {
     padding: var(--spacing-3);
   }
 
+  .console-shell-panel {
+    width: 100%;
+    min-height: 0;
+  }
+
   .console-shell-brand span {
     display: none;
   }
 
   .console-shell-actions {
     gap: 0;
+  }
+
+  .console-dashboard-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--spacing-2);
+  }
+
+  .console-dashboard-metric {
+    overflow-wrap: anywhere;
+    padding: var(--spacing-3) !important;
+  }
+
+  .console-dashboard-metric-value {
+    font-size: clamp(1rem, 5vw, 1.5rem);
+  }
+
+  .console-dashboard-service-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .console-templates-header {
@@ -736,6 +801,12 @@ body {
   }
 }
 
+@media (max-width: 380px) {
+  .console-dashboard-metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 480px) {
   .console-login-screen {
     min-height: 100dvh;
@@ -747,6 +818,10 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .console-startup::before {
+    animation: none;
+  }
+
   .console-login-screen *,
   .console-login-screen *::before,
   .console-login-screen *::after {

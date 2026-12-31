@@ -1,21 +1,34 @@
 <section class="admin-console-default-section" lang="fa" dir="rtl" data-console-section="workspace-usage"
-  aria-label="{{ web_console.nav_workspace_usage|escape }}">
-  <table class="red-table table">
-    <thead>
-      <tr>
-        <th>{{ web_console.workspace_name|escape }}</th>
-        <th>{{ web_console.members|escape }}</th>
-        <th>{{ web_console.document_storage|escape }}</th>
-        <th>{{ web_console.object_storage|escape }}</th>
-      </tr>
-    </thead>
-
-    {% for workspace_usage in workspace_usages %}
-      <tr>
-        <td> {{ workspace_usage.name|escape }} </td>
-        <td> {{ workspace_usage.member_count|escape }} </td>
-        <td> {{ workspace_usage.total_doc_size|escape }} </td>
-        <td> {{ workspace_usage.total_blob_size|escape }} </td>
-      </tr>
-    {% endfor %}
+  data-console-unavailable="{{ data_unavailable }}" aria-labelledby="workspace-usage-heading">
+  <h2 id="workspace-usage-heading">{{ web_console.nav_workspace_usage|escape }}</h2>
+  {% if data_unavailable %}
+  <p class="admin-console-unavailable-message" role="status">{{ web_console.workspace_data_unavailable|escape }}</p>
+  <button type="button" class="button" hx-get="../../web/components/user/workspace-usage"
+    hx-target="#sidebar-content">{{ web_console.console_nav_retry|escape }}</button>
+  {% else if workspace_usages.is_empty() %}
+  <p role="status">{{ web_console.workspace_usage_empty|escape }}</p>
+  {% else %}
+  <div class="admin-users-scroll" role="region" aria-labelledby="workspace-usage-heading" tabindex="0">
+    <table class="admin-users-table">
+      <thead>
+        <tr>
+          <th scope="col">{{ web_console.workspace_name|escape }}</th>
+          <th scope="col">{{ web_console.members|escape }}</th>
+          <th scope="col">{{ web_console.document_storage|escape }}</th>
+          <th scope="col">{{ web_console.object_storage|escape }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for workspace_usage in workspace_usages %}
+        <tr>
+          <td>{{ workspace_usage.name|escape }}</td>
+          <td>{{ workspace_usage.member_count|escape }}</td>
+          <td><bdi dir="ltr">{{ workspace_usage.total_doc_size|escape }}</bdi></td>
+          <td><bdi dir="ltr">{{ workspace_usage.total_blob_size|escape }}</bdi></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
 </section>

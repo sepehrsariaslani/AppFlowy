@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { flushSync } from 'react-dom';
 import {
   Activity,
   ChartNoAxesCombined,
@@ -31,6 +32,7 @@ import {
 import { AppShell } from '@astryxdesign/core/AppShell';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
+import { IconButton } from '@astryxdesign/core/IconButton';
 import { SideNav, SideNavHeading, SideNavItem, SideNavSection } from '@astryxdesign/core/SideNav';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/Stack';
@@ -253,7 +255,7 @@ export function AdminShell({
         lastServerHtml = panel.innerHTML;
         const root = enhancedPanelRoot.current ?? createRoot(panel);
         enhancedPanelRoot.current = root;
-        root.render(
+        const dashboard = (
           <AdminDashboard
             description={description}
             metrics={metrics}
@@ -262,8 +264,14 @@ export function AdminShell({
             serviceHeading={serviceHeading}
             services={services}
             title={title}
-          />,
+          />
         );
+        if (document.documentElement.hasAttribute('data-console-ui-loading')) {
+          flushSync(() => root.render(dashboard));
+          document.documentElement.removeAttribute('data-console-ui-loading');
+        } else {
+          root.render(dashboard);
+        }
         return;
       }
 
@@ -271,16 +279,8 @@ export function AdminShell({
         || section === 'workspace-members' || section === 'user-usage' || section === 'workspace-usage'
         || section === 'imports' || section === 'sso') {
         const directoryElement = panel.querySelector<HTMLElement>(`:scope > [data-console-section="${section}"]`);
-        const directory = directoryElement ? readAdminDirectory(directoryElement, copy.directory.actions) : null;
-        if (directory) {
-          lastServerHtml = panel.innerHTML;
-          const root = enhancedPanelRoot.current ?? createRoot(panel);
-          enhancedPanelRoot.current = root;
-          root.render(<AdminDirectory copy={copy.directory} model={directory} />);
-          return;
-        }
-        const unavailableMessage = directoryElement?.querySelector<HTMLElement>(':scope > .admin-invite-notice');
-        if (directoryElement && unavailableMessage && ['workspaces', 'invitations', 'guests'].includes(section)) {
+        if (directoryElement?.dataset.consoleUnavailable === 'true') {
+          const unavailableMessage = directoryElement.querySelector<HTMLElement>(':scope > .admin-console-unavailable-message');
           const title = directoryElement.querySelector<HTMLElement>(':scope > h2')?.textContent?.trim() ?? '';
           const description = [...directoryElement.children]
             .find((child) => child.tagName === 'P' && child !== unavailableMessage)?.textContent?.trim() ?? '';
@@ -290,13 +290,21 @@ export function AdminShell({
           root.render(
             <AdminUnavailablePanel
               description={description}
-              message={unavailableMessage.textContent?.trim() ?? ''}
+              message={unavailableMessage?.textContent?.trim() ?? ''}
               onRetry={() => document.getElementById(`console-legacy-nav-${section}`)?.click()}
               retryLabel={copy.retry}
               section={section}
               title={title}
             />,
           );
+          return;
+        }
+        const directory = directoryElement ? readAdminDirectory(directoryElement, copy.directory.actions) : null;
+        if (directory) {
+          lastServerHtml = panel.innerHTML;
+          const root = enhancedPanelRoot.current ?? createRoot(panel);
+          enhancedPanelRoot.current = root;
+          root.render(<AdminDirectory copy={copy.directory} model={directory} />);
           return;
         }
       }
@@ -535,7 +543,7 @@ export function AdminShell({
       <Theme mode="system" theme={neutralTheme}>
         <AppShell
           contentPadding={0}
-          height="fill"
+          height="auto"
           mobileNav={{ content: sideNav, hasToggle: true, breakpoint: 'md' }}
           sideNav={sideNav}
           topNav={
@@ -543,27 +551,30 @@ export function AdminShell({
               endContent={
                 <div className="console-shell-actions">
                   <span data-console-nav-control="self-profile">
-                    <Button
+                    <IconButton
                       icon={<UserRound aria-hidden="true" size={16} />}
                       label={copy.profile}
                       onClick={() => document.getElementById('console-legacy-profile')?.click()}
                       size="sm"
                       variant="ghost"
+                      tooltip={copy.profile}
                     />
                   </span>
-                  <Button
+                  <IconButton
                     href={userPanelUrl}
                     icon={<ExternalLink aria-hidden="true" size={16} />}
                     label={copy.userPanel}
                     size="sm"
                     variant="secondary"
+                    tooltip={copy.userPanel}
                   />
-                  <Button
+                  <IconButton
                     icon={<LogOut aria-hidden="true" size={16} />}
                     label={copy.logout}
                     onClick={() => document.getElementById('console-legacy-logout')?.click()}
                     size="sm"
                     variant="ghost"
+                    tooltip={copy.logout}
                   />
                 </div>
               }

@@ -297,7 +297,7 @@ const copy: AdminShellCopy = {
     search: 'Search', searchHint: 'Search loaded records.', clearSearch: 'Clear search', noResults: 'No results.',
     missingFeesMetricLabel: 'Paid orders with unrecorded fees',
     missingFeesWarning: 'Gateway fees are missing for {count} paid orders; estimated profit may be overstated.',
-    capabilitiesTitle: 'Other finance tools', capabilitiesStatus: 'Server API required',
+    capabilitiesTitle: 'Other finance tools', capabilitiesStatus: 'Server API required', retry: 'Try again',
     capabilities: [
       { title: 'Plan pricing', description: 'Fixed prices; no admin API.' },
       { title: 'Invoices', description: 'No separate invoice API.' },
@@ -337,9 +337,19 @@ const props = {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  document.documentElement.removeAttribute('data-console-ui-loading');
 });
 
 describe('admin console shell', () => {
+  it('reveals the enhanced shell only after replacing the legacy dashboard fragment', async () => {
+    document.documentElement.setAttribute('data-console-ui-loading', 'true');
+    render(<AdminShell {...props} />);
+
+    await waitFor(() => expect(document.documentElement.hasAttribute('data-console-ui-loading')).toBe(false));
+    expect(document.querySelector('#sidebar-content .console-dashboard')).toBeTruthy();
+    expect(document.querySelector('#sidebar-content .admin-dashboard')).toBeNull();
+  });
+
   it('keeps the server-rendered panel and loads real HTMX routes through the Astryx navigation', async () => {
     const process = vi.fn();
     vi.stubGlobal('htmx', { process });
@@ -348,6 +358,8 @@ describe('admin console shell', () => {
     expect(screen.getByText('Overview from server')).toBeTruthy();
     expect(screen.getByText('Registered users')).toBeTruthy();
     expect(screen.getByText('18')).toBeTruthy();
+    await waitFor(() => expect(document.querySelector('#sidebar-content .console-dashboard')).toBeTruthy());
+    expect(document.querySelector('#sidebar-content .admin-dashboard')).toBeNull();
     expect(screen.getByRole('link', { name: 'Open pgAdmin' }).getAttribute('href')).toBe('/pgadmin');
     expect(screen.getByRole('link', { name: 'Open pgAdmin' }).querySelector('svg')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Users' }).querySelector('svg')).toBeTruthy();
@@ -402,10 +414,33 @@ describe('admin console shell', () => {
     const retryRequest = vi.fn();
     trigger.addEventListener('click', retryRequest);
     panel.dispatchEvent(new CustomEvent('htmx:beforeSend', { bubbles: true, detail: { target: panel, elt: trigger } }));
-    panel.innerHTML = `<section data-console-section="${section}"><h2>${label}</h2><p>Manage ${label.toLowerCase()}.</p><p class="admin-invite-notice" role="status">${unavailableMessage}</p></section>`;
+    panel.innerHTML = `<section data-console-section="${section}" data-console-unavailable="true"><h2>${label}</h2><p>Manage ${label.toLowerCase()}.</p><p class="admin-console-unavailable-message" role="status">${unavailableMessage}</p></section>`;
     fireEvent(panel, new Event('htmx:afterSettle', { bubbles: true }));
 
     expect(await screen.findByText(unavailableMessage)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: copy.retry }));
+    expect(retryRequest).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['workspace-usage', 'Workspace usage'],
+    ['imports', 'Import tasks'],
+  ])('offers a retry for an unavailable %s page without showing an empty list', async (section, title) => {
+    const navItems = [...props.navItems, { id: section, label: title, href: `/web/components/${section}` }];
+    render(<AdminShell {...props} navItems={navItems} />);
+    await screen.findByText('Overview from server');
+    const panel = document.getElementById('sidebar-content');
+    const trigger = document.getElementById(`console-legacy-nav-${section}`);
+    if (!panel || !trigger) throw new Error('admin panel or navigation trigger was not rendered');
+    const retryRequest = vi.fn();
+    trigger.addEventListener('click', retryRequest);
+
+    panel.dispatchEvent(new CustomEvent('htmx:beforeSend', { bubbles: true, detail: { target: panel, elt: trigger } }));
+    panel.innerHTML = `<section data-console-section="${section}" data-console-unavailable="true"><h2>${title}</h2><p class="admin-console-unavailable-message" role="status">Service unavailable.</p></section>`;
+    fireEvent(panel, new Event('htmx:afterSettle', { bubbles: true }));
+
+    expect(await screen.findByText('Service unavailable.')).toBeTruthy();
+    expect(screen.queryByText('No matching records.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: copy.retry }));
     expect(retryRequest).toHaveBeenCalledOnce();
   });

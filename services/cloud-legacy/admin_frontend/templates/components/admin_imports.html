@@ -1,7 +1,12 @@
 <section class="admin-console-tools admin-imports" lang="fa" dir="rtl" data-console-section="imports"
-  aria-labelledby="admin-imports-heading">
+  data-console-unavailable="{{ data_unavailable }}" aria-labelledby="admin-imports-heading">
   <h2 id="admin-imports-heading">{{ labels.title|escape }}</h2>
   <p>{{ labels.description|escape }}</p>
+  {% if data_unavailable %}
+  <p class="admin-console-unavailable-message" role="status">{{ labels.load_failed|escape }}</p>
+  <button type="button" class="button" hx-get="../../web/components/admin/imports"
+    hx-target="#sidebar-content">{{ labels.retry|escape }}</button>
+  {% else %}
   <p class="admin-users-count" role="status">{{ labels.total|escape }}: <strong>{{ total_count }}</strong></p>
 
   {% if rows.is_empty() %}
@@ -58,5 +63,6 @@
       hx-get="../../web/components/admin/imports?page={{ next_page }}&amp;page_size=50">{{ labels.next|escape }}</button>
     {% endif %}
   </nav>
+  {% endif %}
   {% endif %}
 </section>
