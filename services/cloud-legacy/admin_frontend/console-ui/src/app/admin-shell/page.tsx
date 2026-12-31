@@ -41,7 +41,7 @@ import { InternationalizationProvider } from '@astryxdesign/core/i18n';
 import { TopNav } from '@astryxdesign/core/TopNav';
 import { neutralTheme } from '@astryxdesign/theme-neutral/built';
 
-import { AdminDashboard, type AdminMetric, type AdminService } from '../admin-dashboard/page';
+import { AdminDashboard, type AdminDashboardAnalyticsCopy, type AdminMetric, type AdminService } from '../admin-dashboard/page';
 import { AdminDirectory, readAdminDirectory, type AdminDirectoryCopy } from '../admin-directory/page';
 import { AdminCommerce, readAdminCommerce, type AdminCommerceCopy } from '../admin-commerce/page';
 import { AdminHealth, readAdminHealth, type AdminHealthCopy } from '../admin-health/page';
@@ -60,6 +60,7 @@ export type AdminShellCopy = {
   brand: string;
   management: string;
   dashboard: string;
+  dashboardAnalytics: AdminDashboardAnalyticsCopy;
   fieldRequired: string;
   groupCore: string;
   groupPeople: string;
@@ -257,8 +258,11 @@ export function AdminShell({
         enhancedPanelRoot.current = root;
         const dashboard = (
           <AdminDashboard
+            analyticsCopy={copy.dashboardAnalytics}
+            analyticsUrl={analyticsUrl}
             description={description}
             metrics={metrics}
+            onOpenAnalytics={() => navigate('analytics')}
             section={section}
             serviceDescription={serviceDescription}
             serviceHeading={serviceHeading}

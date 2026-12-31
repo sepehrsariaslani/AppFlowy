@@ -1,3 +1,10 @@
+## افزودن آمار first-party به داشبورد اصلی کنسول — آمادهٔ انتشار
+
+- داشبورد اصلی از BFF موجود `/web/admin/analytics` جمع صفحه‌نما، نمایش و کلیک هفت روز گذشته را با نشست همان مبدأ می‌خواند و پیوند «مشاهدهٔ آمار کامل» را به صفحهٔ تحلیل موجود وصل می‌کند. پاسخ نامعتبر یا شکست API با وضعیت فارسی، خط تیره و تلاش دوباره نشان داده می‌شود؛ صفر ساختگی نمایش داده نمی‌شود.
+- فایل‌ها: `services/cloud-legacy/admin_frontend/console-ui/src/app/admin-dashboard/page.tsx`, `page.test.tsx`, `src/app/admin-shell/page.tsx`, `src/app/admin-shell/page.test.tsx`, `src/main.tsx`, `src/styles.css`, `vite.config.ts`, `frontend/resources/translations/fa.json`, `frontend/resources/translations/en-US.json`.
+- بررسی‌ها: تست کامل UI `66/66`، قرارداد Node `4/4`، `pnpm typecheck` و `pnpm build` موفق‌اند. build هشدار موجود chunk بزرگ `console-page.js` را نشان می‌دهد.
+- هنوز منتشر نشده است. پذیرش اعداد با نشست مدیر production به‌علت نبود نشست مجاز انجام نشده؛ پس از commit باید image کنسول از همین snapshot ساخته و منتشر، hash دارایی‌های عمومی بررسی و داشبورد در مرورگر نشست‌دار پذیرفته شود. APIهای واقعی قیمت/فاکتور/Zibal/اعتبار کاربر و provider پیامک همچنان در Cloud حاضر نیستند و این تغییر آن‌ها را شبیه‌سازی نمی‌کند.
+
 ## خوانایی کارت‌های داشبورد در موبایل — منتشر شد (۲۰۲۶-۱۲-۳۱)
 
 - در `services/cloud-legacy/admin_frontend/console-ui/src/styles.css` کارت‌های خلاصه در عرض `480px` و کمتر از دو ستون فشرده به یک ستون خواناتر می‌روند. به `services/cloud-legacy/admin_frontend/tests/console_render/browser.mjs` assertion مرورگری برای ۳۹۰px افزوده شد تا وجود کارت‌ها و تک‌ستونه بودن چیدمان سنجیده شود.

@@ -649,6 +649,27 @@ html[data-console-ui-loading='true'] .console-startup {
   min-width: 0;
 }
 
+.console-dashboard-analytics {
+  display: grid;
+  gap: var(--spacing-3);
+  width: 100%;
+  min-width: 0;
+}
+
+.console-dashboard-analytics-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+  min-width: 0;
+}
+
+.console-dashboard-analytics-header > div {
+  display: grid;
+  gap: var(--spacing-1);
+  min-width: 0;
+}
+
 .console-dashboard-intro,
 .console-dashboard-subheading {
   display: grid;
@@ -778,6 +799,11 @@ html[data-console-ui-loading='true'] .console-startup {
 
   .console-dashboard-service-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .console-dashboard-analytics-header {
+    align-items: stretch;
+    flex-direction: column;
   }
 
   .console-directory-header,
