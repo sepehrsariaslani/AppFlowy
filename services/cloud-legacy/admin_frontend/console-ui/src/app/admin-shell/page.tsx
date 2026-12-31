@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import {
@@ -50,9 +50,22 @@ import { AdminSsoDetail, readAdminSsoDetail } from '../admin-sso-detail/page';
 import { AdminServerForm, readAdminServerForm } from '../admin-server-form/page';
 import { AdminUserDetail, readAdminUserDetail, type AdminUserDetailCopy } from '../admin-user-detail/page';
 import type { AdminTemplateRow, AdminTemplatesCopy } from '../admin-templates/page';
-import { AdminModuleStatus, type AdminModuleId, type AdminModulePageCopy } from '../incident-console/page';
+import type { AdminModuleId, AdminModulePageCopy } from '../incident-console/page';
 
 const AdminTemplates = lazy(() => import('../admin-templates/page').then(({ AdminTemplates: Page }) => ({ default: Page })));
+const AdminModuleStatus = lazy(() => import('../incident-console/page').then(({ AdminModuleStatus: Page }) => ({ default: Page })));
+
+class AdminLazyModuleErrorBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
 
 export type AdminNavItem = { id: string; label: string; href: string };
 
@@ -111,6 +124,20 @@ function AdminUnavailablePanel({
           <div>
             <Button icon={<RefreshCw aria-hidden="true" size={16} />} label={retryLabel} onClick={onRetry} size="sm" variant="secondary" />
           </div>
+        </VStack>
+      </Card>
+    </section>
+  );
+}
+
+function AdminModuleLoading({ loading, section, title }: { loading: string; section: string; title: string }) {
+  const headingId = `admin-module-${section}-loading-heading`;
+  return (
+    <section aria-busy="true" aria-labelledby={headingId} className="console-dashboard" data-console-section={section}>
+      <Card padding={4}>
+        <VStack gap={3}>
+          <Heading accessibilityLevel={1} id={headingId} level={2}>{title}</Heading>
+          <Text color="secondary" role="status" type="body">{loading}</Text>
         </VStack>
       </Card>
     </section>
@@ -220,7 +247,30 @@ export function AdminShell({
         lastServerHtml = panel.innerHTML;
         const root = enhancedPanelRoot.current ?? createRoot(panel);
         enhancedPanelRoot.current = root;
-        root.render(<AdminModuleStatus analyticsUrl={analyticsUrl} supportUrl={supportUrl} incidentsUrl={incidentsUrl} copy={copy.modules[section]} section={section} />);
+        root.render(
+          <AdminLazyModuleErrorBoundary
+            fallback={(
+              <AdminUnavailablePanel
+                description=""
+                message={copy.failed}
+                onRetry={() => window.location.reload()}
+                retryLabel={copy.retry}
+                section={section}
+                title={copy.modules[section].title}
+              />
+            )}
+          >
+            <Suspense fallback={<AdminModuleLoading loading={copy.loading} section={section} title={copy.modules[section].title} />}>
+              <AdminModuleStatus
+                analyticsUrl={analyticsUrl}
+                copy={copy.modules[section]}
+                incidentsUrl={incidentsUrl}
+                section={section}
+                supportUrl={supportUrl}
+              />
+            </Suspense>
+          </AdminLazyModuleErrorBoundary>,
+        );
         return;
       }
       if (section === 'dashboard' || section === 'tools') {
@@ -419,9 +469,22 @@ export function AdminShell({
       const root = enhancedPanelRoot.current ?? createRoot(panel);
       enhancedPanelRoot.current = root;
       root.render(
-        <Suspense fallback={<Text role="status">{copy.loading}</Text>}>
-          <AdminTemplates addUrl={addUrl} categoryApiUrl={categoryApiUrl} creatorApiUrl={creatorApiUrl} templateApiUrl={templateApiUrl} canManage={canManage} copy={copy.templates} rows={rows} />
-        </Suspense>,
+        <AdminLazyModuleErrorBoundary
+          fallback={(
+            <AdminUnavailablePanel
+              description=""
+              message={copy.templates.templateLoadFailed}
+              onRetry={() => window.location.reload()}
+              retryLabel={copy.retry}
+              section="templates"
+              title={copy.templates.title}
+            />
+          )}
+        >
+          <Suspense fallback={<Text role="status">{copy.loading}</Text>}>
+            <AdminTemplates addUrl={addUrl} categoryApiUrl={categoryApiUrl} creatorApiUrl={creatorApiUrl} templateApiUrl={templateApiUrl} canManage={canManage} copy={copy.templates} rows={rows} />
+          </Suspense>
+        </AdminLazyModuleErrorBoundary>,
       );
     };
 

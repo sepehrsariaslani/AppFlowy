@@ -481,6 +481,7 @@ describe('admin console shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Support' }));
 
     expect(await screen.findByRole('heading', { name: 'User support' })).toBeTruthy();
+    expect(await screen.findByRole('search', { name: 'Search tickets' }, { timeout: 10_000 })).toBeTruthy();
     expect(await screen.findByText('No tickets')).toBeTruthy();
     expect(screen.getByText('New reports will appear here.')).toBeTruthy();
     expect(screen.queryByText('INC-2417')).toBeNull();
@@ -791,7 +792,7 @@ describe('admin console shell', () => {
     render(<AdminShell {...props} />);
     await screen.findByText('Overview from server');
     fireEvent.click(screen.getByRole('button', { name: 'Support' }));
-    expect(await screen.findByRole('heading', { name: 'Need help with sharing' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Need help with sharing' }, { timeout: 10_000 })).toBeTruthy();
 
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Resolved' })).toHaveLength(2));
     const resolvedButtons = screen.getAllByRole('button', { name: 'Resolved' });
