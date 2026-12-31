@@ -1,3 +1,10 @@
+## انتشار بوم شاخه‌ای نمای ذهن‌نقشهٔ صفحه — ۲۰۲۶-۱۲-۳۱
+
+- commit `6eefea731b54c2798feaef808d875218cddf9d86` روی `main` منتشر شد. نسخهٔ فعال در `/srv/hambaft/web-main-6eefea731b-page-mindmap-canvas` است؛ build تازه ۳٬۰۳۵ فایل داشت و با دارایی‌های release پیشین `/srv/hambaft/web-main-0b2bd0b13d-help-retry` ترکیب شد تا تب‌های باز assetهای قبلی را هم داشته باشند. inventory کامل ۸٬۳۱۳ فایل و ۳۸۲٬۵۶۶٬۵۳۸ بایت در `/root/.local/state/hambaft/web-inventories/6eefea731b-page-mindmap-canvas.json` ثبت شد.
+- پیش از انتشار، `hambaft.stage.yml` در `/root/.local/state/hambaft/page-mindmap-canvas-release-6eefea731b/hambaft.stage.yml.before` با مجوز فایل `0600` پشتیبان شد. hash قبلی `aacb166f019c6f05e6afdde09e06b394934d1b074dde9c5d5208749591d32ef1` و hash فعال `fe08fe2bb175619f72265c4fc31553db924ee45927f60603aeeb88f1c918d946` است. Compose `config --quiet` و dry-run موفق شدند؛ فقط `appflowy_web` با `--no-deps --force-recreate --pull never` بازسازی شد. Core و Agent دست‌نخورده ماندند و orphan `hambaft_file_explorer` حفظ شد.
+- Jest متمرکز `18/18`، ترجمهٔ فارسی `2/2`، Prettier، `git diff --check` و build کامل وب موفق‌اند. ESLint متمرکز به سقف ۱۸۰ ثانیه رسید و type-check کامل اجرا نشد. صفحهٔ اصلی و worker studio، file explorer، print editor و agent studio همگی HTTPS `200` دادند؛ bundle اصلی و فایل‌های fa/en با hash build محلی برابرند. نشست واقعی کاربر برای پذیرش تعاملی در دسترس نبود.
+- rollback: فایل پشتیبان بالا را به `/root/hambaft-deployment/cloud/hambaft.stage.yml` برگردانید، Compose را با `config --quiet` بررسی کنید و فقط `appflowy_web` را با `up -d --no-deps --force-recreate --pull never` بازسازی کنید. release قبلی و دارایی‌هایش حفظ شده‌اند.
+
 ## انتشار سبک‌سازی chunkهای کنسول — ۲۰۲۶-۱۲-۳۱
 
 - commit `95e794ea4ec0ad7ce84f84267ab810c5f0c55676` از `main` منتشر شد. image فعال `hambaft/admin-frontend:main-95e794ea4e-console` با ID `sha256:b59e9d1b2887b8a0afe72556ed4e858d5bd43a6cdff5827009afc78e05c873fd` است و از base قبلی `main-20c2498648-console` به‌همراه `dist` همین commit ساخته شد. فقط `hambaft_admin_frontend` با `--no-deps --force-recreate --pull never` بازسازی شد؛ Core، Cloud، MinIO، وب اصلی و داده‌ها تغییر نکردند.
