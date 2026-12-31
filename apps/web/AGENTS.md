@@ -24,6 +24,13 @@ Use the pinned Core catalog before adding a React component that overlaps one of
 
 The catalog lives in `vendor/astryx/packages/core`; Neutral theme sources live in `vendor/astryx/packages/themes/neutral`. Do not add a duplicate component library or copy a demo as a finished feature. Keep the React 18 main app boundary and the isolated React 19 print-editor bundle described above.
 
+## Page mind-map view (2026-12-31)
+
+- This is a page-level read-only projection, separate from the Hambaft relation Graph Block. Use the page metadata title as root, Heading levels 1–6 as nested branches, outline-style ToggleList headings as branches, and the direct text of document blocks (including nested columns and simple-table cells) as leaves.
+- Keep the existing Slate/Yjs document as the only source of truth. Switching to the tree must not rewrite, reorder, or flatten saved blocks; returning to text shows the same content. Recompute from collaborative content changes and reset the local mode when the view ID changes.
+- Expose the switch only for full document pages, preserve the existing page title header, hide the floating outline while the tree is active, and use logical RTL spacing plus semantic light/dark tokens. Do not add the toggle to template thumbnails or embedded previews.
+- The main app runs React 18, so use the existing native controls and semantic tokens rather than importing the React 19-only Astryx Core `TreeList`/`ToggleButton` packages. Add and check fa/en translations and test both the pure heading hierarchy and the actual editor switch path.
+
 ## Required workflow for every document-embed task
 
 1. Read this entire file before planning or changing a document embed, media block, caption, upload picker, block menu, or shared editor control. Re-read the relevant sections before final verification.

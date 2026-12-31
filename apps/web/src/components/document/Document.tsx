@@ -185,6 +185,7 @@ export const Document = (props: DocumentProps) => {
         <div className={'relative flex w-full justify-center'} style={{ maxWidth: width ? maxWidth : undefined }}>
           <Editor
             viewId={viewMeta.viewId}
+            pageTitle={isTemplateThumb ? undefined : viewMeta.name}
             dockableOutline={!isTemplateThumb && appearance.table_of_contents}
             readSummary={isTemplateThumb}
             jumpBlockId={blockId}

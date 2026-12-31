@@ -1,4 +1,4 @@
-import { act, render, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { startTransition, Suspense, useState } from 'react';
 import { Editor, Transforms } from 'slate';
 
@@ -8,6 +8,8 @@ import type { YjsEditor } from '@/application/slate-yjs/plugins/withYjs';
 import type { YDoc } from '@/application/types';
 import CollaborativeEditor from '@/components/editor/CollaborativeEditor';
 import { EditorContextProvider } from '@/components/editor/EditorContext';
+
+jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
 jest.mock('@/components/editor/Editable', () => ({
   __esModule: true,
@@ -35,6 +37,50 @@ jest.mock('@/components/inline-comment/editor/useInlineCommentEditorRegistration
 }));
 
 describe('CollaborativeEditor permission transitions', () => {
+  it('switches a page between its unchanged text editor and a title-rooted mind map', async () => {
+    const doc = withTestingYDoc('mind-map-view') as YDoc;
+
+    insertBlock({
+      doc,
+      blockObject: {
+        id: 'mind-map-paragraph',
+        ty: 'paragraph',
+        relation_id: 'mind-map-children',
+        text_id: 'mind-map-text',
+        data: '{}',
+      },
+    }).applyDelta([{ insert: 'Original page text' }]);
+
+    let connectedEditor: YjsEditor | undefined;
+    const { unmount } = render(
+      <EditorContextProvider readOnly={false} viewId='mind-map-view' workspaceId='workspace-id'>
+        <CollaborativeEditor
+          doc={doc}
+          pageTitle='Page root'
+          onEditorConnected={(editor) => {
+            connectedEditor = editor;
+          }}
+        />
+      </EditorContextProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('page-view-tree')).toBeTruthy();
+      expect(connectedEditor).toBeDefined();
+    });
+    fireEvent.click(screen.getByTestId('page-view-tree'));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Page root' })).toBeTruthy());
+    expect(screen.getByText('Original page text')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('page-view-text'));
+    expect(screen.queryByTestId('page-mind-map')).toBeNull();
+    expect(screen.getByTestId('page-view-text').getAttribute('aria-pressed')).toBe('true');
+    expect(Editor.string(connectedEditor as YjsEditor, [0])).toBe('Original page text');
+
+    unmount();
+    doc.destroy();
+  });
+
   it('keeps one editor and makes its imperative guards writable when permission resolves', async () => {
     const doc = withTestingYDoc('view-id') as YDoc;
     const connectedEditors: YjsEditor[] = [];

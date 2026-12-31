@@ -15,6 +15,12 @@ import { notify } from '@/components/_shared/notify';
 import { DockableOutline } from '@/components/editor/components/blocks/outline/DockableOutline';
 import { OutlineNavigationProvider } from '@/components/editor/components/blocks/outline/OutlineNavigation';
 import { FindReplaceProvider } from '@/components/editor/components/find-replace/FindReplaceContext';
+import {
+  PageMindMapView,
+  PageViewModeSwitcher,
+  type PageDocumentViewMode,
+} from '@/components/editor/components/mind-map/PageMindMap';
+import { buildPageMindMap } from '@/components/editor/components/mind-map/page-mind-map-data';
 import { createDatabaseBlockDeletionTracker } from '@/components/editor/database-block-lifecycle';
 import EditorEditable from '@/components/editor/Editable';
 import { useEditorContext } from '@/components/editor/EditorContext';
@@ -83,12 +89,14 @@ function isDatabaseBlockLifecycleOperation(editor: YjsEditor, op: Operation): bo
 function CollaborativeEditor({
   doc,
   firstBody,
+  pageTitle,
   dockableOutline = false,
   onEditorConnected,
   onSelectionChange,
 }: {
   doc: YDoc;
   firstBody?: FirstBodyOwner;
+  pageTitle?: string;
   dockableOutline?: boolean;
   onEditorConnected?: (editor: YjsEditor) => void;
   onSelectionChange?: (editor: YjsEditor) => void;
@@ -109,6 +117,12 @@ function CollaborativeEditor({
   const viewId = context.viewId;
   const onWordCountChange = context.onWordCountChange;
   const [contentClock, setClock] = useState(0);
+  const [pageViewState, setPageViewState] = useState<{ viewId: string; mode: PageDocumentViewMode }>(() => ({
+    viewId,
+    mode: 'text',
+  }));
+  const pageViewMode = pageViewState.viewId === viewId ? pageViewState.mode : 'text';
+  const changePageViewMode = useCallback((mode: PageDocumentViewMode) => setPageViewState({ viewId, mode }), [viewId]);
   const databaseBlocksRef = useRef<Map<string, DatabaseBlockInfo>>(new Map());
   const pendingDatabaseViewDeletionRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const onContentChange = useCallback(
@@ -404,13 +418,26 @@ function CollaborativeEditor({
   // editor. A genuinely new editor (including a restore) still remounts Slate.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const key = useMemo(() => `${viewId}:${doc.clientID}`, [editor, viewId]);
+  const editorChildren = editor.children;
+  const pageMindMap = useMemo(() => {
+    if (pageTitle === undefined) return undefined;
+
+    return buildPageMindMap(pageTitle, editorChildren);
+    // The content clock also changes on wholesale Yjs replacement where the root children array may stay stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contentClock, editorChildren, pageTitle]);
 
   return (
     <Slate key={key} editor={editor} initialValue={defaultInitialValue} onChange={handleSlateChange}>
       <OutlineNavigationProvider dockable={dockableOutline} contentVersion={contentClock}>
         <FindReplaceProvider>
-          <EditorEditable />
-          {dockableOutline && <DockableOutline />}
+          {pageTitle !== undefined && <PageViewModeSwitcher mode={pageViewMode} onChange={changePageViewMode} />}
+          {pageTitle !== undefined && pageViewMode === 'tree' && pageMindMap ? (
+            <PageMindMapView document={pageMindMap} />
+          ) : (
+            <EditorEditable />
+          )}
+          {dockableOutline && pageViewMode === 'text' && <DockableOutline />}
         </FindReplaceProvider>
       </OutlineNavigationProvider>
     </Slate>

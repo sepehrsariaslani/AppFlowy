@@ -9528,5 +9528,12 @@
     "openDatabase": "Open database page",
     "openRecord": "Open record page",
     "untitledRecord": "Untitled record"
+  },
+  "pageMindMap": {
+    "viewMode": "Page view",
+    "textView": "Text",
+    "treeView": "Mind map",
+    "untitled": "Untitled page",
+    "empty": "This page has no text or headings to show in a mind map yet."
   }
 }

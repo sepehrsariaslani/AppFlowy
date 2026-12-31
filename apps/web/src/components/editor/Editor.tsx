@@ -11,6 +11,8 @@ import './editor.scss';
 export interface EditorProps extends EditorContextState {
   doc: YDoc;
   firstBody?: FirstBodyOwner;
+  /** Enables a local, read-only tree projection for full page documents. */
+  pageTitle?: string;
   /** Isolate preview DOM identities and prevent nested Feed document previews. */
   preview?: boolean;
   /** Enable floating navigation only for full document hosts. */
@@ -23,6 +25,7 @@ export const Editor = memo(
   ({
     doc,
     firstBody,
+    pageTitle,
     preview = false,
     dockableOutline = false,
     onEditorConnected,
@@ -47,6 +50,7 @@ export const Editor = memo(
           <CollaborativeEditor
             doc={doc}
             firstBody={firstBody}
+            pageTitle={pageTitle}
             dockableOutline={dockableOutline && !preview}
             onEditorConnected={onEditorConnected}
             onSelectionChange={onSelectionChange}
